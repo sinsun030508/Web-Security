@@ -42,8 +42,11 @@ td a { white-space: nowrap; }
 @media (max-width: 480px) {
   th { white-space: normal; }
   td a { white-space: normal; }
+  /* 좁은 칸에서도 한글 단어는 글자 단위로 쪼개지 않는다. */
+  th, td { word-break: keep-all; }
   table { font-size: .85rem; }
   .code { font-size: .78rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .code .line { min-width: 0; }
   td code { overflow-wrap: anywhere; word-break: break-all; }
 }
 
