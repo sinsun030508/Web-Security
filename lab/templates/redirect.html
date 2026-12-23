@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% from "csrf.html" import csrf_field with context %}
+{% block title %}로그인 후 이동{% endblock %}
+{% block content %}
+<h1>로그인 후 이동</h1>
+{% include "mission.html" %}
+<form>
+  <label>이동할 곳(next) <input name="next" value="/" autocomplete="off"></label>
+  <button>이동</button>
+</form>
+{% if blocked %}<p class="result">다른 사이트로 가는 주소라서 막았습니다.</p>{% endif %}
+{% include "lesson.html" %}
+{% endblock %}

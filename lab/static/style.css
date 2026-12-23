@@ -23,3 +23,13 @@ th, td { text-align: left; padding: .5rem; border-bottom: 1px solid #d5dce5; }
 .notes li::before { content: counter(note); position: absolute; left: 0; top: .15rem; }
 li pre { margin: .4rem 0; }
 code { overflow-wrap: anywhere; }
+.hint p { margin: .3rem 0; }
+.level, .count { font-size: .85rem; font-weight: normal; color: #55606e; }
+summary { cursor: pointer; }
+input[type=checkbox] { display: inline; width: auto; margin: 0 .4rem 0 0; }
+.finding { margin: 1.5rem 0; padding: 0 1rem 1rem; border: 1px solid #d5dce5; border-radius: 6px; }
+.sev { padding: .15rem .5rem; border-radius: 4px; color: #fff; font-size: .85rem; }
+.sev-높음 { background: #b3261e; }
+.sev-중간 { background: #8f5200; }
+.sev-낮음 { background: #4a5a70; }
+.error { color: #b3261e; }

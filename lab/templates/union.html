@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% from "csrf.html" import csrf_field with context %}
+{% block title %}상품 가격 검색{% endblock %}
+{% block content %}
+<h1>상품 가격 검색</h1>
+{% include "mission.html" %}
+<form>
+  <label>상품 이름 <input name="q" value="{{ q }}" autocomplete="off"></label>
+  <button>검색</button>
+</form>
+{% if error %}<p class="result">DB 오류: {{ error }}</p>{% else %}
+<table>
+  <tr><th>상품</th><th>가격(원)</th></tr>
+  {% for name, price in rows %}<tr><td>{{ name }}</td><td>{{ price }}</td></tr>{% else %}<tr><td colspan="2">결과가 없습니다.</td></tr>{% endfor %}
+</table>
+{% endif %}
+<h2>실행된 SQL</h2>
+<pre>{{ sql }}</pre>
+{% include "lesson.html" %}
+{% endblock %}

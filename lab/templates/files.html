@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% from "csrf.html" import csrf_field with context %}
+{% block title %}안내문 읽기{% endblock %}
+{% block content %}
+<h1>안내문 읽기</h1>
+{% include "mission.html" %}
+<p>공개된 파일은 <code>guide.txt</code>와 <code>notice.txt</code>입니다.</p>
+<form>
+  <label>파일 이름 <input name="name" value="{{ name }}" autocomplete="off"></label>
+  <button>읽기</button>
+</form>
+<p class="result">{{ content or "파일을 읽을 수 없습니다." }}</p>
+<h2>서버가 계산한 경로</h2>
+<pre>{{ path }}</pre>
+{% include "lesson.html" %}
+{% endblock %}

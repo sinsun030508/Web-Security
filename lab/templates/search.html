@@ -2,7 +2,7 @@
 {% block title %}상품 검색{% endblock %}
 {% block content %}
 <h1>상품 검색</h1>
-<p class="hint"><code>&lt;img src=x onerror=alert(1)&gt;</code>를 검색해 보세요. 취약한 버전에서는 알림창이 뜹니다.</p>
+{% include "mission.html" %}
 <form>
   <label>검색어 <input name="q" value="{{ q }}"></label>
   <button>검색</button>

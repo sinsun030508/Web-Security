@@ -4,15 +4,17 @@
 """
 
 import re
+import secrets
 import sqlite3
 from threading import Lock
 
-from flask import Flask, redirect, render_template, request, url_for
+from flask import Flask, abort, redirect, render_template, request, session, url_for
 from markupsafe import Markup, escape
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from lab import lessons
+from lab import lessons, more_labs, scan_page
 from lab.db import create_db
+from lab.missions import Missions
 
 # 없는 아이디도 해시를 비교하게 해서, 응답 시간으로 아이디 존재 여부를 알 수 없게 한다.
 DUMMY_HASH = generate_password_hash("dummy")
@@ -23,17 +25,37 @@ def looks_like_attack(value: str) -> bool:
     return "'" in value or "--" in value
 
 
+def runs_script(value: str) -> bool:
+    """도전 과제 채점용: 스크립트를 실행할 만한 HTML인지 대략 본다."""
+    return bool(re.search(r"<script|<[a-z][^>]*\son\w+\s*=|javascript:", value, re.I))
+
+
 def format_note(text: str) -> Markup:
     """해설의 `코드`와 **강조**를 HTML로 바꾼다. 나머지는 이스케이프한다."""
     html = re.sub(r"`([^`]+)`", r"<code>\1</code>", str(escape(text)))
     return Markup(re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", html))
 
 
-def create_app() -> Flask:
+def csrf_token() -> str:
+    """세션마다 하나씩 만드는, 다른 사이트가 알 수 없는 값."""
+    if "csrf_token" not in session:
+        session["csrf_token"] = secrets.token_hex(16)
+    return session["csrf_token"]
+
+
+def create_app(https: bool = False) -> Flask:
     app = Flask(__name__)
     # 다른 도메인 이름으로 들어온 요청은 거부한다(DNS 리바인딩 방지).
     app.config["TRUSTED_HOSTS"] = ["localhost", "127.0.0.1"]
+    app.config.update(
+        SECRET_KEY=secrets.token_hex(32),
+        SESSION_COOKIE_SAMESITE="Lax",
+        SESSION_COOKIE_SECURE=https,
+    )
     app.add_template_filter(format_note, "note")
+    app.add_template_global(csrf_token)
+    missions = Missions()
+    app.add_template_global(missions, "missions")
     db = create_db()
     lock = Lock()
 
@@ -47,7 +69,15 @@ def create_app() -> Flask:
 
     @app.get("/")
     def index():
-        return render_template("index.html")
+        return render_template("index.html", labs=lessons.LABS)
+
+    @app.before_request
+    def check_csrf_token():
+        # 일부러 취약하게 둔 페이지만 빼고, 모든 POST 요청에서 토큰을 확인한다.
+        if request.method == "POST" and not request.path.startswith("/vulnerable/"):
+            sent = request.form.get("csrf_token", "")
+            if not secrets.compare_digest(sent.encode(), csrf_token().encode()):
+                abort(400, "CSRF 토큰이 없거나 틀려서 요청을 거부했습니다.")
 
     # ---- SQL 인젝션: 로그인 ----
 
@@ -67,6 +97,8 @@ def create_app() -> Flask:
                 user = rows[0]["username"] if rows else None
             except (sqlite3.Error, sqlite3.Warning) as exc:
                 error = str(exc)  # 취약: DB 오류 내용을 사용자에게 보여준다.
+            if user == "admin" and password != "S3cret-admin!":
+                missions.solve("login")
         return render_template(
             "login.html", safe=False, sql=sql, user=user, error=error, lesson=lessons.LOGIN
         )
@@ -93,6 +125,8 @@ def create_app() -> Flask:
         q = request.args.get("q", "")
         products = [r["name"] for r in query("SELECT name FROM products WHERE public = 1")
                     if q in r["name"]]
+        if not safe and runs_script(q):
+            missions.solve("search")
         return render_template(
             "search.html", safe=safe, q=q, products=products, lesson=lessons.SEARCH
         )
@@ -110,6 +144,8 @@ def create_app() -> Flask:
     def board(name, endpoint):
         if request.method == "POST":
             add_post(name)
+            if name == "vulnerable" and runs_script(request.form.get("body", "")):
+                missions.solve("board")
             return redirect(url_for(endpoint))
         posts = [r["body"] for r in query("SELECT body FROM posts WHERE board = ?", (name,))]
         return render_template(
@@ -140,6 +176,8 @@ def create_app() -> Flask:
                 sql = f"SELECT name FROM products WHERE public = 1 AND name = '{name}'"
                 try:
                     products = [r["name"] for r in query(sql)]
+                    if "미공개 신제품" in products:
+                        missions.solve("filter")
                 except (sqlite3.Error, sqlite3.Warning) as exc:
                     error = str(exc)
         return render_template(
@@ -166,10 +204,13 @@ def create_app() -> Flask:
     def wireshark():
         return render_template("wireshark.html")
 
+    more_labs.register(app, query, missions)
+    scan_page.register(app)
+
     @app.after_request
     def security_headers(response):
-        # 안전 페이지에는 이스케이프가 뚫려도 스크립트 실행을 막는 2차 방어선을 둔다.
-        if request.path.startswith("/safe/"):
+        # 취약 페이지를 뺀 모든 페이지에, 이스케이프가 뚫려도 스크립트 실행을 막는 2차 방어선을 둔다.
+        if not request.path.startswith("/vulnerable/"):
             response.headers["Content-Security-Policy"] = (
                 "default-src 'none'; style-src 'self'; form-action 'self'; "
                 "base-uri 'none'; frame-ancestors 'none'"

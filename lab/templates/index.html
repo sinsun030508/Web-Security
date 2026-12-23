@@ -1,15 +1,17 @@
 {% extends "base.html" %}
 {% block content %}
 <h1>웹 보안 실습 사이트</h1>
-<p>같은 공격 입력을 취약한 버전과 안전한 버전에 넣고 결과를 비교해 보세요.</p>
-<table>
-  <tr><th>주제</th><th>취약한 버전</th><th>안전한 버전</th></tr>
-  <tr><td>SQL 인젝션 (로그인)</td><td><a href="{{ url_for('vulnerable_login') }}">열기</a></td><td><a href="{{ url_for('safe_login') }}">열기</a></td></tr>
-  <tr><td>반사형 XSS (검색)</td><td><a href="{{ url_for('vulnerable_search') }}">열기</a></td><td><a href="{{ url_for('safe_search') }}">열기</a></td></tr>
-  <tr><td>저장형 XSS (게시판)</td><td><a href="{{ url_for('vulnerable_board') }}">열기</a></td><td><a href="{{ url_for('safe_board') }}">열기</a></td></tr>
-  <tr><td>필터 우회 (GET과 POST)</td><td><a href="{{ url_for('vulnerable_filter') }}">열기</a></td><td><a href="{{ url_for('safe_filter') }}">열기</a></td></tr>
+<p>취약한 버전에서 공격을 성공시킨 뒤, 안전한 버전에서는 왜 막히는지 코드로 확인해 보세요.</p>
+<h2>도전 과제 <span class="count">{{ labs|length }}개 중 {{ missions.solved|length }}개 해결</span></h2>
+<table class="labs">
+  <tr><th>실습</th><th>난이도</th><th>취약한 버전</th><th>안전한 버전</th></tr>
+  {% for lab in labs %}
+  <tr><td>{{ lab.title }}{% if lab.key in missions.solved %} <span class="badge safe">해결</span>{% endif %}</td><td>{{ lab.level }}</td>
+    <td><a href="/vulnerable/{{ lab.key }}">도전하기</a></td><td><a href="/safe/{{ lab.key }}">열기</a></td></tr>
+  {% endfor %}
 </table>
-<p>페이지마다 문제가 되는 코드와 해설, 고친 코드가 함께 있습니다.</p>
+<h2>취약점 점검</h2>
+<p><a href="{{ url_for('scanner') }}">사이트 주소를 넣고 취약점 찾기</a></p>
 <h2>네트워크 실습</h2>
 <p><a href="{{ url_for('wireshark') }}">Wireshark로 HTTP와 HTTPS 비교하기</a></p>
 {% endblock %}

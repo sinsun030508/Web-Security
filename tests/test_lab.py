@@ -1,6 +1,11 @@
 from pathlib import Path
 
+import re
+
 import pytest
+
+import pytest
+from conftest import client_get
 
 from lab import lessons
 from lab.app import create_app
@@ -13,9 +18,22 @@ def client():
     return create_app().test_client()
 
 
+def token(client, path):
+    """페이지에서 CSRF 토큰을 꺼낸다. 안전한 폼에 POST할 때 필요하다."""
+    html = client.get(path).text
+    match = re.search(r'name="csrf_token" value="([0-9a-f]+)"', html)
+    return match.group(1) if match else None
+
+
+def post(client, path, **data):
+    tok = token(client, path)
+    if tok:
+        data["csrf_token"] = tok
+    return client.post(path, data=data)
+
+
 def login(client, version, username, password):
-    data = {"username": username, "password": password}
-    return client.post(f"/{version}/login", data=data).text
+    return post(client, f"/{version}/login", username=username, password=password).text
 
 
 @pytest.mark.parametrize("version", ["vulnerable", "safe"])
@@ -42,7 +60,7 @@ def test_reflected_xss_works_only_on_vulnerable_search(client):
 
 def test_stored_xss_works_only_on_vulnerable_board(client):
     for version in ("vulnerable", "safe"):
-        client.post(f"/{version}/board", data={"body": XSS})
+        post(client, f"/{version}/board", body=XSS)
     assert XSS in client.get("/vulnerable/board").text
     assert XSS not in client.get("/safe/board").text
 
@@ -68,18 +86,18 @@ def test_get_only_filter_is_bypassed_by_post(client):
 
 def test_safe_filter_page_resists_both_methods(client):
     assert HIDDEN not in client.get("/safe/filter", query_string={"name": SQLI}).text
-    assert HIDDEN not in client.post("/safe/filter", data={"name": SQLI}).text
-    assert "요청 결과: 노트북" in client.post("/safe/filter", data={"name": "노트북"}).text
+    assert HIDDEN not in post(client, "/safe/filter", name=SQLI).text
+    assert "요청 결과: 노트북" in post(client, "/safe/filter", name="노트북").text
 
 
 @pytest.mark.parametrize("version", ["vulnerable", "safe"])
-@pytest.mark.parametrize("page", ["login", "search", "board", "filter"])
+@pytest.mark.parametrize("page", ["login", "search", "board", "filter", "union", "order", "role", "files", "email", "brute", "redirect", "blacklist"])
 def test_every_page_explains_the_code(client, version, page):
     text = client.get(f"/{version}/{page}").text
     assert "취약한 코드" in text and "고친 코드" in text
 
 
-@pytest.mark.parametrize("lesson", [lessons.LOGIN, lessons.SEARCH, lessons.BOARD, lessons.FILTER])
+@pytest.mark.parametrize("lesson", lessons.LABS)
 def test_lesson_code_matches_real_code(lesson):
     for snippet in (lesson.vulnerable, lesson.fixed):
         source = {line.strip() for line in Path(snippet.file).read_text("utf-8").splitlines()}
@@ -96,3 +114,67 @@ def test_search_page_shows_the_html_sent_to_the_browser(client):
     shown = {v: client.get(f"/{v}/search", query_string={"q": "<b>"}).text for v in ("vulnerable", "safe")}
     assert "<pre>검색어: &lt;b&gt;</pre>" in shown["vulnerable"]
     assert "<pre>검색어: &amp;lt;b&amp;gt;</pre>" in shown["safe"]
+
+
+HIDDEN_PRICE_MARKER = "S3cret-admin!"
+
+
+def test_union_injection_leaks_passwords_only_on_vulnerable(client):
+    payload = "' UNION SELECT username, password FROM users_plain --"
+    assert HIDDEN_PRICE_MARKER in client.get("/vulnerable/union", query_string={"q": payload}).text
+    assert HIDDEN_PRICE_MARKER not in client.get("/safe/union", query_string={"q": payload}).text
+
+
+def test_idor_exposes_other_orders_only_on_vulnerable(client):
+    assert "bob" in client.get("/vulnerable/order", query_string={"id": "1002"}).text
+    assert "주문을 찾을 수 없습니다" in client.get("/safe/order", query_string={"id": "1002"}).text
+
+
+def test_role_cookie_is_trusted_only_on_vulnerable(client):
+    client.set_cookie("role", "admin")
+    assert "관리자 화면입니다" in client.get("/vulnerable/role").text
+    assert "일반 회원입니다" in client.get("/safe/role").text
+
+
+def test_path_traversal_reads_secret_only_on_vulnerable(client):
+    secret = "practice-only"
+    assert secret in client.get("/vulnerable/files", query_string={"name": "../secret/config.txt"}).text
+    assert secret not in client.get("/safe/files", query_string={"name": "../secret/config.txt"}).text
+
+
+def test_blacklist_filter_is_bypassed_only_on_vulnerable(client):
+    payload = "<img src=x onerror=alert(1)>"
+    assert payload in client.get("/vulnerable/blacklist", query_string={"text": payload}).text
+    assert payload not in client.get("/safe/blacklist", query_string={"text": payload}).text
+
+
+def test_open_redirect_leaves_site_only_on_vulnerable(client):
+    external = "https://example.com"
+    assert client.get("/vulnerable/redirect", query_string={"next": external}).headers.get("Location") == external
+    assert client.get("/safe/redirect", query_string={"next": external}).status_code == 200
+
+
+def test_brute_force_finds_weak_password_only_on_vulnerable(client):
+    vuln = post(client, "/vulnerable/brute").text
+    assert "비밀번호를 찾았습니다" in vuln
+    rows = [post(client, "/safe/brute").text for _ in range(3)]
+    assert any("잠깁니다" in r or "잠김" in r for r in rows)
+
+
+def test_csrf_blocks_cross_site_email_change(client):
+    # 다른 사이트처럼 토큰 없이 POST
+    assert client.post("/vulnerable/email", data={"email": "attacker@evil.example"}).status_code == 200
+    assert client.post("/safe/email", data={"email": "attacker@evil.example"}).status_code == 400
+
+
+def test_scanner_rejects_external_hosts(client):
+    text = client.get("/scan", query_string={"url": "http://example.com/"}).text
+    assert "실습 사이트만" in text
+
+
+def test_scanner_flags_vulnerable_page_and_clears_safe(live_server):
+    base = live_server
+    vuln = client_get(f"{base}/scan", {"url": f"{base}/vulnerable/search"})
+    assert "반사형 XSS 가능" in vuln
+    safe = client_get(f"{base}/scan", {"url": f"{base}/safe/search"})
+    assert "반사형 XSS 가능" not in safe

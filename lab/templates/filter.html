@@ -1,9 +1,11 @@
 {% extends "base.html" %}
+{% from "csrf.html" import csrf_field with context %}
 {% block title %}필터 우회{% endblock %}
 {% block content %}
 <h1>상품 조회</h1>
-<p class="hint">먼저 <code>노트북</code>을 조회해 보세요. 그다음 <code>' OR 1=1 --</code>를 GET과 POST로 각각 보내 결과를 비교해 보세요.</p>
+{% include "mission.html" %}
 <form>
+  {% if safe %}{{ csrf_field() }}{% endif %}
   <label>상품 이름 <input name="name" autocomplete="off"></label>
   <button formmethod="get">GET으로 보내기</button>
   <button formmethod="post">POST로 보내기</button>
