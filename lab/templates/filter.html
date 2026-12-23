@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}필터 우회{% endblock %}
+{% block content %}
+<h1>상품 조회</h1>
+<p class="hint">먼저 <code>노트북</code>을 조회해 보세요. 그다음 <code>' OR 1=1 --</code>를 GET과 POST로 각각 보내 결과를 비교해 보세요.</p>
+<form>
+  <label>상품 이름 <input name="name" autocomplete="off"></label>
+  <button formmethod="get">GET으로 보내기</button>
+  <button formmethod="post">POST로 보내기</button>
+</form>
+{% if blocked %}
+<p class="result">필터가 차단했습니다. ({{ request.method }} 요청)</p>
+{% elif sql %}
+<p class="result">{{ request.method }} 요청 결과: {% if error %}DB 오류: {{ error }}{% else %}{{ products|join(", ") or "결과가 없습니다." }}{% endif %}</p>
+<h2>실행된 SQL</h2>
+<pre>{{ sql }}</pre>
+{% endif %}
+{% include "lesson.html" %}
+{% endblock %}

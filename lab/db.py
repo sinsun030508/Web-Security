@@ -6,7 +6,8 @@ from werkzeug.security import generate_password_hash
 
 # 실습용 가짜 계정: (아이디, 비밀번호)
 ACCOUNTS = [("admin", "S3cret-admin!"), ("alice", "alice-pass")]
-PRODUCTS = ["노트북", "키보드", "마우스", "모니터"]
+# (이름, 공개 여부)
+PRODUCTS = [("노트북", 1), ("키보드", 1), ("마우스", 1), ("모니터", 1), ("미공개 신제품", 0)]
 
 
 def create_db() -> sqlite3.Connection:
@@ -16,7 +17,7 @@ def create_db() -> sqlite3.Connection:
         """
         CREATE TABLE users_plain (username TEXT PRIMARY KEY, password TEXT);
         CREATE TABLE users_hashed (username TEXT PRIMARY KEY, password_hash TEXT);
-        CREATE TABLE products (name TEXT);
+        CREATE TABLE products (name TEXT, public INTEGER);
         CREATE TABLE posts (board TEXT, body TEXT);
         """
     )
@@ -25,6 +26,6 @@ def create_db() -> sqlite3.Connection:
         "INSERT INTO users_hashed VALUES (?, ?)",
         [(name, generate_password_hash(password)) for name, password in ACCOUNTS],
     )
-    db.executemany("INSERT INTO products VALUES (?)", [(p,) for p in PRODUCTS])
+    db.executemany("INSERT INTO products VALUES (?, ?)", PRODUCTS)
     db.commit()
     return db

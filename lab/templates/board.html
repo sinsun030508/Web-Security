@@ -9,8 +9,13 @@
 </form>
 {# 취약한 버전만 |safe 로 자동 이스케이프를 끈다. #}
 {% for post in posts %}
-<div class="result">{% if safe %}{{ post }}{% else %}{{ post|safe }}{% endif %}</div>
+{% if safe %}
+<div class="result">{{ post }}</div>
+{% else %}
+<div class="result">{{ post|safe }}</div>
+{% endif %}
 {% else %}
 <p>아직 글이 없습니다.</p>
 {% endfor %}
+{% include "lesson.html" %}
 {% endblock %}

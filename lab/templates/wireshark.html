@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Wireshark 실습{% endblock %}
+{% block content %}
+<p><a href="{{ url_for('index') }}">처음으로</a></p>
+<h1>Wireshark로 HTTP와 HTTPS 비교하기</h1>
+<p>로그인할 때 보낸 비밀번호가 네트워크에서 어떻게 보이는지 직접 확인합니다. 내 컴퓨터 안에서 오가는 통신만 캡처합니다.</p>
+
+<h2>1. HTTP: 비밀번호가 그대로 보입니다</h2>
+<ol>
+  <li><a href="https://www.wireshark.org/download.html">Wireshark</a>를 설치합니다. 설치 중에 나오는 Npcap도 함께 설치합니다.</li>
+  <li>Wireshark에서 <strong>Adapter for loopback traffic capture</strong>를 두 번 클릭합니다. (macOS와 Linux에서는 Loopback)</li>
+  <li>위쪽 필터 칸에 아래를 입력하고 Enter를 누릅니다.
+    <pre>http.request.method == "POST" &amp;&amp; tcp.port == 5000</pre></li>
+  <li><a href="{{ url_for('safe_login') }}">안전한 로그인</a>에서 <code>alice</code> / <code>alice-pass</code>로 로그인합니다.</li>
+  <li>Wireshark에 나타난 <code>POST /safe/login</code>을 클릭하고 <strong>HTML Form URL Encoded</strong>를 펼칩니다.</li>
+</ol>
+<p class="result">비밀번호 <code>alice-pass</code>가 그대로 보입니다. 서버 코드가 안전해도 통신이 암호화되지 않으면 중간에서 읽을 수 있습니다. POST는 값을 주소 대신 본문에 넣을 뿐, 숨기거나 암호화하지 않습니다.</p>
+
+<h2>2. HTTPS: 암호화되어 보이지 않습니다</h2>
+<ol>
+  <li>실습 사이트를 <code>Ctrl+C</code>로 끄고 HTTPS로 다시 켭니다.
+    <pre>.venv\Scripts\python -m lab --https</pre></li>
+  <li>브라우저에서 <code>https://127.0.0.1:5443</code>을 엽니다. 실습용 임시 인증서라 경고가 나옵니다. 이 실습 주소에서만 '고급'을 눌러 계속 진행하세요.</li>
+  <li>Wireshark 필터를 아래로 바꾸고 다시 로그인합니다.
+    <pre>tls &amp;&amp; tcp.port == 5443</pre></li>
+  <li><strong>Application Data</strong>라고 적힌 패킷을 클릭합니다.</li>
+</ol>
+<p class="result">암호화된 데이터만 보이고 <code>alice-pass</code>는 찾을 수 없습니다.</p>
+
+<h2>무엇을 막고, 무엇을 못 막나요?</h2>
+<table>
+  <tr><th>상황</th><th>HTTPS로 막히나요?</th></tr>
+  <tr><td>같은 와이파이에서 비밀번호 엿보기</td><td>막힙니다.</td></tr>
+  <tr><td>SQL 인젝션, XSS</td><td>막히지 않습니다. 공격 입력도 암호화되어 서버까지 그대로 전달되므로 서버 코드를 고쳐야 합니다.</td></tr>
+</table>
+<p>다른 사람의 통신을 허락 없이 캡처하는 것은 불법이 될 수 있습니다. 내 컴퓨터나 허락받은 네트워크에서만 연습하세요.</p>
+{% endblock %}

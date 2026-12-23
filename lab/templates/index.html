@@ -7,5 +7,9 @@
   <tr><td>SQL 인젝션 (로그인)</td><td><a href="{{ url_for('vulnerable_login') }}">열기</a></td><td><a href="{{ url_for('safe_login') }}">열기</a></td></tr>
   <tr><td>반사형 XSS (검색)</td><td><a href="{{ url_for('vulnerable_search') }}">열기</a></td><td><a href="{{ url_for('safe_search') }}">열기</a></td></tr>
   <tr><td>저장형 XSS (게시판)</td><td><a href="{{ url_for('vulnerable_board') }}">열기</a></td><td><a href="{{ url_for('safe_board') }}">열기</a></td></tr>
+  <tr><td>필터 우회 (GET과 POST)</td><td><a href="{{ url_for('vulnerable_filter') }}">열기</a></td><td><a href="{{ url_for('safe_filter') }}">열기</a></td></tr>
 </table>
+<p>페이지마다 문제가 되는 코드와 해설, 고친 코드가 함께 있습니다.</p>
+<h2>네트워크 실습</h2>
+<p><a href="{{ url_for('wireshark') }}">Wireshark로 HTTP와 HTTPS 비교하기</a></p>
 {% endblock %}
