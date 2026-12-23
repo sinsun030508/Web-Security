@@ -579,6 +579,22 @@ def test_index_links_quiz(client):
     assert "/quiz" in client.get("/").text
 
 
+def test_scanner_no_false_high_on_safe_pages(live_server):
+    # 안전한 페이지는 '높음' 지적(특히 SQL 인젝션 오탐)이 하나도 없어야 한다
+    from lab import lessons
+    base = live_server
+    for lab in lessons.LABS:
+        page = client_get(f"{base}/scan", {"url": f"{base}/safe/{lab.key}"})
+        assert "SQL 인젝션 가능" not in page, f"/safe/{lab.key} 오탐"
+        assert 'class="sev sev-높음"' not in page, f"/safe/{lab.key}에 높음 지적"
+
+
+def test_scanner_still_flags_union_sqli(live_server):
+    base = live_server
+    page = client_get(f"{base}/scan", {"url": f"{base}/vulnerable/union"})
+    assert "SQL 인젝션 가능" in page
+
+
 def test_scanner_new_header_checks(live_server):
     base = live_server
     vuln = client_get(f"{base}/scan", {"url": f"{base}/vulnerable/role"})

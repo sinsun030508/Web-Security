@@ -68,12 +68,17 @@ def scan(url):
             "값을 출력할 때 이스케이프하고, 템플릿의 자동 이스케이프를 끄지 마세요(`|safe` 주의).",
         ))
 
+    # DB가 실제로 내는 오류 문구. 설명 문단의 "SQL"·"오류" 같은 일반 단어는 쓰지 않는다.
+    db_error_signs = ("unrecognized token", "syntax error", "no such column",
+                      "unterminated", "sqlite3.", "operationalerror")
+    baseline_low = body.lower()
     _, _, err_body = fetch(url, {"q": "'", "name": "'", "id": "'"})
-    low = err_body.lower()
-    if "오류" in err_body and any(k in low for k in ("syntax", "sql", "unrecognized", "sqlite")):
+    err_low = err_body.lower()
+    # 작은따옴표를 넣은 뒤에만 새로 나타난 DB 오류여야 한다(처음부터 있던 설명 문구는 제외).
+    if any(sign in err_low and sign not in baseline_low for sign in db_error_signs):
         findings.append(_finding(
             "높음", "SQL 인젝션 가능",
-            "작은따옴표를 넣으면 DB 오류가 나는 것으로 보아, 입력값이 SQL에 그대로 들어갑니다.",
+            "작은따옴표를 넣었을 때만 DB 오류가 새로 나오는 것으로 보아, 입력값이 SQL에 그대로 들어갑니다.",
             "입력값은 `?` 자리표시자로 전달하고, DB 오류 내용을 사용자에게 보여주지 마세요.",
         ))
 
