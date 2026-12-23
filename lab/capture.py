@@ -158,11 +158,12 @@ def _https_flow():
         base(SERVER, CLIENT) + [("TLS", "Server Hello + (암호화된) Application Data"),
                                 ("설명", "TLS 1.3은 Server Hello 뒤부터 암호화된다. 인증서와 서버 Finished는 "
                                          "암호화된 Application Data 안에 들어 있어, 키가 없으면 내용이 안 보인다")])
-    add(6, "0.002100", CLIENT, SERVER, "TLSv1.3", 118, "Change Cipher Spec, Application Data",
+    add(6, "0.002100", CLIENT, SERVER, "TLSv1.3", 130, "Change Cipher Spec, Application Data",
         base(CLIENT, SERVER) + [("TLS", "(암호화된) Application Data"),
                                 ("설명", "클라이언트 Finished도 암호화되어 Application Data로 보인다. 이후 내용은 모두 암호화")])
-    add(7, "0.002500", SERVER, CLIENT, "TLSv1.3", 289, "Application Data (New Session Ticket)",
-        base(SERVER, CLIENT) + [("TLS", "Application Data"), ("설명", "다음에 빨리 붙기 위한 세션 티켓(암호화됨)")])
+    add(7, "0.002500", SERVER, CLIENT, "TLSv1.3", 289, "Application Data",
+        base(SERVER, CLIENT) + [("TLS", "Application Data"),
+                                ("설명", "키가 없으면 Wireshark엔 Application Data로만 보인다. 실제로는 다음에 빨리 붙기 위한 New Session Ticket(암호화됨)")])
     enc_req = "17 03 03 00 6d  8a f2 1c 9e 44 ... (암호화된 바이트 109개)"
     enc_resp = "17 03 03 00 59  2b c0 7d 11 e8 ... (암호화된 바이트 89개)"
     add(8, "0.003000", CLIENT, SERVER, "TLSv1.3", 180, "Application Data  ← 로그인이지만 암호화됨",
