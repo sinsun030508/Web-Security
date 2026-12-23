@@ -296,6 +296,17 @@ def test_owasp_references_only_real_labs(client):
             assert key in keys, f"OWASP references unknown lab: {key}"
 
 
+def test_primary_tag_appears_in_its_owasp_group(client):
+    # 첫 페이지 꼬리표(PRIMARY)와 /owasp 분류가 어긋나지 않아야 한다
+    from lab import learn
+    keys_by_code = {}
+    for name, _desc, lab_keys, _extra in learn.OWASP:
+        keys_by_code.setdefault(name.split()[0], set()).update(lab_keys)
+    for key, code in learn.PRIMARY.items():
+        assert key in keys_by_code.get(code, set()), (
+            f"{key}의 꼬리표는 {code}인데 그 항목 실습 목록에 없음")
+
+
 def test_blind_sqli_true_false_differs_only_on_vulnerable(client):
     true_cond = "admin' AND substr(password,1,1)='S' --"
     false_cond = "admin' AND substr(password,1,1)='Z' --"
