@@ -6,7 +6,6 @@ SSTI는 안전을 위해 Jinja SandboxedEnvironment에서만 계산되게 한다
 import sqlite3
 
 from flask import render_template, request
-from jinja2 import TemplateError
 from jinja2.sandbox import SandboxedEnvironment
 from markupsafe import escape
 
@@ -16,6 +15,14 @@ from lab import lessons
 PRICES = {"노트북": 1200000, "키보드": 80000, "마우스": 30000}
 
 sandbox_env = SandboxedEnvironment()
+
+
+def to_int(value, default):
+    """잘못된 값이 와도 500 오류 대신 기본값을 쓴다."""
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
 
 
 def register(app, query, missions):
@@ -55,7 +62,7 @@ def register(app, query, missions):
                 try:
                     template = sandbox_env.from_string(greeting)
                     rendered = template.render()
-                except TemplateError as exc:
+                except Exception as exc:  # 샌드박스에서 식을 평가하다 나는 오류를 모두 글자로 보여 준다
                     rendered = f"템플릿 오류: {exc}"
                 if rendered and rendered.strip() == "49":
                     missions.solve("ssti")
@@ -69,16 +76,18 @@ def register(app, query, missions):
 
     def price_lab(safe):
         item = request.values.get("item", "노트북")
-        quantity = max(1, int(request.values.get("quantity", 1) or 1))
+        if item not in PRICES:
+            item = "노트북"
+        quantity = max(1, to_int(request.values.get("quantity"), 1))
         total = None
         if request.values.get("checkout"):
             if safe:
                 price = PRICES[item]
                 total = price * quantity
             else:
-                price = int(request.values.get("price", 0))
+                price = to_int(request.values.get("price"), 0)
                 total = price * quantity
-                if total < PRICES.get(item, 0) * quantity:
+                if total < PRICES[item] * quantity:
                     missions.solve("price")
         return render_template("price.html", safe=safe, item=item, quantity=quantity,
                                total=total, prices=PRICES, lesson=lessons.PRICE)

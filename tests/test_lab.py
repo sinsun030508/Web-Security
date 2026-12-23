@@ -328,3 +328,22 @@ def test_defense_page_lists_every_lab(client):
     text = client.get("/defense").text
     assert "방어 치트시트" in text
     assert text.count('/safe/') >= 20
+
+
+def test_bad_input_does_not_crash(client):
+    # 잘못된 값으로도 500이 나지 않아야 한다.
+    cases = [
+        "/vulnerable/price?quantity=abc&checkout=1",
+        "/safe/price?quantity=abc&checkout=1",
+        "/safe/price?checkout=1&item=none",
+        "/vulnerable/price?checkout=1&price=abc",
+        "/vulnerable/ssti?greeting={{1/0}}",
+        "/vulnerable/ssti?greeting={{undefined_var}}",
+    ]
+    for path in cases:
+        assert client.get(path).status_code == 200, path
+
+
+def test_ssti_mission_text_shows_plain_payload(client):
+    # 해설/힌트에 '{{7*7}}'가 그대로 보여야 한다(이중 이스케이프로 깨지지 않게).
+    assert "{{7*7}}" in client.get("/vulnerable/ssti").text
