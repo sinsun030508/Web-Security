@@ -264,3 +264,20 @@ def test_scanner_detects_open_redirect_and_csrf(live_server):
 def test_scan_all_lists_every_lab(live_server):
     text = client_get(f"{live_server}/scan/all", {"run": "1"})
     assert "SQL 인젝션: 로그인 뚫기" in text and "클릭재킹" in text
+
+
+def test_learning_pages_load(client):
+    assert "용어 사전" in client.get("/glossary").text
+    assert "SSRF" in client.get("/glossary").text
+    owasp = client.get("/owasp").text
+    assert "A03 인젝션" in owasp
+    cheat = client.get("/cheatsheet").text
+    assert "UNION SELECT" in cheat  # 치트시트에 페이로드가 나와야 함
+
+
+def test_owasp_references_only_real_labs(client):
+    from lab import learn, lessons
+    keys = {lab.key for lab in lessons.LABS}
+    for _name, _desc, lab_keys in learn.OWASP:
+        for key in lab_keys:
+            assert key in keys, f"OWASP references unknown lab: {key}"

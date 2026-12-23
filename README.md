@@ -36,8 +36,15 @@ macOS와 Linux에서는 `py` 대신 `python3`, `.venv\Scripts\python` 대신 `.v
 | 경로 조작: 숨은 파일 읽기 | 중급 | `../secret/config.txt` |
 | CSRF: 나도 모르게 이메일 바뀌기 | 중급 | 공격자 사이트의 숨은 폼 |
 | SQL 인젝션: 다른 표 데이터 빼내기(UNION) | 고급 | `' UNION SELECT ... --` |
+| 명령어 주입(시뮬레이션) | 고급 | `127.0.0.1; whoami` |
+| SSRF(시뮬레이션) | 고급 | `http://169.254.169.254/secret` |
+| 권한 상승(mass assignment) | 중급 | 요청에 `role=admin` 추가 |
+| 추측 가능한 세션 토큰 | 중급 | 세션 번호 ±1 조회 |
+| 파일 업로드 취약점 | 중급 | `.html`에 `<script>` 넣어 업로드 |
+| 클릭재킹 | 초급 | 시연 페이지에서 iframe 비교 |
 
-- **취약점 점검:** 첫 페이지의 "취약점 점검"에서 사이트 주소를 넣으면 반사형 XSS, SQL 인젝션 흔적, 빠진 보안 헤더 등을 검사하고 고치는 방법을 보여 줍니다. 내 컴퓨터(127.0.0.1)의 주소만 검사합니다.
+- **취약점 점검:** 첫 페이지의 "취약점 점검"에서 사이트 주소를 넣으면 반사형 XSS, SQL 인젝션 흔적, 빠진 보안 헤더(CSP·X-Frame-Options 등), 쿠키 설정, 오픈 리다이렉트, CSRF 토큰 유무를 검사하고 고치는 방법을 보여 줍니다. "전체 점검"으로 모든 실습 페이지를 한 번에 검사하고, 결과를 텍스트 보고서로 내려받을 수 있습니다. 내 컴퓨터(127.0.0.1)의 주소만 검사합니다.
+- **학습 자료:** 용어 사전, OWASP Top 10(2021)과 실습 연결, 공격 치트시트 페이지가 있습니다.
 - **Wireshark 튜토리얼:** "Wireshark로 패킷 분석하기" 페이지에서 화면 구성, 표시 필터, Follow Stream, TCP 핸드셰이크, HTTP/HTTPS 비교, 공격 요청 찾기를 단계별로 다룹니다. Wireshark만 설치하면 바로 따라 할 수 있도록 연습용 캡처 파일 [`lab/captures/sample-login.pcap`](lab/captures/sample-login.pcap)을 함께 제공합니다(가짜 패킷). HTTPS로 켜려면 `.venv\Scripts\python -m lab --https`를 실행하고 <https://127.0.0.1:5443>을 엽니다.
 
 연습용 캡처 파일은 [`tools/make_sample_capture.py`](tools/make_sample_capture.py)로 다시 만들 수 있습니다(실제 네트워크를 건드리지 않고 가짜 패킷을 조립). 이 스크립트는 `scapy`가 필요하며, [`requirements-dev.txt`](requirements-dev.txt)에 들어 있습니다.

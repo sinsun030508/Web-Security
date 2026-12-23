@@ -33,3 +33,6 @@ input[type=checkbox] { display: inline; width: auto; margin: 0 .4rem 0 0; }
 .sev-중간 { background: #8f5200; }
 .sev-낮음 { background: #4a5a70; }
 .error { color: #b3261e; }
+
+.glossary dt { font-weight: 600; margin-top: .8rem; }
+.glossary dd { margin: .2rem 0 0; color: #30404f; }
