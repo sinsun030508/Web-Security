@@ -463,6 +463,12 @@ def test_index_shows_owasp_tags(client):
     assert html.count('class="owasp"') == len(lessons.LABS)
 
 
+def test_index_card_summary_renders_code(client):
+    # 요약의 백틱(`)이 글자가 아니라 코드로 보여야 한다 (XXE 카드)
+    html = client.get("/").text
+    assert "<code>&lt;!ENTITY" in html
+
+
 def test_index_groups_labs_by_level(client):
     # 첫 화면은 심화 편과 같은 카드 디자인으로, 난이도별로 묶여 나와야 한다
     from lab import lessons

@@ -32,7 +32,7 @@
     {% for lab in labs if lab.level == lvl %}
     <div class="card">
       <h3>{{ lab.title }}{% if lab.key in missions.solved %} <span class="badge safe">해결</span>{% endif %}</h3>
-      <p>{{ lab.summary }}</p>
+      <p>{{ lab.summary|note }}</p>
       {% if owasp_tags.get(lab.key) %}<p class="card-note">OWASP <span class="owasp">{{ owasp_tags[lab.key] }}</span></p>{% endif %}
       <p class="lab-actions">
         <a class="lab-cta" href="/vulnerable/{{ lab.key }}">도전하기</a>
