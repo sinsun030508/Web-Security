@@ -52,7 +52,7 @@ td a { white-space: nowrap; }
 
 .tool-form { display: flex; gap: .5rem; flex-wrap: wrap; align-items: end; margin: 1rem 0; }
 .tool-form label { display: block; font-size: .85rem; color: #55606e; margin-bottom: .2rem; }
-.tool-form input[type=text] { flex: 1 1 22rem; }
+.tool-form input[type=text] { flex: 1 1 22rem; margin: 0; }
 .tool-result td.mono, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; word-break: break-all; }
 .tool-result td:first-child { white-space: nowrap; color: #30404f; }
 .note-small { font-size: .82rem; color: #55606e; }

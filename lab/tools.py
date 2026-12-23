@@ -23,6 +23,11 @@ def transform(text: str) -> list[tuple[str, str]]:
         rows.append(("URL 디코딩", urllib.parse.unquote(text)))
     except Exception:
         rows.append(("URL 디코딩", "(디코딩 실패)"))
+    # 폼으로 보낸 값은 공백이 +로 바뀌므로, +도 공백으로 되돌려 준다(패킷에서 본 값 해석용).
+    try:
+        rows.append(("폼 디코딩(+는 공백)", urllib.parse.unquote_plus(text)))
+    except Exception:
+        rows.append(("폼 디코딩(+는 공백)", "(디코딩 실패)"))
 
     rows.append(("Base64 인코딩", base64.b64encode(raw).decode("ascii")))
     try:
@@ -31,6 +36,13 @@ def transform(text: str) -> list[tuple[str, str]]:
         rows.append(("Base64 디코딩", decoded))
     except Exception:
         rows.append(("Base64 디코딩", "(올바른 Base64가 아님)"))
+    # JWT 토큰 조각은 끝의 =를 뺀 Base64URL이라 따로 디코딩해 준다.
+    try:
+        padded = text + "=" * (-len(text) % 4)
+        decoded_url = base64.urlsafe_b64decode(padded).decode("utf-8")
+        rows.append(("Base64URL 디코딩(JWT)", decoded_url))
+    except Exception:
+        rows.append(("Base64URL 디코딩(JWT)", "(올바른 Base64URL이 아님)"))
 
     rows.append(("HTML 엔티티 인코딩", html.escape(text, quote=True)))
     rows.append(("HTML 엔티티 디코딩", html.unescape(text)))

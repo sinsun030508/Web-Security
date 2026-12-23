@@ -471,6 +471,10 @@ def test_payload_tools_transform():
     assert base64.b64decode(rows["Base64 인코딩"]).decode() == "<script>"
     # 같은 입력은 늘 같은 해시
     assert rows["해시 sha256"] == transform("<script>")[-1][1]
+    # 폼 디코딩: +는 공백으로
+    assert dict(transform("admin%27+--"))["폼 디코딩(+는 공백)"] == "admin' --"
+    # Base64URL 디코딩: JWT payload 조각(= 패딩 없음)도 읽힌다
+    assert dict(transform("eyJyb2xlIjoiYWRtaW4ifQ"))["Base64URL 디코딩(JWT)"] == '{"role":"admin"}'
 
 
 def test_payload_tools_page_and_roundtrip(client):
