@@ -13,7 +13,7 @@ from markupsafe import Markup, escape
 
 from lab import lessons
 
-HOST_RE = re.compile(r"^[A-Za-z0-9.-]+$")
+HOST_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.-]*$")
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".gif", ".webp"}
 IMAGE_MAGIC = (b"\x89PNG", b"\xff\xd8\xff", b"GIF8", b"RIFF")
 
@@ -27,6 +27,7 @@ INTERNAL_PAGES = {
 EXTERNAL_PAGES = {
     "https://example.com/logo.png": "[이미지 데이터 42KB] (연습용 가짜 응답)",
     "https://example.com/": "<h1>Example</h1> (연습용 가짜 응답)",
+    "https://example.com": "<h1>Example</h1> (연습용 가짜 응답)",
 }
 
 

@@ -10,8 +10,8 @@ import re
 
 from flask import abort, render_template, request
 from markupsafe import escape
+from werkzeug.security import check_password_hash
 
-from . import lessons
 from .more_labs2 import (fake_ping, fake_shell, fetch_internal, is_public_http_url,
                          is_valid_host)
 
@@ -51,8 +51,13 @@ DEMO_META = {
 def register(app, query):
     def run_demo(key, payload):
         """payload를 취약한 버전과 안전한 버전에 각각 넣어 결과를 비교한다.
-        실제 셸·네트워크·디스크는 쓰지 않는다(실습과 같은 안전한 시뮬레이션)."""
+        실제 셸·네트워크·디스크는 쓰지 않는다(실습과 같은 안전한 시뮬레이션).
+        데모는 아이디(또는 호스트·주소)만 받고 비밀번호는 빈 값으로 둔다."""
+        if not payload.strip():
+            return {"empty": True}
+
         if key == "sqli":
+            # 취약: 입력을 SQL에 그대로 이어 붙인다(비밀번호는 빈 값).
             sql_v = ("SELECT username FROM users_plain "
                      f"WHERE username = '{payload}' AND password = ''")
             try:
@@ -60,14 +65,20 @@ def register(app, query):
                 vuln = f"로그인 성공 → {rows[0]['username']}" if rows else "로그인 실패"
             except Exception as exc:  # noqa: BLE001 (DB 오류를 그대로 보여 주는 것이 취약점)
                 vuln = f"DB 오류: {exc}"
-            rows = query("SELECT username FROM users_hashed WHERE username = ?", (payload,))
-            safe = f"로그인 성공 → {rows[0]['username']}" if rows else "로그인 실패 (입력이 '값'으로만 처리됨)"
+            # 안전: 아이디는 값으로만 조회하고, 비밀번호(빈 값)를 반드시 확인한다 → 항상 실패.
+            rows = query("SELECT username, password_hash FROM users_hashed WHERE username = ?",
+                         (payload,))
+            if rows and check_password_hash(rows[0]["password_hash"], ""):
+                safe = f"로그인 성공 → {rows[0]['username']}"
+            else:
+                safe = "로그인 실패 (아이디가 있어도 비밀번호를 확인하므로)"
             return {"code_label": "만들어진 SQL", "code": sql_v, "vuln": vuln, "safe": safe}
 
         if key == "xss":
             vuln_src = f'<div>검색어: {payload}</div>'
             safe_src = f'<div>검색어: {escape(payload)}</div>'
-            danger = bool(re.search(r"<script|<[a-z][^>]*\son\w+\s*=|javascript:", payload, re.I))
+            # 태그 안의 이벤트 핸들러(onload 등, 앞이 공백이나 /)나 <script> 를 위험으로 본다.
+            danger = bool(re.search(r"<script\b|<[a-z][^>]*[\s/]on\w+\s*=", payload, re.I))
             vuln = vuln_src + ("\n⚠ 취약한 버전은 이 HTML을 그대로 보내 브라우저에서 실행됩니다." if danger else "")
             safe = safe_src + "\n→ 안전한 버전은 글자로 이스케이프해 실행되지 않습니다."
             return {"code_label": "서버가 보내는 HTML", "code": None, "vuln": vuln, "safe": safe}

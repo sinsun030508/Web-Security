@@ -693,6 +693,41 @@ def test_deep_demo_requires_csrf(client):
     assert client.post("/deep/sqli", data={"payload": "x"}).status_code == 400
 
 
+def test_deep_demo_sqli_safe_fails_for_known_user(client):
+    # 안전한 쪽은 아이디가 있어도 비밀번호를 확인하므로 실패해야 한다
+    tok = _csrf(client)
+    for name in ("alice", "admin"):
+        r = client.post("/deep/sqli", data={"payload": name, "csrf_token": tok}).text
+        assert "로그인 실패" in r.split("안전</span> 결과")[1][:200]
+
+
+def test_deep_demo_cmdi_safe_rejects_dash(client):
+    # 안전한 쪽은 -로 시작하는 값을 형식 검증으로 거부해야 한다(옵션 주입 방지)
+    tok = _csrf(client)
+    r = client.post("/deep/cmdi", data={"payload": "-f", "csrf_token": tok}).text
+    assert "올바르지 않" in r.split("안전</span> 결과")[1][:150]
+
+
+def test_valid_host_rejects_leading_dash():
+    from lab.more_labs2 import is_valid_host
+    assert is_valid_host("127.0.0.1") and is_valid_host("example.com")
+    assert not is_valid_host("-f") and not is_valid_host("-rf")
+
+
+def test_deep_demo_xss_warns_accurately(client):
+    tok = _csrf(client)
+    danger = client.post("/deep/xss", data={"payload": "<svg/onload=alert(1)>", "csrf_token": tok}).text
+    assert "실행됩니다" in danger.split("취약</span> 결과")[1][:200]
+    plain = client.post("/deep/xss", data={"payload": "javascript: 배우기", "csrf_token": tok}).text
+    assert "실행됩니다" not in plain.split("취약</span> 결과")[1][:200]
+
+
+def test_deep_demo_empty_prompts(client):
+    tok = _csrf(client)
+    r = client.post("/deep/cmdi", data={"payload": "  ", "csrf_token": tok}).text
+    assert "값을 넣고" in r
+
+
 def test_index_links_deep(client):
     assert "/deep" in client.get("/").text
 

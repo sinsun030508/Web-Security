@@ -1,7 +1,7 @@
 {% from "csrf.html" import csrf_field with context %}
 {# 페이지를 떠나지 않고 바로 공격을 넣어 취약/안전 결과를 비교하는 인라인 데모 #}
-<div class="demo">
-  <form method="post" class="demo-form">
+<div class="demo" id="demo">
+  <form method="post" action="#demo" class="demo-form">
     {{ csrf_field() }}
     <label for="payload">{{ demo.label }}</label>
     <input id="payload" name="payload" value="{{ demo.payload or '' }}"
@@ -12,7 +12,9 @@
     </p>
   </form>
 
-  {% if demo.result %}
+  {% if demo.result and demo.result.empty %}
+  <p class="demo-out card-note">값을 넣고 '공격 넣어 보기'를 눌러 주세요.</p>
+  {% elif demo.result %}
   <div class="demo-out">
     {% if demo.result.code %}
     <p class="demo-code-label">{{ demo.result.code_label }}</p>
