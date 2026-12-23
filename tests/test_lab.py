@@ -265,6 +265,7 @@ def test_scanner_report_download(live_server):
         assert resp.headers.get("Content-Disposition", "").endswith("scan-report.txt")
         body = resp.read().decode("utf-8")
     assert "취약점 점검 보고서" in body and "반사형 XSS" in body
+    assert "POST로 보내는 폼의 입력값은 검사하지 않으므로" in body  # 보고서에도 한계 안내
 
 
 def test_scanner_detects_open_redirect_and_csrf(live_server):

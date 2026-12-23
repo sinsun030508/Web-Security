@@ -139,7 +139,13 @@ def report_text(url, status, findings):
                   f"    문제: {f['problem']}", f"    고치기: {f['fix']}", ""]
     if not findings:
         lines.append("검사한 항목에서는 문제를 찾지 못했습니다.")
-    lines.append("주의: 교육용 간단 점검입니다. 허락받은 사이트에서만 사용하세요.")
+    lines += [
+        "",
+        "참고: 이 점검은 주소(GET)로 값을 넣어 보고 응답 헤더·쿠키·CSRF 토큰 유무를 봅니다.",
+        "로그인처럼 POST로 보내는 폼의 입력값은 검사하지 않으므로, 문제 0개여도 POST로만",
+        "생기는 취약점은 없다고 단정할 수 없습니다.",
+        "주의: 교육용 간단 점검입니다. 허락받은 사이트에서만 사용하세요.",
+    ]
     return "\n".join(lines)
 
 
