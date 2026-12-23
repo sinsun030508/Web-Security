@@ -2,10 +2,18 @@
 
 실습이 '해 보는' 곳이라면, 여기는 한 공격을 처음부터 끝까지 '이해하는' 곳이다.
 동작 원리, 공격 유형, 단계별 예시, 실제 피해, 방어를 디자인된 페이지로 보여 준다.
-각 심화 페이지는 관련 실습으로 연결된다.
+각 심화 페이지는 관련 실습으로 연결되고, 일부 편은 페이지 안에서 바로 공격을 넣어
+취약한 버전과 안전한 버전의 결과를 비교해 볼 수 있다(인라인 데모).
 """
 
-from flask import abort, render_template
+import re
+
+from flask import abort, render_template, request
+from markupsafe import escape
+
+from . import lessons
+from .more_labs2 import (fake_ping, fake_shell, fetch_internal, is_public_http_url,
+                         is_valid_host)
 
 # key -> (제목, 한 줄 설명, 심각도, OWASP, 템플릿). 첫 페이지 카드와 /deep 목록에 쓰인다.
 TOPICS = {
@@ -27,18 +35,79 @@ TOPICS = {
                "높음", "A03", "deep_upload.html"),
 }
 
+# 인라인 데모가 있는 편과, 입력칸 안내 문구.
+DEMO_META = {
+    "sqli": {"label": "로그인 아이디 칸에 넣어 볼 값", "placeholder": "' OR '1'='1' --",
+             "example": "' OR '1'='1' --", "lab": "login", "lab_title": "SQL 인젝션 실습"},
+    "xss": {"label": "검색어로 넣어 볼 값", "placeholder": "<script>alert(1)</script>",
+            "example": "<script>alert(1)</script>", "lab": "search", "lab_title": "반사형 XSS 실습"},
+    "cmdi": {"label": "호스트 칸에 넣어 볼 값", "placeholder": "127.0.0.1; cat /etc/passwd",
+             "example": "127.0.0.1; cat /etc/passwd", "lab": "cmdinj", "lab_title": "명령어 주입 실습"},
+    "ssrf": {"label": "가져올 주소로 넣어 볼 값", "placeholder": "http://169.254.169.254/secret",
+             "example": "http://169.254.169.254/secret", "lab": "ssrf", "lab_title": "SSRF 실습"},
+}
 
-def register(app):
+
+def register(app, query):
+    def run_demo(key, payload):
+        """payload를 취약한 버전과 안전한 버전에 각각 넣어 결과를 비교한다.
+        실제 셸·네트워크·디스크는 쓰지 않는다(실습과 같은 안전한 시뮬레이션)."""
+        if key == "sqli":
+            sql_v = ("SELECT username FROM users_plain "
+                     f"WHERE username = '{payload}' AND password = ''")
+            try:
+                rows = query(sql_v)
+                vuln = f"로그인 성공 → {rows[0]['username']}" if rows else "로그인 실패"
+            except Exception as exc:  # noqa: BLE001 (DB 오류를 그대로 보여 주는 것이 취약점)
+                vuln = f"DB 오류: {exc}"
+            rows = query("SELECT username FROM users_hashed WHERE username = ?", (payload,))
+            safe = f"로그인 성공 → {rows[0]['username']}" if rows else "로그인 실패 (입력이 '값'으로만 처리됨)"
+            return {"code_label": "만들어진 SQL", "code": sql_v, "vuln": vuln, "safe": safe}
+
+        if key == "xss":
+            vuln_src = f'<div>검색어: {payload}</div>'
+            safe_src = f'<div>검색어: {escape(payload)}</div>'
+            danger = bool(re.search(r"<script|<[a-z][^>]*\son\w+\s*=|javascript:", payload, re.I))
+            vuln = vuln_src + ("\n⚠ 취약한 버전은 이 HTML을 그대로 보내 브라우저에서 실행됩니다." if danger else "")
+            safe = safe_src + "\n→ 안전한 버전은 글자로 이스케이프해 실행되지 않습니다."
+            return {"code_label": "서버가 보내는 HTML", "code": None, "vuln": vuln, "safe": safe}
+
+        if key == "cmdi":
+            command = f"ping -c 1 {payload}"
+            vuln = fake_shell(command)
+            if is_valid_host(payload):
+                safe = fake_ping(payload)
+            else:
+                safe = "호스트 이름 형식이 올바르지 않습니다. (거부)"
+            return {"code_label": "만들어진 명령", "code": command, "vuln": vuln, "safe": safe}
+
+        if key == "ssrf":
+            vuln = fetch_internal(payload)
+            if is_public_http_url(payload):
+                safe = fetch_internal(payload)
+            else:
+                safe = "허용되지 않은 주소입니다. 외부 공개 주소만 가져올 수 있습니다. (거부)"
+            return {"code_label": None, "code": None, "vuln": vuln, "safe": safe}
+
+        return None
+
     @app.get("/deep")
     def deep_index():
         topics = [(key, *meta) for key, meta in TOPICS.items()]
         return render_template("deep_index.html", topics=topics)
 
-    @app.get("/deep/<key>")
+    @app.route("/deep/<key>", methods=["GET", "POST"])
     def deep_topic(key):
         meta = TOPICS.get(key)
         if not meta:
             abort(404)
         title, summary, severity, owasp, template = meta
+        demo = None
+        if key in DEMO_META:
+            demo = {"key": key, **DEMO_META[key]}
+            if request.method == "POST":
+                payload = request.form.get("payload", "")
+                demo["payload"] = payload
+                demo["result"] = run_demo(key, payload)
         return render_template(template, title=title, summary=summary,
-                               severity=severity, owasp=owasp, key=key)
+                               severity=severity, owasp=owasp, key=key, demo=demo)

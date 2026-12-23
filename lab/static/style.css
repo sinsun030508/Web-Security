@@ -154,3 +154,15 @@ td a { white-space: nowrap; }
 .reset-zone summary { color: var(--muted); font-size: .9rem; cursor: pointer; }
 .reset-zone .reset-form { margin-top: .6rem; }
 .reset-zone button { font-size: .85rem; color: var(--danger); background: #fff; border: 1px solid var(--danger); border-radius: 8px; padding: .4rem .8rem; }
+/* 심화 편 인라인 데모 */
+.demo { border: 1px solid var(--line); border-radius: 12px; padding: 1rem 1.1rem; background: #fafbfd; margin-top: 1rem; }
+.demo label { display: block; font-weight: 600; font-size: .9rem; margin-bottom: .3rem; }
+.demo input { font-family: ui-monospace, Menlo, Consolas, monospace; }
+.demo-actions { display: flex; align-items: center; gap: .8rem; flex-wrap: wrap; margin: 0; }
+.demo-actions button { background: var(--accent); color: #fff; border: none; border-radius: 8px; padding: .5rem 1rem; font-weight: 600; cursor: pointer; }
+.demo-actions button:hover { background: #372fb5; }
+.demo-hint { font-size: .82rem; color: var(--muted); }
+.demo-out { margin-top: 1rem; }
+.demo-code-label { margin: 0 0 .3rem; font-size: .82rem; color: var(--muted); }
+.demo-out .compare { margin-top: .8rem; }
+.demo-out .panel pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }

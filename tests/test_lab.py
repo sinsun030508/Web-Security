@@ -652,6 +652,47 @@ def test_deep_unknown_topic_404(client):
     assert client.get("/deep/nope").status_code == 404
 
 
+def _csrf(client, path="/deep/sqli"):
+    return re.search(r'name="csrf_token" value="([0-9a-f]+)"', client.get(path).text).group(1)
+
+
+def test_deep_inline_demo_compares_vulnerable_and_safe(client):
+    # 네 편(sqli/xss/cmdi/ssrf)에 페이지 안 공격 테스트 칸이 있어야 한다
+    tok = _csrf(client)
+    cases = {
+        "sqli": "' OR '1'='1' --",
+        "xss": "<script>alert(1)</script>",
+        "cmdi": "127.0.0.1; cat /etc/passwd",
+        "ssrf": "http://169.254.169.254/secret",
+    }
+    for key, payload in cases.items():
+        assert 'name="payload"' in client.get(f"/deep/{key}").text  # 입력칸 존재
+        r = client.post(f"/deep/{key}", data={"payload": payload, "csrf_token": tok})
+        assert r.status_code == 200
+        assert "취약</span> 결과" in r.text and "안전</span> 결과" in r.text
+
+
+def test_deep_demo_sqli_bypass_only_on_vulnerable(client):
+    tok = _csrf(client)
+    r = client.post("/deep/sqli", data={"payload": "' OR '1'='1' --", "csrf_token": tok}).text
+    vuln = r.split("취약</span> 결과")[1][:200]
+    safe = r.split("안전</span> 결과")[1][:200]
+    assert "로그인 성공" in vuln          # 취약: 우회 성공
+    assert "로그인 실패" in safe          # 안전: 값으로만 처리돼 실패
+
+
+def test_deep_demo_cmdi_runs_only_on_vulnerable(client):
+    tok = _csrf(client)
+    r = client.post("/deep/cmdi", data={"payload": "127.0.0.1; cat /etc/passwd", "csrf_token": tok}).text
+    assert "root:x:0:0" in r.split("취약</span> 결과")[1][:300]  # 취약: 뒤 명령 실행
+    assert "거부" in r.split("안전</span> 결과")[1][:200]        # 안전: 형식 거부
+
+
+def test_deep_demo_requires_csrf(client):
+    # 데모 제출은 /vulnerable/ 가 아니므로 CSRF 토큰이 필요하다
+    assert client.post("/deep/sqli", data={"payload": "x"}).status_code == 400
+
+
 def test_index_links_deep(client):
     assert "/deep" in client.get("/").text
 

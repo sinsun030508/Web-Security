@@ -234,7 +234,7 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
     detect.register(app)
     tools.register(app)
     quiz.register(app)
-    deep.register(app)
+    deep.register(app, query)
 
     @app.after_request
     def security_headers(response):

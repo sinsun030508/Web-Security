@@ -105,6 +105,12 @@ db.execute(sql)</pre>
 </section>
 
 <section>
+  <h2>여기서 바로 넣어 보기</h2>
+  <p>페이지를 떠나지 않고 입력값을 넣어, 취약한 버전과 안전한 버전의 결과를 바로 비교해 보세요.</p>
+  {% if demo %}{% include "_deep_demo.html" %}{% endif %}
+</section>
+
+<section>
   <h2>직접 해 보기</h2>
   <p>원리를 읽었으면 실습에서 직접 성공시켜 보세요. 취약한 버전에서 뚫은 뒤, 안전한 버전에서 왜 막히는지 코드로 확인합니다.</p>
   <a class="lab-cta" href="/vulnerable/login">로그인 뚫기</a>

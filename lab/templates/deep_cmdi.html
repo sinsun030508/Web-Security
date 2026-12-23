@@ -102,6 +102,12 @@
 </section>
 
 <section>
+  <h2>여기서 바로 넣어 보기</h2>
+  <p>페이지를 떠나지 않고 호스트 값을 넣어, 취약한 버전과 안전한 버전의 결과를 바로 비교해 보세요.</p>
+  {% if demo %}{% include "_deep_demo.html" %}{% endif %}
+</section>
+
+<section>
   <h2>직접 해 보기</h2>
   <p>안전한 버전이 특수 글자를 어떻게 무력화하는지 코드로 확인해 보세요. (실습은 가짜 셸로 안전하게 시뮬레이션합니다.)</p>
   <a class="lab-cta" href="/vulnerable/cmdinj">명령어 주입 실습</a>
