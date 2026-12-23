@@ -82,10 +82,11 @@ def register(app, query, missions):
                 note = "토큰 서명이 올바르지 않습니다. 거부합니다."
                 role = "anonymous"
             else:
-                role = read_payload(token).get("role", "user")
+                payload = read_payload(token)
+                role = payload.get("role", "user") if isinstance(payload, dict) else "user"
                 if not safe and role == "admin" and not valid_signature(token):
                     missions.solve("jwt")
-        except (ValueError, KeyError):
+        except Exception:  # 잘못된 토큰(형식·인코딩 오류 등)에 500 대신 거부로 처리
             note = "토큰 형식이 올바르지 않습니다."
             role = "anonymous"
         forged = make_token({"user": "alice", "role": request.args.get("forge_role", "admin")},
@@ -103,7 +104,7 @@ def register(app, query, missions):
         if not xml and request.args.get("example"):
             xml = EXAMPLE_XML
         name = None
-        if xml:
+        if xml and request.method == "POST":
             if safe:
                 name = read_name_safely(xml)
             else:

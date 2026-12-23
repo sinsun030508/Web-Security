@@ -45,3 +45,5 @@ td a { white-space: nowrap; }
   .code { font-size: .78rem; }
   td code { overflow-wrap: anywhere; word-break: break-all; }
 }
+
+.reset-form { margin: -.5rem 0 1rem; }

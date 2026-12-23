@@ -4,7 +4,7 @@
 <h1>웹 보안 실습 사이트</h1>
 <p>취약한 버전에서 공격을 성공시킨 뒤, 안전한 버전에서는 왜 막히는지 코드로 확인해 보세요.</p>
 <h2>도전 과제 <span class="count">{{ labs|length }}개 중 {{ missions.solved|length }}개 해결</span></h2>
-{% if missions.solved %}<form method="post" action="{{ url_for('reset_progress') }}" style="margin:-.5rem 0 1rem">{{ csrf_field() }}<button>해결 기록 지우기</button></form>{% endif %}
+{% if missions.solved %}<form method="post" action="{{ url_for('reset_progress') }}" class="reset-form">{{ csrf_field() }}<button>해결 기록 지우기</button></form>{% endif %}
 <table class="labs">
   <tr><th>실습</th><th>난이도</th><th>취약한 버전</th><th>안전한 버전</th></tr>
   {% for lab in labs %}

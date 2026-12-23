@@ -424,3 +424,16 @@ def test_xxe_reads_secret_only_on_vulnerable(client):
 def test_jwt_bad_token_does_not_crash(client):
     assert client.get("/vulnerable/jwt", query_string={"token": "garbage"}).status_code == 200
     assert client.get("/safe/jwt", query_string={"token": "a.b"}).status_code == 200
+
+
+def test_xxe_example_prefill_does_not_solve(client):
+    # GET ?example=1 은 채우기만 하고 처리/해결하지 않아야 한다.
+    page = client.get("/vulnerable/xxe", query_string={"example": "1"}).text
+    assert "읽은 이름:" not in page  # 아직 '읽기'를 누르지 않았으므로 결과 없음
+    assert not _lab_solved(client, "xxe")
+
+
+def test_jwt_malformed_tokens_do_not_crash(client):
+    for tok in ["a.W10.c", "a.b.한글", "x.y.z", "...", "onlyonepart"]:
+        assert client.get("/vulnerable/jwt", query_string={"token": tok}).status_code == 200
+        assert client.get("/safe/jwt", query_string={"token": tok}).status_code == 200
