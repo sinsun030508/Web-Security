@@ -1,6 +1,6 @@
 # 웹 보안 실습 사이트
 
-SQL 인젝션, XSS, 필터 우회를 내 컴퓨터에서 안전하게 연습하는 사이트입니다. 기능마다 취약한 버전과 고친 버전이 있고, 페이지마다 문제가 되는 코드와 해설, 고친 코드를 함께 보여 줍니다.
+여러 가지 웹 공격을 내 컴퓨터에서 안전하게 연습하는 사이트입니다. 실습마다 취약한 버전과 고친 버전이 있고, 페이지마다 도전 과제, 힌트, 문제가 되는 코드와 해설, 고친 코드를 함께 보여 줍니다. 사이트 주소를 넣으면 취약점을 찾아 주는 점검 기능도 있습니다.
 
 > 일부러 취약하게 만든 코드입니다. 인터넷에 공개된 서버에 올리지 마세요. 여기서 배운 공격은 본인 소유이거나 허락받은 사이트에서만 시험하세요.
 
@@ -18,18 +18,31 @@ py -m venv .venv
 
 macOS와 Linux에서는 `py` 대신 `python3`, `.venv\Scripts\python` 대신 `.venv/bin/python`을 씁니다.
 
-## 실습 내용
+## 실습 목록
 
-| 주제 | 넣어 볼 입력 | 취약한 이유 | 고친 방법 |
-| --- | --- | --- | --- |
-| SQL 인젝션 (로그인) | 아이디에 `admin' --` | 입력값을 SQL에 이어 붙임 | `?` 파라미터 사용, 비밀번호 해시 저장 |
-| 반사형 XSS (검색) | `<img src=x onerror=alert(1)>` | 입력값을 HTML로 출력 | 자동 이스케이프, CSP |
-| 저장형 XSS (게시판) | `<img src=x onerror=alert(1)>` | 저장된 글을 HTML로 출력 | 자동 이스케이프, CSP |
-| 필터 우회 (상품 조회) | `' OR 1=1 --`를 GET과 POST로 각각 전송 | 필터가 GET 값만 검사함 | `?` 파라미터 사용 |
+첫 페이지에서 난이도와 해결 현황을 보고 고를 수 있습니다. 각 실습은 도전 과제를 성공시키면 "해결"로 표시됩니다.
 
-Wireshark 실습은 사이트의 "Wireshark로 HTTP와 HTTPS 비교하기" 페이지에 있습니다. HTTPS로 켜려면 `.venv\Scripts\python -m lab --https`를 실행하고 <https://127.0.0.1:5443>을 엽니다.
+| 실습 | 난이도 | 공격 |
+| --- | --- | --- |
+| SQL 인젝션: 로그인 뚫기 | 초급 | 아이디에 `admin' --` |
+| 반사형 XSS: 검색 | 초급 | `<img src=x onerror=alert(1)>` |
+| 저장형 XSS: 게시판 | 초급 | 글에 `<img src=x onerror=alert(1)>` |
+| 접근 제어: 남의 주문 보기(IDOR) | 초급 | 주문 번호를 `1002`로 바꾸기 |
+| 비밀번호 대입 | 초급 | 흔한 비밀번호 자동 대입 |
+| 가짜 링크(오픈 리다이렉트) | 초급 | `next`에 외부 주소 넣기 |
+| 필터 우회: GET과 POST | 중급 | `' OR 1=1 --`를 POST로 전송 |
+| XSS: 금지어 필터 뚫기 | 중급 | `<svg onload=alert(1)>` |
+| 쿠키 조작: 관리자 되기 | 중급 | 쿠키 `role`을 `admin`으로 |
+| 경로 조작: 숨은 파일 읽기 | 중급 | `../secret/config.txt` |
+| CSRF: 나도 모르게 이메일 바뀌기 | 중급 | 공격자 사이트의 숨은 폼 |
+| SQL 인젝션: 다른 표 데이터 빼내기(UNION) | 고급 | `' UNION SELECT ... --` |
 
-페이지에 나오는 해설은 [`lab/lessons.py`](lab/lessons.py)에, 코드는 [`lab/app.py`](lab/app.py)와 [`lab/templates`](lab/templates)에 있습니다.
+- **취약점 점검:** 첫 페이지의 "취약점 점검"에서 사이트 주소를 넣으면 반사형 XSS, SQL 인젝션 흔적, 빠진 보안 헤더 등을 검사하고 고치는 방법을 보여 줍니다. 내 컴퓨터(127.0.0.1)의 주소만 검사합니다.
+- **Wireshark:** "Wireshark로 HTTP와 HTTPS 비교하기" 페이지에 있습니다. HTTPS로 켜려면 `.venv\Scripts\python -m lab --https`를 실행하고 <https://127.0.0.1:5443>을 엽니다.
+
+페이지에 나오는 해설은 [`lab/lessons.py`](lab/lessons.py)에, 코드는 [`lab/app.py`](lab/app.py), [`lab/more_labs.py`](lab/more_labs.py), [`lab/scan_page.py`](lab/scan_page.py), [`lab/templates`](lab/templates)에 있습니다.
+
+> 모든 계정, 주문, 비밀 파일은 연습용 가짜 값입니다.
 
 ## 테스트
 
