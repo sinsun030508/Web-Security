@@ -746,6 +746,26 @@ def test_deep_demo_jwt_forge(client):
     assert "anonymous" in r.split("안전</span> 결과")[1][:200]
 
 
+def test_deep_demo_jwt_nonadmin_not_privileged(client):
+    # admin이 아니면 '위조 성공'(권한 획득)이 아니라 '받아들임'으로만 표시
+    tok = _csrf(client)
+    r = client.post("/deep/jwt", data={"payload": "editor", "csrf_token": tok}).text
+    assert "위조 성공" not in r.split("취약</span> 결과")[1][:200]
+
+
+def test_deep_demo_xss_catches_js_url(client):
+    # src/href의 javascript: 도 위험으로 잡아야 한다
+    tok = _csrf(client)
+    for p in ("<iframe src=javascript:alert(1)>", '<a href="javascript:alert(1)">x</a>'):
+        r = client.post("/deep/xss", data={"payload": p, "csrf_token": tok}).text
+        assert "실행됩니다" in r.split("취약</span> 결과")[1][:200]
+
+
+def test_valid_host_rejects_trailing_newline():
+    from lab.more_labs2 import is_valid_host
+    assert not is_valid_host("127.0.0.1\n")
+
+
 def test_index_links_deep(client):
     assert "/deep" in client.get("/").text
 

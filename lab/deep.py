@@ -77,15 +77,22 @@ def register(app, query):
             if rows and check_password_hash(rows[0]["password_hash"], ""):
                 safe = f"로그인 성공 → {rows[0]['username']}"
             else:
-                safe = "로그인 실패 (아이디가 있어도 비밀번호를 확인하므로)"
+                safe = "로그인 실패 (입력을 '값'으로만 찾고, 비밀번호도 확인하므로)"
             return {"code_label": "만들어진 SQL", "code": sql_v, "vuln": vuln, "safe": safe}
 
         if key == "xss":
             vuln_src = f'<div>검색어: {payload}</div>'
             safe_src = f'<div>검색어: {escape(payload)}</div>'
-            # 태그 안의 이벤트 핸들러(onload 등, 앞이 공백이나 /)나 <script> 를 위험으로 본다.
-            danger = bool(re.search(r"<script\b|<[a-z][^>]*[\s/]on\w+\s*=", payload, re.I))
-            vuln = vuln_src + ("\n⚠ 취약한 버전은 이 HTML을 그대로 보내 브라우저에서 실행됩니다." if danger else "")
+            # <script>, 태그의 이벤트 핸들러(onload 등), src/href의 javascript: 를 위험으로 본다.
+            danger = bool(re.search(
+                r"<script\b"
+                r"|<[a-z][^>]*[\s/]on\w+\s*="
+                r"|<[a-z][^>]*(?:src|href)\s*=\s*[\"']?\s*javascript:",
+                payload, re.I))
+            if danger:
+                vuln = vuln_src + "\n⚠ 취약한 버전은 이 HTML을 그대로 보내 브라우저에서 실행됩니다."
+            else:
+                vuln = vuln_src + "\n(경고가 없어도, 다른 형태의 공격까지 안전하다는 뜻은 아닙니다.)"
             safe = safe_src + "\n→ 안전한 버전은 글자로 이스케이프해 실행되지 않습니다."
             return {"code_label": "서버가 보내는 HTML", "code": None, "vuln": vuln, "safe": safe}
 
@@ -127,9 +134,12 @@ def register(app, query):
             token = make_token({"user": "alice", "role": payload}, signature="forged")
             claimed = read_payload(token).get("role", "user")
             # 취약: 서명을 확인하지 않고 payload의 role을 그대로 믿는다.
-            vuln = f"받아들인 역할 → {claimed}" + ("  ⚠ 위조 성공" if not valid_signature(token) else "")
+            if claimed == "admin":
+                vuln = f"받아들인 역할 → {claimed}  ⚠ 위조 성공(관리자 권한 획득)"
+            else:
+                vuln = f"받아들인 역할 → {claimed}  (서명을 확인하지 않고 그대로 받아들임)"
             # 안전: 서명이 틀리면 거부한다.
-            safe = "역할 → anonymous (서명이 틀려 거부)" if not valid_signature(token) else f"역할 → {claimed}"
+            safe = "역할 → anonymous (서명이 틀려 거부)"
             return {"code_label": "만들어진 가짜 토큰", "code": token, "vuln": vuln, "safe": safe}
 
         return None

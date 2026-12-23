@@ -13,7 +13,7 @@ from markupsafe import Markup, escape
 
 from lab import lessons
 
-HOST_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.-]*$")
+HOST_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.-]*\Z")
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".gif", ".webp"}
 IMAGE_MAGIC = (b"\x89PNG", b"\xff\xd8\xff", b"GIF8", b"RIFF")
 
