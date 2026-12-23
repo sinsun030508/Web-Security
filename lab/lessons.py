@@ -814,11 +814,12 @@ JWT = Lesson(
     summary="토큰의 서명을 확인하지 않고 내용을 그대로 믿는 것이 문제입니다. 내용은 누구나 읽고 바꿀 수 있습니다.",
     vulnerable=Snippet(
         file=MORE4,
-        code='''role = read_payload(token).get("role", "user")
+        code='''payload = read_payload(token)
+role = payload.get("role", "user") if isinstance(payload, dict) else "user"
 if not safe and role == "admin" and not valid_signature(token):
     missions.solve("jwt")''',
         marks={
-            1: "**문제가 있는 곳입니다.** 서명을 확인하지 않고 토큰 내용에서 role을 읽습니다. 내용은 그냥 base64라 누구나 바꿀 수 있습니다.",
+            2: "**문제가 있는 곳입니다.** 서명을 확인하지 않고 토큰 내용에서 role을 읽습니다. 내용은 그냥 base64라 누구나 바꿀 수 있습니다.",
         },
     ),
     flow=[
