@@ -9,7 +9,7 @@
   <h1>{{ title }}</h1>
   <p>{{ summary }}</p>
   <div class="deep-chips">
-    <span class="chip sev">심각도 {{ severity }}</span>
+    <span class="chip sev {{ 'mid' if severity == '중간' else '' }}">심각도 {{ severity }}</span>
     <span class="chip owasp">OWASP {{ owasp }} 인젝션</span>
   </div>
 </div>

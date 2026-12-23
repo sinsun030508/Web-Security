@@ -9,7 +9,7 @@
   <h1>{{ title }}</h1>
   <p>{{ summary }}</p>
   <div class="deep-chips">
-    <span class="chip sev">심각도 {{ severity }}</span>
+    <span class="chip sev {{ 'mid' if severity == '중간' else '' }}">심각도 {{ severity }}</span>
     <span class="chip owasp">OWASP {{ owasp }} 접근 제어</span>
   </div>
 </div>
@@ -25,9 +25,13 @@
   <p>공격자가 만든 페이지에 이런 폼을 숨겨 두고, 피해자가 그 페이지를 열면 자동으로 제출되게 합니다.</p>
   <code class="sqlbox">&lt;form action="https://bank.example/email" method="POST"&gt;
   &lt;input name="email" value="<span class="inj">attacker@evil.test</span>"&gt;
-&lt;/form&gt; &lt;script&gt;form.submit()&lt;/script&gt;</code>
+&lt;/form&gt; &lt;script&gt;document.forms[0].submit()&lt;/script&gt;</code>
   <p>피해자는 이미 <code>bank.example</code> 에 로그인되어 있으므로, 브라우저가 <strong>세션 쿠키를 자동으로 붙여</strong> 보냅니다.
      서버는 "로그인된 사용자가 이메일을 바꿨다"고 믿고 처리합니다. 공격자는 비밀번호를 몰라도 됩니다.</p>
+  <div class="callout">
+    <p>요즘 브라우저는 <code>SameSite</code> 설정이 없는 쿠키를 기본 <code>Lax</code>로 다뤄, 다른 사이트에서 온 POST에는 대개 쿠키를 보내지 않습니다.
+       그만큼 고전적 CSRF는 줄었지만, 쿠키에 <code>SameSite=None</code>을 쓰거나 GET으로 상태를 바꾸는 경우는 여전히 위험하므로, 토큰 방어가 필요합니다.</p>
+  </div>
 </section>
 
 <section>
@@ -85,6 +89,9 @@
 &lt;/form&gt;</pre>
     </div>
   </div>
+  <p>토큰은 폼에 넣는 것만으로 끝이 아닙니다. <strong>서버가 세션에 저장한 값과 비교</strong>해 다를 때 거부해야 실제로 막힙니다.</p>
+  <code class="sqlbox">if request.form["csrf_token"] != session["csrf_token"]:
+    abort(400)   <span class="cmt"># 토큰이 다르면 요청 거부</span></code>
   <ul class="checklist">
     <li>값을 바꾸는 요청에 추측 불가능한 CSRF 토큰을 넣고 서버가 확인한다</li>
     <li>세션 쿠키에 <code>SameSite=Lax</code>(또는 Strict)를 설정한다</li>

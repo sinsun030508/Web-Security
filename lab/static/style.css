@@ -88,6 +88,7 @@ td a { white-space: nowrap; }
 .chip { display: inline-block; padding: .2rem .6rem; border-radius: 999px; font-size: .78rem; font-weight: 600;
         background: rgba(255,255,255,.15); color: #fff; }
 .chip.sev { background: var(--danger); }
+.chip.sev.mid { background: #b45309; }
 .chip.owasp { background: rgba(255,255,255,.22); }
 .deep section { margin: 2rem 0; }
 .deep h2 { font-size: 1.3rem; padding-bottom: .3rem; border-bottom: 2px solid var(--line); }
@@ -138,3 +139,5 @@ td a { white-space: nowrap; }
   background: linear-gradient(135deg, #1e293b, #334155); }
 .deep-banner a { color: #fff; text-decoration: none; font-weight: 600; }
 .deep-banner a:hover { text-decoration: underline; }
+.jwt-h { color: #7dd3fc; } .jwt-p { color: #86efac; } .jwt-s { color: #fcd34d; }
+.deep .jwt-legend { margin: .3rem 0 0; font-size: .85rem; display: flex; gap: 1rem; flex-wrap: wrap; }

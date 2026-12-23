@@ -634,3 +634,22 @@ def test_deep_unknown_topic_404(client):
 
 def test_index_links_deep(client):
     assert "/deep" in client.get("/").text
+
+
+def test_deep_pages_have_impact_section(client):
+    # 목록이 '실제 피해'를 모든 편에 안내하므로, 다섯 편 모두 그 섹션이 있어야 한다
+    for key in ("sqli", "xss", "csrf", "access", "jwt"):
+        assert "실제로 생기는 피해" in client.get(f"/deep/{key}").text
+
+
+def test_deep_csrf_details(client):
+    page = client.get("/deep/csrf").text
+    assert "document.forms[0].submit()" in page  # 동작하는 예시
+    assert "SameSite" in page                     # 요즘 브라우저 동작 설명
+    assert 'session["csrf_token"]' in page         # 서버 측 토큰 확인
+    assert "chip sev mid" in page or "sev mid" in page  # 중간 심각도 색 구분
+
+
+def test_deep_jwt_structure_colored(client):
+    page = client.get("/deep/jwt").text
+    assert "jwt-legend" in page and "서명" in page
