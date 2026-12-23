@@ -219,8 +219,17 @@ def create_app(https: bool = False) -> Flask:
 
     @app.after_request
     def security_headers(response):
+        # 클릭재킹 시연 페이지는 안쪽 창(iframe)을 보여 줘야 하므로 frame-src 'self'를 허용한다.
+        # 자기 자신은 남의 창에 들어가지 않도록 frame-ancestors 'none'은 유지한다.
+        if request.path == "/clickjack-demo":
+            response.headers["Content-Security-Policy"] = (
+                "default-src 'self'; style-src 'self' 'unsafe-inline'; "
+                "frame-src 'self'; frame-ancestors 'none'"
+            )
+            response.headers["X-Content-Type-Options"] = "nosniff"
+            response.headers["X-Frame-Options"] = "DENY"
         # 취약 페이지를 뺀 모든 페이지에, 이스케이프가 뚫려도 스크립트 실행을 막는 2차 방어선을 둔다.
-        if not request.path.startswith("/vulnerable/"):
+        elif not request.path.startswith("/vulnerable/"):
             response.headers["Content-Security-Policy"] = (
                 "default-src 'none'; style-src 'self'; form-action 'self'; "
                 "base-uri 'none'; frame-ancestors 'none'"
