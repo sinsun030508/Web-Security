@@ -18,6 +18,7 @@
 {% if status %}
 <h2>점검 결과: 문제 {{ findings|length }}개 <a class="level" href="{{ url_for('scanner', url=url, format='txt') }}">보고서 내려받기</a></h2>
 {% if not findings %}<p class="result">검사한 항목에서는 문제를 찾지 못했습니다.</p>{% endif %}
+<p class="hint">이 점검은 주소(GET)에 담긴 값과 응답 헤더만 봅니다. <strong>로그인처럼 POST로 보내는 폼의 입력값은 검사하지 않으므로</strong>, 문제가 0개여도 POST로만 생기는 취약점(예: 로그인 SQL 인젝션)은 없다고 단정할 수 없습니다. 각 실습의 "도전하기"로 직접 확인해 보세요.</p>
 {% for f in findings %}
 <div class="finding">
   <h3><span class="sev sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title }}</h3>

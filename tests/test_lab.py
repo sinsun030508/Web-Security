@@ -605,3 +605,9 @@ def test_scanner_new_header_checks(live_server):
     safe = client_get(f"{base}/scan", {"url": f"{base}/safe/role"})
     assert "Referrer-Policy 헤더 없음" not in safe
     assert "Permissions-Policy 헤더 없음" not in safe
+
+
+def test_scanner_notes_post_limitation(live_server):
+    base = live_server
+    page = client_get(f"{base}/scan", {"url": f"{base}/safe/login"})
+    assert "POST" in page and "검사하지 않으므로" in page
