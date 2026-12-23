@@ -778,10 +778,10 @@ PRICE = Lesson(
     summary="가격처럼 바뀌면 안 되는 값을 사용자가 보낸 요청에서 그대로 믿는 것이 문제입니다.",
     vulnerable=Snippet(
         file=MORE3,
-        code='''price = int(request.values.get("price", 0))
+        code='''price = to_int(request.values.get("price"), 0)
 total = price * quantity''',
         marks={
-            1: "**문제가 있는 곳입니다.** 가격을 사용자가 보낸 값에서 읽습니다. 사용자는 이 값을 마음대로 바꿀 수 있습니다.",
+            1: "**문제가 있는 곳입니다.** 가격을 사용자가 보낸 값에서 읽습니다(`to_int`는 숫자로 바꿀 뿐입니다). 사용자는 이 값을 마음대로 바꿀 수 있습니다.",
             2: "바뀐 가격으로 결제 금액을 계산합니다.",
         },
     ),
