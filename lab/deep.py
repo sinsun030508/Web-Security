@@ -12,12 +12,10 @@ from flask import abort, render_template, request
 from markupsafe import escape
 from werkzeug.security import check_password_hash
 
-from markupsafe import escape as _escape
-
 from .more_labs import CURRENT_USER, is_internal_path
 from .more_labs2 import (fake_ping, fake_shell, fetch_internal, is_public_http_url,
                          is_valid_host)
-from .more_labs3 import sandbox_env
+from .more_labs3 import sandbox_env, ssti_too_heavy
 from .more_labs4 import make_token, read_payload, valid_signature
 
 # key -> (제목, 한 줄 설명, 심각도, OWASP, 템플릿). 첫 페이지 카드와 /deep 목록에 쓰인다.
@@ -165,14 +163,21 @@ def register(app, query):
 
         if key == "ssti":
             # 취약: 입력을 템플릿으로 해석(샌드박스에서 안전하게 계산). 안전: 글자로만 표시.
+            # 화면 템플릿이 자동 이스케이프하므로 여기서 payload를 또 이스케이프하지 않는다.
+            safe = f"화면 표시 → {payload}  (식이 아니라 글자로만 보여 줌)"
+            if ssti_too_heavy(payload):
+                vuln = "입력이 너무 길거나 허용되지 않는 문법입니다({%, ** 또는 200자 초과 — 무거운 계산 방지)."
+                return {"code_label": None, "code": None, "vuln": vuln, "safe": safe}
             try:
                 result = sandbox_env.from_string(payload).render()
-                evaluated = result != payload
-                vuln = (f"계산 결과 → {result}"
-                        + ("  ⚠ 입력이 '식'으로 계산됨" if evaluated else "  (계산할 식이 없어 그대로)"))
+                if result == payload:
+                    vuln = f"계산 결과 → {result}  (계산할 식이 없어 그대로)"
+                elif result.strip() == "":
+                    vuln = "계산 결과 → (빈 값: 샌드박스가 막았거나 없는 이름)  ⚠ 입력이 '식'으로 계산됨"
+                else:
+                    vuln = f"계산 결과 → {result}  ⚠ 입력이 '식'으로 계산됨"
             except Exception as exc:  # noqa: BLE001
                 vuln = f"템플릿 오류: {exc}  ⚠ 입력이 템플릿으로 해석됨"
-            safe = f"화면 표시 → {_escape(payload)}  (식이 아니라 글자로만 보여 줌)"
             return {"code_label": None, "code": None, "vuln": vuln, "safe": safe}
 
         return None

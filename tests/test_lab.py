@@ -848,6 +848,33 @@ def test_deep_demo_redirect_blocks_external(client):
     assert "차단" not in r.split("안전</span> 결과")[1][:200]
 
 
+def test_deep_demo_ssti_evaluates_and_escapes(client):
+    tok = _csrf(client)
+    r = client.post("/deep/ssti", data={"payload": "{{ 7*7 }}", "csrf_token": tok}).text
+    assert "49" in r.split("취약</span> 결과")[1][:200]
+    # 안전 쪽은 두 번 이스케이프되지 않아야 한다
+    r = client.post("/deep/ssti", data={"payload": "<b>x</b>", "csrf_token": tok}).text
+    safe = r.split("안전</span> 결과")[1][:200]
+    assert "&lt;b&gt;" in safe and "&amp;lt;" not in safe
+
+
+def test_ssti_heavy_input_blocked():
+    from lab.more_labs3 import ssti_too_heavy
+    assert ssti_too_heavy("{% for i in range(99999) %}x{% endfor %}")
+    assert ssti_too_heavy("{{ 10**9 }}")
+    assert ssti_too_heavy("a" * 300)
+    assert not ssti_too_heavy("{{ 7*7 }}")
+
+
+def test_ssti_lab_blocks_heavy_loop(client):
+    # 실습도 무거운 반복문을 거른다(서버 멈춤 방지)
+    r = client.get("/vulnerable/ssti",
+                   query_string={"greeting": "{% for i in range(99999) %}x{% endfor %}"}).text
+    assert "허용되지 않" in r
+    # 정상 식은 그대로 계산
+    assert "49" in client.get("/vulnerable/ssti", query_string={"greeting": "{{7*7}}"}).text
+
+
 def test_index_links_deep(client):
     assert "/deep" in client.get("/").text
 

@@ -16,6 +16,15 @@ PRICES = {"노트북": 1200000, "키보드": 80000, "마우스": 30000}
 
 sandbox_env = SandboxedEnvironment()
 
+# 샌드박스는 위험한 '기능'은 막지만 '계산 시간'은 막지 않는다.
+# {% for %} 반복이나 ** 거듭제곱으로 아주 무거운 계산을 넣으면 서버가 느려질 수 있어,
+# 길이와 몇 가지 문법을 미리 거른다(실습·심화 데모 공용).
+SSTI_MAX_LEN = 200
+
+
+def ssti_too_heavy(expr: str) -> bool:
+    return len(expr) > SSTI_MAX_LEN or "{%" in expr or "**" in expr
+
 
 def to_int(value, default):
     """잘못된 값이 와도 500 오류 대신 기본값을 쓴다."""
@@ -58,6 +67,8 @@ def register(app, query, missions):
         if greeting:
             if safe:
                 rendered = escape(greeting)
+            elif ssti_too_heavy(greeting):
+                rendered = "입력이 너무 길거나 허용되지 않는 문법입니다({%, ** 또는 200자 초과 — 무거운 계산 방지)."
             else:
                 try:
                     template = sandbox_env.from_string(greeting)
