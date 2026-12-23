@@ -672,3 +672,9 @@ def test_cmdinj_fake_shell_handles_pipe():
     # 심화 편이 소개하는 | 도 가짜 셸에서 동작해야 한다
     from lab.more_labs2 import fake_shell
     assert "root" in fake_shell("ping x | cat /etc/passwd")
+
+
+def test_cmdinj_pipe_marks_solved(client):
+    # 파이프(|)로 공격해도 도전 과제가 해결로 기록돼야 한다
+    client.get("/vulnerable/cmdinj", query_string={"host": "127.0.0.1 | cat /etc/passwd"})
+    assert _lab_solved(client, "cmdinj")

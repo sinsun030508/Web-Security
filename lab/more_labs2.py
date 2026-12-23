@@ -101,7 +101,7 @@ def register(app, query, missions):
         elif host:
             command = f"ping -c 1 {host}"
             output = fake_shell(command)
-            if re.search(r";|&&|\|\|", host):
+            if re.search(r";|&&|\|", host):
                 missions.solve("cmdinj")
         return render_template(
             "cmdinj.html", safe=safe, host=host, output=output,
