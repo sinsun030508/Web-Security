@@ -617,10 +617,11 @@ def test_scanner_notes_post_limitation(live_server):
 def test_deep_index_and_topics(client):
     idx = client.get("/deep").text
     assert "공격 심화" in idx
-    for key in ("sqli", "xss", "csrf", "access", "jwt"):
+    for key in ("sqli", "xss", "csrf", "access", "jwt", "ssrf", "cmdi"):
         assert f"/deep/{key}" in idx
     for key, word in [("sqli", "자리표시자"), ("xss", "이스케이프"),
-                      ("csrf", "CSRF 토큰"), ("access", "소유자"), ("jwt", "서명")]:
+                      ("csrf", "CSRF 토큰"), ("access", "소유자"), ("jwt", "서명"),
+                      ("ssrf", "허용 목록"), ("cmdi", "shell=False")]:
         page = client.get(f"/deep/{key}")
         assert page.status_code == 200
         assert word in page.text
@@ -638,7 +639,7 @@ def test_index_links_deep(client):
 
 def test_deep_pages_have_impact_section(client):
     # 목록이 '실제 피해'를 모든 편에 안내하므로, 다섯 편 모두 그 섹션이 있어야 한다
-    for key in ("sqli", "xss", "csrf", "access", "jwt"):
+    for key in ("sqli", "xss", "csrf", "access", "jwt", "ssrf", "cmdi"):
         assert "실제로 생기는 피해" in client.get(f"/deep/{key}").text
 
 
