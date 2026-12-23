@@ -494,3 +494,18 @@ def test_payload_tools_not_logged(client):
 
 def test_index_links_payload_tools(client):
     assert "/tools" in client.get("/").text
+
+
+def test_http_basics_page(client):
+    page = client.get("/http-basics").text
+    assert "HTTP 기초" in page
+    # 핵심 요소가 모두 나와야 한다
+    for word in ["POST", "200 OK", "Set-Cookie", "Content-Security-Policy"]:
+        assert word in page
+    # 개념이 실습으로 연결돼야 한다
+    assert "/vulnerable/clickjack" in page and "/vulnerable/token" in page
+    assert "처음으로" in page
+
+
+def test_index_links_http_basics(client):
+    assert "/http-basics" in client.get("/").text

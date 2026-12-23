@@ -41,8 +41,9 @@ th { white-space: nowrap; }
 td a { white-space: nowrap; }
 @media (max-width: 480px) {
   th { white-space: normal; }
+  td a { white-space: normal; }
   table { font-size: .85rem; }
-  .code { font-size: .78rem; }
+  .code { font-size: .78rem; white-space: pre-wrap; overflow-wrap: anywhere; }
   td code { overflow-wrap: anywhere; word-break: break-all; }
 }
 

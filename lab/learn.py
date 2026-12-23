@@ -64,8 +64,44 @@ def owasp_tag_map():
     return dict(PRIMARY)
 
 
+# HTTP 기초: 실습을 이해하는 데 필요한 요청/응답의 기본 요소.
+# (이름, 설명, 연결된 실습 key 또는 None)
+HTTP_METHODS = [
+    ("GET", "자료를 가져올 때. 값이 주소(URL)에 담겨 기록·공유되기 쉽다.", "filter"),
+    ("POST", "자료를 보낼 때(로그인·글쓰기 등). 값이 본문에 담긴다.", "filter"),
+    ("PUT / PATCH", "기존 자료를 통째로/일부 바꿀 때.", None),
+    ("DELETE", "자료를 지울 때.", None),
+    ("HEAD / OPTIONS", "본문 없이 헤더만 보거나, 허용된 메서드를 물어볼 때.", None),
+]
+HTTP_STATUS = [
+    ("2xx 성공", "200 OK(정상), 201 Created(만들어짐).", None),
+    ("3xx 이동", "301/302(다른 주소로 보냄). 확인 없이 보내면 오픈 리다이렉트가 된다.", "redirect"),
+    ("4xx 요청 잘못", "400(형식 오류), 401(로그인 필요), 403(권한 없음), 404(없음), 405(안 되는 메서드).", None),
+    ("5xx 서버 오류", "500(서버 내부 오류). 입력 처리 중 예외가 그대로 터지면 흔히 나온다.", None),
+]
+HTTP_HEADERS = [
+    ("Cookie / Set-Cookie", "브라우저와 서버가 세션을 주고받는 값. 조작·추측에 주의.", "role"),
+    ("Content-Type", "본문의 형식(form, JSON, XML 등). XXE는 XML 본문에서 생긴다.", "xxe"),
+    ("Authorization", "토큰·인증 정보를 담는 헤더. JWT가 여기 실린다.", "jwt"),
+    ("Location", "3xx 응답에서 이동할 주소. 오픈 리다이렉트와 이어진다.", "redirect"),
+    ("Content-Security-Policy", "스크립트·프레임의 출처를 제한하는 방어 헤더. XSS·클릭재킹을 줄인다.", "clickjack"),
+    ("X-Frame-Options", "내 페이지가 남의 창(iframe)에 들어가지 못하게 막는다.", "clickjack"),
+]
+
+
 def register(app):
     labs_by_key = {lab.key: lab for lab in lessons.LABS}
+
+    @app.get("/http-basics")
+    def http_basics():
+        def link(items):
+            return [(name, desc, labs_by_key.get(key)) for name, desc, key in items]
+        return render_template(
+            "http_basics.html",
+            methods=link(HTTP_METHODS),
+            status=link(HTTP_STATUS),
+            headers=link(HTTP_HEADERS),
+        )
 
     @app.get("/glossary")
     def glossary():
