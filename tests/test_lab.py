@@ -535,5 +535,31 @@ def test_quiz_options_are_well_formed():
         assert 0 <= correct < len(options)
 
 
+def test_quiz_answers_not_all_same_position():
+    # 정답이 한 보기 번호에 몰려 있으면 안 된다
+    from lab.quiz import QUESTIONS
+    positions = {correct for _q, _o, correct, _e, _k in QUESTIONS}
+    assert len(positions) >= 3
+
+
+def test_quiz_weird_digit_does_not_crash(client):
+    # 위첨자 숫자(²)는 isdigit은 통과하지만 int()에서 실패한다 -> 500이 나면 안 됨
+    assert client.get("/quiz", query_string={"q0": "\u00b2"}).status_code == 200
+
+
+def test_quiz_unanswered_is_not_marked_wrong(client):
+    from lab.quiz import QUESTIONS
+    # q0만 답하고 나머지는 비운 채 채점
+    page = client.get("/quiz", query_string={"q0": str(QUESTIONS[0][2])}).text
+    assert "안 품" in page  # 안 푼 문제로 표시
+    assert "quiz-skip" in page
+
+
+def test_quiz_last_question_links_logs(client):
+    from lab.quiz import QUESTIONS
+    page = client.get("/quiz", query_string={"q9": "0"}).text
+    assert 'href="/logs"' in page
+
+
 def test_index_links_quiz(client):
     assert "/quiz" in client.get("/").text

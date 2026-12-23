@@ -68,3 +68,6 @@ td a { white-space: nowrap; }
 .quiz-no { border-color: #b3261e; background: #fdf3f2; }
 .quiz-tag { display: inline-block; margin-left: .3rem; padding: .05rem .4rem; border-radius: 3px; background: #1a7f37; color: #fff; font-size: .72rem; }
 .quiz-explain { margin: .5rem 0 0; color: #30404f; font-size: .92rem; }
+
+.quiz-skip { border-color: #8f5200; background: #fdf8f0; }
+.quiz-skip-tag { display: inline-block; margin-left: .3rem; padding: .05rem .4rem; border-radius: 3px; background: #8f5200; color: #fff; font-size: .72rem; }

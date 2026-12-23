@@ -12,8 +12,8 @@
 
 <form method="get" action="{{ url_for('quiz') }}">
   {% for item in items %}
-  <fieldset class="quiz-q{% if answered %}{% if item.is_correct %} quiz-ok{% else %} quiz-no{% endif %}{% endif %}">
-    <legend>{{ item.num }}. {{ item.q }}</legend>
+  <fieldset class="quiz-q{% if answered %}{% if item.picked is none %} quiz-skip{% elif item.is_correct %} quiz-ok{% else %} quiz-no{% endif %}{% endif %}">
+    <legend>{{ item.num }}. {{ item.q }}{% if answered and item.picked is none %} <span class="quiz-skip-tag">안 품</span>{% endif %}</legend>
     {% for opt in item.options %}
     <label class="quiz-opt">
       <input type="radio" name="q{{ item.num - 1 }}" value="{{ loop.index0 }}"
@@ -24,7 +24,8 @@
     {% endfor %}
     {% if answered %}
     <p class="quiz-explain">{{ item.explain|note }}
-      {% if item.lab %} <a href="/vulnerable/{{ item.lab.key }}">→ {{ item.lab.title }} 실습</a>{% endif %}</p>
+      {% if item.lab %} <a href="/vulnerable/{{ item.lab.key }}">→ {{ item.lab.title }} 실습</a>
+      {% elif item.extra %} <a href="{{ item.extra[1] }}">→ {{ item.extra[0] }}</a>{% endif %}</p>
     {% endif %}
   </fieldset>
   {% endfor %}
