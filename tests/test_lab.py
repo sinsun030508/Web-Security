@@ -291,7 +291,7 @@ def test_learning_pages_load(client):
 def test_owasp_references_only_real_labs(client):
     from lab import learn, lessons
     keys = {lab.key for lab in lessons.LABS}
-    for _name, _desc, lab_keys in learn.OWASP:
+    for _name, _desc, lab_keys, _extra in learn.OWASP:
         for key in lab_keys:
             assert key in keys, f"OWASP references unknown lab: {key}"
 
@@ -442,7 +442,10 @@ def test_jwt_malformed_tokens_do_not_crash(client):
 def test_index_shows_owasp_tags(client):
     from lab import learn
     tags = learn.owasp_tag_map()
-    assert tags.get("union", "").startswith("A")
+    # 모든 실습에 대표 OWASP 꼬리표가 있어야 한다
+    from lab import lessons
+    assert set(tags) == {lab.key for lab in lessons.LABS}
+    assert tags["login"] == "A03"  # 로그인은 인젝션(암호화 아님)
+    assert tags["brute"] == "A07" and tags["token"] == "A07"
     html = client.get("/").text
-    # 적어도 몇 개 실습에 OWASP 꼬리표가 보여야 한다
-    assert html.count('class="owasp"') >= 10
+    assert html.count('class="owasp"') == len(lessons.LABS)

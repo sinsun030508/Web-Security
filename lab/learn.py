@@ -29,26 +29,39 @@ GLOSSARY = [
     ("WAF(웹 방화벽)", "공격 패턴을 걸러 주는 보조 장치. 근본 수정을 대신하지 못한다."),
 ]
 
-# (OWASP 2021 항목, 설명, 해당 실습 key 목록)
+# (OWASP 2021 항목, 설명, 해당 실습 key 목록, 추가 링크(이름, 경로) 또는 None)
 OWASP = [
-    ("A01 접근 제어 실패", "로그인·권한 확인이 제대로 안 되는 문제.", ["order", "role", "files", "mass", "token"]),
-    ("A02 암호화 실패", "비밀번호 평문 저장, 통신 미암호화 등.", ["login"]),
-    ("A03 인젝션", "SQL·명령어·HTML 등에 입력값이 명령으로 섞여 드는 문제.", ["login", "search", "board", "filter", "blacklist", "union", "cmdinj", "upload"]),
-    ("A04 안전하지 않은 설계", "기능 설계 단계의 약점. 시도 제한 없음 등.", ["brute"]),
-    ("A05 보안 설정 오류", "보안 헤더 누락, 과한 오류 노출 등.", ["clickjack"]),
-    ("A07 인증 실패", "약한 비밀번호, 추측 가능한 세션 등.", ["brute", "token"]),
-    ("A10 SSRF", "서버가 공격자가 준 주소로 대신 요청하는 문제.", ["ssrf"]),
+    ("A01 접근 제어 실패", "로그인·권한 확인이 제대로 안 되는 문제.",
+     ["order", "role", "files", "mass", "redirect", "email"], None),
+    ("A02 암호화 실패", "비밀번호 평문 저장, 서명 미검증, 통신 미암호화 등.",
+     ["login", "jwt"], None),
+    ("A03 인젝션", "SQL·명령어·HTML 등에 입력값이 명령으로 섞여 드는 문제.",
+     ["search", "board", "filter", "blacklist", "union", "cmdinj", "upload", "blind", "ssti"], None),
+    ("A04 안전하지 않은 설계", "기능 설계 단계의 약점. 시도 제한 없음, 가격을 사용자가 정함 등.",
+     ["brute", "price"], None),
+    ("A05 보안 설정 오류", "보안 헤더 누락, XML 외부 개체 허용 등.",
+     ["clickjack", "xxe"], None),
+    ("A07 인증 실패", "약한 비밀번호, 추측 가능한 세션 등.",
+     ["token"], None),
+    ("A09 로깅·모니터링 실패", "공격을 기록하거나 알아채지 못하는 문제.",
+     [], ("공격 탐지 로그 보기", "/logs")),
+    ("A10 SSRF", "서버가 공격자가 준 주소로 대신 요청하는 문제.",
+     ["ssrf"], None),
 ]
+
+# 각 실습의 '대표' OWASP 항목(첫 페이지 꼬리표용). 한 실습이 여러 항목에 걸쳐도 하나만 고른다.
+PRIMARY = {
+    "login": "A03", "search": "A03", "board": "A03", "filter": "A03", "blacklist": "A03",
+    "union": "A03", "cmdinj": "A03", "upload": "A03", "blind": "A03", "ssti": "A03",
+    "order": "A01", "role": "A01", "files": "A01", "mass": "A01", "redirect": "A01", "email": "A01",
+    "brute": "A07", "token": "A07",
+    "jwt": "A02", "clickjack": "A05", "xxe": "A05", "price": "A04", "ssrf": "A10",
+}
 
 
 def owasp_tag_map():
-    """실습 key -> OWASP 항목 이름(짧게). 첫 페이지에서 꼬리표로 보여 준다."""
-    tags = {}
-    for name, _desc, keys in OWASP:
-        short = name.split()[0]  # 예: "A03"
-        for key in keys:
-            tags.setdefault(key, short)
-    return tags
+    """실습 key -> 대표 OWASP 항목 코드(첫 페이지 꼬리표용)."""
+    return dict(PRIMARY)
 
 
 def register(app):
@@ -60,8 +73,8 @@ def register(app):
 
     @app.get("/owasp")
     def owasp():
-        groups = [(name, desc, [labs_by_key[k] for k in keys if k in labs_by_key])
-                  for name, desc, keys in OWASP]
+        groups = [(name, desc, [labs_by_key[k] for k in keys if k in labs_by_key], extra)
+                  for name, desc, keys, extra in OWASP]
         return render_template("owasp.html", groups=groups)
 
     @app.get("/cheatsheet")
