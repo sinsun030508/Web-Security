@@ -475,6 +475,8 @@ def test_payload_tools_transform():
     assert dict(transform("admin%27+--"))["폼 디코딩(+는 공백)"] == "admin' --"
     # Base64URL 디코딩: JWT payload 조각(= 패딩 없음)도 읽힌다
     assert dict(transform("eyJyb2xlIjoiYWRtaW4ifQ"))["Base64URL 디코딩(JWT)"] == '{"role":"admin"}'
+    # 올바르지 않은 입력은 조용히 버리지 않고 안내 문구를 보여야 한다
+    assert dict(transform("!!!!"))["Base64URL 디코딩(JWT)"] == "(올바른 Base64URL이 아님)"
 
 
 def test_payload_tools_page_and_roundtrip(client):

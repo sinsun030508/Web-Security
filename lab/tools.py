@@ -8,6 +8,7 @@
 import base64
 import hashlib
 import html
+import re
 import urllib.parse
 
 from flask import render_template, request
@@ -37,11 +38,14 @@ def transform(text: str) -> list[tuple[str, str]]:
     except Exception:
         rows.append(("Base64 디코딩", "(올바른 Base64가 아님)"))
     # JWT 토큰 조각은 끝의 =를 뺀 Base64URL이라 따로 디코딩해 준다.
-    try:
-        padded = text + "=" * (-len(text) % 4)
-        decoded_url = base64.urlsafe_b64decode(padded).decode("utf-8")
-        rows.append(("Base64URL 디코딩(JWT)", decoded_url))
-    except Exception:
+    # urlsafe_b64decode는 허용되지 않는 글자를 조용히 버리므로, 먼저 글자를 검사한다.
+    if re.fullmatch(r"[A-Za-z0-9_-]+={0,2}", text):
+        try:
+            padded = text + "=" * (-len(text) % 4)
+            rows.append(("Base64URL 디코딩(JWT)", base64.urlsafe_b64decode(padded).decode("utf-8")))
+        except Exception:
+            rows.append(("Base64URL 디코딩(JWT)", "(올바른 Base64URL이 아님)"))
+    else:
         rows.append(("Base64URL 디코딩(JWT)", "(올바른 Base64URL이 아님)"))
 
     rows.append(("HTML 엔티티 인코딩", html.escape(text, quote=True)))
