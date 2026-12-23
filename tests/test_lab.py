@@ -577,3 +577,15 @@ def test_quiz_last_question_links_logs(client):
 
 def test_index_links_quiz(client):
     assert "/quiz" in client.get("/").text
+
+
+def test_scanner_new_header_checks(live_server):
+    base = live_server
+    vuln = client_get(f"{base}/scan", {"url": f"{base}/vulnerable/role"})
+    # 취약 페이지는 보안 헤더가 없어 Referrer-Policy·Permissions-Policy 누락이 잡혀야 한다
+    assert "Referrer-Policy 헤더 없음" in vuln
+    assert "Permissions-Policy 헤더 없음" in vuln
+    # 안전 페이지는 앱이 해당 헤더를 넣으므로 잡히지 않아야 한다
+    safe = client_get(f"{base}/scan", {"url": f"{base}/safe/role"})
+    assert "Referrer-Policy 헤더 없음" not in safe
+    assert "Permissions-Policy 헤더 없음" not in safe

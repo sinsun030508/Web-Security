@@ -245,6 +245,8 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
             )
             response.headers["X-Content-Type-Options"] = "nosniff"
             response.headers["X-Frame-Options"] = "DENY"
+            response.headers["Referrer-Policy"] = "no-referrer"
+            response.headers["Permissions-Policy"] = "geolocation=(), camera=(), microphone=()"
         # 취약 페이지를 뺀 모든 페이지에, 이스케이프가 뚫려도 스크립트 실행을 막는 2차 방어선을 둔다.
         elif not request.path.startswith("/vulnerable/"):
             response.headers["Content-Security-Policy"] = (
@@ -253,6 +255,8 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
             )
             response.headers["X-Content-Type-Options"] = "nosniff"
             response.headers["X-Frame-Options"] = "DENY"
+            response.headers["Referrer-Policy"] = "no-referrer"
+            response.headers["Permissions-Policy"] = "geolocation=(), camera=(), microphone=()"
         return response
 
     return app

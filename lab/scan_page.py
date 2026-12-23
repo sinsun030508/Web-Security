@@ -77,11 +77,14 @@ def scan(url):
             "입력값은 `?` 자리표시자로 전달하고, DB 오류 내용을 사용자에게 보여주지 마세요.",
         ))
 
-    for name, sev, why in [
+    missing_checks = [
         ("Content-Security-Policy", "낮음", "스크립트 실행 범위를 제한해 XSS 피해를 줄입니다."),
         ("X-Content-Type-Options", "낮음", "브라우저가 파일 종류를 멋대로 바꿔 해석하지 못하게 합니다."),
         ("X-Frame-Options", "중간", "다른 사이트가 이 페이지를 투명한 창(iframe)에 넣는 클릭재킹을 막습니다."),
-    ]:
+        ("Referrer-Policy", "낮음", "다른 사이트로 이동할 때 현재 주소가 새어 나가는 양을 줄입니다."),
+        ("Permissions-Policy", "낮음", "카메라·위치 등 브라우저 기능을 페이지가 함부로 쓰지 못하게 제한합니다."),
+    ]
+    for name, sev, why in missing_checks:
         if name not in headers:
             findings.append(_finding(sev, f"{name} 헤더 없음", f"{name} 응답 헤더가 없습니다.",
                                      f"{why} 이 헤더를 추가하세요."))
@@ -92,6 +95,12 @@ def scan(url):
             "중간", "쿠키에 HttpOnly 없음",
             "서버가 준 쿠키에 HttpOnly 속성이 없어, XSS로 자바스크립트가 쿠키를 읽을 수 있습니다.",
             "세션 쿠키에 HttpOnly와 (HTTPS라면) Secure 속성을 설정하세요.",
+        ))
+    if set_cookie and "samesite" not in set_cookie.lower():
+        findings.append(_finding(
+            "낮음", "쿠키에 SameSite 없음",
+            "서버가 준 쿠키에 SameSite 속성이 없어, 다른 사이트에서 온 요청에도 쿠키가 함께 보내집니다.",
+            "세션 쿠키에 `SameSite=Lax`(또는 Strict)를 설정해 CSRF 위험을 줄이세요.",
         ))
 
     # 오픈 리다이렉트: next에 외부 주소를 넣고, 서버가 그대로 보내는지(302) 본다. 따라가지는 않는다.
