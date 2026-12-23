@@ -144,3 +144,13 @@ td a { white-space: nowrap; }
 /* 범례 글자는 본문 색, 동그라미만 흰 배경에서 또렷한 진한 색으로 */
 .jwt-legend .jwt-h { color: #2563eb; } .jwt-legend .jwt-p { color: #15803d; } .jwt-legend .jwt-s { color: #b45309; }
 .deep .sevtag { font-weight: 700; } .sevtag.high { color: var(--danger); } .sevtag.mid { color: #b45309; }
+/* 첫 화면 바로가기 */
+.jump { display: flex; gap: .5rem; flex-wrap: wrap; margin: 0 0 .6rem; }
+.jump a { padding: .3rem .8rem; border-radius: 999px; border: 1px solid var(--line);
+  color: var(--accent); text-decoration: none; font-size: .85rem; font-weight: 600; }
+.jump a:hover { background: var(--accent-bg); }
+.deep .lab-actions { margin-top: .7rem; }
+.reset-zone { margin-top: 2.5rem; border-top: 1px solid var(--line); padding-top: 1rem; }
+.reset-zone summary { color: var(--muted); font-size: .9rem; cursor: pointer; }
+.reset-zone .reset-form { margin-top: .6rem; }
+.reset-zone button { font-size: .85rem; color: var(--danger); background: #fff; border: 1px solid var(--danger); border-radius: 8px; padding: .4rem .8rem; }

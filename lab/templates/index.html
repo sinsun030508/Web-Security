@@ -16,19 +16,23 @@
 
 <p class="deep-banner"><a href="{{ url_for('deep_index') }}">📖 공격 심화 — 원리부터 방어까지 자세히 읽기 →</a></p>
 
+<nav class="jump">
+  <a href="#beginner">초급</a>
+  <a href="#intermediate">중급</a>
+  <a href="#advanced">고급</a>
+  <a href="#tools">도구·점검</a>
+  <a href="#learn">학습 자료</a>
+</nav>
 <p class="lead">카드의 꼬리표(예: A03)는 <a href="{{ url_for('owasp') }}">OWASP Top 10</a> 항목입니다.</p>
 
-{% if missions.solved %}
-<form method="post" action="{{ url_for('reset_progress') }}" class="reset-form">{{ csrf_field() }}<button>해결 기록 지우기</button></form>
-{% endif %}
-
-{% for lvl in ['초급', '중급', '고급'] %}
-<section>
+{% for lvl, anchor in [('초급', 'beginner'), ('중급', 'intermediate'), ('고급', 'advanced')] %}
+<section id="{{ anchor }}">
   <h2>{{ lvl }}</h2>
   <div class="card-grid">
     {% for lab in labs if lab.level == lvl %}
     <div class="card">
       <h3>{{ lab.title }}{% if lab.key in missions.solved %} <span class="badge safe">해결</span>{% endif %}</h3>
+      <p>{{ lab.summary }}</p>
       {% if owasp_tags.get(lab.key) %}<p class="card-note">OWASP <span class="owasp">{{ owasp_tags[lab.key] }}</span></p>{% endif %}
       <p class="lab-actions">
         <a class="lab-cta" href="/vulnerable/{{ lab.key }}">도전하기</a>
@@ -40,7 +44,7 @@
 </section>
 {% endfor %}
 
-<section>
+<section id="tools">
   <h2>도구와 점검</h2>
   <div class="card-grid">
     <div class="card">
@@ -66,7 +70,7 @@
   </div>
 </section>
 
-<section>
+<section id="learn">
   <h2>학습 자료</h2>
   <div class="card-grid">
     <div class="card">
@@ -79,6 +83,16 @@
     </div>
   </div>
 </section>
+
+{% if missions.solved %}
+<section class="reset-zone">
+  <details>
+    <summary>해결 기록 지우기</summary>
+    <p class="card-note">해결한 {{ missions.solved|length }}개 기록이 모두 지워집니다. 되돌릴 수 없습니다.</p>
+    <form method="post" action="{{ url_for('reset_progress') }}" class="reset-form">{{ csrf_field() }}<button>정말 지우기</button></form>
+  </details>
+</section>
+{% endif %}
 
 </div>
 {% endblock %}
