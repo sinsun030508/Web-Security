@@ -20,6 +20,7 @@ IMAGE_MAGIC = (b"\x89PNG", b"\xff\xd8\xff", b"GIF8", b"RIFF")
 # SSRF 실습용 가짜 내부 주소. 실제로 네트워크에 나가지 않는다.
 INTERNAL_PAGES = {
     "http://169.254.169.254/secret": "ACCESS_KEY=AKIA-PRACTICE-ONLY\nSECRET=do-not-use (연습용 가짜 값)",
+    "http://169.254.169.254/latest/meta-data/": "iam/\nhostname\nlocal-ipv4\n(연습용 가짜 메타데이터) /secret 에 자격 증명이 있습니다.",
     "http://169.254.169.254/": "내부 메타데이터 서버 (연습용). /secret 를 열어 보세요.",
     "http://localhost:5000/": "실습 사이트 첫 페이지(가짜 응답).",
 }
@@ -36,7 +37,8 @@ def is_valid_host(host: str) -> bool:
 def fake_shell(command: str) -> str:
     """진짜 셸이 아니라, 명령 주입을 보여 주기 위한 가짜 셸. 몇 개 명령만 안다."""
     results = []
-    for part in re.split(r";|&&|\|\|", command):
+    # 셸 메타 문자로 명령을 이어 붙이는 경우를 흉내 낸다: ; && || | (진짜 파이프는 아니고 각각 실행)
+    for part in re.split(r"&&|\|\||;|\|", command):
         part = part.strip()
         if part.startswith("ping"):
             host = part.split()[-1]

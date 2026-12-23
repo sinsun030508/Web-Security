@@ -659,3 +659,16 @@ def test_deep_jwt_structure_colored(client):
 def test_deep_index_shows_severity_color(client):
     page = client.get("/deep").text
     assert "sevtag mid" in page and "sevtag high" in page
+
+
+def test_ssrf_lab_has_metadata_path():
+    # 심화 편 예시 주소가 실습에서도 응답해야 한다
+    from lab.more_labs2 import fetch_internal
+    body = fetch_internal("http://169.254.169.254/latest/meta-data/")
+    assert "응답이 없습니다" not in body
+
+
+def test_cmdinj_fake_shell_handles_pipe():
+    # 심화 편이 소개하는 | 도 가짜 셸에서 동작해야 한다
+    from lab.more_labs2 import fake_shell
+    assert "root" in fake_shell("ping x | cat /etc/passwd")
