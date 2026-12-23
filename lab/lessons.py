@@ -801,3 +801,77 @@ total = price * quantity''',
 )
 
 LABS += [BLIND, SSTI, PRICE]
+
+MORE4 = "lab/more_labs4.py"
+
+JWT = Lesson(
+    key="jwt",
+    title="JWT 검증 누락: 토큰 위조",
+    level="고급",
+    mission="로그인 토큰(JWT)의 내용만 바꿔서 관리자가 되어 보세요. 아래 '관리자 토큰 위조' 버튼을 쓰면 됩니다.",
+    hint="JWT는 '머리글.내용.서명' 세 부분입니다. 서버가 서명을 확인하지 않으면, 내용의 role만 admin으로 바꿔도 통합니다.",
+    answer="'관리자 토큰 위조' 버튼 누르기 (서명이 틀린 토큰)",
+    summary="토큰의 서명을 확인하지 않고 내용을 그대로 믿는 것이 문제입니다. 내용은 누구나 읽고 바꿀 수 있습니다.",
+    vulnerable=Snippet(
+        file=MORE4,
+        code='''role = read_payload(token).get("role", "user")
+if not safe and role == "admin" and not valid_signature(token):
+    missions.solve("jwt")''',
+        marks={
+            1: "**문제가 있는 곳입니다.** 서명을 확인하지 않고 토큰 내용에서 role을 읽습니다. 내용은 그냥 base64라 누구나 바꿀 수 있습니다.",
+        },
+    ),
+    flow=[
+        "서버가 준 토큰의 내용(role=user)을 base64로 풀어 봅니다.",
+        "role을 admin으로 바꾸고 다시 base64로 만듭니다. 서명은 맞출 수 없으니 아무 값이나 둡니다.",
+        "서버가 서명을 확인하지 않으므로 바뀐 role=admin을 그대로 믿습니다.",
+        "관리자 권한을 얻습니다.",
+    ],
+    fixed=Snippet(
+        file=MORE4,
+        code='''if safe and not valid_signature(token):
+    note = "토큰 서명이 올바르지 않습니다. 거부합니다."
+    role = "anonymous"''',
+        marks={
+            1: "토큰을 쓰기 전에 서명을 먼저 확인합니다. 내용을 바꾸면 서명이 맞지 않아 거부됩니다.",
+            2: "서명 비밀키는 서버만 알고 있어, 공격자는 올바른 서명을 만들 수 없습니다. `alg:none`(서명 없음)도 허용하지 않습니다.",
+        },
+    ),
+)
+
+XXE = Lesson(
+    key="xxe",
+    title="XXE: XML로 서버 파일 읽기",
+    level="고급",
+    mission="주소록(XML) 업로드 기능을 이용해, 서버의 비밀 파일 내용을 이름 자리에 나오게 만드세요. (실제 파일이 아닌 연습용 가상 파일입니다)",
+    hint="XML 맨 위에 외부 개체를 선언하고(`<!ENTITY xxe SYSTEM \"file:///app/secret/config.txt\">`), 이름 자리에 `&xxe;`를 씁니다. 예시 버튼을 쓰면 채워집니다.",
+    answer="`<!ENTITY xxe SYSTEM \"file:///app/secret/config.txt\">`와 `&xxe;` 사용",
+    summary="XML 파서가 외부 개체(`<!ENTITY ... SYSTEM ...>`)를 해석하도록 둔 것이 문제입니다. 공격자는 이것으로 서버의 파일을 읽습니다.",
+    vulnerable=Snippet(
+        file=MORE4,
+        code='''name, uri = entity.group(1), entity.group(2)
+xml = xml.replace(f"&{name};", XXE_FILES.get(uri, "(알 수 없는 주소)"))''',
+        marks={
+            1: "**문제가 있는 곳입니다.** 선언된 외부 개체의 주소(`file:///...`)를 읽어 들입니다.",
+            2: "그 내용을 `&xxe;` 자리에 넣습니다. 실제 파서라면 서버의 진짜 파일을 읽게 됩니다. (여기서는 가상 파일로 안전하게 흉내 냅니다.)",
+        },
+    ),
+    flow=[
+        "XML 위쪽에 `<!ENTITY xxe SYSTEM \"file:///app/secret/config.txt\">`를 선언합니다.",
+        "이름 자리에 `&xxe;`를 씁니다.",
+        "파서가 `&xxe;`를 그 파일의 내용으로 바꿉니다.",
+        "비밀 파일 내용이 화면에 이름처럼 나옵니다.",
+    ],
+    fixed=Snippet(
+        file=MORE4,
+        code='''def read_name_safely(xml: str) -> str:
+    """안전하게: 외부 개체를 전혀 해석하지 않고 <name>만 글자로 읽는다."""
+    name_tag = re.search(r"<name>(.*?)</name>", xml, re.S)''',
+        marks={
+            1: "외부 개체를 해석하지 않습니다. `&xxe;`는 글자로만 남습니다.",
+            3: "실제 서비스에서는 파서 설정에서 DTD와 외부 개체를 꺼야 합니다(예: 파이썬은 `defusedxml` 사용).",
+        },
+    ),
+)
+
+LABS += [JWT, XXE]

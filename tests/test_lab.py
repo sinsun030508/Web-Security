@@ -396,3 +396,31 @@ def test_progress_reset(tmp_path):
     token = re.search(r'name="csrf_token" value="([0-9a-f]+)"', client.get("/").text)
     client.post("/reset-progress", data={"csrf_token": token.group(1)} if token else {})
     assert "login" not in _missions_of(app)
+
+
+def test_jwt_forged_token_accepted_only_on_vulnerable(client):
+    from lab.more_labs4 import make_token
+    forged = make_token({"user": "alice", "role": "admin"}, signature="forged")
+    vuln = client.get("/vulnerable/jwt", query_string={"token": forged}).text
+    assert "현재 권한: <strong>admin</strong>" in vuln
+    safe = client.get("/safe/jwt", query_string={"token": forged}).text
+    assert "서명이 올바르지 않습니다" in safe
+
+
+def test_jwt_valid_token_works_on_safe(client):
+    from lab.more_labs4 import make_token
+    good = make_token({"user": "alice", "role": "user"})
+    assert "현재 권한: <strong>user</strong>" in client.get("/safe/jwt", query_string={"token": good}).text
+
+
+def test_xxe_reads_secret_only_on_vulnerable(client):
+    xml = '<!DOCTYPE c [<!ENTITY xxe SYSTEM "file:///app/secret/config.txt">]><contact><name>&xxe;</name></contact>'
+    assert "practice-only" in post(client, "/vulnerable/xxe", xml=xml).text
+    safe = post(client, "/safe/xxe", xml=xml).text
+    assert "practice-only" not in safe
+    assert "&xxe;" in safe or "&amp;xxe;" in safe
+
+
+def test_jwt_bad_token_does_not_crash(client):
+    assert client.get("/vulnerable/jwt", query_string={"token": "garbage"}).status_code == 200
+    assert client.get("/safe/jwt", query_string={"token": "a.b"}).status_code == 200

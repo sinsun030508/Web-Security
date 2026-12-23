@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% from "csrf.html" import csrf_field with context %}
+{% block title %}주소록 업로드{% endblock %}
+{% block content %}
+<h1>주소록 업로드</h1>
+{% include "mission.html" %}
+<p>주소록을 XML로 올리면 이름을 읽어 보여 줍니다. (실제 파일이 아닌 연습용 가상 파일만 다룹니다.)</p>
+<p><a href="?example=1">공격 예시 채우기</a> — XML 칸에 예시를 채운 뒤 "읽기"를 누르세요.</p>
+<form method="post">
+  {% if safe %}{{ csrf_field() }}{% endif %}
+  <label>XML <textarea name="xml" rows="6" placeholder="<contact><name>홍길동</name></contact>">{{ xml }}</textarea></label>
+  <button>읽기</button>
+</form>
+{% if name is not none %}<p class="result">읽은 이름: {{ name }}</p>{% endif %}
+{% include "lesson.html" %}
+{% endblock %}
