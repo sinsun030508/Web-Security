@@ -140,4 +140,7 @@ td a { white-space: nowrap; }
 .deep-banner a { color: #fff; text-decoration: none; font-weight: 600; }
 .deep-banner a:hover { text-decoration: underline; }
 .jwt-h { color: #7dd3fc; } .jwt-p { color: #86efac; } .jwt-s { color: #fcd34d; }
-.deep .jwt-legend { margin: .3rem 0 0; font-size: .85rem; display: flex; gap: 1rem; flex-wrap: wrap; }
+.deep .jwt-legend { margin: .3rem 0 0; font-size: .85rem; display: flex; gap: 1rem; flex-wrap: wrap; color: var(--ink); }
+/* 범례 글자는 본문 색, 동그라미만 흰 배경에서 또렷한 진한 색으로 */
+.jwt-legend .jwt-h { color: #2563eb; } .jwt-legend .jwt-p { color: #15803d; } .jwt-legend .jwt-s { color: #b45309; }
+.deep .sevtag { font-weight: 700; } .sevtag.high { color: var(--danger); } .sevtag.mid { color: #b45309; }

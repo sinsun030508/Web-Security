@@ -16,7 +16,7 @@
   <div class="card">
     <h3>{{ title }}</h3>
     <p>{{ summary }}</p>
-    <p class="card-note">심각도 {{ severity }} · OWASP {{ owasp }}</p>
+    <p class="card-note">심각도 <span class="sevtag {{ 'mid' if severity == '중간' else 'high' }}">{{ severity }}</span> · OWASP {{ owasp }}</p>
     <a class="tolab" href="{{ url_for('deep_topic', key=key) }}">→ 자세히 읽기</a>
   </div>
   {% endfor %}

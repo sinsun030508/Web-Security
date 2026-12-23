@@ -653,3 +653,8 @@ def test_deep_csrf_details(client):
 def test_deep_jwt_structure_colored(client):
     page = client.get("/deep/jwt").text
     assert "jwt-legend" in page and "서명" in page
+
+
+def test_deep_index_shows_severity_color(client):
+    page = client.get("/deep").text
+    assert "sevtag mid" in page and "sevtag high" in page

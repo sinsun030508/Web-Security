@@ -24,7 +24,7 @@
   <h2>토큰의 구조</h2>
   <p>점(<code>.</code>)으로 나뉜 세 조각이며, 각 조각은 Base64URL로 인코딩된 글자입니다. 비밀이 아니라 <strong>누구나 디코딩해 읽을 수 있습니다.</strong></p>
   <code class="sqlbox"><span class="jwt-h">eyJhbGciOiJIUzI1NiJ9</span><span class="cmt">.</span><span class="jwt-p">eyJyb2xlIjoidXNlciJ9</span><span class="cmt">.</span><span class="jwt-s">3f9b2c...</span></code>
-  <p class="jwt-legend"><span class="jwt-h">● 헤더</span> <span class="jwt-p">● 내용(payload)</span> <span class="jwt-s">● 서명</span></p>
+  <p class="jwt-legend"><span><span class="jwt-h">●</span> 헤더</span> <span><span class="jwt-p">●</span> 내용(payload)</span> <span><span class="jwt-s">●</span> 서명</span></p>
   <p>가운데 내용을 디코딩하면 <code>{"role":"user"}</code> 같은 값이 들어 있습니다.
      <a href="{{ url_for('tools') }}">페이로드 도구</a>의 "Base64URL 디코딩(JWT)"으로 직접 열어 볼 수 있습니다.</p>
 </section>

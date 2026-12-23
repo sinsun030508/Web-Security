@@ -39,7 +39,8 @@
   <div class="card-grid">
     <div class="card">
       <h3>GET 기반</h3>
-      <p>이미지 태그 한 줄로도 요청이 나갑니다. <code>&lt;img src="/email?to=..."&gt;</code></p>
+      <p>상태를 바꾸는 일을 GET으로 처리하면 링크 한 줄로도 공격이 됩니다. <code>&lt;a href="/email?to=..."&gt;</code></p>
+      <p class="card-note">쿠키가 <code>SameSite=Lax</code>면 이미지 요청에는 안 붙지만, 링크를 눌러 이동할 때는 붙습니다. 그래서 상태 변경은 GET으로 두면 안 됩니다.</p>
     </div>
     <div class="card">
       <h3>POST 기반</h3>
