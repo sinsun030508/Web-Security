@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}게시판{% endblock %}
+{% block content %}
+<h1>게시판</h1>
+<p class="hint"><code>&lt;img src=x onerror=alert(1)&gt;</code>를 글로 남겨 보세요. 취약한 버전에서는 페이지를 여는 모든 사람에게 실행됩니다. 서버를 다시 켜면 글이 지워집니다.</p>
+<form method="post">
+  <label>내용 <textarea name="body" rows="3"></textarea></label>
+  <button>글 남기기</button>
+</form>
+{# 취약한 버전만 |safe 로 자동 이스케이프를 끈다. #}
+{% for post in posts %}
+<div class="result">{% if safe %}{{ post }}{% else %}{{ post|safe }}{% endif %}</div>
+{% else %}
+<p>아직 글이 없습니다.</p>
+{% endfor %}
+{% endblock %}

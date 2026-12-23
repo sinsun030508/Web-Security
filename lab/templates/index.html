@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>웹 보안 실습 사이트</h1>
+<p>같은 공격 입력을 취약한 버전과 안전한 버전에 넣고 결과를 비교해 보세요.</p>
+<table>
+  <tr><th>주제</th><th>취약한 버전</th><th>안전한 버전</th></tr>
+  <tr><td>SQL 인젝션 (로그인)</td><td><a href="{{ url_for('vulnerable_login') }}">열기</a></td><td><a href="{{ url_for('safe_login') }}">열기</a></td></tr>
+  <tr><td>반사형 XSS (검색)</td><td><a href="{{ url_for('vulnerable_search') }}">열기</a></td><td><a href="{{ url_for('safe_search') }}">열기</a></td></tr>
+  <tr><td>저장형 XSS (게시판)</td><td><a href="{{ url_for('vulnerable_board') }}">열기</a></td><td><a href="{{ url_for('safe_board') }}">열기</a></td></tr>
+</table>
+{% endblock %}
