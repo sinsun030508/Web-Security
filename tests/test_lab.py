@@ -243,3 +243,24 @@ def test_clickjacking_header_only_on_safe(client):
     assert "X-Frame-Options" not in client.get("/vulnerable/clickjack").headers
     assert client.get("/safe/clickjack").headers.get("X-Frame-Options") == "DENY"
     assert client.get("/clickjack-demo").status_code == 200
+
+
+def test_scanner_report_download(live_server):
+    import urllib.request
+    url = f"{live_server}/scan?url={live_server}/vulnerable/search&format=txt"
+    with urllib.request.urlopen(url, timeout=5) as resp:
+        assert resp.headers.get("Content-Disposition", "").endswith("scan-report.txt")
+        body = resp.read().decode("utf-8")
+    assert "취약점 점검 보고서" in body and "반사형 XSS" in body
+
+
+def test_scanner_detects_open_redirect_and_csrf(live_server):
+    text = client_get(f"{live_server}/scan", {"url": f"{live_server}/vulnerable/redirect"})
+    assert "오픈 리다이렉트 가능" in text
+    board = client_get(f"{live_server}/scan", {"url": f"{live_server}/vulnerable/board"})
+    assert "CSRF 토큰 없음" in board
+
+
+def test_scan_all_lists_every_lab(live_server):
+    text = client_get(f"{live_server}/scan/all", {"run": "1"})
+    assert "SQL 인젝션: 로그인 뚫기" in text and "클릭재킹" in text

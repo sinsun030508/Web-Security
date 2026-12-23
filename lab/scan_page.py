@@ -8,25 +8,40 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from flask import render_template, request
+from flask import Response, render_template, request
 
+from lab import lessons
 from lab.missions import SCANNER_USER_AGENT
 
 # 점검을 허용하는 곳: 내 컴퓨터뿐이다.
 ALLOWED_HOSTS = {"127.0.0.1", "localhost"}
 TIMEOUT = 4
+SEVERITY_ORDER = {"높음": 0, "중간": 1, "낮음": 2}
 
 
-def fetch(url, params):
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    """리다이렉트를 따라가지 않는다(오픈 리다이렉트를 검사하고, 외부 접속을 막기 위해)."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+_opener = urllib.request.build_opener(NoRedirect)
+
+
+def fetch(url, params, follow=True):
     query = urllib.parse.urlencode(params)
     full = f"{url}?{query}" if query else url
     req = urllib.request.Request(full, headers={"User-Agent": SCANNER_USER_AGENT})
-    with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:  # noqa: S310 (127.0.0.1만 허용)
-        return resp.status, dict(resp.headers), resp.read().decode("utf-8", "replace")
+    do_open = urllib.request.urlopen if follow else _opener.open
+    try:
+        with do_open(req, timeout=TIMEOUT) as resp:
+            return resp.status, dict(resp.headers), resp.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as exc:  # 4xx/5xx도 결과로 다룬다
+        return exc.code, dict(exc.headers), exc.read().decode("utf-8", "replace")
 
 
 def check_allowed(url):
-    """점검해도 되는 주소인지 확인한다."""
     parsed = urllib.parse.urlparse(url)
     if parsed.scheme not in ("http", "https"):
         return "http 또는 https 주소만 넣을 수 있습니다."
@@ -35,51 +50,83 @@ def check_allowed(url):
     return None
 
 
-def scan(url):
-    """한 페이지에 몇 가지 검사를 하고, 발견한 문제 목록을 돌려준다."""
-    findings = []
-    base = fetch(url, {})
-    status, headers, body = base
+def _finding(sev, title, problem, fix):
+    return {"severity": sev, "title": title, "problem": problem, "fix": fix}
 
-    # 1) 반사형 XSS: 넣은 태그가 그대로 돌아오는가
+
+def scan(url):
+    """한 페이지에 여러 검사를 하고, 발견한 문제 목록을 돌려준다."""
+    findings = []
+    status, headers, body = fetch(url, {})
+
     marker = "<xss-77>"
     _, _, xss_body = fetch(url, {"q": marker, "text": marker, "name": marker})
     if marker in xss_body:
-        findings.append((
+        findings.append(_finding(
             "높음", "반사형 XSS 가능",
             "입력한 HTML 태그가 이스케이프되지 않고 화면에 그대로 나옵니다.",
             "값을 출력할 때 이스케이프하고, 템플릿의 자동 이스케이프를 끄지 마세요(`|safe` 주의).",
         ))
 
-    # 2) SQL 인젝션: 따옴표 하나로 DB 오류가 나는가
     _, _, err_body = fetch(url, {"q": "'", "name": "'", "id": "'"})
-    if "오류" in err_body and ("syntax" in err_body.lower() or "sql" in err_body.lower()
-                               or "unrecognized" in err_body.lower()):
-        findings.append((
+    low = err_body.lower()
+    if "오류" in err_body and any(k in low for k in ("syntax", "sql", "unrecognized", "sqlite")):
+        findings.append(_finding(
             "높음", "SQL 인젝션 가능",
             "작은따옴표를 넣으면 DB 오류가 나는 것으로 보아, 입력값이 SQL에 그대로 들어갑니다.",
             "입력값은 `?` 자리표시자로 전달하고, DB 오류 내용을 사용자에게 보여주지 마세요.",
         ))
 
-    # 3) 보안 헤더가 있는가
-    header_checks = [
-        ("Content-Security-Policy", "스크립트 실행 범위를 제한해 XSS 피해를 줄입니다."),
-        ("X-Content-Type-Options", "브라우저가 파일 종류를 멋대로 바꿔 해석하지 못하게 합니다."),
-    ]
-    for name, why in header_checks:
+    for name, sev, why in [
+        ("Content-Security-Policy", "낮음", "스크립트 실행 범위를 제한해 XSS 피해를 줄입니다."),
+        ("X-Content-Type-Options", "낮음", "브라우저가 파일 종류를 멋대로 바꿔 해석하지 못하게 합니다."),
+        ("X-Frame-Options", "중간", "다른 사이트가 이 페이지를 투명한 창(iframe)에 넣는 클릭재킹을 막습니다."),
+    ]:
         if name not in headers:
-            findings.append(("낮음", f"{name} 헤더 없음", f"{name} 응답 헤더가 없습니다.", f"{why} 이 헤더를 추가하세요."))
+            findings.append(_finding(sev, f"{name} 헤더 없음", f"{name} 응답 헤더가 없습니다.",
+                                     f"{why} 이 헤더를 추가하세요."))
 
-    # 4) 쿠키에 보호 속성이 있는가
     set_cookie = headers.get("Set-Cookie", "")
     if set_cookie and "httponly" not in set_cookie.lower():
-        findings.append((
+        findings.append(_finding(
             "중간", "쿠키에 HttpOnly 없음",
             "서버가 준 쿠키에 HttpOnly 속성이 없어, XSS로 자바스크립트가 쿠키를 읽을 수 있습니다.",
             "세션 쿠키에 HttpOnly와 (HTTPS라면) Secure 속성을 설정하세요.",
         ))
 
+    # 오픈 리다이렉트: next에 외부 주소를 넣고, 서버가 그대로 보내는지(302) 본다. 따라가지는 않는다.
+    ext = "https://attacker.example.test/"
+    r_status, r_headers, _ = fetch(url, {"next": ext}, follow=False)
+    if r_status in (301, 302, 303, 307, 308) and r_headers.get("Location", "").startswith(ext):
+        findings.append(_finding(
+            "중간", "오픈 리다이렉트 가능",
+            "이동할 주소(next)에 외부 주소를 넣으면 그대로 그 사이트로 보냅니다.",
+            "우리 사이트 안의 경로(`/`로 시작, `//`·역슬래시 제외)만 허용하세요.",
+        ))
+
+    # CSRF: POST 폼이 있는데 csrf_token 숨은 입력이 없으면 경고.
+    if "method=\"post\"" in body.lower() or "method='post'" in body.lower():
+        if "csrf_token" not in body:
+            findings.append(_finding(
+                "중간", "CSRF 토큰 없음",
+                "값을 바꾸는 POST 폼에 CSRF 토큰이 없어, 다른 사이트가 몰래 요청을 보낼 수 있습니다.",
+                "폼마다 추측 불가능한 CSRF 토큰을 넣고 서버에서 확인하세요. 쿠키에 `SameSite`도 설정하세요.",
+            ))
+
+    findings.sort(key=lambda f: SEVERITY_ORDER[f["severity"]])
     return status, findings
+
+
+def report_text(url, status, findings):
+    lines = [f"취약점 점검 보고서", f"대상: {url}", f"응답 코드: {status}",
+             f"발견한 문제: {len(findings)}개", ""]
+    for i, f in enumerate(findings, 1):
+        lines += [f"[{i}] ({f['severity']}) {f['title']}",
+                  f"    문제: {f['problem']}", f"    고치기: {f['fix']}", ""]
+    if not findings:
+        lines.append("검사한 항목에서는 문제를 찾지 못했습니다.")
+    lines.append("주의: 교육용 간단 점검입니다. 허락받은 사이트에서만 사용하세요.")
+    return "\n".join(lines)
 
 
 def register(app):
@@ -95,6 +142,25 @@ def register(app):
                     status, findings = scan(url)
                 except (urllib.error.URLError, ValueError, OSError) as exc:
                     error = f"그 주소에 접속할 수 없습니다: {exc}"
-        return render_template(
-            "scan.html", url=url, error=error, status=status, findings=findings
-        )
+        if url and not error and request.args.get("format") == "txt":
+            text = report_text(url, status, findings)
+            return Response(text, mimetype="text/plain; charset=utf-8",
+                            headers={"Content-Disposition": "attachment; filename=scan-report.txt"})
+        return render_template("scan.html", url=url, error=error, status=status, findings=findings)
+
+    @app.get("/scan/all")
+    def scan_all():
+        base = f"{request.scheme}://{request.host}"
+        rows = []
+        if request.args.get("run"):
+            for lab in lessons.LABS:
+                path = f"/vulnerable/{lab.key}"
+                try:
+                    _, findings = scan(base + path)
+                except (urllib.error.URLError, OSError):
+                    findings = []
+                counts = {"높음": 0, "중간": 0, "낮음": 0}
+                for f in findings:
+                    counts[f["severity"]] += 1
+                rows.append({"lab": lab, "path": path, "total": len(findings), "counts": counts})
+        return render_template("scan_all.html", rows=rows, labs=lessons.LABS)
