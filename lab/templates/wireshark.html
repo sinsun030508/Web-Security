@@ -50,7 +50,7 @@
 <p>패킷 6에서 <strong>오른쪽 클릭 &gt; Follow &gt; HTTP Stream</strong>(또는 TCP Stream)을 누릅니다. 흩어져 있던 요청과 응답이 하나의 대화로 모여 보입니다. 보낸 쪽은 빨강, 받은 쪽은 파랑입니다. 로그인 요청부터 <code>alice님 환영</code> 응답까지 한 번에 읽을 수 있습니다. 창을 닫으면 필터가 <code>tcp.stream eq 0</code>으로 자동으로 바뀌는데, 이는 "이 한 번의 연결"만 보라는 뜻입니다.</p>
 
 <h2>5. TCP 3단계 연결(핸드셰이크)</h2>
-<p>필터를 <code>tcp.flags.syn == 1</code>로 바꾸면 연결을 여는 신호만 보입니다. 패킷 3~5가 웹 통신이 시작되는 과정입니다.</p>
+<p>필터를 <code>tcp.stream eq 0</code>로 바꾸면 이 한 번의 연결에 속한 패킷만 모두 보입니다. 그중 패킷 3~5가 웹 통신을 여는 과정입니다. (연결 신호만 추려 보려면 <code>tcp.flags.syn == 1</code>을 넣으면 되는데, 이때는 SYN이 붙은 패킷 3과 4만 나오고, 마지막 ACK인 패킷 5는 보이지 않습니다.)</p>
 <ol>
   <li><strong>SYN</strong>(패킷 3): 손님이 "연결하자"고 신호를 보냅니다.</li>
   <li><strong>SYN, ACK</strong>(패킷 4): 서버가 "좋다, 나도 하자"고 답합니다.</li>
