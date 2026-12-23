@@ -15,7 +15,7 @@ from flask import (
 from markupsafe import Markup, escape
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from lab import learn, lessons, more_labs, more_labs2, more_labs3, scan_page
+from lab import detect, learn, lessons, more_labs, more_labs2, more_labs3, scan_page
 from lab.db import create_db
 from lab.missions import Missions
 
@@ -46,7 +46,7 @@ def csrf_token() -> str:
     return session["csrf_token"]
 
 
-def create_app(https: bool = False) -> Flask:
+def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
     app = Flask(__name__)
     # 다른 도메인 이름으로 들어온 요청은 거부한다(DNS 리바인딩 방지).
     app.config["TRUSTED_HOSTS"] = ["localhost", "127.0.0.1"]
@@ -57,7 +57,10 @@ def create_app(https: bool = False) -> Flask:
     )
     app.add_template_filter(format_note, "note")
     app.add_template_global(csrf_token)
-    missions = Missions()
+    if progress_path == "":
+        progress_path = os.path.join(app.instance_path, "progress.json")
+        os.makedirs(app.instance_path, exist_ok=True)
+    missions = Missions(progress_path)  # progress_path=None이면 저장하지 않는다(테스트)
     app.add_template_global(missions, "missions")
     db = create_db()
     lock = Lock()
@@ -73,6 +76,11 @@ def create_app(https: bool = False) -> Flask:
     @app.get("/")
     def index():
         return render_template("index.html", labs=lessons.LABS)
+
+    @app.post("/reset-progress")
+    def reset_progress():
+        missions.reset()
+        return redirect(url_for("index"))
 
     @app.before_request
     def check_csrf_token():
@@ -218,6 +226,7 @@ def create_app(https: bool = False) -> Flask:
     more_labs3.register(app, query, missions)
     scan_page.register(app)
     learn.register(app)
+    detect.register(app)
 
     @app.after_request
     def security_headers(response):

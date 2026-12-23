@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}공격 탐지 로그{% endblock %}
+{% block content %}
+<p><a href="{{ url_for('index') }}">처음으로</a></p>
+<h1>공격 탐지 로그</h1>
+<p>실습하는 동안 들어온 요청 중, 공격에 흔한 패턴이 발견된 것을 기록합니다. 실제 서비스의 침입 탐지(IDS)나 웹 방화벽(WAF)이 하는 일을 아주 단순하게 흉내 낸 것입니다. <a href="{{ url_for('logs', clear=1) }}">기록 지우기</a></p>
+{% if not events %}
+<p class="result">아직 기록이 없습니다. <a href="/vulnerable/search?q=%3Cscript%3E">검색에 &lt;script&gt;</a>를 넣거나 로그인에 <code>admin' --</code>를 넣은 뒤 이 페이지를 새로 고쳐 보세요.</p>
+{% else %}
+<table>
+  <tr><th>시각</th><th>심각도</th><th>탐지 규칙</th><th>경로</th><th>입력값</th></tr>
+  {% for e in events %}
+  <tr>
+    <td>{{ e.time }}</td>
+    <td><span class="sev sev-{{ e.severity }}">{{ e.severity }}</span></td>
+    <td>{{ e.rule }}</td>
+    <td>{{ e.method }} {{ e.path }}</td>
+    <td><code>{{ e.sample }}</code></td>
+  </tr>
+  {% endfor %}
+</table>
+{% endif %}
+<h2>탐지 규칙</h2>
+<ul>{% for name, pattern, severity, why in rules %}<li><strong>{{ name }}</strong> ({{ severity }}): {{ why }}</li>{% endfor %}</ul>
+<p class="hint">이런 패턴 탐지는 공격을 "알아채는" 보조 수단일 뿐, 막아 주지는 못합니다. 또 정상 입력을 공격으로 오해하거나(오탐), 교묘한 공격을 놓칠 수 있습니다(미탐). 근본 해결은 각 실습의 "고친 코드"처럼 입력을 안전하게 다루는 것입니다.</p>
+{% endblock %}

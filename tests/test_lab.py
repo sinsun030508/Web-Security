@@ -22,7 +22,7 @@ def _lab_solved(client, key):
 
 @pytest.fixture
 def client():
-    return create_app().test_client()
+    return create_app(progress_path=None).test_client()
 
 
 def token(client, path):
@@ -347,3 +347,52 @@ def test_bad_input_does_not_crash(client):
 def test_ssti_mission_text_shows_plain_payload(client):
     # 해설/힌트에 '{{7*7}}'가 그대로 보여야 한다(이중 이스케이프로 깨지지 않게).
     assert "{{7*7}}" in client.get("/vulnerable/ssti").text
+
+
+def test_attack_detection_log_records_patterns(client):
+    client.get("/logs", query_string={"clear": "1"})
+    client.post("/vulnerable/login", data={"username": "admin' --", "password": "x"})
+    client.get("/vulnerable/search", query_string={"q": "<script>alert(1)</script>"})
+    logs = client.get("/logs").text
+    assert "SQL 인젝션 징후" in logs
+    assert "XSS 징후" in logs
+
+
+def test_detection_ignores_scanner_requests(client):
+    client.get("/logs", query_string={"clear": "1"})
+    client.get("/vulnerable/search", query_string={"q": "<script>"},
+               headers={"User-Agent": "WebSecurityLab-Scanner"})
+    assert "아직 기록이 없습니다" in client.get("/logs").text
+
+
+def test_detection_clear(client):
+    client.get("/vulnerable/search", query_string={"q": "<script>"})
+    assert "아직 기록이 없습니다" in client.get("/logs", query_string={"clear": "1"}).text
+
+
+def test_progress_persists_across_restart(tmp_path):
+    path = str(tmp_path / "progress.json")
+    app1 = create_app(progress_path=path)
+    client1 = app1.test_client()
+    client1.post("/vulnerable/login", data={"username": "admin' --", "password": "x"})
+    # 새 서버(앱)를 같은 파일로 열면 해결 기록이 남아 있어야 한다.
+    app2 = create_app(progress_path=path)
+    assert "login" in _missions_of(app2)
+
+
+def _missions_of(app):
+    for rule in app.url_map.iter_rules():
+        pass
+    # missions 객체는 템플릿 전역으로 등록돼 있다.
+    return app.jinja_env.globals["missions"].solved
+
+
+def test_progress_reset(tmp_path):
+    path = str(tmp_path / "p.json")
+    app = create_app(progress_path=path)
+    client = app.test_client()
+    client.post("/vulnerable/login", data={"username": "admin' --", "password": "x"})
+    assert "login" in _missions_of(app)
+    token = re.search(r'name="csrf_token" value="([0-9a-f]+)"', client.get("/").text)
+    client.post("/reset-progress", data={"csrf_token": token.group(1)} if token else {})
+    assert "login" not in _missions_of(app)
