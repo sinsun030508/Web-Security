@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}자가 점검 퀴즈{% endblock %}
+{% block content %}
+<p><a href="{{ url_for('index') }}">처음으로</a></p>
+<h1>자가 점검 퀴즈</h1>
+<p>실습에서 배운 '왜'를 스스로 확인해 보세요. 답을 고르고 아래 '채점하기'를 누르면,
+   맞고 틀림과 해설, 관련 실습 링크를 보여 줍니다.</p>
+
+{% if answered %}
+<p class="result">{{ total }}문제 중 <strong>{{ score }}개</strong> 맞혔습니다.</p>
+{% endif %}
+
+<form method="get" action="{{ url_for('quiz') }}">
+  {% for item in items %}
+  <fieldset class="quiz-q{% if answered %}{% if item.is_correct %} quiz-ok{% else %} quiz-no{% endif %}{% endif %}">
+    <legend>{{ item.num }}. {{ item.q }}</legend>
+    {% for opt in item.options %}
+    <label class="quiz-opt">
+      <input type="radio" name="q{{ item.num - 1 }}" value="{{ loop.index0 }}"
+             {% if item.picked == loop.index0 %}checked{% endif %}>
+      {{ opt }}
+      {% if answered and loop.index0 == item.correct %} <span class="quiz-tag">정답</span>{% endif %}
+    </label>
+    {% endfor %}
+    {% if answered %}
+    <p class="quiz-explain">{{ item.explain|note }}
+      {% if item.lab %} <a href="/vulnerable/{{ item.lab.key }}">→ {{ item.lab.title }} 실습</a>{% endif %}</p>
+    {% endif %}
+  </fieldset>
+  {% endfor %}
+  <p><button type="submit">채점하기</button>
+     {% if answered %} <a href="{{ url_for('quiz') }}">다시 풀기</a>{% endif %}</p>
+</form>
+{% endblock %}

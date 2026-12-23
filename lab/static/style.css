@@ -26,7 +26,7 @@ code { overflow-wrap: anywhere; }
 .hint p { margin: .3rem 0; }
 .level, .count { font-size: .85rem; font-weight: normal; color: #55606e; }
 summary { cursor: pointer; }
-input[type=checkbox] { display: inline; width: auto; margin: 0 .4rem 0 0; }
+input[type=checkbox], input[type=radio] { display: inline; width: auto; margin: 0 .4rem 0 0; }
 .finding { margin: 1.5rem 0; padding: 0 1rem 1rem; border: 1px solid #d5dce5; border-radius: 6px; }
 .sev { padding: .15rem .5rem; border-radius: 4px; color: #fff; font-size: .85rem; }
 .sev-높음 { background: #b3261e; }
@@ -60,3 +60,11 @@ td a { white-space: nowrap; }
 .tool-result td.mono, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; word-break: break-all; }
 .tool-result td:first-child { white-space: nowrap; color: #30404f; }
 .note-small { font-size: .82rem; color: #55606e; }
+
+.quiz-q { margin: 1rem 0; border: 1px solid #d5dce5; border-radius: 6px; padding: .5rem 1rem 1rem; }
+.quiz-q legend { font-weight: 600; padding: 0 .4rem; }
+.quiz-opt { display: block; margin: .3rem 0; font-weight: normal; }
+.quiz-ok { border-color: #1a7f37; background: #f2fbf4; }
+.quiz-no { border-color: #b3261e; background: #fdf3f2; }
+.quiz-tag { display: inline-block; margin-left: .3rem; padding: .05rem .4rem; border-radius: 3px; background: #1a7f37; color: #fff; font-size: .72rem; }
+.quiz-explain { margin: .5rem 0 0; color: #30404f; font-size: .92rem; }

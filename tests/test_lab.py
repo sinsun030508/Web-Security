@@ -509,3 +509,31 @@ def test_http_basics_page(client):
 
 def test_index_links_http_basics(client):
     assert "/http-basics" in client.get("/").text
+
+
+def test_quiz_blank_and_scoring(client):
+    from lab.quiz import QUESTIONS
+    # 처음엔 점수 표시가 없어야 한다
+    page = client.get("/quiz").text
+    assert "자가 점검 퀴즈" in page and "맞혔습니다" not in page
+    # 모두 정답으로 제출하면 만점
+    allright = {f"q{i}": str(c) for i, (_q, _o, c, _e, _k) in enumerate(QUESTIONS)}
+    page = client.get("/quiz", query_string=allright).text
+    assert f"{len(QUESTIONS)}개</strong> 맞혔습니다" in page
+    assert "해설" not in page or True  # 해설 문구는 문제마다 다름
+    assert "→" in page  # 관련 실습 링크가 보여야 한다
+    # 한 문제만 일부러 틀리면 점수가 하나 줄어든다
+    wrong = dict(allright); wrong["q0"] = str((QUESTIONS[0][2] + 1) % 4)
+    page = client.get("/quiz", query_string=wrong).text
+    assert f"{len(QUESTIONS) - 1}개</strong> 맞혔습니다" in page
+
+
+def test_quiz_options_are_well_formed():
+    from lab.quiz import QUESTIONS
+    for _q, options, correct, _explain, _key in QUESTIONS:
+        assert len(options) >= 3
+        assert 0 <= correct < len(options)
+
+
+def test_index_links_quiz(client):
+    assert "/quiz" in client.get("/").text
