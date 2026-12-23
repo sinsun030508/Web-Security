@@ -460,3 +460,31 @@ def test_index_shows_owasp_tags(client):
     assert tags["brute"] == "A07" and tags["token"] == "A07"
     html = client.get("/").text
     assert html.count('class="owasp"') == len(lessons.LABS)
+
+
+def test_payload_tools_transform():
+    from lab.tools import transform
+    rows = dict(transform("<script>"))
+    assert rows["URL 인코딩"] == "%3Cscript%3E"
+    assert rows["HTML 엔티티 인코딩"] == "&lt;script&gt;"
+    import base64
+    assert base64.b64decode(rows["Base64 인코딩"]).decode() == "<script>"
+    # 같은 입력은 늘 같은 해시
+    assert rows["해시 sha256"] == transform("<script>")[-1][1]
+
+
+def test_payload_tools_page_and_roundtrip(client):
+    assert client.get("/tools").status_code == 200  # 입력 없이도 열림
+    page = client.get("/tools", query_string={"text": "<script>"}).text
+    assert "%3Cscript%3E" in page and "&lt;script&gt;" in page
+    assert "처음으로" in page
+
+
+def test_payload_tools_not_logged(client):
+    # 변환기에 공격 문자열을 넣어도 탐지 로그에는 남지 않아야 한다
+    client.get("/tools", query_string={"text": "<script>alert(1)</script>"})
+    assert "/tools" not in client.get("/logs").text
+
+
+def test_index_links_payload_tools(client):
+    assert "/tools" in client.get("/").text
