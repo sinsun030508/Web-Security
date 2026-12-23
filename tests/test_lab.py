@@ -617,9 +617,10 @@ def test_scanner_notes_post_limitation(live_server):
 def test_deep_index_and_topics(client):
     idx = client.get("/deep").text
     assert "공격 심화" in idx
-    for key in ("sqli", "xss"):
+    for key in ("sqli", "xss", "csrf", "access", "jwt"):
         assert f"/deep/{key}" in idx
-    for key, word in [("sqli", "자리표시자"), ("xss", "이스케이프")]:
+    for key, word in [("sqli", "자리표시자"), ("xss", "이스케이프"),
+                      ("csrf", "CSRF 토큰"), ("access", "소유자"), ("jwt", "서명")]:
         page = client.get(f"/deep/{key}")
         assert page.status_code == 200
         assert word in page.text

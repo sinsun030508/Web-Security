@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('deep_index') }}">← 공격 심화 목록</a></p>
+
+<div class="deep-hero">
+  <p class="kicker">공격 심화</p>
+  <h1>{{ title }}</h1>
+  <p>{{ summary }}</p>
+  <div class="deep-chips">
+    <span class="chip sev">심각도 {{ severity }}</span>
+    <span class="chip owasp">OWASP {{ owasp }} 암호화 실패</span>
+  </div>
+</div>
+
+<section>
+  <h2>한눈에 보기</h2>
+  <p class="lead">JWT는 로그인 정보를 담아 주고받는 토큰입니다. <strong>헤더·내용(payload)·서명</strong> 세 조각으로 되어 있고,
+     서명은 토큰이 위조되지 않았음을 보장합니다. 서버가 <strong>서명을 검증하지 않고 내용만 믿으면</strong>, 누구나 내용을 고쳐 관리자 행세를 할 수 있습니다.</p>
+</section>
+
+<section>
+  <h2>토큰의 구조</h2>
+  <p>점(<code>.</code>)으로 나뉜 세 조각이며, 각 조각은 Base64URL로 인코딩된 글자입니다. 비밀이 아니라 <strong>누구나 디코딩해 읽을 수 있습니다.</strong></p>
+  <code class="sqlbox">eyJhbGciOiJIUzI1NiJ9<span class="cmt">.</span>eyJyb2xlIjoidXNlciJ9<span class="cmt">.</span>3f9b2c...
+<span class="cmt"># 헤더           . 내용(payload)        . 서명</span></code>
+  <p>가운데 내용을 디코딩하면 <code>{"role":"user"}</code> 같은 값이 들어 있습니다.
+     <a href="{{ url_for('tools') }}">페이로드 도구</a>의 "Base64URL 디코딩(JWT)"으로 직접 열어 볼 수 있습니다.</p>
+</section>
+
+<section>
+  <h2>어떻게 동작하나(공격)</h2>
+  <p>공격자가 내용을 <code>{"role":"admin"}</code> 으로 고쳐 다시 인코딩합니다. 서명은 맞지 않게 됩니다.</p>
+  <code class="sqlbox">payload = <span class="inj">{"role":"admin"}</span>   <span class="cmt"># user -> admin 으로 위조</span></code>
+  <p>서버가 서명을 검증한다면 "서명 불일치"로 거부합니다. 하지만 검증을 빠뜨리고 내용만 읽으면, 위조된 admin 토큰을 그대로 믿습니다.</p>
+</section>
+
+<section>
+  <h2>공격 유형</h2>
+  <div class="card-grid">
+    <div class="card">
+      <h3>서명 미검증</h3>
+      <p>서버가 서명을 확인하지 않고 payload를 신뢰합니다. 가장 흔한 실수입니다.</p>
+      <a class="tolab" href="/vulnerable/jwt">→ JWT 검증 누락 실습</a>
+    </div>
+    <div class="card">
+      <h3>alg=none</h3>
+      <p>"서명 없음"을 뜻하는 alg를 받아 주면, 서명 자체를 건너뛸 수 있습니다.</p>
+    </div>
+    <div class="card">
+      <h3>약한 비밀키</h3>
+      <p>서명 키가 짧거나 흔하면, 공격자가 키를 추측해 유효한 서명을 만듭니다.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>단계별로 따라가기</h2>
+  <ol class="flow">
+    <li><span class="fl-title">디코딩</span><br>토큰 가운데 조각을 Base64URL로 풀어 내용을 읽는다.</li>
+    <li><span class="fl-title">변조</span><br><code>role</code> 을 user에서 admin으로 바꾼다.</li>
+    <li><span class="fl-title">재전송</span><br>고친 토큰을 서버에 보낸다(서명은 맞지 않음).</li>
+    <li><span class="fl-title">결과</span><br>서버가 서명을 검증하지 않으면 admin으로 받아들인다.</li>
+  </ol>
+</section>
+
+<section>
+  <h2>막는 법</h2>
+  <p>payload를 쓰기 전에 <strong>반드시 서명을 검증</strong>합니다. 받아들일 알고리즘을 고정하고, 서명 키는 길고 비밀로 유지합니다.</p>
+  <div class="compare">
+    <div class="panel bad">
+      <h3><span class="tag">취약</span> 내용만 신뢰</h3>
+      <pre>payload = decode(token)
+if payload["role"]=="admin":
+    ...  # 서명 확인 안 함</pre>
+    </div>
+    <div class="panel good">
+      <h3><span class="tag">안전</span> 서명 검증 후 사용</h3>
+      <pre>payload = verify(
+  token, key, algs=["HS256"])
+# 서명 틀리면 여기서 거부
+if payload["role"]=="admin":
+    ...</pre>
+    </div>
+  </div>
+  <ul class="checklist">
+    <li>payload를 쓰기 전에 서명을 반드시 검증한다</li>
+    <li>받아들일 알고리즘을 고정한다(<code>alg=none</code> 거부)</li>
+    <li>서명 키는 길고 무작위이며 비밀로 보관한다</li>
+    <li>민감한 비밀은 payload에 담지 않는다(누구나 읽을 수 있음)</li>
+  </ul>
+</section>
+
+<section>
+  <h2>직접 해 보기</h2>
+  <p>안전한 버전이 서명 검증으로 위조 토큰을 어떻게 막는지 코드로 확인해 보세요.</p>
+  <a class="lab-cta" href="/vulnerable/jwt">JWT 토큰 위조</a>
+  <a class="lab-cta ghost" href="{{ url_for('tools') }}">페이로드 도구(JWT 디코딩)</a>
+</section>
+</div>
+{% endblock %}

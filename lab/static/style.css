@@ -4,6 +4,8 @@ body { max-width: 720px; margin: 2rem auto; padding: 0 1rem; font-family: system
 .safe { background: #1b6e3c; }
 input, textarea { display: block; width: 100%; box-sizing: border-box; padding: .5rem; margin: .25rem 0 .75rem; font: inherit; }
 button { padding: .5rem 1rem; font: inherit; }
+code, pre, .code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Noto Sans Mono", monospace; }
+code { font-size: .9em; }
 pre, .hint, .result { padding: .75rem 1rem; background: #f1f4f8; border-radius: 6px; overflow-wrap: anywhere; white-space: pre-wrap; }
 .hint, .result { white-space: normal; }
 table { width: 100%; border-collapse: collapse; }
