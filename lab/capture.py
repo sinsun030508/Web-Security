@@ -26,17 +26,18 @@ class Packet:
     info: str
     layers: list[tuple[str, str]] = field(default_factory=list)  # (계층, 설명)
     body: str | None = None  # HTTP 본문(Follow Stream에서 보임)
+    search: str = ""  # 필터로 찾을 때 함께 검색하는 숨은 텍스트(풀어 쓴 값 등)
 
 
 def _http_flow(name, title, desc, method, path, query, form, resp_line,
-               resp_headers, resp_body, attack_note):
+               resp_headers, resp_body, attack_note, req_note=""):
     """TCP 3-웨이 핸드셰이크 + HTTP 요청/응답 + 종료를 패킷 목록으로 만든다.
     query·form 은 {필드: 값} 또는 None. 전송 글자는 실제처럼 URL 인코딩한다."""
     cp, sp = 50512, 5000
     pkts = []
 
-    def add(no, t, src, dst, proto, length, info, layers, body=None):
-        pkts.append(Packet(no, t, src, dst, proto, length, info, layers, body))
+    def add(no, t, src, dst, proto, length, info, layers, body=None, search=""):
+        pkts.append(Packet(no, t, src, dst, proto, length, info, layers, body, search))
 
     def tcp(a, b):
         return [("Ethernet", f"{a} → {b}"), ("IPv4", f"{a} → {b}"),
@@ -71,17 +72,21 @@ def _http_flow(name, title, desc, method, path, query, form, resp_line,
         tcp(CLIENT, SERVER) + tcp_flags("ACK — 연결 완료(3-웨이 핸드셰이크)"))
 
     req_text = req_line + "\r\n" + "\r\n".join(req_headers) + "\r\n\r\n" + body_wire
-    req_info = req_line + ("  ← 비밀번호가 그대로 보인다" if form and "password" in form else "")
+    req_info = req_line + (f"  ← {req_note}" if req_note else "")
     req_layers = (tcp(CLIENT, SERVER) + [("HTTP", req_line)]
                   + [("헤더", h) for h in req_headers]
                   + ([("폼 데이터", body_wire)] if form else [])
                   + [(lbl, val) for lbl, val in decoded])
-    add(4, "0.000210", CLIENT, SERVER, "HTTP", 60 + len(req_text), req_info, req_layers, body=req_text)
-    add(5, "0.000255", SERVER, CLIENT, "TCP", 66, f"{sp} → {cp} [ACK] Seq=1 Ack={len(req_text)}",
+    # 필터로 풀어 쓴 값(예: ' OR '1'='1')도 찾을 수 있게 숨은 검색 텍스트에 담는다.
+    req_search = " ".join(val for _lbl, val in decoded)
+    req_bytes = len(req_text.encode())
+    add(4, "0.000210", CLIENT, SERVER, "HTTP", 66 + req_bytes, req_info, req_layers,
+        body=req_text, search=req_search)
+    add(5, "0.000255", SERVER, CLIENT, "TCP", 66, f"{sp} → {cp} [ACK] Seq=1 Ack={req_bytes + 1}",
         tcp(SERVER, CLIENT) + tcp_flags("ACK — 요청 잘 받음"))
 
     resp_text = resp_line + "\r\n" + "\r\n".join(resp_headers) + "\r\n\r\n" + (resp_body or "")
-    add(6, "0.001090", SERVER, CLIENT, "HTTP", 60 + len(resp_text), resp_line,
+    add(6, "0.001090", SERVER, CLIENT, "HTTP", 66 + len(resp_text.encode()), resp_line,
         tcp(SERVER, CLIENT) + [("HTTP", resp_line)] + [("헤더", h) for h in resp_headers]
         + ([("본문", resp_body)] if resp_body else []), body=resp_text)
     add(7, "0.001140", CLIENT, SERVER, "TCP", 66, f"{cp} → {sp} [ACK]",
@@ -103,7 +108,8 @@ CAPTURES = {
         "POST", "/login", None, {"username": "alice", "password": "hunter2-demo"},
         "HTTP/1.1 302 Found", ["Location: /dashboard", "Set-Cookie: session=abc123; HttpOnly"], "",
         "HTTP는 암호화가 없어, 중간에서 보는 사람이 비밀번호(hunter2-demo)를 그대로 읽습니다. "
-        "HTTPS였다면 이 내용은 암호문으로만 보입니다."),
+        "HTTPS였다면 이 내용은 암호문으로만 보입니다.",
+        req_note="비밀번호가 그대로 보인다"),
     "xss": _http_flow(
         "xss", "반사형 XSS 공격",
         "검색어에 스크립트를 넣어 보낸 요청이 패킷에 그대로 남습니다.",
@@ -111,7 +117,8 @@ CAPTURES = {
         "HTTP/1.1 200 OK", ["Content-Type: text/html; charset=utf-8"],
         "<div>검색어: <script>alert(1)</script></div>",
         "주소의 q 값이 %3Cscript%3E...처럼 인코딩돼 보입니다(풀어 쓰면 <script>). "
-        "응답 본문이 이 값을 그대로 담아 돌려주면(반사) 브라우저에서 실행됩니다."),
+        "응답 본문이 이 값을 그대로 담아 돌려주면(반사) 브라우저에서 실행됩니다.",
+        req_note="검색어에 공격 코드가 보인다"),
     "sqli": _http_flow(
         "sqli", "SQL 인젝션 공격",
         "로그인 아이디에 SQL 조각을 넣은 요청이 패킷에 남습니다.",
@@ -119,7 +126,8 @@ CAPTURES = {
         "HTTP/1.1 200 OK", ["Content-Type: text/html; charset=utf-8"],
         "<p>환영합니다, admin 님</p>",
         "폼 데이터의 username 이 인코딩돼 보입니다(풀어 쓰면 ' OR '1'='1' --). "
-        "응답이 로그인 성공(admin)이면 인젝션이 통한 것입니다."),
+        "응답이 로그인 성공(admin)이면 인젝션이 통한 것입니다.",
+        req_note="아이디에 SQL 조각이 보인다"),
 }
 
 
@@ -130,7 +138,8 @@ def _matches(packet, flt):
         return packet.proto == "HTTP"
     if low == "tcp":
         return packet.proto in ("TCP", "HTTP")  # HTTP도 TCP 위에서 오간다
-    return low in packet.info.lower() or low in (packet.body or "").lower()
+    return (low in packet.info.lower() or low in (packet.body or "").lower()
+            or low in packet.search.lower())
 
 
 def register(app):

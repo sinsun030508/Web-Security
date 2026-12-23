@@ -175,7 +175,7 @@ td a { white-space: nowrap; }
 .pkt-table { overflow-x: auto; margin-top: .5rem; }
 .pkt-table table { font-size: .85rem; }
 .pkt-table th, .pkt-table td { padding: .35rem .5rem; white-space: nowrap; }
-.pkt-table td.pkt-info { white-space: normal; font-family: ui-monospace, Menlo, Consolas, monospace; }
+.pkt-table td.pkt-info { white-space: normal; min-width: 16rem; font-family: ui-monospace, Menlo, Consolas, monospace; }
 .pkt-table tr.is-http td { background: #eef0fd; }
 .pkt-table tr.is-sel td { background: #fff7cc; }
 .pkt-detail { border: 1px solid var(--line); border-radius: 10px; padding: .6rem 1rem; background: #fafbfd; }

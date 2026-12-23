@@ -697,6 +697,20 @@ def test_packets_attack_string_url_encoded(client):
     assert "%3Cscript%3E" in t and "풀어 쓰면" in t
 
 
+def test_packets_filter_matches_decoded_value(client):
+    # 풀어 쓴 공격 문자열로도 요청 패킷을 찾을 수 있어야 한다
+    sqli = client.get("/packets/sqli", query_string={"filter": "' OR '1'='1"}).text
+    assert "POST /login" in sqli
+    xss = client.get("/packets/xss", query_string={"filter": "<script>"}).text
+    assert "GET /search" in xss
+
+
+def test_packets_sqli_label_points_to_username(client):
+    # SQL 인젝션 요청 패킷은 아이디의 공격 문자열을 가리켜야 한다(비밀번호 아님)
+    t = client.get("/packets/sqli", query_string={"pkt": "4"}).text
+    assert "SQL 조각" in t
+
+
 def _csrf(client, path="/deep/sqli"):
     return re.search(r'name="csrf_token" value="([0-9a-f]+)"', client.get(path).text).group(1)
 
