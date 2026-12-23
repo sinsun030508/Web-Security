@@ -207,7 +207,6 @@ def register(app, query, missions):
     # ---- 클릭재킹 ----
 
     def clickjack_vulnerable():
-        missions.solve("clickjack")
         response = make_response(render_template("clickjack.html", safe=False, lesson=lessons.CLICKJACK))
         return response
 
@@ -219,4 +218,6 @@ def register(app, query, missions):
 
     @app.get("/clickjack-demo")
     def clickjack_demo():
+        # 시연 페이지를 열면(취약한 창이 iframe에 담기면) 도전 과제를 푼 것으로 본다.
+        missions.solve("clickjack")
         return render_template("clickjack_demo.html")

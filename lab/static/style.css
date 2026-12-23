@@ -36,3 +36,6 @@ input[type=checkbox] { display: inline; width: auto; margin: 0 .4rem 0 0; }
 
 .glossary dt { font-weight: 600; margin-top: .8rem; }
 .glossary dd { margin: .2rem 0 0; color: #30404f; }
+
+th { white-space: nowrap; }
+td a { white-space: nowrap; }

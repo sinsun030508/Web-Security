@@ -701,3 +701,103 @@ response.headers["X-Frame-Options"] = "DENY"''',
 )
 
 LABS += [CMDINJ, SSRF, MASS, TOKEN, UPLOAD, CLICKJACK]
+
+MORE3 = "lab/more_labs3.py"
+
+BLIND = Lesson(
+    key="blind",
+    title="블라인드 SQL 인젝션: 참/거짓으로 알아내기",
+    level="고급",
+    mission="계정 확인 기능은 '있음'과 '없음'만 알려 줍니다. 이것만으로 admin 계정 비밀번호의 첫 글자를 알아내세요. (비밀번호는 대문자로 시작합니다)",
+    hint="`admin' AND substr(password,1,1)='S' --`를 넣어 '있음'이 나오면 첫 글자가 S입니다. 글자를 바꿔 가며 찾습니다.",
+    answer="`admin' AND substr(password,1,1)='S' --` → '있음'",
+    summary="데이터를 직접 보여 주지 않아도, 참일 때와 거짓일 때 응답이 다르면 한 글자씩 알아낼 수 있는 것이 문제입니다.",
+    vulnerable=Snippet(
+        file=MORE3,
+        code='''sql = f"SELECT 1 FROM users_plain WHERE username = '{username}'"
+exists = bool(query(sql))''',
+        marks={
+            1: "**문제가 시작되는 곳입니다.** 입력값을 SQL에 그대로 붙입니다. `admin' AND ... --`로 조건을 덧붙일 수 있습니다.",
+            2: "결과가 있으면 '있음', 없으면 '없음'만 보여 줍니다. 데이터를 직접 보여 주지 않아도 이 차이가 정보가 됩니다.",
+        },
+    ),
+    flow=[
+        "`admin' AND substr(password,1,1)='S' --`를 넣습니다.",
+        "조건이 참이면(첫 글자가 S) '있음', 거짓이면 '없음'이 나옵니다.",
+        "글자를 A, B, C... 로 바꿔 가며 '있음'이 나오는 글자를 찾습니다.",
+        "같은 방법으로 두 번째, 세 번째 글자까지 한 글자씩 비밀번호 전체를 알아냅니다. 프로그램을 쓰면 순식간입니다.",
+    ],
+    fixed=Snippet(
+        file=MORE3,
+        code='''sql = "SELECT 1 FROM users_plain WHERE username = ?"
+exists = bool(query(sql, (username,)))''',
+        marks={
+            1: "`?` 자리표시자로 입력값을 값으로만 전달합니다. 조건을 덧붙일 수 없어 '있음/없음'이 추측에 쓰이지 못합니다.",
+        },
+    ),
+)
+
+SSTI = Lesson(
+    key="ssti",
+    title="템플릿 인젝션(SSTI): 수식이 계산되다",
+    level="고급",
+    mission="인사말 미리보기에 `{{ '{{' }}7*7{{ '}}' }}`을 넣어, 화면에 `49`가 나오게 만드세요.",
+    hint="서버가 입력을 '글자'가 아니라 '템플릿'으로 처리하면 `{{ '{{' }}7*7{{ '}}' }}` 같은 식이 계산됩니다.",
+    answer="`{{ '{{' }}7*7{{ '}}' }}` → 49",
+    summary="사용자 입력을 템플릿 문법으로 해석하는 것이 문제입니다. 실제 서비스에서는 서버 파일이나 명령까지 읽힐 수 있어, 이 실습은 안전한 샌드박스에서만 계산되게 막아 두었습니다.",
+    vulnerable=Snippet(
+        file=MORE3,
+        code='''template = sandbox_env.from_string(greeting)
+rendered = template.render()''',
+        marks={
+            1: "**문제가 시작되는 곳입니다.** 사용자가 넣은 글자를 템플릿으로 만듭니다.",
+            2: "템플릿을 실행하면 `{{ '{{' }}7*7{{ '}}' }}` 같은 식이 계산됩니다. (여기서는 샌드박스라 위험한 기능은 막혀 있습니다.)",
+        },
+    ),
+    flow=[
+        "인사말에 `{{ '{{' }}7*7{{ '}}' }}`을 넣습니다.",
+        "서버가 이것을 템플릿으로 해석해 `49`로 계산합니다.",
+        "식이 계산된다는 것은, 막지 않으면 서버 설정이나 파일에 접근하는 코드도 실행될 수 있다는 뜻입니다.",
+    ],
+    fixed=Snippet(
+        file=MORE3,
+        code='''rendered = escape(greeting)''',
+        marks={
+            1: "입력을 템플릿이 아니라 글자로만 다룹니다. `{{ '{{' }}7*7{{ '}}' }}`은 계산되지 않고 그대로 보입니다. 꼭 템플릿이 필요하면 사용자 입력을 템플릿 '코드'가 아니라 '값'으로만 넘깁니다.",
+        },
+    ),
+)
+
+PRICE = Lesson(
+    key="price",
+    title="가격 조작: 숨은 값 바꾸기",
+    level="초급",
+    mission="주문 폼에는 가격이 숨은 값으로 들어 있습니다. 그 값을 바꿔 더 싸게 결제해 보세요.",
+    hint="개발자 도구로 `price` 숨은 입력의 값을 바꾸거나, 주소에 `&price=1`을 붙여 보내 보세요.",
+    answer="요청의 `price`를 실제보다 작은 값으로 변경",
+    summary="가격처럼 바뀌면 안 되는 값을 사용자가 보낸 요청에서 그대로 믿는 것이 문제입니다.",
+    vulnerable=Snippet(
+        file=MORE3,
+        code='''price = int(request.values.get("price", 0))
+total = price * quantity''',
+        marks={
+            1: "**문제가 있는 곳입니다.** 가격을 사용자가 보낸 값에서 읽습니다. 사용자는 이 값을 마음대로 바꿀 수 있습니다.",
+            2: "바뀐 가격으로 결제 금액을 계산합니다.",
+        },
+    ),
+    flow=[
+        "정상 폼은 상품의 진짜 가격을 숨은 값으로 보냅니다.",
+        "공격자가 그 값을 `1`로 바꿉니다.",
+        "서버가 바뀐 가격을 믿고 1원으로 계산합니다.",
+    ],
+    fixed=Snippet(
+        file=MORE3,
+        code='''price = PRICES[item]
+total = price * quantity''',
+        marks={
+            1: "가격은 요청이 아니라 서버가 가진 상품 정보에서 가져옵니다. 사용자는 상품과 수량만 정할 수 있습니다.",
+        },
+    ),
+)
+
+LABS += [BLIND, SSTI, PRICE]

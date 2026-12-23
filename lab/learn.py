@@ -58,3 +58,11 @@ def register(app):
     def cheatsheet():
         rows = [lab for lab in lessons.LABS]
         return render_template("cheatsheet.html", rows=rows)
+
+    @app.get("/defense")
+    def defense():
+        rows = []
+        for lab in lessons.LABS:
+            fix = next(iter(lab.fixed.marks.values()), "")
+            rows.append({"lab": lab, "fix": fix})
+        return render_template("defense.html", rows=rows)

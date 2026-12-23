@@ -13,6 +13,13 @@ from lab.app import create_app
 XSS = "<img src=x onerror=alert(1)>"
 
 
+
+def _lab_solved(client, key):
+    """실습 페이지의 도전 과제 상자에 '해결' 배지가 붙었는지 본다."""
+    html = client.get(f"/vulnerable/{key}").text
+    return '<span class="badge safe">해결</span>' in html.split("도전 과제")[1].split("어디가 문제")[0]
+
+
 @pytest.fixture
 def client():
     return create_app().test_client()
@@ -245,6 +252,12 @@ def test_clickjacking_header_only_on_safe(client):
     assert client.get("/clickjack-demo").status_code == 200
 
 
+def test_clickjack_mission_solves_via_demo_not_view(client):
+    assert not _lab_solved(client, "clickjack")  # 취약 페이지를 봐도 아직 안 풀림
+    client.get("/clickjack-demo")  # 시연을 열면 풀림
+    assert _lab_solved(client, "clickjack")
+
+
 def test_scanner_report_download(live_server):
     import urllib.request
     url = f"{live_server}/scan?url={live_server}/vulnerable/search&format=txt"
@@ -281,3 +294,37 @@ def test_owasp_references_only_real_labs(client):
     for _name, _desc, lab_keys in learn.OWASP:
         for key in lab_keys:
             assert key in keys, f"OWASP references unknown lab: {key}"
+
+
+def test_blind_sqli_true_false_differs_only_on_vulnerable(client):
+    true_cond = "admin' AND substr(password,1,1)='S' --"
+    false_cond = "admin' AND substr(password,1,1)='Z' --"
+    assert '<p class="result">있음</p>' in client.get("/vulnerable/blind", query_string={"username": true_cond}).text
+    assert '<p class="result">없음</p>' in client.get("/vulnerable/blind", query_string={"username": false_cond}).text
+    # safe: 그런 이름의 사용자가 없어 '없음'. 참/거짓 구분이 안 되어 추측에 못 씀.
+    assert '<p class="result">없음</p>' in client.get("/safe/blind", query_string={"username": true_cond}).text
+
+
+def test_ssti_evaluates_only_on_vulnerable(client):
+    assert '<p class="result">49</p>' in client.get("/vulnerable/ssti", query_string={"greeting": "{{7*7}}"}).text
+    assert '<p class="result">{{7*7}}</p>' in client.get("/safe/ssti", query_string={"greeting": "{{7*7}}"}).text
+
+
+def test_ssti_sandbox_blocks_dangerous_access(client):
+    # 샌드박스가 위험한 속성 접근을 막아, 서버에서 코드가 실행되지 않아야 한다.
+    payload = "{{ ().__class__.__bases__ }}"
+    text = client.get("/vulnerable/ssti", query_string={"greeting": payload}).text
+    assert "템플릿 오류" in text or "object" not in text.split("lesson")[0]
+
+
+def test_price_manipulation_only_on_vulnerable(client):
+    cheap = client.get("/vulnerable/price", query_string={"item": "노트북", "quantity": "1", "price": "1", "checkout": "1"}).text
+    assert "결제 금액: 1원" in cheap
+    safe = client.get("/safe/price", query_string={"item": "노트북", "quantity": "1", "price": "1", "checkout": "1"}).text
+    assert "결제 금액: 1200000원" in safe
+
+
+def test_defense_page_lists_every_lab(client):
+    text = client.get("/defense").text
+    assert "방어 치트시트" in text
+    assert text.count('/safe/') >= 20

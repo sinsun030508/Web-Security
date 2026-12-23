@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% from "csrf.html" import csrf_field with context %}
+{% block title %}주문하기{% endblock %}
+{% block content %}
+<h1>주문하기</h1>
+{% include "mission.html" %}
+<p>상품을 고르고 수량을 정해 결제합니다. 가격은 폼의 숨은 값으로 들어갑니다.</p>
+<form method="get">
+  <label>상품
+    <select name="item">{% for name in prices %}<option{% if name == item %} selected{% endif %}>{{ name }}</option>{% endfor %}</select>
+  </label>
+  <input type="hidden" name="price" value="{{ prices[item] }}">
+  <label>수량 <input name="quantity" value="{{ quantity }}" autocomplete="off"></label>
+  <button name="checkout" value="1">결제</button>
+</form>
+<p>정가: {{ prices[item] }}원</p>
+{% if total is not none %}<p class="result">결제 금액: {{ total }}원</p>{% endif %}
+{% include "lesson.html" %}
+{% endblock %}

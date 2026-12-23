@@ -15,7 +15,7 @@ from flask import (
 from markupsafe import Markup, escape
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from lab import learn, lessons, more_labs, more_labs2, scan_page
+from lab import learn, lessons, more_labs, more_labs2, more_labs3, scan_page
 from lab.db import create_db
 from lab.missions import Missions
 
@@ -215,6 +215,7 @@ def create_app(https: bool = False) -> Flask:
 
     more_labs.register(app, query, missions)
     more_labs2.register(app, query, missions)
+    more_labs3.register(app, query, missions)
     scan_page.register(app)
     learn.register(app)
 

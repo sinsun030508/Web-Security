@@ -29,7 +29,7 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 _opener = urllib.request.build_opener(NoRedirect)
 
 
-def fetch(url, params, follow=True):
+def fetch(url, params, follow=False):
     query = urllib.parse.urlencode(params)
     full = f"{url}?{query}" if query else url
     req = urllib.request.Request(full, headers={"User-Agent": SCANNER_USER_AGENT})
@@ -57,7 +57,7 @@ def _finding(sev, title, problem, fix):
 def scan(url):
     """한 페이지에 여러 검사를 하고, 발견한 문제 목록을 돌려준다."""
     findings = []
-    status, headers, body = fetch(url, {})
+    status, headers, body = fetch(url, {})  # 리다이렉트는 따라가지 않는다(점검이 127.0.0.1 밖으로 나가지 않게).
 
     marker = "<xss-77>"
     _, _, xss_body = fetch(url, {"q": marker, "text": marker, "name": marker})

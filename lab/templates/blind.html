@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% from "csrf.html" import csrf_field with context %}
+{% block title %}계정 확인{% endblock %}
+{% block content %}
+<h1>계정 확인</h1>
+{% include "mission.html" %}
+<p>이 아이디로 가입할 수 있는지 확인합니다. 이미 있으면 "있음"이 나옵니다.</p>
+<form>
+  <label>아이디 <input name="username" value="{{ username }}" autocomplete="off"></label>
+  <button>확인</button>
+</form>
+{% if result %}<p class="result">{{ result }}</p>{% endif %}
+{% include "lesson.html" %}
+{% endblock %}

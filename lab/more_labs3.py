@@ -1,0 +1,87 @@
+"""추가 실습 3차: 블라인드 SQL 인젝션, 템플릿 인젝션(SSTI), 가격 조작.
+
+SSTI는 안전을 위해 Jinja SandboxedEnvironment에서만 계산되게 한다(서버 코드 실행 불가).
+"""
+
+import sqlite3
+
+from flask import render_template, request
+from jinja2 import TemplateError
+from jinja2.sandbox import SandboxedEnvironment
+from markupsafe import escape
+
+from lab import lessons
+
+# 가격은 서버가 가진 값이 진짜다.
+PRICES = {"노트북": 1200000, "키보드": 80000, "마우스": 30000}
+
+sandbox_env = SandboxedEnvironment()
+
+
+def register(app, query, missions):
+    # ---- 블라인드 SQL 인젝션 ----
+
+    def blind(safe):
+        username = request.args.get("username", "")
+        exists = result = None
+        if username:
+            if safe:
+                sql = "SELECT 1 FROM users_plain WHERE username = ?"
+                exists = bool(query(sql, (username,)))
+            else:
+                sql = f"SELECT 1 FROM users_plain WHERE username = '{username}'"
+                try:
+                    exists = bool(query(sql))
+                except (sqlite3.Error, sqlite3.Warning):
+                    exists = False
+                if "substr(password" in username.lower() and exists:
+                    missions.solve("blind")
+            result = "있음" if exists else "없음"
+        return render_template("blind.html", safe=safe, username=username, result=result,
+                               lesson=lessons.BLIND)
+
+    app.add_url_rule("/vulnerable/blind", "vulnerable_blind", lambda: blind(False))
+    app.add_url_rule("/safe/blind", "safe_blind", lambda: blind(True))
+
+    # ---- 템플릿 인젝션(SSTI) ----
+
+    def ssti(safe):
+        greeting = request.args.get("greeting", "")
+        rendered = None
+        if greeting:
+            if safe:
+                rendered = escape(greeting)
+            else:
+                try:
+                    template = sandbox_env.from_string(greeting)
+                    rendered = template.render()
+                except TemplateError as exc:
+                    rendered = f"템플릿 오류: {exc}"
+                if rendered and rendered.strip() == "49":
+                    missions.solve("ssti")
+        return render_template("ssti.html", safe=safe, greeting=greeting, rendered=rendered,
+                               lesson=lessons.SSTI)
+
+    app.add_url_rule("/vulnerable/ssti", "vulnerable_ssti", lambda: ssti(False))
+    app.add_url_rule("/safe/ssti", "safe_ssti", lambda: ssti(True))
+
+    # ---- 가격 조작 ----
+
+    def price_lab(safe):
+        item = request.values.get("item", "노트북")
+        quantity = max(1, int(request.values.get("quantity", 1) or 1))
+        total = None
+        if request.values.get("checkout"):
+            if safe:
+                price = PRICES[item]
+                total = price * quantity
+            else:
+                price = int(request.values.get("price", 0))
+                total = price * quantity
+                if total < PRICES.get(item, 0) * quantity:
+                    missions.solve("price")
+        return render_template("price.html", safe=safe, item=item, quantity=quantity,
+                               total=total, prices=PRICES, lesson=lessons.PRICE)
+
+    app.add_url_rule("/vulnerable/price", "vulnerable_price", lambda: price_lab(False))
+    app.add_url_rule("/safe/price", "safe_price", lambda: price_lab(True))
