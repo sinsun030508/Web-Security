@@ -547,6 +547,20 @@ def test_quiz_weird_digit_does_not_crash(client):
     assert client.get("/quiz", query_string={"q0": "\u00b2"}).status_code == 200
 
 
+def test_quiz_out_of_range_and_huge_input_safe(client):
+    # 없는 보기 번호(99)와 아주 긴 숫자도 500 없이 '안 푼 문제'로 처리돼야 한다
+    assert client.get("/quiz", query_string={"q0": "99"}).status_code == 200
+    page = client.get("/quiz", query_string={"q0": "9" * 5000}).text
+    assert "안 품" in page  # 긴 입력은 답으로 세지 않음
+
+
+def test_quiz_answer_positions_have_no_simple_cycle(client):
+    # 정답 위치가 3개 묶음으로 똑같이 반복되지 않아야 한다
+    from lab.quiz import QUESTIONS
+    pos = [c for _q, _o, c, _e, _k in QUESTIONS]
+    assert not (pos[0:3] == pos[3:6] == pos[6:9])
+
+
 def test_quiz_unanswered_is_not_marked_wrong(client):
     from lab.quiz import QUESTIONS
     # q0만 답하고 나머지는 비운 채 채점
