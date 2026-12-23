@@ -91,6 +91,7 @@ return redirect(target)
       and "\\" not in t
       and t.isprintable())
 
+target = request.args["next"]
 if not is_internal_path(target):
     abort(400)
 return redirect(target)</pre>

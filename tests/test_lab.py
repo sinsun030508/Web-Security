@@ -677,6 +677,26 @@ def test_packets_not_logged_as_attack(client):
     assert len(EVENTS) == 0
 
 
+def test_packets_bad_pkt_number_no_500(client):
+    # 숫자가 아니거나 아주 큰 pkt 값에도 500이 나면 안 된다
+    for bad in ("\u00b2", "99999999999999999999999", "abc", ""):
+        assert client.get("/packets/login", query_string={"pkt": bad}).status_code == 200
+
+
+def test_packets_tcp_filter_includes_http(client):
+    # tcp 필터는 HTTP도 포함해야 한다(HTTP가 TCP 위에서 오감)
+    t = client.get("/packets/login", query_string={"filter": "tcp"}).text
+    assert t.count("<td>HTTP</td>") >= 1 and t.count("<td>TCP</td>") >= 1
+    http = client.get("/packets/login", query_string={"filter": "http"}).text
+    assert "<td>TCP</td>" not in http
+
+
+def test_packets_attack_string_url_encoded(client):
+    # 공격 문자열은 브라우저가 보내는 것처럼 인코딩돼 보이고, 풀어 쓴 값도 안내한다
+    t = client.get("/packets/xss", query_string={"pkt": "4"}).text
+    assert "%3Cscript%3E" in t and "풀어 쓰면" in t
+
+
 def _csrf(client, path="/deep/sqli"):
     return re.search(r'name="csrf_token" value="([0-9a-f]+)"', client.get(path).text).group(1)
 
