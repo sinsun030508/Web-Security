@@ -41,6 +41,16 @@ OWASP = [
 ]
 
 
+def owasp_tag_map():
+    """실습 key -> OWASP 항목 이름(짧게). 첫 페이지에서 꼬리표로 보여 준다."""
+    tags = {}
+    for name, _desc, keys in OWASP:
+        short = name.split()[0]  # 예: "A03"
+        for key in keys:
+            tags.setdefault(key, short)
+    return tags
+
+
 def register(app):
     labs_by_key = {lab.key: lab for lab in lessons.LABS}
 

@@ -75,7 +75,8 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
 
     @app.get("/")
     def index():
-        return render_template("index.html", labs=lessons.LABS)
+        return render_template("index.html", labs=lessons.LABS,
+                               owasp_tags=learn.owasp_tag_map())
 
     @app.post("/reset-progress")
     def reset_progress():

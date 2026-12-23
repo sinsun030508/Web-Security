@@ -47,3 +47,5 @@ td a { white-space: nowrap; }
 }
 
 .reset-form { margin: -.5rem 0 1rem; }
+
+.owasp { display: inline-block; padding: .05rem .35rem; border-radius: 3px; background: #e7ecf3; color: #45505f; font-size: .72rem; vertical-align: middle; }

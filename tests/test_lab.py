@@ -437,3 +437,12 @@ def test_jwt_malformed_tokens_do_not_crash(client):
     for tok in ["a.W10.c", "a.b.한글", "x.y.z", "...", "onlyonepart"]:
         assert client.get("/vulnerable/jwt", query_string={"token": tok}).status_code == 200
         assert client.get("/safe/jwt", query_string={"token": tok}).status_code == 200
+
+
+def test_index_shows_owasp_tags(client):
+    from lab import learn
+    tags = learn.owasp_tag_map()
+    assert tags.get("union", "").startswith("A")
+    html = client.get("/").text
+    # 적어도 몇 개 실습에 OWASP 꼬리표가 보여야 한다
+    assert html.count('class="owasp"') >= 10
