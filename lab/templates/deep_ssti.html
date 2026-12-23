@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('deep_index') }}">← 공격 심화 목록</a></p>
+
+<div class="deep-hero">
+  <p class="kicker">공격 심화</p>
+  <h1>{{ title }}</h1>
+  <p>{{ summary }}</p>
+  <div class="deep-chips">
+    <span class="chip sev {{ 'mid' if severity == '중간' else '' }}">심각도 {{ severity }}</span>
+    <span class="chip owasp">OWASP {{ owasp }}</span>
+  </div>
+</div>
+
+<section>
+  <h2>한눈에 보기</h2>
+  <p class="lead">SSTI(서버 사이드 템플릿 인젝션)는 <strong>사용자 입력을 템플릿 문법으로 해석</strong>할 때 생깁니다.
+     화면에 글자로 넣어야 할 값을 템플릿 엔진이 '식'으로 계산하면, <code>{{ '{{ 7*7 }}' }}</code> 이 <strong>49</strong>가 됩니다.
+     거기서 더 나아가면 서버의 객체·파일·명령까지 닿을 수 있어 피해가 큽니다.</p>
+</section>
+
+<section>
+  <h2>어떻게 동작하나</h2>
+  <p>인사말을 템플릿에 그대로 끼워 넣는 코드가 있다고 해 봅시다. 입력이 식으로 해석되는 것이 문제입니다.</p>
+  <code class="sqlbox">render_template_string("안녕, " + <span class="inj">name</span>)
+<span class="cmt"># name 이 {{ '{{ 7*7 }}' }} 이면 "안녕, 49" 가 된다</span></code>
+  <p><code>{{ '{{ ... }}' }}</code> 안의 값이 데이터가 아니라 <strong>엔진이 실행하는 식</strong>으로 해석됩니다.
+     계산이 된다는 것은, 그 뒤로 객체 탐색을 통해 더 많은 것에 닿을 수 있다는 신호입니다.</p>
+  <div class="callout">
+    <p>이 사이트의 SSTI 실습·데모는 <strong>샌드박스(SandboxedEnvironment)</strong>에서만 계산해, <code>{{ '{{ 7*7 }}' }}</code> 같은 식은 보여 주되
+       서버 파일·명령으로는 이어지지 않게 안전하게 막아 두었습니다.</p>
+  </div>
+</section>
+
+<section>
+  <h2>공격 유형</h2>
+  <div class="card-grid">
+    <div class="card">
+      <h3>계산 확인(탐지)</h3>
+      <p><code>{{ '{{ 7*7 }}' }}</code> 이 49가 되는지로 SSTI가 되는 자리를 찾습니다.</p>
+    </div>
+    <div class="card">
+      <h3>객체 탐색</h3>
+      <p>내장 객체·클래스를 타고 올라가 위험한 기능에 닿으려 합니다.</p>
+    </div>
+    <div class="card">
+      <h3>파일·명령 실행</h3>
+      <p>막히지 않으면 서버 파일 읽기나 명령 실행(RCE)까지 이어집니다.</p>
+    </div>
+    <div class="card">
+      <h3>다른 엔진도 마찬가지</h3>
+      <p>Jinja뿐 아니라 여러 템플릿 엔진이 같은 문제를 가질 수 있습니다.</p>
+      <a class="tolab" href="/vulnerable/ssti">→ 템플릿 인젝션 실습</a>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>단계별로 따라가기</h2>
+  <ol class="flow">
+    <li><span class="fl-title">끼워 넣는 자리 찾기</span><br>이름·인사말처럼 입력이 화면에 다시 나오는 곳을 찾는다.</li>
+    <li><span class="fl-title">계산되는지 확인</span><br><code>{{ '{{ 7*7 }}' }}</code> 을 넣어 49가 나오면 템플릿으로 해석되는 것이다.</li>
+    <li><span class="fl-title">객체 타고 오르기</span><br>내장 객체를 통해 위험한 기능으로 접근을 시도한다.</li>
+    <li><span class="fl-title">파일·명령</span><br>막히지 않으면 서버 파일 읽기나 명령 실행까지 이어진다.</li>
+  </ol>
+</section>
+
+<section>
+  <h2>실제로 생기는 피해</h2>
+  <div class="callout warn">
+    <p>· <strong>서버 장악</strong>: 템플릿에서 객체를 타고 올라 원격 코드 실행(RCE)</p>
+    <p>· <strong>정보 유출</strong>: 설정·소스·환경 변수 등 서버 내부 값 노출</p>
+    <p>· <strong>우회</strong>: 입력 필터가 허술하면 다양한 표현으로 빠져나감</p>
+  </div>
+</section>
+
+<section>
+  <h2>막는 법</h2>
+  <p>가장 안전한 길은 <strong>사용자 입력을 템플릿 소스로 쓰지 않는</strong> 것입니다.
+     값은 템플릿의 <strong>데이터로만</strong> 넘기고, 꼭 필요하면 기능이 제한된 샌드박스에서만 다룹니다.</p>
+  <div class="compare">
+    <div class="panel bad">
+      <h3><span class="tag">취약</span> 입력을 템플릿으로 해석</h3>
+      <pre>render_template_string(
+  "안녕, " + name)
+# name 이 식으로 계산된다</pre>
+    </div>
+    <div class="panel good">
+      <h3><span class="tag">안전</span> 값으로만 전달 / 이스케이프</h3>
+      <pre>render_template(
+  "hello.html", name=name)
+# name 은 '값'으로만 쓰이고
+# 자동 이스케이프된다</pre>
+    </div>
+  </div>
+  <ul class="checklist">
+    <li>사용자 입력을 템플릿 소스(문자열 템플릿)로 쓰지 않는다</li>
+    <li>값은 <code>render_template(..., name=name)</code>처럼 데이터로만 넘긴다</li>
+    <li>자동 이스케이프를 켜 두고, <code>|safe</code> 같은 우회를 함부로 쓰지 않는다</li>
+    <li>꼭 필요하면 기능이 제한된 샌드박스 엔진을 쓰고 권한을 최소화한다</li>
+  </ul>
+</section>
+
+<section>
+  <h2>여기서 바로 넣어 보기</h2>
+  <p>페이지를 떠나지 않고 템플릿 식을 넣어, 취약한 버전과 안전한 버전의 결과를 바로 비교해 보세요.</p>
+  {% if demo %}{% include "_deep_demo.html" %}{% endif %}
+</section>
+
+<section>
+  <h2>직접 해 보기</h2>
+  <p>안전한 버전이 입력을 왜 글자로만 보여 주는지 코드로 확인해 보세요. (실습은 샌드박스에서만 계산합니다.)</p>
+  <a class="lab-cta" href="/vulnerable/ssti">템플릿 인젝션 실습</a>
+  <a class="lab-cta ghost" href="{{ url_for('deep_topic', key='cmdi') }}">명령어 주입 심화 →</a>
+</section>
+</div>
+{% endblock %}

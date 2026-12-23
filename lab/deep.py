@@ -12,9 +12,12 @@ from flask import abort, render_template, request
 from markupsafe import escape
 from werkzeug.security import check_password_hash
 
+from markupsafe import escape as _escape
+
 from .more_labs import CURRENT_USER, is_internal_path
 from .more_labs2 import (fake_ping, fake_shell, fetch_internal, is_public_http_url,
                          is_valid_host)
+from .more_labs3 import sandbox_env
 from .more_labs4 import make_token, read_payload, valid_signature
 
 # key -> (제목, 한 줄 설명, 심각도, OWASP, 템플릿). 첫 페이지 카드와 /deep 목록에 쓰인다.
@@ -37,6 +40,8 @@ TOPICS = {
                "높음", "A03", "deep_upload.html"),
     "redirect": ("오픈 리다이렉트 심화", "이동 주소를 사용자가 정하게 둬 가짜 사이트로 보내지는 공격.",
                  "중간", "A01", "deep_redirect.html"),
+    "ssti": ("템플릿 인젝션(SSTI) 심화", "사용자 입력이 서버 템플릿 문법으로 해석돼 계산·실행되는 공격.",
+             "높음", "A03", "deep_ssti.html"),
 }
 
 # 인라인 데모가 있는 편과, 입력칸 안내 문구.
@@ -56,6 +61,8 @@ DEMO_META = {
     "redirect": {"label": "이동(next)할 주소로 넣어 볼 값", "placeholder": "https://evil.example/login",
                  "example": "https://evil.example/login", "lab": "redirect",
                  "lab_title": "오픈 리다이렉트 실습"},
+    "ssti": {"label": "인사말로 넣어 볼 값(템플릿 식)", "placeholder": "{{ 7*7 }}",
+             "example": "{{ 7*7 }}", "lab": "ssti", "lab_title": "템플릿 인젝션 실습"},
 }
 
 
@@ -154,6 +161,18 @@ def register(app, query):
                 safe = f"이동(302) → {payload}"
             else:
                 safe = "차단: 우리 사이트 안의 경로(/로 시작)만 이동할 수 있습니다."
+            return {"code_label": None, "code": None, "vuln": vuln, "safe": safe}
+
+        if key == "ssti":
+            # 취약: 입력을 템플릿으로 해석(샌드박스에서 안전하게 계산). 안전: 글자로만 표시.
+            try:
+                result = sandbox_env.from_string(payload).render()
+                evaluated = result != payload
+                vuln = (f"계산 결과 → {result}"
+                        + ("  ⚠ 입력이 '식'으로 계산됨" if evaluated else "  (계산할 식이 없어 그대로)"))
+            except Exception as exc:  # noqa: BLE001
+                vuln = f"템플릿 오류: {exc}  ⚠ 입력이 템플릿으로 해석됨"
+            safe = f"화면 표시 → {_escape(payload)}  (식이 아니라 글자로만 보여 줌)"
             return {"code_label": None, "code": None, "vuln": vuln, "safe": safe}
 
         return None
