@@ -463,6 +463,18 @@ def test_index_shows_owasp_tags(client):
     assert html.count('class="owasp"') == len(lessons.LABS)
 
 
+def test_index_groups_labs_by_level(client):
+    # 첫 화면은 심화 편과 같은 카드 디자인으로, 난이도별로 묶여 나와야 한다
+    from lab import lessons
+    html = client.get("/").text
+    assert "deep-hero" in html and html.count('class="card"') == len(lessons.LABS) + 6
+    for lvl in ("초급", "중급", "고급"):
+        assert f"<h2>{lvl}</h2>" in html
+    # 모든 실습 제목이 카드로 나와야 한다
+    for lab in lessons.LABS:
+        assert lab.title in html
+
+
 def test_payload_tools_transform():
     from lab.tools import transform
     rows = dict(transform("<script>"))

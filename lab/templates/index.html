@@ -1,24 +1,84 @@
 {% extends "base.html" %}
 {% from "csrf.html" import csrf_field with context %}
 {% block content %}
-<h1>웹 보안 실습 사이트</h1>
-<p>취약한 버전에서 공격을 성공시킨 뒤, 안전한 버전에서는 왜 막히는지 코드로 확인해 보세요. 처음이라면 난이도 <strong>초급</strong>부터 하나씩 해 보시길 권합니다. 꼬리표(예: A03)는 <a href="{{ url_for('owasp') }}">OWASP Top 10</a> 항목입니다.</p>
+<div class="deep">
+
+<div class="deep-hero">
+  <p class="kicker">웹 보안 실습</p>
+  <h1>공격하고, 막아 보기</h1>
+  <p>취약한 버전에서 공격을 성공시킨 뒤, 안전한 버전에서는 왜 막히는지 코드로 확인해 보세요.
+     처음이라면 <strong>초급</strong>부터 하나씩 해 보시길 권합니다.</p>
+  <div class="deep-chips">
+    <span class="chip">도전 과제 {{ labs|length }}개</span>
+    <span class="chip owasp">{{ missions.solved|length }}개 해결</span>
+  </div>
+</div>
+
 <p class="deep-banner"><a href="{{ url_for('deep_index') }}">📖 공격 심화 — 원리부터 방어까지 자세히 읽기 →</a></p>
-<h2>도전 과제 <span class="count">{{ labs|length }}개 중 {{ missions.solved|length }}개 해결</span></h2>
-{% if missions.solved %}<form method="post" action="{{ url_for('reset_progress') }}" class="reset-form">{{ csrf_field() }}<button>해결 기록 지우기</button></form>{% endif %}
-<table class="labs">
-  <tr><th>실습</th><th>난이도</th><th>취약한 버전</th><th>안전한 버전</th></tr>
-  {% for lab in labs %}
-  <tr><td>{{ lab.title }}{% if owasp_tags.get(lab.key) %} <span class="owasp">{{ owasp_tags[lab.key] }}</span>{% endif %}{% if lab.key in missions.solved %} <span class="badge safe">해결</span>{% endif %}</td><td>{{ lab.level }}</td>
-    <td><a href="/vulnerable/{{ lab.key }}">도전하기</a></td><td><a href="/safe/{{ lab.key }}">열기</a></td></tr>
-  {% endfor %}
-</table>
-<h2>취약점 점검</h2>
-<p><a href="{{ url_for('scanner') }}">사이트 주소를 넣고 취약점 찾기</a></p>
-<h2>도구</h2>
-<p><a href="{{ url_for('tools') }}">페이로드 도구 (인코딩·해시 변환)</a></p>
-<h2>네트워크 실습</h2>
-<p><a href="{{ url_for('wireshark') }}">Wireshark로 패킷 분석하기</a></p>
-<h2>학습 자료</h2>
-<p><a href="{{ url_for('http_basics') }}">HTTP 기초</a> · <a href="{{ url_for('glossary') }}">용어 사전</a> · <a href="{{ url_for('owasp') }}">OWASP Top 10</a> · <a href="{{ url_for('cheatsheet') }}">공격 치트시트</a> · <a href="{{ url_for('defense') }}">방어 치트시트</a> · <a href="{{ url_for('quiz') }}">자가 점검 퀴즈</a> · <a href="{{ url_for('logs') }}">공격 탐지 로그</a></p>
+
+<p class="lead">카드의 꼬리표(예: A03)는 <a href="{{ url_for('owasp') }}">OWASP Top 10</a> 항목입니다.</p>
+
+{% if missions.solved %}
+<form method="post" action="{{ url_for('reset_progress') }}" class="reset-form">{{ csrf_field() }}<button>해결 기록 지우기</button></form>
+{% endif %}
+
+{% for lvl in ['초급', '중급', '고급'] %}
+<section>
+  <h2>{{ lvl }}</h2>
+  <div class="card-grid">
+    {% for lab in labs if lab.level == lvl %}
+    <div class="card">
+      <h3>{{ lab.title }}{% if lab.key in missions.solved %} <span class="badge safe">해결</span>{% endif %}</h3>
+      {% if owasp_tags.get(lab.key) %}<p class="card-note">OWASP <span class="owasp">{{ owasp_tags[lab.key] }}</span></p>{% endif %}
+      <p class="lab-actions">
+        <a class="lab-cta" href="/vulnerable/{{ lab.key }}">도전하기</a>
+        <a class="lab-cta ghost" href="/safe/{{ lab.key }}">안전한 버전</a>
+      </p>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+{% endfor %}
+
+<section>
+  <h2>도구와 점검</h2>
+  <div class="card-grid">
+    <div class="card">
+      <h3>취약점 점검</h3>
+      <p>사이트 주소를 넣어 보안 헤더·쿠키·CSRF 토큰을 살펴봅니다.</p>
+      <a class="tolab" href="{{ url_for('scanner') }}">→ 점검하기</a>
+    </div>
+    <div class="card">
+      <h3>페이로드 도구</h3>
+      <p>URL·Base64·HTML 엔티티·해시 등 인코딩/변환.</p>
+      <a class="tolab" href="{{ url_for('tools') }}">→ 도구 열기</a>
+    </div>
+    <div class="card">
+      <h3>네트워크 실습</h3>
+      <p>Wireshark로 로그인 패킷을 따라가 봅니다.</p>
+      <a class="tolab" href="{{ url_for('wireshark') }}">→ 패킷 분석</a>
+    </div>
+    <div class="card">
+      <h3>공격 탐지 로그</h3>
+      <p>내가 넣은 공격 문자열이 어떻게 기록되는지 봅니다.</p>
+      <a class="tolab" href="{{ url_for('logs') }}">→ 로그 보기</a>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>학습 자료</h2>
+  <div class="card-grid">
+    <div class="card">
+      <h3>기초 다지기</h3>
+      <p><a href="{{ url_for('http_basics') }}">HTTP 기초</a> · <a href="{{ url_for('glossary') }}">용어 사전</a> · <a href="{{ url_for('owasp') }}">OWASP Top 10</a></p>
+    </div>
+    <div class="card">
+      <h3>치트시트와 퀴즈</h3>
+      <p><a href="{{ url_for('cheatsheet') }}">공격 치트시트</a> · <a href="{{ url_for('defense') }}">방어 치트시트</a> · <a href="{{ url_for('quiz') }}">자가 점검 퀴즈</a></p>
+    </div>
+  </div>
+</section>
+
+</div>
 {% endblock %}
