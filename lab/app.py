@@ -15,7 +15,7 @@ from flask import (
 from markupsafe import Markup, escape
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from lab import lessons, more_labs, scan_page
+from lab import lessons, more_labs, more_labs2, scan_page
 from lab.db import create_db
 from lab.missions import Missions
 
@@ -214,6 +214,7 @@ def create_app(https: bool = False) -> Flask:
         return send_from_directory(folder, "sample-login.pcap", as_attachment=True)
 
     more_labs.register(app, query, missions)
+    more_labs2.register(app, query, missions)
     scan_page.register(app)
 
     @app.after_request
@@ -225,6 +226,7 @@ def create_app(https: bool = False) -> Flask:
                 "base-uri 'none'; frame-ancestors 'none'"
             )
             response.headers["X-Content-Type-Options"] = "nosniff"
+            response.headers["X-Frame-Options"] = "DENY"
         return response
 
     return app

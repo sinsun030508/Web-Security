@@ -491,3 +491,213 @@ LABS = [
     LOGIN, SEARCH, BOARD, ORDER, BRUTE, REDIRECT,
     FILTER, BLACKLIST, ROLE, FILES, EMAIL, UNION,
 ]
+
+MORE2 = "lab/more_labs2.py"
+
+CMDINJ = Lesson(
+    key="cmdinj",
+    title="명령어 주입: 서버에서 명령 실행",
+    level="고급",
+    mission="서버 상태 확인 도구를 이용해, 입력한 호스트 이름 말고 다른 명령도 실행되게 만드세요. (실제 시스템이 아닌 연습용 가짜 셸입니다)",
+    hint="`;`나 `&&`로 명령을 이어 붙일 수 있습니다. `whoami`를 넣어 보세요.",
+    answer="`127.0.0.1; whoami`",
+    summary="사용자가 넣은 값을 운영체제 명령에 그대로 이어 붙이는 것이 문제입니다. 이 실습은 안전을 위해 진짜 셸이 아니라 가짜 셸을 씁니다.",
+    vulnerable=Snippet(
+        file=MORE2,
+        code='''command = f"ping -c 1 {host}"
+output = fake_shell(command)''',
+        marks={
+            1: "**문제가 시작되는 곳입니다.** 입력한 호스트 이름을 명령 문자열에 그대로 붙입니다. `;`를 넣으면 거기서 명령이 끝나고 새 명령이 시작됩니다.",
+            2: "완성된 문자열을 셸이 해석합니다. 셸은 어디까지가 원래 명령이고 어디부터가 입력값인지 구분하지 못합니다.",
+        },
+    ),
+    flow=[
+        "호스트에 `127.0.0.1; whoami`를 넣습니다.",
+        "명령이 `ping -c 1 127.0.0.1; whoami`가 됩니다.",
+        "셸은 이것을 두 개의 명령으로 읽습니다: `ping`과 `whoami`.",
+        "서버에서 `whoami`가 실행되어, 공격자가 서버의 명령을 마음대로 쓸 수 있게 됩니다.",
+    ],
+    fixed=Snippet(
+        file=MORE2,
+        code='''if not is_valid_host(host):
+    output = "호스트 이름 형식이 올바르지 않습니다."
+else:
+    output = fake_ping(host)''',
+        marks={
+            1: "입력값이 호스트 이름 형식(글자, 숫자, 점, 붙임표)인지 먼저 확인합니다. `;`나 공백은 통과하지 못합니다.",
+            4: "셸을 거치지 않고 필요한 기능만 직접 호출합니다. 실제 코드에서는 `subprocess`에 인자를 **목록**으로 넘기고 `shell=True`를 쓰지 않습니다.",
+        },
+    ),
+)
+
+SSRF = Lesson(
+    key="ssrf",
+    title="SSRF: 서버를 대신 요청하게 하기",
+    level="고급",
+    mission="이미지 미리보기 기능을 이용해, 외부에는 공개되지 않은 내부 주소 `http://169.254.169.254/secret`의 내용을 꺼내 보세요. (연습용 가상 주소)",
+    hint="미리보기 주소에 내부 주소를 그대로 넣어 보세요. 서버가 대신 그 주소로 접속합니다.",
+    answer="`http://169.254.169.254/secret`",
+    summary="서버가 사용자가 준 주소로 대신 접속하는데, 어떤 주소인지 확인하지 않는 것이 문제입니다. 공격자는 외부에서 못 가는 내부 주소를 서버를 통해 엿봅니다.",
+    vulnerable=Snippet(
+        file=MORE2,
+        code='''target = request.args.get("url", "")
+body = fetch_internal(target)''',
+        marks={
+            1: "**문제가 시작되는 곳입니다.** 어떤 주소든 그대로 받습니다.",
+            2: "서버가 그 주소로 접속합니다. 서버는 내부망 안에 있으므로, 외부에서 막힌 주소도 서버에서는 열립니다.",
+        },
+    ),
+    flow=[
+        "미리보기 주소에 `http://169.254.169.254/secret`를 넣습니다.",
+        "서버가 그 내부 주소로 접속해 내용을 받아 옵니다.",
+        "내부에만 있던 비밀 설정(예: 클라우드 접근 키)이 화면에 나옵니다.",
+    ],
+    fixed=Snippet(
+        file=MORE2,
+        code='''if not is_public_http_url(target):
+    body = "허용되지 않은 주소입니다. 외부 공개 주소만 가져올 수 있습니다."''',
+        marks={
+            1: "외부의 공개 주소만 허용합니다. 내부망 주소(`127.0.0.1`, `169.254.x.x`, `10.x`, `192.168.x` 등)와 `http`/`https`가 아닌 주소는 막습니다. 이름이 내부 주소로 바뀌는 경우까지 막으려면 접속 직전 IP도 확인합니다.",
+        },
+    ),
+)
+
+MASS = Lesson(
+    key="mass",
+    title="권한 상승: 숨은 항목 덮어쓰기",
+    level="중급",
+    mission="프로필 수정 폼은 이름만 바꾸는 것처럼 보입니다. 폼에 없는 `role` 항목을 함께 보내 관리자가 되어 보세요.",
+    hint="개발자 도구로 폼에 `role`이라는 입력칸을 추가하거나, 주소에 `&role=admin`을 붙여 보내 보세요.",
+    answer="요청에 `role=admin` 추가",
+    summary="요청에 들어온 항목을 가리지 않고 통째로 저장하는 것이 문제입니다. 화면에 없는 항목도 사용자가 보내면 그대로 들어갑니다. 이를 mass assignment라고 합니다.",
+    vulnerable=Snippet(
+        file=MORE2,
+        code='''for field, value in request.form.items():
+    profile[field] = value''',
+        marks={
+            1: "**문제가 있는 곳입니다.** 들어온 모든 항목을 반복하며 저장합니다. `name`뿐 아니라 `role`이 와도 그대로 받습니다.",
+            2: "`role` 같은 민감한 항목까지 사용자가 정할 수 있게 됩니다.",
+        },
+    ),
+    flow=[
+        "정상 폼은 `name`만 보냅니다.",
+        "공격자가 요청에 `role=admin`을 덧붙입니다.",
+        "서버가 모든 항목을 저장하면서 `role`도 `admin`으로 바꿉니다.",
+        "일반 사용자가 관리자 권한을 얻습니다.",
+    ],
+    fixed=Snippet(
+        file=MORE2,
+        code='''if "name" in request.form:
+    profile["name"] = request.form["name"]''',
+        marks={
+            1: "바꿀 수 있는 항목(`name`)만 골라서 저장합니다.",
+            2: "`role` 같은 항목은 요청에서 받지 않습니다. 허용 목록(allow-list)을 정해 두는 방식입니다.",
+        },
+    ),
+)
+
+TOKEN = Lesson(
+    key="token",
+    title="추측 가능한 세션: 남의 로그인 훔치기",
+    level="중급",
+    mission="로그인하면 받는 세션 번호에 규칙이 있습니다. 다른 사람의 세션 번호를 알아내 그 사람으로 접속해 보세요.",
+    hint="세션 번호가 어떻게 만들어지는지 보세요. 1씩 커진다면, 내 번호의 앞뒤를 넣어 보면 됩니다.",
+    answer="세션 번호를 내 번호 ±1로 바꿔서 조회",
+    summary="세션 번호를 순서대로 만들면 다음 번호를 쉽게 추측할 수 있는 것이 문제입니다.",
+    vulnerable=Snippet(
+        file=MORE2,
+        code='''token_state["counter"] += 1
+token = str(token_state["counter"])
+token_state["sessions"][token] = username''',
+        marks={
+            1: "**문제가 시작되는 곳입니다.** 번호를 1씩 올려서 만듭니다. 내 번호가 `42`면 남의 번호는 `41`, `43`일 가능성이 큽니다.",
+            3: "그 번호만 맞으면 누구의 세션이든 꺼내 줍니다.",
+        },
+    ),
+    flow=[
+        "로그인해서 세션 번호 `42`를 받습니다.",
+        "번호를 `41`로 바꿔 조회합니다.",
+        "서버가 번호만 보고 다른 사용자의 세션을 내어 줍니다.",
+        "그 사람으로 로그인한 상태가 됩니다.",
+    ],
+    fixed=Snippet(
+        file=MORE2,
+        code='''token = secrets.token_urlsafe(32)
+token_state["sessions"][token] = username''',
+        marks={
+            1: "추측할 수 없는 긴 무작위 값으로 세션 번호를 만듭니다. 다음 번호를 알아낼 방법이 없습니다. 세션 쿠키에는 `HttpOnly`, `Secure`, `SameSite`도 함께 설정합니다.",
+        },
+    ),
+)
+
+UPLOAD = Lesson(
+    key="upload",
+    title="파일 업로드: 위험한 파일 올리기",
+    level="중급",
+    mission="프로필 사진 업로드는 이미지를 기대합니다. 스크립트가 든 `.html` 파일을 올려, 그 파일을 열었을 때 알림창이 뜨게 만드세요. (파일은 서버에 저장하지 않고 내용만 검사하는 연습입니다)",
+    hint="파일 이름 끝(확장자)만 검사하고 내용은 안 볼 수 있습니다. `.html` 파일에 `<script>`를 넣어 올려 보세요.",
+    answer="`<script>alert(1)</script>`가 든 `.html` 파일 업로드",
+    summary="올라온 파일의 종류를 제대로 확인하지 않고, 올린 그대로 다시 보여 주는 것이 문제입니다.",
+    vulnerable=Snippet(
+        file=MORE2,
+        code='''content = (head + rest).decode("utf-8", "replace")
+preview = Markup(content)''',
+        marks={
+            1: "올라온 파일을 내용 그대로 읽습니다.",
+            2: "**문제가 있는 곳입니다.** 그 내용을 이스케이프 없이 화면에 넣습니다. `.html` 안의 `<script>`가 실행됩니다. 파일을 서버에 저장하고 누구나 접근하게 두면, 다른 사람도 모두 공격받습니다.",
+        },
+    ),
+    flow=[
+        "`<script>alert(1)</script>`가 든 `evil.html`을 올립니다.",
+        "서버가 확장자나 내용을 제대로 검사하지 않고 받습니다.",
+        "미리보기에서 그 내용을 HTML로 출력합니다.",
+        "스크립트가 실행됩니다. 실제 서비스라면 그 파일을 여는 모든 사람이 피해를 봅니다.",
+    ],
+    fixed=Snippet(
+        file=MORE2,
+        code='''if not is_allowed_image(uploaded.filename, head):
+    return "이미지 파일만 올릴 수 있습니다."
+preview = f"이미지 미리보기: {escape(uploaded.filename)}"''',
+        marks={
+            1: "허용한 확장자인지, 파일 앞부분(매직 넘버)이 진짜 이미지인지 함께 확인합니다. 둘 중 하나만으로는 부족합니다.",
+            3: "내용을 HTML로 출력하지 않습니다. 실제 서비스에서는 올린 파일을 실행되지 않는 별도 위치에 두고, 이름도 서버가 새로 짓습니다.",
+        },
+    ),
+)
+
+CLICKJACK = Lesson(
+    key="clickjack",
+    title="클릭재킹: 보이지 않는 창에 가두기",
+    level="초급",
+    mission="공격 시연 페이지를 열어, 이 사이트가 다른 사이트의 투명한 창(iframe) 안에 갇힐 수 있는지 확인하세요.",
+    hint="아래 '클릭재킹 시연 열기'를 누르면, 취약한 페이지와 안전한 페이지를 각각 창 안에 넣어 봅니다.",
+    answer="시연 페이지에서 두 창을 비교",
+    summary="내 페이지가 다른 사이트의 창(iframe) 안에 들어가는 것을 막지 않는 것이 문제입니다. 공격자는 투명한 창으로 덮어, 사용자가 의도와 다른 버튼을 누르게 만듭니다.",
+    vulnerable=Snippet(
+        file=MORE2,
+        code='''response = make_response(render_template("clickjack.html", safe=False, lesson=lessons.CLICKJACK))
+return response''',
+        marks={
+            1: "**문제가 있는 곳입니다.** 이 응답에는 창에 들어가는 것을 막는 헤더가 없습니다. 어떤 사이트든 이 페이지를 자기 창(iframe) 안에 넣을 수 있습니다.",
+        },
+    ),
+    flow=[
+        "공격자가 자기 사이트에 이 페이지를 투명한 창으로 올립니다.",
+        "그 위에 '경품 받기' 같은 미끼 버튼을 겹칩니다.",
+        "사용자는 미끼를 누른다고 생각하지만, 실제로는 투명한 창 안의 버튼(예: 결제, 삭제)을 누릅니다.",
+    ],
+    fixed=Snippet(
+        file="lab/app.py",
+        code='''response.headers["Content-Security-Policy"] = (
+    "default-src 'none'; style-src 'self'; form-action 'self'; "
+    "base-uri 'none'; frame-ancestors 'none'"
+)
+response.headers["X-Frame-Options"] = "DENY"''',
+        marks={
+            3: "`frame-ancestors 'none'`(CSP)로 어떤 사이트의 창에도 들어가지 않게 합니다.",
+            5: "오래된 브라우저를 위해 `X-Frame-Options: DENY`도 함께 보냅니다. 이 사이트의 안전한 페이지에는 이미 두 헤더가 들어 있습니다.",
+        },
+    ),
+)
+
+LABS += [CMDINJ, SSRF, MASS, TOKEN, UPLOAD, CLICKJACK]

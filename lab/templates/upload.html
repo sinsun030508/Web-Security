@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% from "csrf.html" import csrf_field with context %}
+{% block title %}프로필 사진 올리기{% endblock %}
+{% block content %}
+<h1>프로필 사진 올리기</h1>
+{% include "mission.html" %}
+<p>프로필 사진(이미지)을 올립니다. 파일은 서버에 저장하지 않고 미리보기만 보여 줍니다.</p>
+<form method="post" enctype="multipart/form-data">
+  {% if safe %}{{ csrf_field() }}{% endif %}
+  <input type="file" name="file">
+  <button>올리기</button>
+</form>
+{% if note %}<p class="result">{{ note }}</p>{% endif %}
+{% if preview %}<h2>미리보기</h2><div class="result">{{ preview }}</div>{% endif %}
+{% include "lesson.html" %}
+{% endblock %}

@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}클릭재킹 시연{% endblock %}
+{% block content %}
+<p><a href="{{ url_for('index') }}">처음으로</a></p>
+<h1>클릭재킹 시연</h1>
+<p>공격자 사이트가 우리 페이지를 투명한 창(iframe)에 넣으려 합니다. 취약한 페이지는 창 안에 들어가고, 안전한 페이지는 헤더 때문에 들어가지 못합니다.</p>
+<div style="display:flex; gap:1rem; flex-wrap:wrap">
+  <div>
+    <h2><span class="badge vulnerable">취약한 페이지</span></h2>
+    <p>창 안에 그대로 보이면 클릭재킹에 취약합니다.</p>
+    <iframe src="{{ url_for('vulnerable_clickjack') }}" width="320" height="260" style="border:2px solid #b3261e"></iframe>
+  </div>
+  <div>
+    <h2><span class="badge safe">안전한 페이지</span></h2>
+    <p>비어 있거나 "표시할 수 없음"이 나오면 막힌 것입니다.</p>
+    <iframe src="{{ url_for('safe_clickjack') }}" width="320" height="260" style="border:2px solid #1b6e3c"></iframe>
+  </div>
+</div>
+<p class="hint">안전한 페이지는 <code>X-Frame-Options: DENY</code>와 <code>Content-Security-Policy: frame-ancestors 'none'</code> 헤더를 보내서 어떤 사이트의 창에도 들어가지 않습니다.</p>
+{% endblock %}

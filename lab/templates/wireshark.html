@@ -80,7 +80,7 @@
 <p>로그인 실습이 아니라 다른 공격도 패킷으로 남습니다. 루프백 캡처를 켠 채로 아래를 해 보세요.</p>
 <ul>
   <li><a href="/vulnerable/search?q=%3Cscript%3E">검색 XSS</a>를 시도한 뒤 필터 <code>http.request.uri contains "script"</code> — 주소에 담겨 나간 공격 코드가 보입니다.</li>
-  <li><a href="{{ url_for('vulnerable_login') }}">로그인</a>에 <code>admin' --</code>를 넣은 뒤 필터 <code>frame contains "--"</code> — SQL 인젝션 문자열이 그대로 전송된 것이 보입니다.</li>
+  <li><a href="{{ url_for('vulnerable_login') }}">로그인</a>에 <code>admin' --</code>를 넣은 뒤 필터 <code>http.request.method == "POST" &amp;&amp; frame contains "--"</code> — SQL 인젝션 문자열이 그대로 전송된 것이 보입니다.</li>
 </ul>
 <p>방어하는 쪽은 이렇게 패킷에서 공격 흔적을 찾아 탐지 규칙을 만듭니다. 단, HTTPS로 암호화하면 이 내용도 가려지므로, 실제 탐지는 서버 로그나 복호화 설정과 함께 합니다.</p>
 

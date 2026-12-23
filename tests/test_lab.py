@@ -196,3 +196,50 @@ def test_sample_capture_downloads(client):
 def test_sample_capture_file_present_in_repo():
     data = Path("lab/captures/sample-login.pcap").read_bytes()
     assert b"password=alice-pass" in data  # 연습 파일에 평문 비밀번호가 들어 있어야 함
+
+
+def test_command_injection_runs_extra_command_only_on_vulnerable(client):
+    payload = "127.0.0.1; whoami"
+    assert "web-app-user" in client.get("/vulnerable/cmdinj", query_string={"host": payload}).text
+    assert "형식이 올바르지" in client.get("/safe/cmdinj", query_string={"host": payload}).text
+
+
+def test_ssrf_reaches_internal_only_on_vulnerable(client):
+    internal = "http://169.254.169.254/secret"
+    assert "AKIA-PRACTICE-ONLY" in client.get("/vulnerable/ssrf", query_string={"url": internal}).text
+    assert "허용되지 않은" in client.get("/safe/ssrf", query_string={"url": internal}).text
+
+
+def test_mass_assignment_sets_role_only_on_vulnerable(client):
+    assert client.post("/vulnerable/mass", data={"name": "alice", "role": "admin"}).status_code == 200
+    assert "관리자 권한이 되었습니다" in client.get("/vulnerable/mass").text
+    post(client, "/safe/mass", name="eve", role="admin")
+    assert "일반 사용자입니다" in client.get("/safe/mass").text
+
+
+def test_session_token_is_guessable_only_on_vulnerable(client):
+    first = client.get("/vulnerable/token")
+    import re as _re
+    mine = _re.search(r"내 세션 번호: <code>(\d+)</code>", first.text).group(1)
+    neighbor = str(int(mine) + 1)  # bob 세션은 내 다음 번호다
+    looked = client.get("/vulnerable/token", query_string={"token": neighbor}).text
+    assert "주인:" in looked
+    safe_first = client.get("/safe/token").text
+    assert _re.search(r"내 세션 번호: <code>(\d+)</code>", safe_first) is None
+
+
+def test_upload_executes_html_only_on_vulnerable(client):
+    import io
+    def send(path):
+        data = {"file": (io.BytesIO(b"<script>alert(1)</script>"), "evil.html")}
+        if path.startswith("/safe/"):
+            data["csrf_token"] = token(client, path)
+        return client.post(path, data=data, content_type="multipart/form-data").text
+    assert "<script>alert(1)</script>" in send("/vulnerable/upload")
+    assert "이미지 파일만" in send("/safe/upload")
+
+
+def test_clickjacking_header_only_on_safe(client):
+    assert "X-Frame-Options" not in client.get("/vulnerable/clickjack").headers
+    assert client.get("/safe/clickjack").headers.get("X-Frame-Options") == "DENY"
+    assert client.get("/clickjack-demo").status_code == 200
