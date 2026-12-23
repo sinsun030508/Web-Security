@@ -178,3 +178,21 @@ def test_scanner_flags_vulnerable_page_and_clears_safe(live_server):
     assert "반사형 XSS 가능" in vuln
     safe = client_get(f"{base}/scan", {"url": f"{base}/safe/search"})
     assert "반사형 XSS 가능" not in safe
+
+
+def test_wireshark_tutorial_has_all_sections(client):
+    text = client.get("/wireshark").text
+    for heading in ["표시 필터", "Follow HTTP Stream", "핸드셰이크", "HTTPS", "공격 요청 패킷 찾기"]:
+        assert heading in text
+
+
+def test_sample_capture_downloads(client):
+    resp = client.get("/captures/sample-login.pcap")
+    assert resp.status_code == 200
+    assert resp.data[:4] == b"\xd4\xc3\xb2\xa1" or resp.data[:4] == b"\xa1\xb2\xc3\xd4"  # pcap magic
+    assert len(resp.data) > 500
+
+
+def test_sample_capture_file_present_in_repo():
+    data = Path("lab/captures/sample-login.pcap").read_bytes()
+    assert b"password=alice-pass" in data  # 연습 파일에 평문 비밀번호가 들어 있어야 함

@@ -3,12 +3,15 @@
 /vulnerable/ 아래는 일부러 취약하게 만든 페이지이고, /safe/ 아래는 같은 기능을 고친 페이지다.
 """
 
+import os
 import re
 import secrets
 import sqlite3
 from threading import Lock
 
-from flask import Flask, abort, redirect, render_template, request, session, url_for
+from flask import (
+    Flask, abort, redirect, render_template, request, send_from_directory, session, url_for
+)
 from markupsafe import Markup, escape
 from werkzeug.security import check_password_hash, generate_password_hash
 
@@ -203,6 +206,12 @@ def create_app(https: bool = False) -> Flask:
     @app.get("/wireshark")
     def wireshark():
         return render_template("wireshark.html")
+
+    @app.get("/captures/sample-login.pcap")
+    def sample_capture():
+        # 연습용 캡처 파일을 내려받게 한다. captures 폴더 밖은 보내지 않는다.
+        folder = os.path.join(app.root_path, "captures")
+        return send_from_directory(folder, "sample-login.pcap", as_attachment=True)
 
     more_labs.register(app, query, missions)
     scan_page.register(app)
