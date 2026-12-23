@@ -102,6 +102,12 @@ if payload["role"]=="admin":
 </section>
 
 <section>
+  <h2>여기서 바로 넣어 보기</h2>
+  <p>페이지를 떠나지 않고 역할을 넣어 가짜 토큰을 만들어, 취약한 버전과 안전한 버전의 결과를 바로 비교해 보세요.</p>
+  {% if demo %}{% include "_deep_demo.html" %}{% endif %}
+</section>
+
+<section>
   <h2>직접 해 보기</h2>
   <p>안전한 버전이 서명 검증으로 위조 토큰을 어떻게 막는지 코드로 확인해 보세요.</p>
   <a class="lab-cta" href="/vulnerable/jwt">JWT 토큰 위조</a>

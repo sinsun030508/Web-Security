@@ -12,8 +12,10 @@ from flask import abort, render_template, request
 from markupsafe import escape
 from werkzeug.security import check_password_hash
 
+from .more_labs import CURRENT_USER
 from .more_labs2 import (fake_ping, fake_shell, fetch_internal, is_public_http_url,
                          is_valid_host)
+from .more_labs4 import make_token, read_payload, valid_signature
 
 # key -> (제목, 한 줄 설명, 심각도, OWASP, 템플릿). 첫 페이지 카드와 /deep 목록에 쓰인다.
 TOPICS = {
@@ -45,6 +47,10 @@ DEMO_META = {
              "example": "127.0.0.1; cat /etc/passwd", "lab": "cmdinj", "lab_title": "명령어 주입 실습"},
     "ssrf": {"label": "가져올 주소로 넣어 볼 값", "placeholder": "http://169.254.169.254/secret",
              "example": "http://169.254.169.254/secret", "lab": "ssrf", "lab_title": "SSRF 실습"},
+    "access": {"label": "열어 볼 주문 번호 (나는 alice로 로그인)", "placeholder": "1002",
+               "example": "1002", "lab": "order", "lab_title": "접근 제어(IDOR) 실습"},
+    "jwt": {"label": "위조해 볼 역할(role)", "placeholder": "admin",
+            "example": "admin", "lab": "jwt", "lab_title": "JWT 실습"},
 }
 
 
@@ -99,6 +105,32 @@ def register(app, query):
             else:
                 safe = "허용되지 않은 주소입니다. 외부 공개 주소만 가져올 수 있습니다. (거부)"
             return {"code_label": None, "code": None, "vuln": vuln, "safe": safe}
+
+        if key == "access":
+            # 취약: 주문 주인을 확인하지 않는다. 안전: 로그인한 사용자(alice)의 것만.
+            rows = query("SELECT * FROM orders WHERE id = ?", (payload,))
+            if rows:
+                o = rows[0]
+                vuln = f"주문 {o['id']} · 주인 {o['owner']} · {o['item']} · {o['address']}"
+            else:
+                vuln = "그런 주문 번호가 없습니다."
+            srows = query("SELECT * FROM orders WHERE id = ? AND owner = ?", (payload, CURRENT_USER))
+            if srows:
+                o = srows[0]
+                safe = f"주문 {o['id']} · {o['item']} · {o['address']}"
+            else:
+                safe = f"접근 거부 ({CURRENT_USER}의 주문이 아니거나 없음)"
+            return {"code_label": None, "code": None, "vuln": vuln, "safe": safe}
+
+        if key == "jwt":
+            # payload를 role로 삼아, 서명이 'forged'인 가짜 토큰을 만든다.
+            token = make_token({"user": "alice", "role": payload}, signature="forged")
+            claimed = read_payload(token).get("role", "user")
+            # 취약: 서명을 확인하지 않고 payload의 role을 그대로 믿는다.
+            vuln = f"받아들인 역할 → {claimed}" + ("  ⚠ 위조 성공" if not valid_signature(token) else "")
+            # 안전: 서명이 틀리면 거부한다.
+            safe = "역할 → anonymous (서명이 틀려 거부)" if not valid_signature(token) else f"역할 → {claimed}"
+            return {"code_label": "만들어진 가짜 토큰", "code": token, "vuln": vuln, "safe": safe}
 
         return None
 

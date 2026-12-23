@@ -664,6 +664,8 @@ def test_deep_inline_demo_compares_vulnerable_and_safe(client):
         "xss": "<script>alert(1)</script>",
         "cmdi": "127.0.0.1; cat /etc/passwd",
         "ssrf": "http://169.254.169.254/secret",
+        "access": "1002",
+        "jwt": "admin",
     }
     for key, payload in cases.items():
         assert 'name="payload"' in client.get(f"/deep/{key}").text  # 입력칸 존재
@@ -726,6 +728,22 @@ def test_deep_demo_empty_prompts(client):
     tok = _csrf(client)
     r = client.post("/deep/cmdi", data={"payload": "  ", "csrf_token": tok}).text
     assert "값을 넣고" in r
+
+
+def test_deep_demo_access_idor(client):
+    # 1002는 bob의 주문: 취약은 보여 주고, 안전(alice)은 거부해야 한다
+    tok = _csrf(client)
+    r = client.post("/deep/access", data={"payload": "1002", "csrf_token": tok}).text
+    assert "bob" in r.split("취약</span> 결과")[1][:200]
+    assert "접근 거부" in r.split("안전</span> 결과")[1][:200]
+
+
+def test_deep_demo_jwt_forge(client):
+    # admin 역할 위조: 취약은 받아들이고, 안전은 서명 검증으로 거부
+    tok = _csrf(client)
+    r = client.post("/deep/jwt", data={"payload": "admin", "csrf_token": tok}).text
+    assert "admin" in r.split("취약</span> 결과")[1][:200]
+    assert "anonymous" in r.split("안전</span> 결과")[1][:200]
 
 
 def test_index_links_deep(client):
