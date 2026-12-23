@@ -16,7 +16,8 @@ from markupsafe import Markup, escape
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from lab import (
-    detect, learn, lessons, more_labs, more_labs2, more_labs3, more_labs4, quiz, scan_page, tools
+    deep, detect, learn, lessons, more_labs, more_labs2, more_labs3, more_labs4,
+    quiz, scan_page, tools,
 )
 from lab.db import create_db
 from lab.missions import Missions
@@ -233,6 +234,7 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
     detect.register(app)
     tools.register(app)
     quiz.register(app)
+    deep.register(app)
 
     @app.after_request
     def security_headers(response):

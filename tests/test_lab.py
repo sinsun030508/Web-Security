@@ -612,3 +612,24 @@ def test_scanner_notes_post_limitation(live_server):
     base = live_server
     page = client_get(f"{base}/scan", {"url": f"{base}/safe/login"})
     assert "POST" in page and "검사하지 않으므로" in page
+
+
+def test_deep_index_and_topics(client):
+    idx = client.get("/deep").text
+    assert "공격 심화" in idx
+    for key in ("sqli", "xss"):
+        assert f"/deep/{key}" in idx
+    for key, word in [("sqli", "자리표시자"), ("xss", "이스케이프")]:
+        page = client.get(f"/deep/{key}")
+        assert page.status_code == 200
+        assert word in page.text
+        # 관련 실습으로 연결돼야 한다
+        assert "/vulnerable/" in page.text
+
+
+def test_deep_unknown_topic_404(client):
+    assert client.get("/deep/nope").status_code == 404
+
+
+def test_index_links_deep(client):
+    assert "/deep" in client.get("/").text

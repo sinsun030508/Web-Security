@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}공격 심화{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('index') }}">← 처음으로</a></p>
+
+<div class="deep-hero">
+  <p class="kicker">깊이 읽기</p>
+  <h1>공격 심화</h1>
+  <p>실습이 '해 보는' 곳이라면, 여기는 한 공격을 처음부터 끝까지 '이해하는' 곳입니다.
+     동작 원리, 공격 유형, 단계별 예시, 실제 피해, 막는 법을 한 페이지에 정리했습니다.</p>
+</div>
+
+<div class="card-grid">
+  {% for key, title, summary, severity, owasp, _tpl in topics %}
+  <div class="card">
+    <h3>{{ title }}</h3>
+    <p>{{ summary }}</p>
+    <p class="card-note">심각도 {{ severity }} · OWASP {{ owasp }}</p>
+    <a class="tolab" href="{{ url_for('deep_topic', key=key) }}">→ 자세히 읽기</a>
+  </div>
+  {% endfor %}
+</div>
+</div>
+{% endblock %}

@@ -3,6 +3,7 @@
 {% block content %}
 <h1>웹 보안 실습 사이트</h1>
 <p>취약한 버전에서 공격을 성공시킨 뒤, 안전한 버전에서는 왜 막히는지 코드로 확인해 보세요. 처음이라면 난이도 <strong>초급</strong>부터 하나씩 해 보시길 권합니다. 꼬리표(예: A03)는 <a href="{{ url_for('owasp') }}">OWASP Top 10</a> 항목입니다.</p>
+<p class="deep-banner"><a href="{{ url_for('deep_index') }}">📖 공격 심화 — 원리부터 방어까지 자세히 읽기 →</a></p>
 <h2>도전 과제 <span class="count">{{ labs|length }}개 중 {{ missions.solved|length }}개 해결</span></h2>
 {% if missions.solved %}<form method="post" action="{{ url_for('reset_progress') }}" class="reset-form">{{ csrf_field() }}<button>해결 기록 지우기</button></form>{% endif %}
 <table class="labs">

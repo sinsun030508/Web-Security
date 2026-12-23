@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('deep_index') }}">← 공격 심화 목록</a></p>
+
+<div class="deep-hero">
+  <p class="kicker">공격 심화</p>
+  <h1>{{ title }}</h1>
+  <p>{{ summary }}</p>
+  <div class="deep-chips">
+    <span class="chip sev">심각도 {{ severity }}</span>
+    <span class="chip owasp">OWASP {{ owasp }} 인젝션</span>
+  </div>
+</div>
+
+<section>
+  <h2>한눈에 보기</h2>
+  <p class="lead">XSS(크로스 사이트 스크립팅)는 공격자가 넣은 값이 <strong>화면에 HTML·스크립트로 그대로 그려질 때</strong> 생깁니다.
+     그 페이지를 여는 <strong>다른 사용자</strong>의 브라우저에서 공격자의 코드가 실행되어, 쿠키·세션을 훔치거나 화면을 바꿉니다.</p>
+</section>
+
+<section>
+  <h2>어떻게 동작하나</h2>
+  <p>검색어를 화면에 그대로 출력한다고 해 봅시다. 이스케이프하지 않으면 입력한 태그가 살아납니다.</p>
+  <code class="sqlbox">&lt;p&gt;검색어: <span class="inj">&lt;img src=x onerror=alert(1)&gt;</span>&lt;/p&gt;</code>
+  <p>브라우저는 <code>&lt;img&gt;</code> 를 진짜 태그로 읽고, 이미지 로딩이 실패하면 <code>onerror</code> 의 자바스크립트를 실행합니다.
+     <code>alert(1)</code> 자리에 쿠키를 공격자 서버로 보내는 코드가 들어가면 세션이 털립니다.</p>
+  <p>핵심은 <strong>값이 글자가 아니라 HTML로 해석된 것</strong>입니다. <code>&lt;</code> 를 <code>&amp;lt;</code> 로 바꿔 글자로 보이게 하면 막힙니다.</p>
+</section>
+
+<section>
+  <h2>공격 유형</h2>
+  <div class="card-grid">
+    <div class="card">
+      <h3>반사형</h3>
+      <p>요청에 담긴 값이 그 응답에 바로 되비칩니다. 공격 링크를 클릭한 사람에게만 실행됩니다.</p>
+      <a class="tolab" href="/vulnerable/search">→ 반사형 XSS: 검색 실습</a>
+    </div>
+    <div class="card">
+      <h3>저장형</h3>
+      <p>게시글 등으로 서버에 저장되어, 그 글을 보는 <strong>모든 사람</strong>에게 실행됩니다. 가장 위험합니다.</p>
+      <a class="tolab" href="/vulnerable/board">→ 저장형 XSS: 게시판 실습</a>
+    </div>
+    <div class="card">
+      <h3>필터 우회</h3>
+      <p>금지어 필터가 <code>&lt;script&gt;</code> 만 막으면, 대소문자·다른 태그·인코딩으로 빠져나갑니다.</p>
+      <a class="tolab" href="/vulnerable/blacklist">→ 금지어 필터 뚫기 실습</a>
+    </div>
+    <div class="card">
+      <h3>DOM 기반</h3>
+      <p>서버가 아니라 브라우저의 자바스크립트가 입력값을 그대로 화면에 넣을 때 생깁니다.</p>
+      <p class="card-note"><em>개념 소개 — 이 사이트에는 실습 없음</em></p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>단계별로 따라가기</h2>
+  <ol class="flow">
+    <li><span class="fl-title">입력</span><br>검색어나 댓글에 <code>&lt;img src=x onerror=...&gt;</code> 를 넣는다.</li>
+    <li><span class="fl-title">출력</span><br>서버가 이스케이프하지 않고 화면에 그대로 그린다.</li>
+    <li><span class="fl-title">실행</span><br>그 페이지를 연 사람의 브라우저가 태그를 읽고 스크립트를 실행한다.</li>
+    <li><span class="fl-title">결과</span><br>그 사람의 쿠키·세션이 공격자에게 넘어가거나 화면이 조작된다.</li>
+  </ol>
+</section>
+
+<section>
+  <h2>실제로 생기는 피해</h2>
+  <div class="callout warn">
+    <p>· <strong>세션 탈취</strong>: 쿠키를 훔쳐 그 사람으로 로그인</p>
+    <p>· <strong>위장 화면</strong>: 가짜 로그인 폼을 띄워 비밀번호 수집</p>
+    <p>· <strong>자동 행동</strong>: 그 사람 권한으로 글 작성·설정 변경</p>
+  </div>
+</section>
+
+<section>
+  <h2>막는 법</h2>
+  <p>출력할 때 <strong>이스케이프</strong>하는 것이 기본입니다. 템플릿의 자동 이스케이프를 끄지 말고(<code>|safe</code> 주의),
+     보조로 <strong>CSP</strong>를 두어 스크립트 실행 자체를 제한합니다.</p>
+  <div class="compare">
+    <div class="panel bad">
+      <h3><span class="tag">취약</span> 이스케이프를 끔</h3>
+      <pre>&lt;p&gt;검색어: {{ '{{ q|safe }}' }}&lt;/p&gt;
+# 또는 element.innerHTML = q</pre>
+    </div>
+    <div class="panel good">
+      <h3><span class="tag">안전</span> 자동 이스케이프</h3>
+      <pre>&lt;p&gt;검색어: {{ '{{ q }}' }}&lt;/p&gt;
+# 또는 element.textContent = q</pre>
+    </div>
+  </div>
+  <ul class="checklist">
+    <li>화면에 넣는 모든 값은 출력 시 이스케이프한다</li>
+    <li>자동 이스케이프를 끄는 <code>|safe</code>·<code>innerHTML</code>을 함부로 쓰지 않는다</li>
+    <li>CSP로 인라인 스크립트와 외부 출처를 제한한다(2차 방어선)</li>
+    <li>쿠키에 <code>HttpOnly</code>를 걸어 스크립트가 쿠키를 못 읽게 한다</li>
+  </ul>
+</section>
+
+<section>
+  <h2>직접 해 보기</h2>
+  <p>원리를 읽었으면 실습에서 직접 성공시켜 보세요. 안전한 버전에서 왜 글자로만 보이는지 코드로 확인합니다.</p>
+  <a class="lab-cta" href="/vulnerable/search">반사형 XSS</a>
+  <a class="lab-cta" href="/vulnerable/board">저장형 XSS</a>
+  <a class="lab-cta" href="/vulnerable/blacklist">필터 우회</a>
+  <a class="lab-cta ghost" href="{{ url_for('tools') }}">페이로드 도구</a>
+</section>
+</div>
+{% endblock %}
