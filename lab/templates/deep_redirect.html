@@ -85,7 +85,12 @@ return redirect(target)
     </div>
     <div class="panel good">
       <h3><span class="tag">안전</span> 내부 경로만 허용</h3>
-      <pre>target = request.args["next"]
+      <pre>def is_internal_path(t):
+    return (t.startswith("/")
+      and not t.startswith("//")
+      and "\\" not in t
+      and t.isprintable())
+
 if not is_internal_path(target):
     abort(400)
 return redirect(target)</pre>

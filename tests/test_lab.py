@@ -473,7 +473,7 @@ def test_index_groups_labs_by_level(client):
     # 첫 화면은 심화 편과 같은 카드 디자인으로, 난이도별로 묶여 나와야 한다
     from lab import lessons
     html = client.get("/").text
-    assert "deep-hero" in html and html.count('class="card"') == len(lessons.LABS) + 6
+    assert "deep-hero" in html and html.count('class="card"') == len(lessons.LABS) + 7
     for lvl in ("초급", "중급", "고급"):
         assert f"<h2>{lvl}</h2>" in html
     # 모든 실습 제목이 카드로 나와야 한다
@@ -650,6 +650,31 @@ def test_deep_index_and_topics(client):
 
 def test_deep_unknown_topic_404(client):
     assert client.get("/deep/nope").status_code == 404
+
+
+def test_packets_index_and_views(client):
+    assert "패킷" in client.get("/packets").text
+    for name in ("login", "xss", "sqli"):
+        assert client.get(f"/packets/{name}").status_code == 200
+    assert client.get("/packets/nope").status_code == 404
+
+
+def test_packets_filter_and_detail(client):
+    # 표시 필터로 HTTP만, 글자로 찾기, 패킷 상세, Follow Stream
+    http_only = client.get("/packets/login", query_string={"filter": "http"}).text
+    assert http_only.count("<td>HTTP</td>") >= 1 and "<td>TCP</td>" not in http_only
+    assert "password" in client.get("/packets/login", query_string={"filter": "password"}).text
+    detail = client.get("/packets/login", query_string={"pkt": "4"}).text
+    assert "패킷 4 상세" in detail and "POST /login" in detail
+    assert "302 Found" in client.get("/packets/login", query_string={"follow": "1"}).text
+
+
+def test_packets_not_logged_as_attack(client):
+    # 패킷 분석기는 일부러 공격 문자열을 보여 주는 곳이라 탐지 로그에 남지 않는다
+    from lab.detect import EVENTS
+    EVENTS.clear()
+    client.get("/packets/xss", query_string={"filter": "script"})
+    assert len(EVENTS) == 0
 
 
 def _csrf(client, path="/deep/sqli"):

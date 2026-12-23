@@ -4,6 +4,7 @@
 <p><a href="{{ url_for('index') }}">처음으로</a></p>
 <h1>Wireshark로 패킷 분석하기</h1>
 <p>Wireshark는 컴퓨터가 주고받는 통신(패킷)을 하나하나 들여다보는 프로그램입니다. 이 튜토리얼은 연습용 캡처 파일을 열어 보는 것으로 시작하므로, Wireshark만 설치하면 바로 따라 할 수 있습니다.</p>
+<p class="hint">설치 없이 먼저 감을 잡고 싶다면 <a href="{{ url_for('packets_index') }}">사이트 안 패킷 분석</a>에서 같은 흐름을 목록·상세·필터로 바로 볼 수 있습니다.</p>
 
 <div class="hint">
   <p><strong>이 튜토리얼에서 배우는 것</strong></p>
@@ -79,7 +80,7 @@
 <h2>7. 공격 요청 패킷 찾기</h2>
 <p>로그인 실습이 아니라 다른 공격도 패킷으로 남습니다. 루프백 캡처를 켠 채로 아래를 해 보세요.</p>
 <ul>
-  <li><a href="/vulnerable/search?q=%3Cscript%3E">검색 XSS</a>를 시도한 뒤 필터 <code>http.request.uri contains "script"</code> — 주소에 담겨 나간 공격 코드가 보입니다.</li>
+  <li><a href="/vulnerable/search">검색 XSS</a> 페이지에서 검색어로 <code>&lt;script&gt;</code>를 넣어 본 뒤 필터 <code>http.request.uri contains "script"</code> — 주소에 담겨 나간 공격 코드가 보입니다.</li>
   <li><a href="{{ url_for('vulnerable_login') }}">로그인</a>에 <code>admin' --</code>를 넣은 뒤 필터 <code>http.request.method == "POST" &amp;&amp; frame contains "--"</code> — SQL 인젝션 문자열이 그대로 전송된 것이 보입니다.</li>
 </ul>
 <p>방어하는 쪽은 이렇게 패킷에서 공격 흔적을 찾아 탐지 규칙을 만듭니다. 단, HTTPS로 암호화하면 이 내용도 가려지므로, 실제 탐지는 서버 로그나 복호화 설정과 함께 합니다.</p>

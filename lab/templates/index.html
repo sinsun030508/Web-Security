@@ -58,9 +58,14 @@
       <a class="tolab" href="{{ url_for('tools') }}">→ 도구 열기</a>
     </div>
     <div class="card">
-      <h3>네트워크 실습</h3>
-      <p>Wireshark로 로그인 패킷을 따라가 봅니다.</p>
-      <a class="tolab" href="{{ url_for('wireshark') }}">→ 패킷 분석</a>
+      <h3>패킷 분석 (사이트 안)</h3>
+      <p>Wireshark 없이 로그인·XSS·SQLi 패킷을 목록·상세·필터로 봅니다.</p>
+      <a class="tolab" href="{{ url_for('packets_index') }}">→ 패킷 열기</a>
+    </div>
+    <div class="card">
+      <h3>Wireshark 실습</h3>
+      <p>실제 Wireshark로 직접 캡처해 따라 합니다.</p>
+      <a class="tolab" href="{{ url_for('wireshark') }}">→ 튜토리얼</a>
     </div>
     <div class="card">
       <h3>공격 탐지 로그</h3>
