@@ -654,9 +654,18 @@ def test_deep_unknown_topic_404(client):
 
 def test_packets_index_and_views(client):
     assert "패킷" in client.get("/packets").text
-    for name in ("login", "xss", "sqli"):
+    for name in ("login", "xss", "sqli", "https"):
         assert client.get(f"/packets/{name}").status_code == 200
     assert client.get("/packets/nope").status_code == 404
+
+
+def test_packets_https_is_encrypted(client):
+    # HTTPS 캡처는 TLS 핸드셰이크 뒤 내용이 암호화돼 비밀번호가 보이지 않아야 한다
+    t = client.get("/packets/https", query_string={"pkt": "8"}).text
+    assert "Client Hello" in client.get("/packets/https").text
+    assert "암호화" in t and "hunter2-demo" not in t
+    tls = client.get("/packets/https", query_string={"filter": "tls"}).text
+    assert "<td>TLSv1.3</td>" in tls and "[SYN]" not in tls
 
 
 def test_packets_filter_and_detail(client):

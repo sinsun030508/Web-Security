@@ -23,7 +23,7 @@
   <table>
     <tr><th>No.</th><th>시간</th><th>출발</th><th>도착</th><th>프로토콜</th><th>길이</th><th>정보</th><th></th></tr>
     {% for p in packets %}
-    <tr class="{{ 'is-http' if p.proto == 'HTTP' }} {{ 'is-sel' if selected and selected.no == p.no }}">
+    <tr class="{{ 'is-http' if p.proto == 'HTTP' or p.proto.startswith('TLS') }} {{ 'is-sel' if selected and selected.no == p.no }}">
       <td>{{ p.no }}</td><td>{{ p.time }}</td><td>{{ p.src }}</td><td>{{ p.dst }}</td>
       <td>{{ p.proto }}</td><td>{{ p.length }}</td><td class="pkt-info">{{ p.info }}</td>
       <td><a href="{{ url_for('packets_view', name=cap.name, pkt=p.no, filter=flt or none) }}#detail">자세히</a></td>

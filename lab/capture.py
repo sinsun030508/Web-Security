@@ -128,7 +128,59 @@ CAPTURES = {
         "폼 데이터의 username 이 인코딩돼 보입니다(풀어 쓰면 ' OR '1'='1' --). "
         "응답이 로그인 성공(admin)이면 인젝션이 통한 것입니다.",
         req_note="아이디에 SQL 조각이 보인다"),
+    "https": None,  # 아래에서 _https_flow 로 채운다
 }
+
+
+def _https_flow():
+    """HTTPS(TLS) 로그인. 같은 로그인이지만 내용이 암호화되어 비밀번호가 보이지 않는다."""
+    cp, sp = 50777, 443
+    pkts = []
+
+    def add(no, t, src, dst, proto, length, info, layers, body=None, search=""):
+        pkts.append(Packet(no, t, src, dst, proto, length, info, layers, body, search))
+
+    def base(a, b):
+        return [("Ethernet", f"{a} → {b}"), ("IPv4", f"{a} → {b}"),
+                ("TCP", f"{cp} → {sp}" if a == CLIENT else f"{sp} → {cp}")]
+
+    add(1, "0.000000", CLIENT, SERVER, "TCP", 74, f"{cp} → {sp} [SYN]",
+        base(CLIENT, SERVER) + [("TCP 플래그", "SYN — 연결을 열자")])
+    add(2, "0.000040", SERVER, CLIENT, "TCP", 74, f"{sp} → {cp} [SYN, ACK]",
+        base(SERVER, CLIENT) + [("TCP 플래그", "SYN+ACK")])
+    add(3, "0.000071", CLIENT, SERVER, "TCP", 66, f"{cp} → {sp} [ACK]",
+        base(CLIENT, SERVER) + [("TCP 플래그", "ACK — 연결 완료")])
+    add(4, "0.000300", CLIENT, SERVER, "TLSv1.3", 571, "Client Hello (SNI=shop.practice.test)",
+        base(CLIENT, SERVER) + [("TLS", "Client Hello"),
+                                ("설명", "암호화를 시작하자고 제안(어떤 암호를 쓸지 목록)")])
+    add(5, "0.001200", SERVER, CLIENT, "TLSv1.3", 1484,
+        "Server Hello, Certificate, ...",
+        base(SERVER, CLIENT) + [("TLS", "Server Hello + 인증서"),
+                                ("설명", "서버가 인증서로 신분을 증명하고 암호를 정한다")])
+    add(6, "0.002100", CLIENT, SERVER, "TLSv1.3", 118, "Change Cipher Spec, Finished",
+        base(CLIENT, SERVER) + [("TLS", "키 교환 완료"), ("설명", "지금부터 오가는 내용은 암호화된다")])
+    add(7, "0.002500", SERVER, CLIENT, "TLSv1.3", 105, "Change Cipher Spec, Finished",
+        base(SERVER, CLIENT) + [("TLS", "키 교환 완료")])
+    enc = "17 03 03 00 45  8a f2 1c 9e ... (암호화된 바이트)"
+    add(8, "0.003000", CLIENT, SERVER, "TLSv1.3", 180, "Application Data  ← 로그인이지만 암호화됨",
+        base(CLIENT, SERVER) + [("TLS", "Application Data"),
+                                ("내용", "암호화됨 — POST /login 과 비밀번호가 들어 있지만 볼 수 없다")],
+        body=enc)
+    add(9, "0.004100", SERVER, CLIENT, "TLSv1.3", 160, "Application Data (암호화된 응답)",
+        base(SERVER, CLIENT) + [("TLS", "Application Data"), ("내용", "암호화됨 — 응답도 볼 수 없다")],
+        body=enc)
+    add(10, "0.004500", CLIENT, SERVER, "TCP", 66, f"{cp} → {sp} [FIN, ACK]",
+        base(CLIENT, SERVER) + [("TCP 플래그", "FIN — 연결을 닫자")])
+    follow = ("(이 대화는 TLS로 암호화되어 있습니다. Wireshark로도 서버의 비밀키 없이는 "
+              "내용을 볼 수 없습니다. 보이는 것은 암호문뿐입니다.)")
+    return {"name": "https", "title": "로그인 (HTTPS)",
+            "desc": "같은 로그인이지만 TLS로 암호화됩니다. 비밀번호가 암호문이라 보이지 않습니다.",
+            "attack_note": "HTTP(로그인 편)와 달리, HTTPS는 TLS 핸드셰이크 뒤 모든 내용이 암호화됩니다. "
+                           "중간에서 보는 사람은 '어디에 접속했는지'(SNI) 정도만 알 뿐, 비밀번호는 볼 수 없습니다.",
+            "packets": pkts, "follow": follow, "decoded": []}
+
+
+CAPTURES["https"] = _https_flow()
 
 
 def _matches(packet, flt):
@@ -136,8 +188,10 @@ def _matches(packet, flt):
     low = flt.lower()
     if low == "http":
         return packet.proto == "HTTP"
+    if low in ("tls", "ssl"):
+        return packet.proto.startswith("TLS")
     if low == "tcp":
-        return packet.proto in ("TCP", "HTTP")  # HTTP도 TCP 위에서 오간다
+        return packet.proto in ("TCP", "HTTP") or packet.proto.startswith("TLS")  # 모두 TCP 위
     return (low in packet.info.lower() or low in (packet.body or "").lower()
             or low in packet.search.lower())
 
