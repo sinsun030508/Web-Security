@@ -635,12 +635,12 @@ def test_scanner_notes_post_limitation(live_server):
 def test_deep_index_and_topics(client):
     idx = client.get("/deep").text
     assert "공격 심화" in idx
-    for key in ("sqli", "xss", "csrf", "access", "jwt", "ssrf", "cmdi", "upload"):
+    for key in ("sqli", "xss", "csrf", "access", "jwt", "ssrf", "cmdi", "upload", "redirect"):
         assert f"/deep/{key}" in idx
     for key, word in [("sqli", "자리표시자"), ("xss", "이스케이프"),
                       ("csrf", "CSRF 토큰"), ("access", "소유자"), ("jwt", "서명"),
                       ("ssrf", "허용 목록"), ("cmdi", "shell=False"),
-                      ("upload", "시그니처")]:
+                      ("upload", "시그니처"), ("redirect", "허용 목록")]:
         page = client.get(f"/deep/{key}")
         assert page.status_code == 200
         assert word in page.text
@@ -666,6 +666,7 @@ def test_deep_inline_demo_compares_vulnerable_and_safe(client):
         "ssrf": "http://169.254.169.254/secret",
         "access": "1002",
         "jwt": "admin",
+        "redirect": "https://evil.example/login",
     }
     for key, payload in cases.items():
         assert 'name="payload"' in client.get(f"/deep/{key}").text  # 입력칸 존재
@@ -766,13 +767,25 @@ def test_valid_host_rejects_trailing_newline():
     assert not is_valid_host("127.0.0.1\n")
 
 
+def test_deep_demo_redirect_blocks_external(client):
+    # 외부 주소는 안전 쪽에서 차단, 내부 경로(/)는 허용
+    tok = _csrf(client)
+    r = client.post("/deep/redirect", data={"payload": "https://evil.example/login", "csrf_token": tok}).text
+    assert "evil.example" in r.split("취약</span> 결과")[1][:200]
+    assert "차단" in r.split("안전</span> 결과")[1][:200]
+    r = client.post("/deep/redirect", data={"payload": "//evil.example", "csrf_token": tok}).text
+    assert "차단" in r.split("안전</span> 결과")[1][:200]
+    r = client.post("/deep/redirect", data={"payload": "/dashboard", "csrf_token": tok}).text
+    assert "차단" not in r.split("안전</span> 결과")[1][:200]
+
+
 def test_index_links_deep(client):
     assert "/deep" in client.get("/").text
 
 
 def test_deep_pages_have_impact_section(client):
     # 목록이 '실제 피해'를 모든 편에 안내하므로, 다섯 편 모두 그 섹션이 있어야 한다
-    for key in ("sqli", "xss", "csrf", "access", "jwt", "ssrf", "cmdi", "upload"):
+    for key in ("sqli", "xss", "csrf", "access", "jwt", "ssrf", "cmdi", "upload", "redirect"):
         assert "실제로 생기는 피해" in client.get(f"/deep/{key}").text
 
 

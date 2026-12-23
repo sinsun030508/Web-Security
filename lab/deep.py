@@ -12,7 +12,7 @@ from flask import abort, render_template, request
 from markupsafe import escape
 from werkzeug.security import check_password_hash
 
-from .more_labs import CURRENT_USER
+from .more_labs import CURRENT_USER, is_internal_path
 from .more_labs2 import (fake_ping, fake_shell, fetch_internal, is_public_http_url,
                          is_valid_host)
 from .more_labs4 import make_token, read_payload, valid_signature
@@ -35,6 +35,8 @@ TOPICS = {
              "높음", "A03", "deep_cmdi.html"),
     "upload": ("파일 업로드 심화", "올린 파일이 코드로 실행되거나 그대로 출력될 때 생기는 공격.",
                "높음", "A03", "deep_upload.html"),
+    "redirect": ("오픈 리다이렉트 심화", "이동 주소를 사용자가 정하게 둬 가짜 사이트로 보내지는 공격.",
+                 "중간", "A01", "deep_redirect.html"),
 }
 
 # 인라인 데모가 있는 편과, 입력칸 안내 문구.
@@ -51,6 +53,9 @@ DEMO_META = {
                "example": "1002", "lab": "order", "lab_title": "접근 제어(IDOR) 실습"},
     "jwt": {"label": "위조해 볼 역할(role)", "placeholder": "admin",
             "example": "admin", "lab": "jwt", "lab_title": "JWT 실습"},
+    "redirect": {"label": "이동(next)할 주소로 넣어 볼 값", "placeholder": "https://evil.example/login",
+                 "example": "https://evil.example/login", "lab": "redirect",
+                 "lab_title": "오픈 리다이렉트 실습"},
 }
 
 
@@ -141,6 +146,15 @@ def register(app, query):
             # 안전: 서명이 틀리면 거부한다.
             safe = "역할 → anonymous (서명이 틀려 거부)"
             return {"code_label": "만들어진 가짜 토큰", "code": token, "vuln": vuln, "safe": safe}
+
+        if key == "redirect":
+            # 취약: 어디로든 보낸다. 안전: 우리 사이트 안 경로만 허용.
+            vuln = f"이동(302) → {payload}"
+            if is_internal_path(payload):
+                safe = f"이동(302) → {payload}"
+            else:
+                safe = "차단: 우리 사이트 안의 경로(/로 시작)만 이동할 수 있습니다."
+            return {"code_label": None, "code": None, "vuln": vuln, "safe": safe}
 
         return None
 
