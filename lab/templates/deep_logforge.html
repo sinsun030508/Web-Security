@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('deep_index') }}">← 공격 심화 목록</a></p>
+
+<div class="deep-hero">
+  <p class="kicker">공격 심화</p>
+  <h1>{{ title }}</h1>
+  <p>{{ summary }}</p>
+  <div class="deep-chips">
+    <span class="chip sev {{ 'mid' if severity == '중간' else '' }}">심각도 {{ severity }}</span>
+    <span class="chip owasp">OWASP {{ owasp }}</span>
+  </div>
+</div>
+
+<section>
+  <h2>한눈에 보기</h2>
+  <p class="lead">로그는 사고를 조사할 때 믿는 기록입니다. 입력의 <strong>줄바꿈</strong>이 그대로 들어가면 <strong>가짜 기록</strong>을 만들 수 있습니다.</p>
+</section>
+
+<section>
+  <h2>어떻게 동작하나</h2>
+  <p>로그는 보통 한 줄이 한 사건입니다. 줄바꿈이 들어가면 공격자가 새 사건을 쓰는 셈입니다.</p>
+  <code class="sqlbox">user=x<span class="inj">%0a10:00:01 LOGIN OK user=admin</span></code>
+</section>
+
+<section>
+  <h2>공격 유형</h2>
+  <div class="card-grid">
+    <div class="card"><h3>가짜 성공 기록</h3><p>관리자가 로그인한 것처럼 꾸밉니다.</p></div>
+    <div class="card"><h3>흔적 가리기</h3><p>진짜 공격 기록을 가짜 줄로 묻습니다.</p></div>
+    <div class="card"><h3>로그 뷰어 공격</h3><p>HTML이 든 값이 웹 로그 화면에서 실행될 수 있습니다.</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>단계별로 따라가기</h2>
+  <ol class="flow">
+    <li><span class="fl-title">기록되는 값 찾기</span><br>아이디, 주소, User-Agent가 로그에 남는지 본다.</li>
+    <li><span class="fl-title">줄바꿈 넣기</span><br><code>%0a</code>를 섞는다.</li>
+    <li><span class="fl-title">가짜 줄 작성</span><br>로그 형식을 흉내 낸다.</li>
+  </ol>
+</section>
+
+<section>
+  <h2>실제로 생기는 피해</h2>
+  <div class="callout warn">
+    <p>· <strong>조사 방해</strong>: 잘못된 결론을 내리게 함</p>
+    <p>· <strong>알림 오작동</strong>: 가짜 사건으로 경보를 흐림</p>
+  </div>
+</section>
+
+<section>
+  <h2>막는 법</h2>
+  <p>줄바꿈을 지우거나 표기로 바꾸고, 구조화된 형식으로 남깁니다.</p>
+  <div class="compare">
+    <div class="panel bad"><h3><span class="tag">취약</span></h3><pre>log.info("LOGIN FAIL user=" + name)</pre></div>
+    <div class="panel good"><h3><span class="tag">안전</span></h3><pre>log.info(json.dumps({"event": "login_fail", "user": name}))</pre></div>
+  </div>
+  <ul class="checklist">
+    <li>줄바꿈·제어 문자를 처리한다</li>
+    <li>구조화 로그(JSON)를 쓴다</li>
+    <li>로그를 화면에 보여 줄 때는 이스케이프한다</li>
+    <li>로그를 고칠 수 없는 곳에 따로 보관한다</li>
+  </ul>
+</section>
+
+<section>
+  <h2>여기서 바로 넣어 보기</h2>
+  <p>아이디에 줄바꿈을 섞고 두 로그를 비교해 보세요.</p>
+  {% if demo %}{% include "_deep_demo.html" %}{% endif %}
+</section>
+
+<section>
+  <h2>직접 해 보기</h2>
+  <a class="lab-cta" href="/vulnerable/logforge">로그 위조 실습</a>
+  <a class="lab-cta ghost" href="{{ url_for('deep_topic', key='crlf') }}">HTTP 헤더 주입 심화 →</a>
+</section>
+</div>
+{% endblock %}

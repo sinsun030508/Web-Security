@@ -635,7 +635,7 @@ def test_scanner_notes_post_limitation(live_server):
 def test_deep_index_and_topics(client):
     idx = client.get("/deep").text
     assert "공격 심화" in idx
-    for key in ("sqli", "xss", "csrf", "access", "jwt", "ssrf", "cmdi", "upload", "redirect", "ssti", "traversal", "price", "xxe", "brute", "mass", "token", "blind", "clickjack", "cors", "nosql", "hostreset", "crlf", "race", "deserialize", "fixation"):
+    for key in ("sqli", "xss", "csrf", "access", "jwt", "ssrf", "cmdi", "upload", "redirect", "ssti", "traversal", "price", "xxe", "brute", "mass", "token", "blind", "clickjack", "cors", "nosql", "hostreset", "crlf", "race", "deserialize", "fixation", "storage", "errors", "csvi", "logforge"):
         assert f"/deep/{key}" in idx
     for key, word in [("sqli", "자리표시자"), ("xss", "이스케이프"),
                       ("csrf", "CSRF 토큰"), ("access", "소유자"), ("jwt", "서명"),
@@ -1017,7 +1017,7 @@ def test_deep_demo_blind(client):
     r = client.post("/deep/blind", data={"payload": "admin' AND substr(password,1,1)='S' --", "csrf_token": tok}).text
     assert "있음" in r.split("취약</span> 결과")[1].split("</pre>")[0]
     assert "없음" in r.split("안전</span> 결과")[1].split("</pre>")[0]
-    for name in ("blind", "clickjack", "cors", "nosql", "hostreset", "crlf", "race", "deserialize", "fixation"):
+    for name in ("blind", "clickjack", "cors", "nosql", "hostreset", "crlf", "race", "deserialize", "fixation", "storage", "errors", "csvi", "logforge"):
         assert client.get(f"/deep/{name}").status_code == 200
 
 
@@ -1135,7 +1135,7 @@ def test_clamp_count(text, count):
 def test_deep_pages_have_no_literal_newline_marks(client):
     from lab.deep import TOPICS
     for key in TOPICS:
-        if key != "crlf":
+        if key not in ("crlf", "csvi"):  # 예시 코드에 일부러 \n 표기가 있다
             assert "\\n" not in client.get(f"/deep/{key}").text, key
 
 
@@ -1184,3 +1184,71 @@ def test_deep_index_groups_by_owasp(client):
     for code in {meta[3] for meta in TOPICS.values()}:
         assert f'href="#{code}"' in page and f'id="{code}"' in page
     assert page.count('class="card"') == len(TOPICS)
+
+
+def test_storage_lab(client):
+    v = client.get("/vulnerable/storage", query_string={"guess": "sunshine"}).text
+    assert "bob, carol" in v and "0571749e2ac330a7455809c6b0e7af90" in v
+    s = client.get("/safe/storage", query_string={"guess": "x"}).text
+    assert "0571749e2ac330a7455809c6b0e7af90" not in s and "scrypt" in s
+
+
+@pytest.mark.parametrize("item,leak", [("abc", True), ("99", True), ("1", False), ("\u00b2", True), ("9" * 100, True)])
+def test_errors_lab(client, item, leak):
+    v = client.get("/vulnerable/errors", query_string={"id": item}).text
+    assert ("practice-only" in v) is leak
+    assert "practice-only" not in client.get("/safe/errors", query_string={"id": item}).text
+
+
+def test_deep_demo_batch7(client):
+    r = client.post("/deep/storage", data={"payload": "sunshine", "csrf_token": _csrf(client)}).text
+    assert r.split("취약</span> 결과")[1].split("</pre>")[0].count("0571749e2ac330a7455809c6b0e7af90") == 2
+    safe = r.split("안전</span> 결과")[1].split("</pre>")[0]
+    hashes = [line.split()[-1] for line in safe.splitlines() if "저장:" in line]
+    assert len(set(hashes)) == 2
+
+
+def test_csv_formula_lab(client):
+    from lab.more_labs8 import cell_safe
+    assert "실행될 수 있습니다" in client.get("/vulnerable/csvi", query_string={"name": "=1+1"}).text
+    assert "글자로 읽힙니다" in client.get("/safe/csvi", query_string={"name": "=1+1"}).text
+    for start in ("=", "+", "-", "@", "\t", "\r"):
+        assert cell_safe(start + "x").startswith("'")
+
+
+def test_log_forging_lab(client):
+    from lab.more_labs8 import forged_success, log_line_safe, log_line_unsafe
+    evil = "x%0a10:00:01 LOGIN OK user=admin"
+    assert forged_success(log_line_unsafe(evil)) and not forged_success(log_line_safe(evil))
+    assert len(log_line_safe(evil).splitlines()) == 1
+    assert client.get("/safe/logforge", query_string={"name": evil}).status_code == 200
+
+
+@pytest.mark.parametrize("name,formula", [("+1+1", True), ("-1+1", True), ("@SUM(1,1)", True),
+                                          ("=1", True), ("-5", False), ("+3.14", False), ("kim", False)])
+def test_csv_formula_detection(name, formula):
+    from lab.more_labs8 import is_formula
+    assert is_formula(name) is formula
+
+
+@pytest.mark.parametrize("mark", ["%0a", "%0b", "%0c", "%0d", "%1b", "%C2%85", "%E2%80%A8", "%E2%80%A9"])
+def test_safe_log_stays_one_printable_line(mark):
+    from lab.more_labs8 import log_line_safe
+    line = log_line_safe(f"x{mark}LOGIN OK user=admin")
+    assert len(line.splitlines()) == 1 and line.isprintable()
+
+
+def test_home_search(client):
+    page = client.get("/", query_string={"q": "nosql"}).text
+    assert "검색 결과 1개" in page and "/vulnerable/nosql" in page and "/vulnerable/login" not in page
+    assert "검색 결과 0개" in client.get("/", query_string={"q": "없는말zzz"}).text
+    assert "/vulnerable/storage" in client.get("/", query_string={"q": "A02"}).text
+    assert "<script>x" not in client.get("/", query_string={"q": "<script>x"}).text
+
+
+def test_home_search_hides_empty_levels(client):
+    none = client.get("/", query_string={"q": "없는말zzz"}).text
+    assert 'id="beginner"' not in none and 'href="#advanced"' not in none and "다른 말로" in none
+    full = client.get("/").text
+    for anchor in ("beginner", "intermediate", "advanced"):
+        assert f'id="{anchor}"' in full and f'href="#{anchor}"' in full

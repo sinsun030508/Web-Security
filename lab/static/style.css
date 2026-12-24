@@ -181,3 +181,4 @@ td a { white-space: nowrap; }
 .pkt-detail { border: 1px solid var(--line); border-radius: 10px; padding: .6rem 1rem; background: #fafbfd; }
 .pkt-detail p { margin: .25rem 0; font-size: .9rem; }
 .pkt-layer { display: inline-block; min-width: 5.5rem; font-weight: 600; color: var(--accent); }
+.search-result { overflow-wrap: anywhere; }

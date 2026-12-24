@@ -9,23 +9,32 @@
   <p>취약한 버전에서 공격을 성공시킨 뒤, 안전한 버전에서는 왜 막히는지 코드로 확인해 보세요.
      처음이라면 <strong>초급</strong>부터 하나씩 해 보시길 권합니다.</p>
   <div class="deep-chips">
-    <span class="chip">도전 과제 {{ labs|length }}개</span>
+    <span class="chip">도전 과제 {{ total }}개</span>
     <span class="chip owasp">{{ missions.solved|length }}개 해결</span>
   </div>
 </div>
 
 <p class="deep-banner"><a href="{{ url_for('deep_index') }}">📖 공격 심화 — 원리부터 방어까지 자세히 읽기 →</a></p>
 
+<form method="get" action="{{ url_for('index') }}" class="tool-form">
+  <div><label for="q">실습 찾기</label>
+  <input type="text" id="q" name="q" value="{{ q }}" placeholder="예: XSS, 쿠키, A01" autocomplete="off"></div>
+  <button type="submit">찾기</button>
+  {% if q %}<a href="{{ url_for('index') }}">전체 보기</a>{% endif %}
+</form>
+{% if q %}<p class="card-note search-result">'{{ q }}' 검색 결과 {{ labs|length }}개{% if not labs %}. 다른 말로 찾아 보세요(예: XSS, 쿠키, A01).{% endif %}</p>{% endif %}
+
 <nav class="jump">
-  <a href="#beginner">초급</a>
-  <a href="#intermediate">중급</a>
-  <a href="#advanced">고급</a>
+{% for lvl, anchor in [('초급', 'beginner'), ('중급', 'intermediate'), ('고급', 'advanced')] %}
+  {% if labs|selectattr('level', 'equalto', lvl)|list %}<a href="#{{ anchor }}">{{ lvl }}</a>{% endif %}
+{% endfor %}
   <a href="#tools">도구·점검</a>
   <a href="#learn">학습 자료</a>
 </nav>
 <p class="lead">카드의 꼬리표(예: A03)는 <a href="{{ url_for('owasp') }}">OWASP Top 10</a> 항목입니다.</p>
 
 {% for lvl, anchor in [('초급', 'beginner'), ('중급', 'intermediate'), ('고급', 'advanced')] %}
+{% if labs|selectattr('level', 'equalto', lvl)|list %}
 <section id="{{ anchor }}">
   <h2>{{ lvl }}</h2>
   <div class="card-grid">
@@ -42,6 +51,7 @@
     {% endfor %}
   </div>
 </section>
+{% endif %}
 {% endfor %}
 
 <section id="tools">
