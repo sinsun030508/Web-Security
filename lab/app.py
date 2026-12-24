@@ -7,6 +7,7 @@ import os
 import re
 import secrets
 import sqlite3
+import time
 from threading import Lock
 
 from flask import (
@@ -49,6 +50,10 @@ def csrf_token() -> str:
     return session["csrf_token"]
 
 
+# 한 SQL이 쓸 수 있는 최대 시간(초)
+QUERY_SECONDS = 1.0
+
+
 def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
     app = Flask(__name__)
     # 다른 도메인 이름으로 들어온 요청은 거부한다(DNS 리바인딩 방지).
@@ -68,9 +73,19 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
     db = create_db()
     lock = Lock()
 
+    # 입력이 섞인 SQL이 끝나지 않거나 아주 큰 값을 만들면 사이트 전체가 멈추므로 제한한다.
+    if hasattr(db, "setlimit"):  # Python 3.11 이상
+        db.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, 1_000_000)
+
     def query(sql, params=()):
         with lock:
-            return db.execute(sql, params).fetchall()
+            deadline = time.monotonic() + QUERY_SECONDS
+            # 0이 아닌 값을 돌려주면 실행이 중단되고 sqlite3.OperationalError가 난다.
+            db.set_progress_handler(lambda: time.monotonic() > deadline, 10_000)
+            try:
+                return db.execute(sql, params).fetchall()
+            finally:
+                db.set_progress_handler(None, 0)
 
     def add_post(board):
         with lock, db:

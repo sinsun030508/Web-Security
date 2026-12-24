@@ -1019,3 +1019,18 @@ def test_deep_demo_blind(client):
     assert "없음" in r.split("안전</span> 결과")[1].split("</pre>")[0]
     for name in ("blind", "clickjack"):
         assert client.get(f"/deep/{name}").status_code == 200
+
+
+@pytest.mark.parametrize("path,arg", [("/vulnerable/blind", "username"), ("/vulnerable/login", None)])
+def test_endless_sql_is_interrupted(client, path, arg):
+    import time
+    bomb = ("' OR (WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM c) "
+            "SELECT count(*) FROM c) --")
+    start = time.time()
+    if arg:
+        r = client.get(path, query_string={arg: bomb})
+    else:
+        r = client.post(path, data={"username": bomb, "password": "x"})
+    assert r.status_code == 200 and time.time() - start < 5
+    r = client.post("/deep/sqli", data={"payload": bomb, "csrf_token": _csrf(client)})
+    assert r.status_code == 200 and "interrupted" in r.text

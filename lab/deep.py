@@ -95,8 +95,8 @@ DEMO_META = {
              "example": "name=alice&role=admin", "lab": "mass", "lab_title": "권한 상승 실습"},
     "token": {"label": "내 세션 번호가 41일 때 맞혀 볼 번호", "placeholder": "42",
               "example": "42", "lab": "token", "lab_title": "세션 토큰 실습"},
-    "blind": {"label": "계정 확인 칸에 넣어 볼 값", "placeholder": "admin' AND substr(password,1,1)='S' --",
-              "example": "admin' AND substr(password,1,1)='S' --", "lab": "blind", "lab_title": "블라인드 SQL 인젝션 실습"},
+    "blind": {"label": "계정 확인 칸에 넣어 볼 값", "placeholder": "admin' AND substr(password,1,1)='A' --",
+              "example": "admin' AND substr(password,1,1)='A' --", "lab": "blind", "lab_title": "블라인드 SQL 인젝션 실습"},
 }
 
 
