@@ -15,7 +15,7 @@ LIMIT = 3
 BLOCKED = "시도 횟수를 넘어 막혔습니다."
 MAX_STEPS = 10**9
 MAX_TEXT = 60
-TOO_LONG = f"{MAX_TEXT}자까지만 됩니다."
+TOO_LONG = f"{MAX_TEXT}자까지만 됩니다. a를 줄이고 끝에 다른 글자를 넣어 보세요."
 SLOW_STEPS = 10**6
 
 
