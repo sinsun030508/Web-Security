@@ -49,6 +49,11 @@ macOS와 Linux에서는 `py` 대신 `python3`, `.venv\Scripts\python` 대신 `.v
 | XXE(XML 외부 개체) | 고급 | `<!ENTITY xxe SYSTEM "file:///...">` |
 | CORS 설정 실수 | 중급 | Origin을 `https://evil.example`로 |
 | NoSQL 인젝션 | 중급 | `pw`에 `{"$ne": ""}` |
+| 재설정 링크 변조 | 중급 | Host를 `evil.example`로 |
+| HTTP 헤더 주입 | 고급 | `ko%0d%0aSet-Cookie: admin=1` |
+| 쿠폰 중복 사용(경쟁 상태) | 고급 | 요청 여러 개를 동시에 |
+| 안전하지 않은 역직렬화 | 고급 | `__type__`을 `Command`로 |
+| 세션 고정 | 중급 | 심은 ID로 로그인 뒤 접속 |
 
 - **취약점 점검:** 첫 페이지의 "취약점 점검"에서 사이트 주소를 넣으면 반사형 XSS, SQL 인젝션 흔적, 빠진 보안 헤더(CSP·X-Frame-Options·Referrer-Policy·Permissions-Policy 등), 쿠키 설정(HttpOnly·SameSite), 오픈 리다이렉트, CSRF 토큰 유무를 검사하고 고치는 방법을 보여 줍니다. "전체 점검"으로 모든 실습 페이지를 한 번에 검사하고, 결과를 텍스트 보고서로 내려받을 수 있습니다. 내 컴퓨터(127.0.0.1)의 주소만 검사합니다.
 - **학습 자료:** HTTP 기초(요청·응답 구조, 메서드, 상태 코드, 주요 헤더, 쿠키·세션을 각 실습과 연결), 용어 사전, OWASP Top 10(2021)과 실습 연결, 공격 치트시트, 방어 치트시트 페이지가 있습니다.

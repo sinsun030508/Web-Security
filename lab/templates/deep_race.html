@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('deep_index') }}">← 공격 심화 목록</a></p>
+
+<div class="deep-hero">
+  <p class="kicker">공격 심화</p>
+  <h1>{{ title }}</h1>
+  <p>{{ summary }}</p>
+  <div class="deep-chips">
+    <span class="chip sev {{ 'mid' if severity == '중간' else '' }}">심각도 {{ severity }}</span>
+    <span class="chip owasp">OWASP {{ owasp }}</span>
+  </div>
+</div>
+
+<section>
+  <h2>한눈에 보기</h2>
+  <p class="lead">경쟁 상태는 <strong>확인과 기록 사이의 틈</strong>에 여러 요청이 끼어드는 문제입니다. 하나씩 보내면 안전해 보여도, 동시에 보내면 규칙이 깨집니다.</p>
+</section>
+
+<section>
+  <h2>어떻게 동작하나</h2>
+  <p>서버가 '아직 안 씀'을 확인하고 나서 '사용함'을 기록하기 전에, 다른 요청도 같은 확인을 통과합니다.</p>
+  <code class="sqlbox">요청 A: 확인(안 씀) → <span class="inj">요청 B: 확인(안 씀)</span> → A 기록 → B 기록</code>
+</section>
+
+<section>
+  <h2>공격 유형</h2>
+  <div class="card-grid">
+    <div class="card"><h3>쿠폰·적립 중복</h3><p>한 번짜리 혜택을 여러 번 받습니다.</p></div>
+    <div class="card"><h3>잔액 초과 출금</h3><p>잔액 확인과 차감 사이에 여러 번 출금합니다.</p></div>
+    <div class="card"><h3>중복 가입·투표</h3><p>한 번만 되어야 하는 작업을 여러 번 합니다.</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>단계별로 따라가기</h2>
+  <ol class="flow">
+    <li><span class="fl-title">한 번짜리 기능 찾기</span><br>쿠폰, 송금, 투표 같은 기능을 본다.</li>
+    <li><span class="fl-title">동시에 보내기</span><br>같은 요청을 한꺼번에 여러 개 보낸다.</li>
+    <li><span class="fl-title">결과 확인</span><br>두 번 이상 적용됐는지 본다.</li>
+  </ol>
+</section>
+
+<section>
+  <h2>실제로 생기는 피해</h2>
+  <div class="callout warn">
+    <p>· <strong>금전 손실</strong>: 쿠폰·잔액이 여러 번 쓰임</p>
+    <p>· <strong>데이터 불일치</strong>: 재고·횟수가 실제와 달라짐</p>
+  </div>
+</section>
+
+<section>
+  <h2>막는 법</h2>
+  <p>확인과 변경을 한 번에 처리합니다.</p>
+  <div class="compare">
+    <div class="panel bad"><h3><span class="tag">취약</span></h3><pre>if not coupon.used:
+    apply()
+    coupon.used = True</pre></div>
+    <div class="panel good"><h3><span class="tag">안전</span></h3><pre>UPDATE coupons SET used = 1
+ WHERE id = ? AND used = 0
+-- 바뀐 줄이 1개일 때만 apply()</pre></div>
+  </div>
+  <ul class="checklist">
+    <li>조건부 UPDATE나 행 잠금을 쓴다</li>
+    <li>유일 제약(UNIQUE)으로 중복을 DB가 막게 한다</li>
+    <li>중요한 요청에는 멱등 키를 쓴다</li>
+    <li>동시 요청으로 시험해 본다</li>
+  </ul>
+</section>
+
+<section>
+  <h2>여기서 바로 넣어 보기</h2>
+  <p>요청 수를 바꿔 두 서버의 할인 합계를 비교해 보세요. 실제 동시 실행 대신 실행 순서를 흉내 냅니다.</p>
+  {% if demo %}{% include "_deep_demo.html" %}{% endif %}
+</section>
+
+<section>
+  <h2>직접 해 보기</h2>
+  <a class="lab-cta" href="/vulnerable/race">쿠폰 중복 사용 실습</a>
+  <a class="lab-cta ghost" href="{{ url_for('deep_topic', key='price') }}">가격 조작 심화 →</a>
+</section>
+</div>
+{% endblock %}

@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% from "csrf.html" import csrf_field with context %}
+{% block title %}설정 불러오기{% endblock %}
+{% block content %}
+<h1>설정 불러오기</h1>
+{% include "mission.html" %}
+<p>저장해 둔 설정 데이터를 다시 불러옵니다. 보통은 <code>{"theme": "dark"}</code> 모양입니다. 명령 실행은 가짜 셸이 흉내만 냅니다.</p>
+<form method="get">
+  <label>설정 데이터 <input name="data" value="{{ data }}" placeholder='{"theme": "dark"}' autocomplete="off" spellcheck="false"></label>
+  <button>불러오기</button>
+</form>
+{% if result %}<pre>{{ result }}</pre>{% endif %}
+{% include "lesson.html" %}
+{% endblock %}

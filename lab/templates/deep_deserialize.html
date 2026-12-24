@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('deep_index') }}">← 공격 심화 목록</a></p>
+
+<div class="deep-hero">
+  <p class="kicker">공격 심화</p>
+  <h1>{{ title }}</h1>
+  <p>{{ summary }}</p>
+  <div class="deep-chips">
+    <span class="chip sev {{ 'mid' if severity == '중간' else '' }}">심각도 {{ severity }}</span>
+    <span class="chip owasp">OWASP {{ owasp }}</span>
+  </div>
+</div>
+
+<section>
+  <h2>한눈에 보기</h2>
+  <p class="lead">직렬화는 객체를 글자나 바이트로 바꾸는 것이고, 역직렬화는 다시 되살리는 것입니다. <strong>믿을 수 없는 데이터를 객체로 되살리면</strong> 공격자가 어떤 객체를 만들지 정하게 됩니다.</p>
+</section>
+
+<section>
+  <h2>어떻게 동작하나</h2>
+  <p>파이썬 <code>pickle</code>이나 일부 YAML 로더는 읽는 것만으로 코드를 실행할 수 있습니다. 이 연습장은 JSON의 <code>__type__</code>으로 흉내 냅니다.</p>
+  <code class="sqlbox">{"<span class="inj">__type__</span>": "Command", "cmd": "whoami"}</code>
+</section>
+
+<section>
+  <h2>공격 유형</h2>
+  <div class="card-grid">
+    <div class="card"><h3>명령 실행</h3><p>되살아나는 객체의 동작이 명령을 실행합니다.</p></div>
+    <div class="card"><h3>권한 조작</h3><p>저장된 객체의 <code>role</code> 값을 바꿉니다.</p></div>
+    <div class="card"><h3>서비스 거부</h3><p>거대하거나 깊은 객체로 메모리를 씁니다.</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>단계별로 따라가기</h2>
+  <ol class="flow">
+    <li><span class="fl-title">직렬화 데이터 찾기</span><br>쿠키, 숨은 값, 저장 파일에서 객체 형식을 본다.</li>
+    <li><span class="fl-title">타입 바꾸기</span><br>만들 객체를 바꿔 본다.</li>
+    <li><span class="fl-title">동작 확인</span><br>서버 반응으로 실행을 확인한다.</li>
+  </ol>
+</section>
+
+<section>
+  <h2>실제로 생기는 피해</h2>
+  <div class="callout warn">
+    <p>· <strong>원격 코드 실행</strong>: 서버를 통째로 장악</p>
+    <p>· <strong>데이터 변조</strong>: 권한·가격 같은 값이 바뀜</p>
+  </div>
+</section>
+
+<section>
+  <h2>막는 법</h2>
+  <p>믿을 수 없는 데이터에는 객체를 되살리는 형식을 쓰지 않습니다.</p>
+  <div class="compare">
+    <div class="panel bad"><h3><span class="tag">취약</span></h3><pre>obj = pickle.loads(data)</pre></div>
+    <div class="panel good"><h3><span class="tag">안전</span></h3><pre>obj = json.loads(data)
+theme = obj.get("theme")
+if theme not in ("light", "dark"):
+    abort(400)</pre></div>
+  </div>
+  <ul class="checklist">
+    <li><code>pickle</code>, <code>yaml.load</code>에 외부 데이터를 넣지 않는다(YAML은 <code>safe_load</code>)</li>
+    <li>형식은 JSON을 쓰고 값을 검사한다</li>
+    <li>꼭 필요하면 서명(HMAC)으로 변조를 먼저 확인한다</li>
+  </ul>
+</section>
+
+<section>
+  <h2>여기서 바로 넣어 보기</h2>
+  <p>데이터를 바꿔 넣고 두 결과를 비교해 보세요.</p>
+  {% if demo %}{% include "_deep_demo.html" %}{% endif %}
+</section>
+
+<section>
+  <h2>직접 해 보기</h2>
+  <a class="lab-cta" href="/vulnerable/deserialize">역직렬화 실습</a>
+  <a class="lab-cta ghost" href="{{ url_for('deep_topic', key='cmdi') }}">명령어 주입 심화 →</a>
+</section>
+</div>
+{% endblock %}

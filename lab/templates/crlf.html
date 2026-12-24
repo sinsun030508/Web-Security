@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% from "csrf.html" import csrf_field with context %}
+{% block title %}언어 설정{% endblock %}
+{% block content %}
+<h1>언어 설정</h1>
+{% include "mission.html" %}
+<p>고른 언어는 쿠키로 저장됩니다. 서버가 만든 응답 헤더를 보여 줄 뿐 실제로 보내지는 않습니다.</p>
+<form method="get">
+  <label>언어 <input name="lang" value="{{ lang }}" placeholder="ko" autocomplete="off" spellcheck="false"></label>
+  <button>저장</button>
+</form>
+{% if rejected %}<p class="result">줄바꿈이 들어 있어 거부했습니다.</p>{% elif head %}<h2>서버가 만든 응답 헤더</h2>
+<pre>{{ head }}</pre>{% endif %}
+{% include "lesson.html" %}
+{% endblock %}

@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('deep_index') }}">← 공격 심화 목록</a></p>
+
+<div class="deep-hero">
+  <p class="kicker">공격 심화</p>
+  <h1>{{ title }}</h1>
+  <p>{{ summary }}</p>
+  <div class="deep-chips">
+    <span class="chip sev {{ 'mid' if severity == '중간' else '' }}">심각도 {{ severity }}</span>
+    <span class="chip owasp">OWASP {{ owasp }}</span>
+  </div>
+</div>
+
+<section>
+  <h2>한눈에 보기</h2>
+  <p class="lead">세션 고정은 공격자가 <strong>정한 세션 ID를 피해자가 그대로 쓰게</strong> 만든 뒤, 피해자가 로그인하면 그 ID로 들어가는 공격입니다.</p>
+</section>
+
+<section>
+  <h2>어떻게 동작하나</h2>
+  <p>서버가 로그인할 때 ID를 바꾸지 않으면, 공격자가 아는 ID가 곧 로그인된 ID가 됩니다.</p>
+  <code class="sqlbox">피해자에게 <span class="inj">sid=attacker123</span> 심기 → 로그인 → 공격자도 attacker123</code>
+</section>
+
+<section>
+  <h2>공격 유형</h2>
+  <div class="card-grid">
+    <div class="card"><h3>링크로 심기</h3><p>주소에 세션 ID를 받는 사이트에서 링크를 보냅니다.</p></div>
+    <div class="card"><h3>쿠키로 심기</h3><p>XSS나 하위 도메인으로 쿠키를 설정합니다.</p></div>
+    <div class="card"><h3>공용 컴퓨터</h3><p>미리 연 세션을 남겨 둡니다.</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>단계별로 따라가기</h2>
+  <ol class="flow">
+    <li><span class="fl-title">ID 얻기</span><br>공격자가 먼저 방문해 ID를 받는다.</li>
+    <li><span class="fl-title">심기</span><br>피해자가 그 ID를 쓰게 한다.</li>
+    <li><span class="fl-title">로그인 기다리기</span><br>피해자가 로그인한다.</li>
+    <li><span class="fl-title">접속</span><br>같은 ID로 접속한다.</li>
+  </ol>
+</section>
+
+<section>
+  <h2>실제로 생기는 피해</h2>
+  <div class="callout warn">
+    <p>· <strong>계정 탈취</strong>: 비밀번호 없이 피해자로 접속</p>
+    <p>· <strong>추적 어려움</strong>: 정상 로그인한 세션처럼 보임</p>
+  </div>
+</section>
+
+<section>
+  <h2>막는 법</h2>
+  <p>로그인하면 세션 ID를 새로 만듭니다.</p>
+  <div class="compare">
+    <div class="panel bad"><h3><span class="tag">취약</span></h3><pre>session["user"] = user  # ID 그대로</pre></div>
+    <div class="panel good"><h3><span class="tag">안전</span></h3><pre>session.clear()
+sid = secrets.token_urlsafe(32)  # 새 ID 발급
+sessions[sid] = user</pre></div>
+  </div>
+  <ul class="checklist">
+    <li>로그인·권한 변경 때 새 ID를 발급하고 옛 ID는 무효화한다</li>
+    <li>주소(URL)로 세션 ID를 받지 않는다</li>
+    <li>쿠키에 <code>HttpOnly</code>, <code>Secure</code>, <code>SameSite</code>를 설정한다</li>
+  </ul>
+</section>
+
+<section>
+  <h2>여기서 바로 넣어 보기</h2>
+  <p>심을 ID를 넣고, 로그인 뒤 ID가 어떻게 되는지 비교해 보세요.</p>
+  {% if demo %}{% include "_deep_demo.html" %}{% endif %}
+</section>
+
+<section>
+  <h2>직접 해 보기</h2>
+  <a class="lab-cta" href="/vulnerable/fixation">세션 고정 실습</a>
+  <a class="lab-cta ghost" href="{{ url_for('deep_topic', key='token') }}">세션 토큰 심화 →</a>
+</section>
+</div>
+{% endblock %}
