@@ -1203,3 +1203,63 @@ return f"10:00:00 LOGIN FAIL user={value}"''',
 )
 
 LABS += [CSVI, LOGFORGE]
+
+MORE9 = "lab/more_labs9.py"
+
+TWOFA = Lesson(
+    key="twofa",
+    title="2단계 인증 우회: 단계 건너뛰기",
+    level="중급",
+    mission="비밀번호만 알고 인증번호는 모릅니다. 계정 화면을 여세요.",
+    hint="인증번호 화면(`/otp`)을 건너뛰고 다른 주소로 바로 가 보세요.",
+    answer="`/mypage`",
+    summary="비밀번호만 통과해도 로그인한 것으로 보는 것이 문제입니다. 2단계 인증 화면은 보여 줄 뿐, 다음 화면에서 확인하지 않습니다.",
+    vulnerable=Snippet(
+        file=MORE9,
+        code='''if path == "/mypage" and session.get("password_ok"):
+    return ACCOUNT_PAGE''',
+        marks={1: "**문제가 있는 곳입니다.** 인증번호를 통과했는지는 보지 않습니다."},
+    ),
+    flow=[
+        "공격자가 유출된 비밀번호로 로그인합니다.",
+        "인증번호 화면이 나옵니다.",
+        "그 화면을 무시하고 계정 주소를 직접 엽니다.",
+        "서버가 비밀번호 통과만 확인해 계정을 보여 줍니다.",
+    ],
+    fixed=Snippet(
+        file=MORE9,
+        code='''if session.get("password_ok") and session.get("otp_ok"):
+    return ACCOUNT_PAGE''',
+        marks={1: "보호된 화면마다 인증번호까지 통과했는지 확인합니다. 인증 전에는 별도의 임시 상태만 줍니다."},
+    ),
+)
+
+CACHETRICK = Lesson(
+    key="cachetrick",
+    title="웹 캐시 속이기: 남의 화면이 저장되다",
+    level="고급",
+    mission="피해자가 여는 주소를 골라, 로그인하지 않은 공격자도 계정 화면을 받게 만드세요.",
+    hint="서버는 `/account/` 뒤의 글자를 무시하고, 캐시는 `.css` 같은 확장자를 저장합니다.",
+    answer="`/account/photo.css`",
+    summary="서버와 캐시가 주소를 다르게 해석하는 것이 문제입니다. 서버는 개인 화면을 주는데, 캐시는 정적 파일인 줄 알고 저장합니다.",
+    vulnerable=Snippet(
+        file=MORE9,
+        code='''cached = posixpath.splitext(path)[1].lower() in CACHEABLE_EXTENSIONS
+return ACCOUNT_PAGE, cached''',
+        marks={1: "**문제가 있는 곳입니다.** 확장자만 보고 저장합니다.", 2: "뒤에 무엇이 붙어도 개인 화면을 돌려줍니다."},
+    ),
+    flow=[
+        "공격자가 `/account/photo.css` 링크를 피해자에게 보냅니다.",
+        "로그인한 피해자가 누르면 서버가 계정 화면을 줍니다.",
+        "캐시는 `.css`라고 보고 그 응답을 저장합니다.",
+        "공격자가 같은 주소를 열어 저장된 화면을 받습니다.",
+    ],
+    fixed=Snippet(
+        file=MORE9,
+        code='''if path != "/account":
+    return "없는 페이지입니다.", False''',
+        marks={1: "정확한 주소만 받습니다. 개인 화면에는 `Cache-Control: no-store`를 보내고, 캐시는 응답 헤더를 따르게 합니다."},
+    ),
+)
+
+LABS += [TWOFA, CACHETRICK]

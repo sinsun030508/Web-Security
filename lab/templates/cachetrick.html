@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% from "csrf.html" import csrf_field with context %}
+{% block title %}내 계정과 캐시{% endblock %}
+{% block content %}
+<h1>내 계정과 캐시</h1>
+{% include "mission.html" %}
+<p>쇼핑몰 앞에 캐시 서버가 있습니다. 로그인한 피해자가 여는 주소를 고르면, 그 뒤에 로그인하지 않은 공격자가 같은 주소를 엽니다.</p>
+<form method="get">
+  <label>피해자가 여는 주소 <input name="path" value="{{ path }}" placeholder="/account" autocomplete="off" spellcheck="false"></label>
+  <button>열어 보기</button>
+</form>
+{% if page %}<h2>피해자가 본 화면</h2><p class="result">{{ page }}</p>
+<p>캐시에 저장: <strong>{{ "예" if cached else "아니요" }}</strong></p>
+<h2>공격자가 같은 주소를 열면</h2><p class="result">{{ attacker }}</p>{% endif %}
+{% include "lesson.html" %}
+{% endblock %}

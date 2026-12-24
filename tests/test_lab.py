@@ -635,7 +635,7 @@ def test_scanner_notes_post_limitation(live_server):
 def test_deep_index_and_topics(client):
     idx = client.get("/deep").text
     assert "공격 심화" in idx
-    for key in ("sqli", "xss", "csrf", "access", "jwt", "ssrf", "cmdi", "upload", "redirect", "ssti", "traversal", "price", "xxe", "brute", "mass", "token", "blind", "clickjack", "cors", "nosql", "hostreset", "crlf", "race", "deserialize", "fixation", "storage", "errors", "csvi", "logforge"):
+    for key in ("sqli", "xss", "csrf", "access", "jwt", "ssrf", "cmdi", "upload", "redirect", "ssti", "traversal", "price", "xxe", "brute", "mass", "token", "blind", "clickjack", "cors", "nosql", "hostreset", "crlf", "race", "deserialize", "fixation", "storage", "errors", "csvi", "logforge", "twofa", "cachetrick"):
         assert f"/deep/{key}" in idx
     for key, word in [("sqli", "자리표시자"), ("xss", "이스케이프"),
                       ("csrf", "CSRF 토큰"), ("access", "소유자"), ("jwt", "서명"),
@@ -1017,7 +1017,7 @@ def test_deep_demo_blind(client):
     r = client.post("/deep/blind", data={"payload": "admin' AND substr(password,1,1)='S' --", "csrf_token": tok}).text
     assert "있음" in r.split("취약</span> 결과")[1].split("</pre>")[0]
     assert "없음" in r.split("안전</span> 결과")[1].split("</pre>")[0]
-    for name in ("blind", "clickjack", "cors", "nosql", "hostreset", "crlf", "race", "deserialize", "fixation", "storage", "errors", "csvi", "logforge"):
+    for name in ("blind", "clickjack", "cors", "nosql", "hostreset", "crlf", "race", "deserialize", "fixation", "storage", "errors", "csvi", "logforge", "twofa", "cachetrick"):
         assert client.get(f"/deep/{name}").status_code == 200
 
 
@@ -1252,3 +1252,28 @@ def test_home_search_hides_empty_levels(client):
     full = client.get("/").text
     for anchor in ("beginner", "intermediate", "advanced"):
         assert f'id="{anchor}"' in full and f'href="#{anchor}"' in full
+
+
+def test_twofa_lab(client):
+    arg = {"path": "/mypage"}
+    assert "적립금" in client.get("/vulnerable/twofa", query_string=arg).text
+    assert "적립금" not in client.get("/safe/twofa", query_string=arg).text
+
+
+def test_cachetrick_lab(client):
+    from lab.more_labs9 import visit_unsafe
+    arg = {"path": "/account/photo.css"}
+    v = client.get("/vulnerable/cachetrick", query_string=arg).text
+    assert "캐시에 저장: <strong>예" in v
+    assert "캐시에 저장: <strong>아니요" in client.get("/safe/cachetrick", query_string=arg).text
+    assert visit_unsafe("/account")[1] is False and visit_unsafe("/accounts.css")[1] is False
+
+
+@pytest.mark.parametrize("key,payload,bad,good", [
+    ("twofa", "/mypage", "적립금", "인증번호를 입력"),
+    ("cachetrick", "/account/photo.css", "캐시에 저장: 예", "캐시에 저장: 아니요"),
+])
+def test_deep_demo_batch9(client, key, payload, bad, good):
+    r = client.post(f"/deep/{key}", data={"payload": payload, "csrf_token": _csrf(client)}).text
+    assert bad in r.split("취약</span> 결과")[1].split("</pre>")[0]
+    assert good in r.split("안전</span> 결과")[1].split("</pre>")[0]

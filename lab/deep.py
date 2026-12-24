@@ -27,6 +27,7 @@ from .more_labs6 import (load_safe, load_unsafe, parse_object, session_after_log
                          session_after_login_unsafe)
 from .more_labs7 import find_item_safe, find_item_unsafe, strong_hash, weak_hash
 from .more_labs8 import cell_safe, cell_unsafe, csv_text, log_line_safe, log_line_unsafe
+from .more_labs9 import open_page_safe, open_page_unsafe, visit_safe, visit_unsafe
 from .more_labs4 import NOSQL_UNSUPPORTED, has_unsupported_operator, nosql_login_safe, nosql_login_unsafe, parse_login, allowlist_cors, browser_allows_read, is_origin, reflect_cors, make_token, read_name_safely, read_payload, resolve_xxe, valid_signature
 
 # key -> (제목, 한 줄 설명, 심각도, OWASP, 템플릿). 첫 페이지 카드와 /deep 목록에 쓰인다.
@@ -89,6 +90,10 @@ TOPICS = {
              "중간", "A03", "deep_csvi.html"),
     "logforge": ("로그 위조 심화", "입력의 줄바꿈으로 가짜 기록을 끼워 넣는 공격.",
                  "중간", "A09", "deep_logforge.html"),
+    "twofa": ("2단계 인증 우회 심화", "인증번호 화면을 건너뛰어 계정에 들어가는 공격.",
+              "높음", "A07", "deep_twofa.html"),
+    "cachetrick": ("웹 캐시 속이기 심화", "개인 화면이 캐시에 저장돼 남이 받아 가는 공격.",
+                   "높음", "A05", "deep_cachetrick.html"),
 }
 
 # 인라인 데모가 있는 편과, 입력칸 안내 문구.
@@ -149,6 +154,10 @@ DEMO_META = {
              "lab": "csvi", "lab_title": "CSV 수식 주입 실습"},
     "logforge": {"label": "로그인에 쓴 아이디", "placeholder": "x%0a10:00:01 LOGIN OK user=admin",
                  "example": "x%0a10:00:01 LOGIN OK user=admin", "lab": "logforge", "lab_title": "로그 위조 실습"},
+    "twofa": {"label": "인증번호를 모른 채 열어 볼 주소", "placeholder": "/mypage", "example": "/mypage",
+              "lab": "twofa", "lab_title": "2단계 인증 우회 실습"},
+    "cachetrick": {"label": "피해자가 여는 주소", "placeholder": "/account/photo.css",
+                   "example": "/account/photo.css", "lab": "cachetrick", "lab_title": "웹 캐시 속이기 실습"},
 }
 
 
@@ -421,6 +430,21 @@ def register(app, query):
             name = payload[:200]
             return {"code_label": "입력한 아이디", "code": name,
                     "vuln": log_line_unsafe(name), "safe": log_line_safe(name)}
+
+        if key == "twofa":
+            path = payload.strip()[:100]
+            state = {"password_ok": True, "otp_ok": False}
+            return {"code_label": "비밀번호만 통과한 상태에서 요청", "code": f"GET {path}",
+                    "vuln": open_page_unsafe(path, state), "safe": open_page_safe(path, state)}
+
+        if key == "cachetrick":
+            path = payload.strip()[:100]
+            def show(result):
+                page, cached = result
+                got = page if cached else "로그인이 필요합니다."
+                return f"피해자 화면: {page}\n캐시에 저장: {'예' if cached else '아니요'}\n공격자가 받는 것: {got}"
+            return {"code_label": "피해자가 여는 주소", "code": path,
+                    "vuln": show(visit_unsafe(path)), "safe": show(visit_safe(path))}
 
         return None
 
