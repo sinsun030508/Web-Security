@@ -876,3 +876,38 @@ xml = xml.replace(f"&{name};", XXE_FILES.get(uri, "(알 수 없는 주소)"))'''
 )
 
 LABS += [JWT, XXE]
+
+CORS = Lesson(
+    key="cors",
+    title="CORS 설정 실수: 남의 사이트가 내 정보를 읽다",
+    level="중급",
+    mission="공격자 사이트 `https://evil.example`이 로그인한 사용자의 API 응답을 읽을 수 있게 만들어 보세요.",
+    hint="'요청을 보낸 곳(Origin)'에 `https://evil.example`을 넣고, 서버가 어떤 헤더를 돌려주는지 보세요.",
+    answer="Origin에 `https://evil.example` 입력",
+    summary="서버가 요청한 곳(Origin)을 확인하지 않고 그대로 허용하는 것이 문제입니다. 쿠키까지 허용하면, 로그인한 사용자가 연 아무 사이트나 그 사람의 응답을 읽습니다.",
+    vulnerable=Snippet(
+        file=MORE4,
+        code='''headers["Access-Control-Allow-Origin"] = origin
+headers["Access-Control-Allow-Credentials"] = "true"''',
+        marks={
+            1: "**문제가 있는 곳입니다.** 요청한 곳이 어디든 그대로 되돌려 허용합니다.",
+            2: "쿠키가 실린 요청의 응답까지 읽게 허락합니다.",
+        },
+    ),
+    flow=[
+        "사용자가 쇼핑몰에 로그인한 채로 공격자 사이트를 엽니다.",
+        "공격자 사이트의 코드가 쇼핑몰 API를 쿠키와 함께 요청합니다.",
+        "서버가 공격자 Origin을 그대로 허용합니다.",
+        "브라우저가 응답을 공격자 코드에 넘겨, 개인정보가 빠져나갑니다.",
+    ],
+    fixed=Snippet(
+        file=MORE4,
+        code='''if origin in CORS_ALLOWED:
+    headers["Access-Control-Allow-Origin"] = origin''',
+        marks={
+            1: "미리 정한 목록과 **정확히 일치**할 때만 허용합니다. 앞부분·뒷부분 일치 검사는 `shop.example.evil.example` 같은 주소에 뚫립니다.",
+        },
+    ),
+)
+
+LABS += [CORS]

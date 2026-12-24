@@ -635,7 +635,7 @@ def test_scanner_notes_post_limitation(live_server):
 def test_deep_index_and_topics(client):
     idx = client.get("/deep").text
     assert "공격 심화" in idx
-    for key in ("sqli", "xss", "csrf", "access", "jwt", "ssrf", "cmdi", "upload", "redirect", "ssti", "traversal", "price", "xxe", "brute", "mass", "token", "blind", "clickjack"):
+    for key in ("sqli", "xss", "csrf", "access", "jwt", "ssrf", "cmdi", "upload", "redirect", "ssti", "traversal", "price", "xxe", "brute", "mass", "token", "blind", "clickjack", "cors"):
         assert f"/deep/{key}" in idx
     for key, word in [("sqli", "자리표시자"), ("xss", "이스케이프"),
                       ("csrf", "CSRF 토큰"), ("access", "소유자"), ("jwt", "서명"),
@@ -1017,7 +1017,7 @@ def test_deep_demo_blind(client):
     r = client.post("/deep/blind", data={"payload": "admin' AND substr(password,1,1)='S' --", "csrf_token": tok}).text
     assert "있음" in r.split("취약</span> 결과")[1].split("</pre>")[0]
     assert "없음" in r.split("안전</span> 결과")[1].split("</pre>")[0]
-    for name in ("blind", "clickjack"):
+    for name in ("blind", "clickjack", "cors"):
         assert client.get(f"/deep/{name}").status_code == 200
 
 
@@ -1053,3 +1053,21 @@ def test_long_search_and_korean_413(client):
     assert client.get("/safe/union", query_string={"q": "a" * 60_000}).status_code == 200
     r = client.post("/safe/login", data={"username": "a" * 1_000_000})
     assert r.status_code == 413 and "너무 큽니다" in r.get_data(as_text=True)
+
+
+def test_cors_reflects_only_on_vulnerable(client):
+    evil = {"origin": "https://evil.example"}
+    bad = client.get("/vulnerable/cors", query_string=evil)
+    assert "Access-Control-Allow-Origin: https://evil.example" in bad.text and "practice-only" in bad.text
+    # 헤더는 보여 주기만 하고 실제 응답에는 붙이지 않는다
+    assert "Access-Control-Allow-Origin" not in bad.headers
+    for origin in ("https://evil.example", "https://shop.example.evil.example", "null"):
+        good = client.get("/safe/cors", query_string={"origin": origin}).text
+        assert "허용 헤더 없음" in good and "practice-only" not in good
+    assert "practice-only" in client.get("/safe/cors", query_string={"origin": "https://shop.example"}).text
+
+
+def test_deep_demo_cors(client):
+    r = client.post("/deep/cors", data={"payload": "https://evil.example", "csrf_token": _csrf(client)}).text
+    assert "응답을 읽을 수 있음" in r.split("취약</span> 결과")[1].split("</pre>")[0]
+    assert "브라우저가 막음" in r.split("안전</span> 결과")[1].split("</pre>")[0]

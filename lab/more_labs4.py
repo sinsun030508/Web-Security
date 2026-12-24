@@ -77,6 +77,34 @@ def read_name_safely(xml: str) -> str:
     return name_tag.group(1).strip() if name_tag else ""
 
 
+# 내 쇼핑몰 화면만 API 응답을 읽어야 한다.
+CORS_ALLOWED = {"https://shop.example"}
+CORS_SECRET = '{"user": "alice", "email": "alice@shop.example", "api_key": "practice-only"}'
+
+
+def reflect_cors(origin: str) -> dict:
+    """일부러 취약하게: 요청한 Origin을 그대로 허용하고 쿠키까지 허락한다."""
+    headers = {}
+    if origin:
+        headers["Access-Control-Allow-Origin"] = origin
+        headers["Access-Control-Allow-Credentials"] = "true"
+    return headers
+
+
+def allowlist_cors(origin: str) -> dict:
+    """안전하게: 정확히 일치하는 허용 목록의 Origin에만 허용 헤더를 준다."""
+    headers = {}
+    if origin in CORS_ALLOWED:
+        headers["Access-Control-Allow-Origin"] = origin
+        headers["Access-Control-Allow-Credentials"] = "true"
+    return headers
+
+
+def browser_allows_read(origin: str, headers: dict) -> bool:
+    """브라우저 규칙 흉내: 허용 헤더의 Origin이 요청한 곳과 같아야 응답을 읽을 수 있다."""
+    return bool(origin) and headers.get("Access-Control-Allow-Origin") == origin
+
+
 def register(app, query, missions):
     # ---- JWT 검증 누락 ----
 
@@ -102,6 +130,23 @@ def register(app, query, missions):
 
     app.add_url_rule("/vulnerable/jwt", "vulnerable_jwt", lambda: jwt_lab(False))
     app.add_url_rule("/safe/jwt", "safe_jwt", lambda: jwt_lab(True))
+
+    # ---- CORS 설정 실수 (헤더는 화면에 보여 주기만 하고 실제로 보내지 않는다) ----
+
+    def cors_lab(safe):
+        origin = request.args.get("origin", "")[:200].strip()
+        headers = readable = None
+        if origin:
+            headers = allowlist_cors(origin) if safe else reflect_cors(origin)
+            readable = browser_allows_read(origin, headers)
+            if (not safe and readable and origin not in CORS_ALLOWED
+                    and origin.startswith(("https://", "http://"))):
+                missions.solve("cors")
+        return render_template("cors.html", safe=safe, origin=origin, headers=headers,
+                               readable=readable, secret=CORS_SECRET, lesson=lessons.CORS)
+
+    app.add_url_rule("/vulnerable/cors", "vulnerable_cors", lambda: cors_lab(False))
+    app.add_url_rule("/safe/cors", "safe_cors", lambda: cors_lab(True))
 
     # ---- XXE ----
 

@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% from "csrf.html" import csrf_field with context %}
+{% block title %}API 접근 허용{% endblock %}
+{% block content %}
+<h1>API 접근 허용 (CORS)</h1>
+{% include "mission.html" %}
+<p>다른 사이트의 화면이 이 API의 응답을 읽으려면, 서버가 허용 헤더를 돌려줘야 합니다. 요청을 보낸 곳을 바꿔 보세요.
+   허용할 생각이었던 곳은 <code>https://shop.example</code> 하나입니다.</p>
+<form method="get">
+  <label>요청을 보낸 곳(Origin) <input name="origin" value="{{ origin }}" placeholder="https://evil.example" autocomplete="off"></label>
+  <button>요청 보내기</button>
+</form>
+{% if headers is not none %}
+<h2>서버가 돌려준 헤더</h2>
+<pre>{% for name, value in headers.items() %}{{ name }}: {{ value }}
+{% else %}(허용 헤더 없음){% endfor %}</pre>
+<p class="result">{% if readable %}브라우저가 <strong>{{ origin }}</strong> 의 코드에 응답을 넘깁니다.{% else %}브라우저가 응답을 읽지 못하게 막습니다.{% endif %}</p>
+{% if readable %}<pre>{{ secret }}</pre>{% endif %}
+<p>실제 다른 사이트 요청은 보내지 않고, 브라우저 규칙을 흉내 낸 결과입니다.</p>
+{% endif %}
+{% include "lesson.html" %}
+{% endblock %}
