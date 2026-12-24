@@ -567,7 +567,7 @@ MASS = Lesson(
     title="권한 상승: 숨은 항목 덮어쓰기",
     level="중급",
     mission="프로필 수정 폼은 이름만 바꾸는 것처럼 보입니다. 폼에 없는 `role` 항목을 함께 보내 관리자가 되어 보세요.",
-    hint="개발자 도구로 폼 안에 `<input name="role" value="admin">`을 추가하고 저장해 보세요.",
+    hint="개발자 도구로 폼 안에 `<input name='role' value='admin'>`을 추가하고 저장해 보세요.",
     answer="요청에 `role=admin` 추가",
     summary="요청에 들어온 항목을 가리지 않고 통째로 저장하는 것이 문제입니다. 화면에 없는 항목도 사용자가 보내면 그대로 들어갑니다. 이를 mass assignment라고 합니다.",
     vulnerable=Snippet(
