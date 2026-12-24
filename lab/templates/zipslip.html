@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}압축 풀기{% endblock %}
+{% block content %}
+<h1>압축 풀기</h1>
+{% include "mission.html" %}
+<p>올린 압축 파일은 <code>uploads/</code> 폴더에 풀립니다. 압축 파일 안에 담을 파일 이름을 정해 보세요. 실제 파일은 만들지 않습니다.</p>
+<form method="get">
+  <label>압축 안의 파일 이름 <input name="name" value="{{ name }}" placeholder="photo.jpg" autocomplete="off" spellcheck="false"></label>
+  <button>올려서 풀기</button>
+</form>
+{% if result %}<p class="result">{{ result }}</p>{% endif %}
+{% include "lesson.html" %}
+{% endblock %}

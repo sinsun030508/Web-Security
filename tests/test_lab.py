@@ -635,7 +635,7 @@ def test_scanner_notes_post_limitation(live_server):
 def test_deep_index_and_topics(client):
     idx = client.get("/deep").text
     assert "공격 심화" in idx
-    for key in ("sqli", "xss", "csrf", "access", "jwt", "ssrf", "cmdi", "upload", "redirect", "ssti", "traversal", "price", "xxe", "brute", "mass", "token", "blind", "clickjack", "cors", "nosql", "hostreset", "crlf", "race", "deserialize", "fixation", "storage", "errors", "csvi", "logforge", "twofa", "cachetrick", "graphql", "takeover"):
+    for key in ("sqli", "xss", "csrf", "access", "jwt", "ssrf", "cmdi", "upload", "redirect", "ssti", "traversal", "price", "xxe", "brute", "mass", "token", "blind", "clickjack", "cors", "nosql", "hostreset", "crlf", "race", "deserialize", "fixation", "storage", "errors", "csvi", "logforge", "twofa", "cachetrick", "graphql", "takeover", "hpp", "zipslip"):
         assert f"/deep/{key}" in idx
     for key, word in [("sqli", "자리표시자"), ("xss", "이스케이프"),
                       ("csrf", "CSRF 토큰"), ("access", "소유자"), ("jwt", "서명"),
@@ -1017,7 +1017,7 @@ def test_deep_demo_blind(client):
     r = client.post("/deep/blind", data={"payload": "admin' AND substr(password,1,1)='S' --", "csrf_token": tok}).text
     assert "있음" in r.split("취약</span> 결과")[1].split("</pre>")[0]
     assert "없음" in r.split("안전</span> 결과")[1].split("</pre>")[0]
-    for name in ("blind", "clickjack", "cors", "nosql", "hostreset", "crlf", "race", "deserialize", "fixation", "storage", "errors", "csvi", "logforge", "twofa", "cachetrick", "graphql", "takeover"):
+    for name in ("blind", "clickjack", "cors", "nosql", "hostreset", "crlf", "race", "deserialize", "fixation", "storage", "errors", "csvi", "logforge", "twofa", "cachetrick", "graphql", "takeover", "hpp", "zipslip"):
         assert client.get(f"/deep/{name}").status_code == 200
 
 
@@ -1320,3 +1320,31 @@ def test_batch10_review_fixes(client):
     r = client.post("/deep/takeover", data={"payload": "shop-event.pages.example",
                                             "csrf_token": _csrf(client)}).text
     assert "pages.example.pages.example" not in r and "영문 소문자" in r
+
+
+def test_hpp_lab(client):
+    arg = {"params": "to=alice-savings&to=mallory"}
+    assert "mallory 계좌로" in client.get("/vulnerable/hpp", query_string=arg).text
+    assert '<p class="result">등록한' in client.get("/safe/hpp", query_string=arg).text
+    ok = {"params": "to=alice-savings"}
+    assert "보냈습니다" in client.get("/safe/hpp", query_string=ok).text
+
+
+def test_zipslip_lab(client):
+    from lab.more_labs11 import extract_target_safe
+    arg = {"name": "../app.py"}
+    assert "app.py 위치에" in client.get("/vulnerable/zipslip", query_string=arg).text
+    assert '<p class="result">업로드 폴더 밖' in client.get("/safe/zipslip", query_string=arg).text
+    for bad in ("..", ".", "/etc/passwd", "../../x", "a/../../x", "../uploads2/x"):
+        assert extract_target_safe(bad) is None, bad
+    assert extract_target_safe("a/b.jpg") == "uploads/a/b.jpg"
+
+
+@pytest.mark.parametrize("key,payload,bad,good", [
+    ("hpp", "to=alice-savings&to=mallory", "mallory 계좌", "등록한 계좌"),
+    ("zipslip", "../app.py", "풀리는 위치: app.py", "풀지 않습니다"),
+])
+def test_deep_demo_batch11(client, key, payload, bad, good):
+    r = client.post(f"/deep/{key}", data={"payload": payload, "csrf_token": _csrf(client)}).text
+    assert bad in r.split("취약</span> 결과")[1].split("</pre>")[0]
+    assert good in r.split("안전</span> 결과")[1].split("</pre>")[0]

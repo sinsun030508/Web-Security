@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('deep_index') }}">← 공격 심화 목록</a></p>
+
+<div class="deep-hero">
+  <p class="kicker">공격 심화</p>
+  <h1>{{ title }}</h1>
+  <p>{{ summary }}</p>
+  <div class="deep-chips">
+    <span class="chip sev {{ 'mid' if severity == '중간' else '' }}">심각도 {{ severity }}</span>
+    <span class="chip owasp">OWASP {{ owasp }}</span>
+  </div>
+</div>
+
+<section>
+  <h2>한눈에 보기</h2>
+  <p class="lead">HTTP 요청에는 같은 이름을 <strong>여러 번</strong> 넣을 수 있습니다. 어느 값을 읽을지는 코드와 프레임워크마다 다릅니다.</p>
+</section>
+
+<section>
+  <h2>어떻게 동작하나</h2>
+  <p>앞단의 검사는 첫 번째를, 뒤의 처리는 마지막을 읽으면 검사가 무의미해집니다.</p>
+  <code class="sqlbox">to=alice-savings&amp;<span class="inj">to=mallory</span></code>
+</section>
+
+<section>
+  <h2>공격 유형</h2>
+  <div class="card-grid">
+    <div class="card"><h3>앞뒤 불일치</h3><p>방화벽과 앱이 다른 값을 읽습니다.</p></div>
+    <div class="card"><h3>기본값 덮기</h3><p>뒤에 덧붙여 링크의 값을 바꿉니다.</p></div>
+    <div class="card"><h3>배열로 바뀜</h3><p>값이 목록이 되어 오류나 우회가 생깁니다.</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>단계별로 따라가기</h2>
+  <ol class="flow">
+    <li><span class="fl-title">중복 보내기</span><br>같은 이름을 두 번 넣어 본다.</li>
+    <li><span class="fl-title">차이 찾기</span><br>어느 값이 검사·실행에 쓰이는지 본다.</li>
+    <li><span class="fl-title">값 배치</span><br>검사 자리에 정상값, 실행 자리에 원하는 값을 둔다.</li>
+  </ol>
+</section>
+
+<section>
+  <h2>실제로 생기는 피해</h2>
+  <div class="callout warn">
+    <p>· <strong>검사 우회</strong>: 허용 목록·필터를 비켜 감</p>
+    <p>· <strong>잘못된 처리</strong>: 송금 대상·권한 값이 바뀜</p>
+  </div>
+</section>
+
+<section>
+  <h2>막는 법</h2>
+  <p>값은 한 번만 읽어 변수에 담고, 그 변수로 검사와 실행을 모두 합니다. 중복은 거절합니다.</p>
+  <div class="compare">
+    <div class="panel bad"><h3><span class="tag">취약</span></h3><pre>check(values[0])
+run(values[-1])</pre></div>
+    <div class="panel good"><h3><span class="tag">안전</span></h3><pre>if len(values) != 1:
+    deny()
+to = values[0]
+check(to)
+run(to)</pre></div>
+  </div>
+  <ul class="checklist">
+    <li>검사한 변수를 그대로 사용한다</li>
+    <li>필요 없는 중복 값은 거절한다</li>
+    <li>앞단과 앱의 해석 방식을 맞춘다</li>
+  </ul>
+</section>
+
+<section>
+  <h2>여기서 바로 넣어 보기</h2>
+  <p>요청 값을 바꿔 두 버전을 비교해 보세요. 실제 송금은 없습니다.</p>
+  {% if demo %}{% include "_deep_demo.html" %}{% endif %}
+</section>
+
+<section>
+  <h2>직접 해 보기</h2>
+  <a class="lab-cta" href="/vulnerable/hpp">파라미터 중복 실습</a>
+  <a class="lab-cta ghost" href="{{ url_for('deep_topic', key='mass') }}">과도한 할당 심화 →</a>
+</section>
+</div>
+{% endblock %}

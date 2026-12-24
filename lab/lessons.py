@@ -1326,3 +1326,64 @@ TAKEOVER = Lesson(
 )
 
 LABS += [GRAPHQL, TAKEOVER]
+
+MORE11 = "lab/more_labs11.py"
+
+HPP = Lesson(
+    key="hpp",
+    title="파라미터 중복: 검사한 값과 쓰는 값",
+    level="중급",
+    mission="등록 계좌(alice-savings)만 허용되는 송금으로, mallory에게 돈을 보내세요.",
+    hint="같은 이름 `to`를 두 번 적으면 어느 값이 쓰일까요?",
+    answer="`to=alice-savings&to=mallory`",
+    summary="같은 이름의 값이 여러 개일 때, 검사하는 곳과 실행하는 곳이 다른 값을 읽는 것이 문제입니다.",
+    vulnerable=Snippet(
+        file=MORE11,
+        code='''if not values or values[0] != ALLOWED_PAYEE:
+    return NOT_ALLOWED
+return f"{values[-1]} 계좌로 10,000원을 보냈습니다."''',
+        marks={1: "첫 번째 값을 검사합니다.", 3: "**문제가 있는 곳입니다.** 실행에는 마지막 값을 씁니다."},
+    ),
+    flow=[
+        "공격자가 `to`를 두 번 넣은 요청을 만듭니다.",
+        "검사하는 코드는 첫 번째 값(허용 계좌)을 봅니다.",
+        "실행하는 코드는 마지막 값을 씁니다.",
+        "돈이 공격자에게 갑니다.",
+    ],
+    fixed=Snippet(
+        file=MORE11,
+        code='''if len(values) != 1 or values[0] != ALLOWED_PAYEE:
+    return NOT_ALLOWED''',
+        marks={1: "값이 둘 이상이면 거절하고, 검사한 그 값만 씁니다."},
+    ),
+)
+
+ZIPSLIP = Lesson(
+    key="zipslip",
+    title="Zip Slip: 압축을 풀다 밖으로",
+    level="고급",
+    mission="압축 파일 안의 이름을 정해, 업로드 폴더 밖의 `app.py`를 덮어쓰세요.",
+    hint="`..`은 한 폴더 위를 뜻합니다.",
+    answer="`../app.py`",
+    summary="압축 파일 안에 적힌 이름을 믿고 경로를 만드는 것이 문제입니다. 이름에 `..`이 있으면 폴더 밖에 파일이 써집니다.",
+    vulnerable=Snippet(
+        file=MORE11,
+        code='''return posixpath.normpath(posixpath.join(UPLOAD_DIR, name))''',
+        marks={1: "**문제가 있는 곳입니다.** 결과가 업로드 폴더 안인지 보지 않습니다."},
+    ),
+    flow=[
+        "공격자가 이름에 `../`를 넣은 압축 파일을 만듭니다.",
+        "서버에 올립니다.",
+        "서버가 그 이름 그대로 파일을 풉니다.",
+        "업로드 폴더 밖의 파일이 덮어써집니다.",
+    ],
+    fixed=Snippet(
+        file=MORE11,
+        code='''target = posixpath.normpath(posixpath.join(UPLOAD_DIR, name))
+if not target.startswith(UPLOAD_DIR + "/"):
+    return None''',
+        marks={2: "정리한 최종 경로가 업로드 폴더 안인지 확인합니다."},
+    ),
+)
+
+LABS += [HPP, ZIPSLIP]
