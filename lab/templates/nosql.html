@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% from "csrf.html" import csrf_field with context %}
+{% block title %}API 로그인{% endblock %}
+{% block content %}
+<h1>API 로그인 (문서 DB)</h1>
+{% include "mission.html" %}
+<p>이 API는 JSON으로 로그인 정보를 받습니다. 보통은 <code>{"id": "bob", "pw": "비밀번호"}</code> 모양입니다.
+   실제 데이터베이스 없이 조건 비교만 흉내 냅니다.</p>
+<form method="post">
+  {% if safe %}{{ csrf_field() }}{% endif %}
+  <label>요청 본문(JSON) <input name="body" value="{{ body }}" placeholder='{"id": "bob", "pw": "비밀번호"}' autocomplete="off" spellcheck="false"></label>
+  <button>로그인</button>
+</form>
+{% if result %}<p class="result">{{ result }}</p>{% endif %}
+{% include "lesson.html" %}
+{% endblock %}

@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('deep_index') }}">← 공격 심화 목록</a></p>
+
+<div class="deep-hero">
+  <p class="kicker">공격 심화</p>
+  <h1>{{ title }}</h1>
+  <p>{{ summary }}</p>
+  <div class="deep-chips">
+    <span class="chip sev {{ 'mid' if severity == '중간' else '' }}">심각도 {{ severity }}</span>
+    <span class="chip owasp">OWASP {{ owasp }}</span>
+  </div>
+</div>
+
+<section>
+  <h2>한눈에 보기</h2>
+  <p class="lead">NoSQL 인젝션은 SQL 문장이 없어도, <strong>입력이 검색 조건의 구조를 바꾸면</strong> 생깁니다.
+     문서 DB에서는 글자 대신 <code>$ne</code> 같은 <strong>연산자 객체</strong>를 보내는 방식이 대표적입니다.</p>
+</section>
+
+<section>
+  <h2>어떻게 동작하나</h2>
+  <p>서버가 받은 JSON을 그대로 검색 조건으로 쓰면, 비밀번호 비교가 다른 조건으로 바뀝니다.</p>
+  <code class="sqlbox">{"id": "admin", "pw": <span class="inj">{"$ne": ""}</span>}
+<span class="cmt"># pw 가 빈 값이 아니면 통과</span></code>
+</section>
+
+<section>
+  <h2>공격 유형</h2>
+  <div class="card-grid">
+    <div class="card"><h3>비교 연산자</h3><p><code>$ne</code>, <code>$gt</code>로 항상 참인 조건을 만듭니다.</p></div>
+    <div class="card"><h3>폼 입력으로 보내기</h3><p>일부 웹 프레임워크는 <code>pw[$ne]=</code> 같은 폼 값을 <code>{"pw": {"$ne": ""}}</code> 객체로 바꿔, JSON을 받지 않는 로그인도 뚫릴 수 있습니다.</p></div>
+    <div class="card"><h3>정규식</h3><p><code>$regex</code>로 비밀번호를 한 글자씩 알아냅니다. (이 연습장은 지원하지 않습니다.)</p></div>
+    <div class="card"><h3>자바스크립트 실행</h3><p><code>$where</code>에 코드를 섞습니다. (이 연습장은 지원하지 않습니다.)</p>
+      <a class="tolab" href="/vulnerable/nosql">→ NoSQL 인젝션 실습</a></div>
+  </div>
+</section>
+
+<section>
+  <h2>단계별로 따라가기</h2>
+  <ol class="flow">
+    <li><span class="fl-title">JSON을 받는 곳 찾기</span><br>로그인이나 검색 API의 요청 모양을 본다.</li>
+    <li><span class="fl-title">타입 바꿔 보기</span><br>글자 자리에 객체를 넣어 응답을 본다.</li>
+    <li><span class="fl-title">조건 만들기</span><br>항상 참이 되는 연산자를 넣는다.</li>
+    <li><span class="fl-title">결과 확인</span><br>비밀번호 없이 로그인되는지 본다.</li>
+  </ol>
+</section>
+
+<section>
+  <h2>실제로 생기는 피해</h2>
+  <div class="callout warn">
+    <p>· <strong>로그인 우회</strong>: 비밀번호 없이 관리자 계정 접근</p>
+    <p>· <strong>데이터 유출</strong>: 검색 조건을 넓혀 남의 자료까지 조회</p>
+  </div>
+</section>
+
+<section>
+  <h2>막는 법</h2>
+  <p>받은 값의 <strong>타입과 모양</strong>을 먼저 검사합니다.</p>
+  <div class="compare">
+    <div class="panel bad"><h3><span class="tag">취약</span></h3><pre>data = request.get_json()
+users.find_one({"id": data["id"], "pw": data["pw"]})</pre></div>
+    <div class="panel good"><h3><span class="tag">안전</span></h3><pre>if not isinstance(data.get("id"), str) or not isinstance(data.get("pw"), str):
+    abort(400)
+user = users.find_one({"id": data["id"]})
+ok = user and check_password_hash(user["pw_hash"], data["pw"])</pre></div>
+  </div>
+  <ul class="checklist">
+    <li>입력 타입을 검사하고 스키마로 검증한다</li>
+    <li>비밀번호는 해시로 저장하고 DB 조건이 아니라 해시 비교로 확인한다</li>
+    <li><code>$where</code>처럼 코드를 실행하는 기능은 끈다</li>
+  </ul>
+</section>
+
+<section>
+  <h2>여기서 바로 넣어 보기</h2>
+  <p>요청 본문을 바꿔 두 서버의 결과를 비교해 보세요. 이 연습장은 <code>$ne</code>와 <code>$gt</code>만 지원합니다.</p>
+  {% if demo %}{% include "_deep_demo.html" %}{% endif %}
+</section>
+
+<section>
+  <h2>직접 해 보기</h2>
+  <a class="lab-cta" href="/vulnerable/nosql">NoSQL 인젝션 실습</a>
+  <a class="lab-cta ghost" href="{{ url_for('deep_topic', key='sqli') }}">SQL 인젝션 심화 →</a>
+</section>
+</div>
+{% endblock %}

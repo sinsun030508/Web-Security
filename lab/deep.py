@@ -20,7 +20,7 @@ from .more_labs2 import (fake_ping, fake_shell, fetch_internal, is_public_http_u
                          is_valid_host)
 from .more_labs import BOB_PASSWORD, MAX_FAILURES, PUBLIC_DIR, VIRTUAL_FILES
 from .more_labs3 import PRICES, SSTI_BLOCKED_MSG, sandbox_env, ssti_too_heavy, to_int
-from .more_labs4 import make_token, read_name_safely, read_payload, resolve_xxe, valid_signature
+from .more_labs4 import NOSQL_UNSUPPORTED, has_unsupported_operator, nosql_login_safe, nosql_login_unsafe, parse_login, allowlist_cors, browser_allows_read, is_origin, reflect_cors, make_token, read_name_safely, read_payload, resolve_xxe, valid_signature
 
 # key -> (제목, 한 줄 설명, 심각도, OWASP, 템플릿). 첫 페이지 카드와 /deep 목록에 쓰인다.
 TOPICS = {
@@ -60,6 +60,10 @@ TOPICS = {
               "높음", "A03", "deep_blind.html"),
     "clickjack": ("클릭재킹 심화", "보이지 않는 창을 겹쳐 사용자가 모르게 버튼을 누르게 하는 공격.",
                   "중간", "A05", "deep_clickjack.html"),
+    "cors": ("CORS 설정 실수 심화", "아무 사이트나 로그인한 사용자의 API 응답을 읽게 되는 설정 실수.",
+             "높음", "A05", "deep_cors.html"),
+    "nosql": ("NoSQL 인젝션 심화", "글자 대신 연산자 객체를 보내 로그인 조건을 바꾸는 공격.",
+              "높음", "A03", "deep_nosql.html"),
 }
 
 # 인라인 데모가 있는 편과, 입력칸 안내 문구.
@@ -97,6 +101,10 @@ DEMO_META = {
               "example": "42", "lab": "token", "lab_title": "세션 토큰 실습"},
     "blind": {"label": "계정 확인 칸에 넣어 볼 값", "placeholder": "admin' AND substr(password,1,1)='A' --",
               "example": "admin' AND substr(password,1,1)='A' --", "lab": "blind", "lab_title": "블라인드 SQL 인젝션 실습"},
+    "cors": {"label": "요청을 보낸 곳(Origin)", "placeholder": "https://evil.example",
+             "example": "https://evil.example", "lab": "cors", "lab_title": "CORS 실습"},
+    "nosql": {"label": "로그인 요청 본문(JSON)", "placeholder": '{"id": "admin", "pw": {"$ne": ""}}',
+              "example": '{"id": "admin", "pw": {"$ne": ""}}', "lab": "nosql", "lab_title": "NoSQL 인젝션 실습"},
 }
 
 
@@ -291,6 +299,31 @@ def register(app, query):
                 vuln = "없음  (SQL 오류)"
             safe = "있음" if query("SELECT 1 FROM users_plain WHERE username = ?", (payload,)) else "없음"
             return {"code_label": "만들어진 SQL", "code": sql, "vuln": vuln, "safe": safe}
+
+        if key == "cors":
+            origin = payload.strip()
+            if not is_origin(origin):
+                msg = "Origin 형식이 아닙니다. https://evil.example처럼 입력하세요."
+                return {"code_label": None, "code": None, "vuln": msg, "safe": msg}
+            def show(headers):
+                lines = [f"{k}: {v}" for k, v in headers.items()] or ["(허용 헤더 없음)"]
+                lines.append("→ 응답을 읽을 수 있음" if browser_allows_read(origin, headers) else "→ 브라우저가 막음")
+                return "\n".join(lines)
+            return {"code_label": "보낸 요청 헤더", "code": f"Origin: {origin}",
+                    "vuln": show(reflect_cors(origin)), "safe": show(allowlist_cors(origin))}
+
+        if key == "nosql":
+            data = parse_login(payload)
+            if data is None:
+                msg = "JSON 객체 형식이 아닙니다."
+                return {"code_label": None, "code": None, "vuln": msg, "safe": msg}
+            if has_unsupported_operator(data):
+                return {"code_label": "받은 요청", "code": payload, "vuln": NOSQL_UNSUPPORTED,
+                        "safe": "로그인 실패"}
+            def show(user):
+                return f"로그인 성공: {user}" if user else "로그인 실패"
+            return {"code_label": "받은 요청", "code": payload,
+                    "vuln": show(nosql_login_unsafe(data)), "safe": show(nosql_login_safe(data))}
 
         return None
 

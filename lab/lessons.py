@@ -876,3 +876,73 @@ xml = xml.replace(f"&{name};", XXE_FILES.get(uri, "(알 수 없는 주소)"))'''
 )
 
 LABS += [JWT, XXE]
+
+CORS = Lesson(
+    key="cors",
+    title="CORS 설정 실수: 남의 사이트가 내 정보를 읽다",
+    level="중급",
+    mission="공격자 사이트 `https://evil.example`이 로그인한 사용자의 API 응답을 읽을 수 있게 만들어 보세요.",
+    hint="'요청을 보낸 곳(Origin)'에 `https://evil.example`을 넣고, 서버가 어떤 헤더를 돌려주는지 보세요.",
+    answer="Origin에 `https://evil.example` 입력",
+    summary="서버가 요청한 곳(Origin)을 확인하지 않고 그대로 허용하는 것이 문제입니다. 쿠키까지 허용하면, 로그인한 사용자가 연 아무 사이트나 그 사람의 응답을 읽습니다.",
+    vulnerable=Snippet(
+        file=MORE4,
+        code='''headers["Access-Control-Allow-Origin"] = origin
+headers["Access-Control-Allow-Credentials"] = "true"''',
+        marks={
+            1: "**문제가 있는 곳입니다.** 요청한 곳이 어디든 그대로 되돌려 허용합니다.",
+            2: "쿠키가 실린 요청의 응답까지 읽게 허락합니다.",
+        },
+    ),
+    flow=[
+        "사용자가 쇼핑몰에 로그인한 채로 공격자 사이트를 엽니다.",
+        "공격자 사이트의 코드가 쇼핑몰 API를 쿠키와 함께 요청합니다.",
+        "서버가 공격자 Origin을 그대로 허용합니다.",
+        "브라우저가 응답을 공격자 코드에 넘겨, 개인정보가 빠져나갑니다.",
+        "실제로는 세션 쿠키가 `SameSite=None`이거나 공격 페이지가 같은 사이트의 하위 도메인일 때 주로 성립합니다. 다른 경우에는 브라우저가 쿠키를 싣지 않을 수 있습니다.",
+    ],
+    fixed=Snippet(
+        file=MORE4,
+        code='''if origin in CORS_ALLOWED:
+    headers["Access-Control-Allow-Origin"] = origin''',
+        marks={
+            1: "미리 정한 목록과 **정확히 일치**할 때만 허용합니다. 앞부분만 검사하면 `shop.example.evil.example`, 뒷부분만 검사하면 `evilshop.example` 같은 주소에 뚫립니다.",
+        },
+    ),
+)
+
+LABS += [CORS]
+
+NOSQL = Lesson(
+    key="nosql",
+    title="NoSQL 인젝션: 연산자로 로그인 뚫기",
+    level="중급",
+    mission="비밀번호를 모른 채로 `admin`으로 로그인해 보세요.",
+    hint="비밀번호 자리에 글자 대신 객체를 넣어 보세요. `$ne`는 '같지 않다'는 뜻입니다.",
+    answer="`{\"id\": \"admin\", \"pw\": {\"$ne\": \"\"}}`",
+    summary="받은 값이 글자인지 확인하지 않고 검색 조건에 그대로 넣는 것이 문제입니다. 객체를 보내면 값이 아니라 '조건'으로 해석됩니다.",
+    vulnerable=Snippet(
+        file=MORE4,
+        code='''if nosql_match(user["id"], data.get("id")) and nosql_match(user["pw"], data.get("pw")):
+    return user["id"]''',
+        marks={
+            1: "**문제가 있는 곳입니다.** 입력의 타입을 확인하지 않아, `{\"$ne\": \"\"}`가 '빈 값이 아니면 통과'라는 조건이 됩니다.",
+        },
+    ),
+    flow=[
+        "로그인 요청이 JSON으로 전송됩니다.",
+        "공격자가 `pw`에 문자열 대신 `{\"$ne\": \"\"}` 객체를 보냅니다.",
+        "데이터베이스가 '비밀번호가 빈 값이 아닌 사용자'를 찾습니다.",
+        "비밀번호를 모른 채 admin으로 로그인됩니다.",
+    ],
+    fixed=Snippet(
+        file=MORE4,
+        code='''if not isinstance(data.get("id"), str) or not isinstance(data.get("pw"), str):
+    return None''',
+        marks={
+            1: "값이 문자열이 아니면 거부합니다. 실제 서비스에서는 비밀번호를 해시로 저장해, 조건 검색이 아니라 해시 비교로 확인합니다.",
+        },
+    ),
+)
+
+LABS += [NOSQL]
