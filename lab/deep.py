@@ -264,6 +264,8 @@ def register(app, query):
                 return {"empty": True}
             vuln = {"name": "alice", "role": "user", **sent}
             safe = {"name": sent.get("name", "alice"), "role": "user"}
+            if "bio" in sent:
+                safe["bio"] = sent["bio"]
             show = lambda d: "\n".join(f"{k} = {v}" for k, v in d.items())
             return {"code_label": "서버가 받은 항목", "code": payload, "vuln": show(vuln), "safe": show(safe)}
 

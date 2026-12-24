@@ -1002,3 +1002,11 @@ def test_deep_demo_mass_and_token(client):
     r = client.post("/deep/token", data={"payload": "42", "csrf_token": tok}).text
     assert "bob의 세션" in r.split("취약</span> 결과")[1].split("</pre>")[0]
     assert "bob" not in r.split("안전</span> 결과")[1].split("</pre>")[0]
+
+
+def test_token_safe_does_not_share_vulnerable_sessions(client):
+    client.get("/vulnerable/token")
+    safe = client.get("/safe/token", query_string={"token": "42"}).text
+    assert "그 번호의 세션이 없습니다" in safe
+    with_result = client.get("/vulnerable/token", query_string={"token": "42"}).text
+    assert "bob" in with_result

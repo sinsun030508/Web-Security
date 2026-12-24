@@ -86,7 +86,8 @@ def is_allowed_image(filename: str, head: bytes) -> bool:
 def register(app, query, missions):
     profiles = {"vulnerable": {"name": "alice", "role": "user"},
                 "safe": {"name": "alice", "role": "user"}}
-    token_state = {"counter": 40, "sessions": {}}
+    # 취약용과 안전용 세션 목록을 나눠야, 취약 쪽에서 발급한 번호가 안전 쪽에서 통하지 않는다.
+    token_states = {False: {"counter": 40, "sessions": {}}, True: {"counter": 40, "sessions": {}}}
 
     # ---- 명령어 주입 ----
 
@@ -155,6 +156,7 @@ def register(app, query, missions):
     # ---- 추측 가능한 세션 토큰 ----
 
     def issue_token(safe, username):
+        token_state = token_states[safe]
         if safe:
             token = secrets.token_urlsafe(32)
         else:
@@ -164,6 +166,7 @@ def register(app, query, missions):
         return token
 
     def token_lab(safe):
+        token_state = token_states[safe]
         my_token = request.args.get("token")
         looked_up = None
         if not my_token:

@@ -20,6 +20,12 @@
 </section>
 
 <section>
+  <h2>어떻게 동작하나</h2>
+  <p>서버는 요청에 담긴 토큰을 세션 목록에서 찾아 "누구인지"를 정합니다. 토큰이 순서대로면, 내 번호를 알면 남의 번호도 알 수 있습니다.</p>
+  <code class="sqlbox">내 토큰 41 → <span class="inj">42</span> 를 넣으면 bob의 세션</code>
+</section>
+
+<section>
   <h2>공격 유형</h2>
   <div class="card-grid">
     <div class="card"><h3>순차 번호</h3><p>앞뒤 숫자를 넣어 봅니다.</p></div>

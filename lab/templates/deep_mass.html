@@ -20,6 +20,13 @@
 </section>
 
 <section>
+  <h2>어떻게 동작하나</h2>
+  <p>화면의 폼은 이름만 보내지만, 서버가 받은 항목을 전부 저장하면 요청에 항목을 하나 더 넣는 것만으로 값이 바뀝니다.</p>
+  <code class="sqlbox">name=alice&amp;<span class="inj">role=admin</span></code>
+  <p>실습에서는 개발자 도구로 폼 안에 <code>&lt;input name="role" value="admin"&gt;</code>을 추가하고 저장하면 됩니다.</p>
+</section>
+
+<section>
   <h2>공격 유형</h2>
   <div class="card-grid">
     <div class="card"><h3>권한 올리기</h3><p><code>role=admin</code>, <code>is_admin=1</code>을 덧붙입니다.</p></div>
