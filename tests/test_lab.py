@@ -1392,3 +1392,16 @@ def test_batch12_review_fixes(client):
     assert host_of("https://app.example@evil.example/") == "evil.example"
     page = client.get("/deep/timing").text
     assert ">7</span>000" not in page and "7000" not in page
+
+
+def test_next_unsolved_and_todo_filter(client):
+    home = client.get("/").text
+    assert "안 푼 실습만 보기" not in home
+    client.get("/vulnerable/zipslip", query_string={"name": "../app.py"})
+    assert "안 푼 실습만 보기" in client.get("/").text
+    todo = client.get("/?todo=1").text
+    assert 'href="/vulnerable/zipslip"' not in todo and 'href="/vulnerable/hpp"' in todo
+    page = client.get("/vulnerable/hpp").text
+    # zipslip은 풀었으므로 건너뛰고 그다음 실습을 권한다.
+    assert '다음에 풀 실습: <a href="/vulnerable/oauth">' in page
+    assert "다음에 풀 실습" in client.get("/vulnerable/timing").text

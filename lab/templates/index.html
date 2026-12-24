@@ -16,12 +16,18 @@
 
 <p class="deep-banner"><a href="{{ url_for('deep_index') }}">📖 공격 심화 — 원리부터 방어까지 자세히 읽기 →</a></p>
 
-<form method="get" action="{{ url_for('index') }}" class="tool-form">
+<form method="get" action="{{ url_for('index') }}" class="tool-form">{% if todo %}<input type="hidden" name="todo" value="1">{% endif %}
   <div><label for="q">실습 찾기</label>
   <input type="text" id="q" name="q" value="{{ q }}" placeholder="예: XSS, 쿠키, A01" autocomplete="off"></div>
   <button type="submit">찾기</button>
   {% if q %}<a href="{{ url_for('index') }}">전체 보기</a>{% endif %}
 </form>
+{% if todo %}
+<p class="card-note">안 푼 실습 {{ labs|length }}개만 보는 중입니다. <a href="{{ url_for('index', q=q or None) }}">모두 보기</a></p>
+{% if not labs and not q %}<p class="card-note">모든 실습을 해결했습니다.</p>{% endif %}
+{% elif missions.solved %}
+<p class="card-note"><a href="{{ url_for('index', q=q or None, todo=1) }}">안 푼 실습만 보기</a></p>
+{% endif %}
 {% if q %}<p class="card-note search-result">'{{ q }}' 검색 결과 {{ labs|length }}개{% if not labs %}. 다른 말로 찾아 보세요(예: XSS, 쿠키, A01).{% endif %}</p>{% endif %}
 
 <nav class="jump">

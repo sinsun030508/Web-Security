@@ -81,6 +81,17 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
         os.makedirs(app.instance_path, exist_ok=True)
     missions = Missions(progress_path)  # progress_path=None이면 저장하지 않는다(테스트)
     app.add_template_global(missions, "missions")
+
+    def next_unsolved(key):
+        """지금 실습 다음부터 한 바퀴 돌며, 아직 안 푼 첫 실습을 찾는다."""
+        keys = [lab.key for lab in lessons.LABS]
+        start = keys.index(key) + 1 if key in keys else 0
+        for lab in lessons.LABS[start:] + lessons.LABS[:start]:
+            if lab.key != key and lab.key not in missions.solved:
+                return lab
+        return None
+
+    app.add_template_global(next_unsolved, "next_unsolved")
     db = create_db()
     lock = Lock()
 
@@ -110,7 +121,11 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
         # 제목·설명·영문 이름·OWASP 번호 중 하나에 검색어가 있으면 보여 준다.
         shown = [lab for lab in lessons.LABS
                  if word in f"{lab.title} {lab.summary} {lab.key} {tags.get(lab.key, '')}".lower()]
-        return render_template("index.html", labs=shown, total=len(lessons.LABS), q=q, owasp_tags=tags)
+        todo = request.args.get("todo") == "1"
+        if todo:
+            shown = [lab for lab in shown if lab.key not in missions.solved]
+        return render_template("index.html", labs=shown, total=len(lessons.LABS), q=q, todo=todo,
+                               owasp_tags=tags)
 
     @app.post("/reset-progress")
     def reset_progress():
