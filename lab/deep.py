@@ -22,6 +22,8 @@ from .more_labs import BOB_PASSWORD, MAX_FAILURES, PUBLIC_DIR, VIRTUAL_FILES
 from .more_labs3 import PRICES, SSTI_BLOCKED_MSG, sandbox_env, ssti_too_heavy, to_int
 from .more_labs5 import (clamp_count, headers_safe, headers_unsafe, redeem_safe,
                          redeem_unsafe, reset_link_safe, reset_link_unsafe)
+from .more_labs6 import (load_safe, load_unsafe, parse_object, session_after_login_safe,
+                         session_after_login_unsafe)
 from .more_labs4 import NOSQL_UNSUPPORTED, has_unsupported_operator, nosql_login_safe, nosql_login_unsafe, parse_login, allowlist_cors, browser_allows_read, is_origin, reflect_cors, make_token, read_name_safely, read_payload, resolve_xxe, valid_signature
 
 # key -> (제목, 한 줄 설명, 심각도, OWASP, 템플릿). 첫 페이지 카드와 /deep 목록에 쓰인다.
@@ -72,6 +74,10 @@ TOPICS = {
              "중간", "A03", "deep_crlf.html"),
     "race": ("경쟁 상태 심화", "동시에 보낸 요청이 '한 번만' 규칙을 뚫는 문제.",
              "높음", "A04", "deep_race.html"),
+    "deserialize": ("역직렬화 심화", "받은 데이터가 객체와 동작까지 정해 명령이 실행되는 공격.",
+                    "높음", "A08", "deep_deserialize.html"),
+    "fixation": ("세션 고정 심화", "공격자가 미리 심은 세션 ID가 로그인 세션이 되는 공격.",
+                 "높음", "A07", "deep_fixation.html"),
 }
 
 # 인라인 데모가 있는 편과, 입력칸 안내 문구.
@@ -119,6 +125,11 @@ DEMO_META = {
              "example": "ko%0d%0aSet-Cookie: admin=1", "lab": "crlf", "lab_title": "HTTP 헤더 주입 실습"},
     "race": {"label": "동시에 보낼 요청 수(1~10)", "placeholder": "5", "example": "5",
              "lab": "race", "lab_title": "쿠폰 중복 사용 실습"},
+    "deserialize": {"label": "불러올 설정 데이터", "placeholder": '{"__type__": "Command", "cmd": "whoami"}',
+                    "example": '{"__type__": "Command", "cmd": "whoami"}', "lab": "deserialize",
+                    "lab_title": "역직렬화 실습"},
+    "fixation": {"label": "공격자가 미리 심은 세션 ID", "placeholder": "attacker123", "example": "attacker123",
+                 "lab": "fixation", "lab_title": "세션 고정 실습"},
 }
 
 
@@ -353,6 +364,22 @@ def register(app, query):
             count = clamp_count(payload.strip())
             return {"code_label": "보낸 요청", "code": f"쿠폰 사용 요청 {count}개를 동시에",
                     "vuln": f"할인 합계: {redeem_unsafe(count)}원", "safe": f"할인 합계: {redeem_safe(count)}원"}
+
+        if key == "deserialize":
+            data = parse_object(payload)
+            if data is None:
+                msg = "JSON 객체 형식이 아닙니다."
+                return {"code_label": None, "code": None, "vuln": msg, "safe": msg}
+            return {"code_label": "받은 데이터", "code": payload,
+                    "vuln": load_unsafe(data), "safe": load_safe(data)}
+
+        if key == "fixation":
+            sid = payload.strip()[:60]
+            def show(issued):
+                result = "공격자가 alice 계정에 들어감" if issued == sid else "공격자의 ID는 아무 권한 없음"
+                return f"로그인 뒤 세션 ID: {issued}\n→ {result}"
+            return {"code_label": "공격자가 심은 ID", "code": sid,
+                    "vuln": show(session_after_login_unsafe(sid)), "safe": show(session_after_login_safe(sid))}
 
         return None
 

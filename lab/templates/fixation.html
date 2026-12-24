@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% from "csrf.html" import csrf_field with context %}
+{% block title %}로그인 세션{% endblock %}
+{% block content %}
+<h1>로그인 세션</h1>
+{% include "mission.html" %}
+<p>alice가 로그인하는 상황을 흉내 냅니다. 공격자가 미리 심은 세션 ID를 적고, 로그인 뒤 공격자가 쓸 ID를 적어 보세요.</p>
+<form method="get">
+  <label>피해자에게 심은 세션 ID <input name="sid" value="{{ planted }}" placeholder="attacker123" autocomplete="off"></label>
+  <label>로그인 뒤 공격자가 쓰는 ID <input name="use" value="{{ attempt }}" autocomplete="off"></label>
+  <button>alice 로그인</button>
+</form>
+{% if issued %}<p class="result">로그인 뒤 alice의 세션 ID: <code>{{ issued }}</code></p>{% if attempt %}<p class="result">{% if owner %}공격자가 <strong>{{ owner }}</strong> 계정에 들어갔습니다.{% else %}공격자의 ID는 아무 계정도 아닙니다.{% endif %}</p>{% endif %}{% endif %}
+{% include "lesson.html" %}
+{% endblock %}

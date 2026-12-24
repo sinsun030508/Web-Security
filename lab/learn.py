@@ -42,7 +42,9 @@ OWASP = [
     ("A05 보안 설정 오류", "보안 헤더 누락, XML 외부 개체 허용 등.",
      ["clickjack", "xxe", "cors", "hostreset"], None),
     ("A07 인증 실패", "약한 비밀번호, 추측 가능한 세션 등.",
-     ["brute", "token"], None),
+     ["brute", "token", "fixation"], None),
+    ("A08 무결성 실패", "믿을 수 없는 데이터를 검증 없이 객체로 되살리는 문제 등.",
+     ["deserialize"], None),
     ("A09 로깅·모니터링 실패", "공격을 기록하거나 알아채지 못하는 문제.",
      [], ("공격 탐지 로그 보기", "/logs")),
     ("A10 SSRF", "서버가 공격자가 준 주소로 대신 요청하는 문제.",
@@ -55,7 +57,7 @@ PRIMARY = {
     "union": "A03", "cmdinj": "A03", "upload": "A03", "blind": "A03", "ssti": "A03",
     "order": "A01", "role": "A01", "files": "A01", "mass": "A01", "redirect": "A01", "email": "A01",
     "brute": "A07", "token": "A07",
-    "jwt": "A02", "clickjack": "A05", "xxe": "A05", "price": "A04", "ssrf": "A10", "cors": "A05", "nosql": "A03", "hostreset": "A05", "crlf": "A03", "race": "A04",
+    "jwt": "A02", "clickjack": "A05", "xxe": "A05", "price": "A04", "ssrf": "A10", "cors": "A05", "nosql": "A03", "hostreset": "A05", "crlf": "A03", "race": "A04", "deserialize": "A08", "fixation": "A07",
 }
 
 

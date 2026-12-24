@@ -1032,3 +1032,61 @@ used = True''',
 )
 
 LABS += [HOSTRESET, CRLF, RACE]
+
+MORE6 = "lab/more_labs6.py"
+
+DESERIALIZE = Lesson(
+    key="deserialize",
+    title="안전하지 않은 역직렬화: 데이터가 명령이 되다",
+    level="고급",
+    mission="설정 불러오기에 데이터를 넣어, 서버가 명령을 실행하게 만드세요. (가짜 셸)",
+    hint="`__type__`으로 어떤 객체를 만들지 정할 수 있습니다. `Command` 타입이 있습니다.",
+    answer="`{\"__type__\": \"Command\", \"cmd\": \"whoami\"}`",
+    summary="받은 데이터가 '어떤 객체를 만들지'까지 정하게 두는 것이 문제입니다. 파이썬 `pickle`처럼 객체를 되살리는 형식은 읽는 것만으로 코드가 실행될 수 있습니다.",
+    vulnerable=Snippet(
+        file=MORE6,
+        code='''if data.get("__type__") == "Command":
+    return fake_shell(str(data.get("cmd", "")))''',
+        marks={1: "**문제가 있는 곳입니다.** 입력이 적은 타입을 믿고, 그 객체의 동작까지 실행합니다."},
+    ),
+    flow=[
+        "서버가 저장해 둔 설정을 다시 객체로 되살립니다.",
+        "공격자가 데이터에 위험한 타입을 적습니다.",
+        "서버가 그 객체를 만들며 동작을 실행합니다.",
+        "원격 명령 실행으로 이어집니다.",
+    ],
+    fixed=Snippet(
+        file=MORE6,
+        code='''if "__type__" in data:
+    return "거부: 타입 지정은 받지 않습니다."''',
+        marks={1: "타입은 서버가 정합니다. 믿을 수 없는 데이터에는 `pickle`, `yaml.load`를 쓰지 말고 JSON과 값 검사를 씁니다."},
+    ),
+)
+
+FIXATION = Lesson(
+    key="fixation",
+    title="세션 고정: 미리 심은 세션으로 훔치기",
+    level="중급",
+    mission="피해자에게 심어 둔 세션 ID로, 피해자가 로그인한 뒤 그 계정에 들어가세요.",
+    hint="같은 값을 '심는 ID'와 '공격자가 쓰는 ID'에 넣어 보세요.",
+    answer="`sid`와 `use`에 같은 값",
+    summary="로그인하기 전의 세션 ID를 로그인 뒤에도 그대로 쓰는 것이 문제입니다. 공격자가 아는 ID가 로그인된 세션이 됩니다.",
+    vulnerable=Snippet(
+        file=MORE6,
+        code='''return planted''',
+        marks={1: "**문제가 있는 곳입니다.** 로그인해도 ID가 바뀌지 않습니다."},
+    ),
+    flow=[
+        "공격자가 자기가 정한 세션 ID를 피해자에게 심습니다(링크 등).",
+        "피해자가 그 상태로 로그인합니다.",
+        "서버가 같은 ID에 '로그인됨'을 기록합니다.",
+        "공격자가 그 ID로 접속해 피해자 계정을 씁니다.",
+    ],
+    fixed=Snippet(
+        file=MORE6,
+        code='''return secrets.token_urlsafe(16)''',
+        marks={1: "로그인(권한이 바뀌는 순간)마다 새 ID를 만들고 옛 ID는 버립니다."},
+    ),
+)
+
+LABS += [DESERIALIZE, FIXATION]

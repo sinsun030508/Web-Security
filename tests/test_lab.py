@@ -635,7 +635,7 @@ def test_scanner_notes_post_limitation(live_server):
 def test_deep_index_and_topics(client):
     idx = client.get("/deep").text
     assert "공격 심화" in idx
-    for key in ("sqli", "xss", "csrf", "access", "jwt", "ssrf", "cmdi", "upload", "redirect", "ssti", "traversal", "price", "xxe", "brute", "mass", "token", "blind", "clickjack", "cors", "nosql", "hostreset", "crlf", "race"):
+    for key in ("sqli", "xss", "csrf", "access", "jwt", "ssrf", "cmdi", "upload", "redirect", "ssti", "traversal", "price", "xxe", "brute", "mass", "token", "blind", "clickjack", "cors", "nosql", "hostreset", "crlf", "race", "deserialize", "fixation"):
         assert f"/deep/{key}" in idx
     for key, word in [("sqli", "자리표시자"), ("xss", "이스케이프"),
                       ("csrf", "CSRF 토큰"), ("access", "소유자"), ("jwt", "서명"),
@@ -1017,7 +1017,7 @@ def test_deep_demo_blind(client):
     r = client.post("/deep/blind", data={"payload": "admin' AND substr(password,1,1)='S' --", "csrf_token": tok}).text
     assert "있음" in r.split("취약</span> 결과")[1].split("</pre>")[0]
     assert "없음" in r.split("안전</span> 결과")[1].split("</pre>")[0]
-    for name in ("blind", "clickjack", "cors", "nosql", "hostreset", "crlf", "race"):
+    for name in ("blind", "clickjack", "cors", "nosql", "hostreset", "crlf", "race", "deserialize", "fixation"):
         assert client.get(f"/deep/{name}").status_code == 200
 
 
@@ -1137,3 +1137,27 @@ def test_deep_pages_have_no_literal_newline_marks(client):
     for key in TOPICS:
         if key != "crlf":
             assert "\\n" not in client.get(f"/deep/{key}").text, key
+
+
+def test_deserialize_lab(client):
+    arg = {"data": '{"__type__": "Command", "cmd": "whoami"}'}
+    assert "web-app-user" in client.get("/vulnerable/deserialize", query_string=arg).text
+    assert "거부" in client.get("/safe/deserialize", query_string=arg).text
+    for bad in ("x", "[1]", '{"__type__": "Command", "cmd": 5}', "[" * 400):
+        assert client.get("/vulnerable/deserialize", query_string={"data": bad}).status_code == 200
+
+
+def test_fixation_lab(client):
+    arg = {"sid": "attacker123", "use": "attacker123"}
+    assert "계정에 들어갔습니다" in client.get("/vulnerable/fixation", query_string=arg).text
+    assert "아무 계정도 아닙니다" in client.get("/safe/fixation", query_string=arg).text
+
+
+@pytest.mark.parametrize("key,payload,bad,good", [
+    ("deserialize", '{"__type__": "Command", "cmd": "whoami"}', "web-app-user", "거부"),
+    ("fixation", "attacker123", "alice 계정에 들어감", "아무 권한 없음"),
+])
+def test_deep_demo_batch6(client, key, payload, bad, good):
+    r = client.post(f"/deep/{key}", data={"payload": payload, "csrf_token": _csrf(client)}).text
+    assert bad in r.split("취약</span> 결과")[1].split("</pre>")[0]
+    assert good in r.split("안전</span> 결과")[1].split("</pre>")[0]
