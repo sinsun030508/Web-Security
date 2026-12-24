@@ -84,9 +84,11 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
 
     def next_unsolved(key):
         """지금 실습 다음부터 한 바퀴 돌며, 아직 안 푼 첫 실습을 찾는다."""
-        keys = [lab.key for lab in lessons.LABS]
+        # 첫 화면과 같은 순서(초급 → 중급 → 고급)로 권한다.
+        order = sorted(lessons.LABS, key=lambda lab: ("초급", "중급", "고급").index(lab.level))
+        keys = [lab.key for lab in order]
         start = keys.index(key) + 1 if key in keys else 0
-        for lab in lessons.LABS[start:] + lessons.LABS[:start]:
+        for lab in order[start:] + order[:start]:
             if lab.key != key and lab.key not in missions.solved:
                 return lab
         return None
@@ -122,9 +124,11 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
         shown = [lab for lab in lessons.LABS
                  if word in f"{lab.title} {lab.summary} {lab.key} {tags.get(lab.key, '')}".lower()]
         todo = request.args.get("todo") == "1"
+        matched = len(shown)  # 안 푼 것만 거르기 전의 검색 결과 수
         if todo:
             shown = [lab for lab in shown if lab.key not in missions.solved]
         return render_template("index.html", labs=shown, total=len(lessons.LABS), q=q, todo=todo,
+                               matched=matched,
                                owasp_tags=tags)
 
     @app.post("/reset-progress")

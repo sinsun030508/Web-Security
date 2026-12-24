@@ -1401,7 +1401,15 @@ def test_next_unsolved_and_todo_filter(client):
     assert "안 푼 실습만 보기" in client.get("/").text
     todo = client.get("/?todo=1").text
     assert 'href="/vulnerable/zipslip"' not in todo and 'href="/vulnerable/hpp"' in todo
-    page = client.get("/vulnerable/hpp").text
+    from lab import lessons
+    order = sorted(lessons.LABS, key=lambda lab: ("초급", "중급", "고급").index(lab.level))
+    keys = [lab.key for lab in order]
+    before = keys[keys.index("zipslip") - 1]
     # zipslip은 풀었으므로 건너뛰고 그다음 실습을 권한다.
-    assert '다음에 풀 실습: <a href="/vulnerable/oauth">' in page
+    after = keys[(keys.index("zipslip") + 1) % len(keys)]
+    page = client.get(f"/vulnerable/{before}").text
+    assert f'다음에 풀 실습: <a href="/vulnerable/{after}">' in page
+    found = client.get("/?todo=1&q=Zip").text
+    assert "이미 모두 풀었습니다" in found and "다른 말로" not in found
+    assert 'href="/?todo=1">검색 지우기' in found
     assert "다음에 풀 실습" in client.get("/vulnerable/timing").text
