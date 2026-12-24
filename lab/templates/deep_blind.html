@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('deep_index') }}">← 공격 심화 목록</a></p>
+
+<div class="deep-hero">
+  <p class="kicker">공격 심화</p>
+  <h1>{{ title }}</h1>
+  <p>{{ summary }}</p>
+  <div class="deep-chips">
+    <span class="chip sev {{ 'mid' if severity == '중간' else '' }}">심각도 {{ severity }}</span>
+    <span class="chip owasp">OWASP {{ owasp }}</span>
+  </div>
+</div>
+
+<section>
+  <h2>한눈에 보기</h2>
+  <p class="lead">블라인드 SQL 인젝션은 <strong>데이터가 화면에 안 나와도</strong>, 참일 때와 거짓일 때 응답이 다르면 비밀을 알아낼 수 있는 공격입니다.</p>
+</section>
+
+<section>
+  <h2>어떻게 동작하나</h2>
+  <p>입력값이 SQL에 섞이면 조건을 덧붙일 수 있습니다. 화면의 '있음/없음'이 조건의 참/거짓 대답이 됩니다.</p>
+  <code class="sqlbox">admin' <span class="inj">AND substr(password,1,1)='S'</span> --
+<span class="cmt"># 있음이면 첫 글자가 S, 없음이면 아니다</span></code>
+</section>
+
+<section>
+  <h2>공격 유형</h2>
+  <div class="card-grid">
+    <div class="card"><h3>참/거짓 기반</h3><p>응답 문구 차이로 판단합니다.</p></div>
+    <div class="card"><h3>시간 기반</h3><p>조건이 참일 때 응답을 일부러 늦춰 판단합니다.</p></div>
+    <div class="card"><h3>오류 기반</h3><p>오류가 나는지 여부로 판단합니다.</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>단계별로 따라가기</h2>
+  <ol class="flow">
+    <li><span class="fl-title">참/거짓 확인</span><br>항상 참, 항상 거짓 조건을 넣어 응답 차이를 본다.</li>
+    <li><span class="fl-title">길이 알아내기</span><br>비밀번호 길이를 조건으로 묻는다.</li>
+    <li><span class="fl-title">한 글자씩</span><br>글자를 바꿔 가며 '있음'이 나오는 것을 찾는다.</li>
+    <li><span class="fl-title">자동화</span><br>프로그램으로 전부 알아낸다.</li>
+  </ol>
+</section>
+
+<section>
+  <h2>실제로 생기는 피해</h2>
+  <div class="callout warn">
+    <p>· <strong>비밀번호 유출</strong>: 화면에 안 나와도 전부 알아냄</p>
+    <p>· <strong>데이터 전체 유출</strong>: 다른 표의 내용도 같은 방식으로 읽음</p>
+  </div>
+</section>
+
+<section>
+  <h2>막는 법</h2>
+  <p>근본 대책은 일반 SQL 인젝션과 같습니다. 값을 자리표시자로 따로 전달합니다.</p>
+  <div class="compare">
+    <div class="panel bad"><h3><span class="tag">취약</span></h3><pre>sql = f"... WHERE username = '{name}'"</pre></div>
+    <div class="panel good"><h3><span class="tag">안전</span></h3><pre>sql = "... WHERE username = ?"
+db.execute(sql, (name,))</pre></div>
+  </div>
+  <ul class="checklist">
+    <li>자리표시자(파라미터 바인딩)를 쓴다</li>
+    <li>'있음/없음' 응답이 꼭 필요한지 검토한다</li>
+    <li>요청이 몰리면 제한하고 기록한다</li>
+    <li>비밀번호는 해시로 저장한다</li>
+  </ul>
+</section>
+
+<section>
+  <h2>여기서 바로 넣어 보기</h2>
+  <p>이 연습장의 가짜 DB에 실제로 질의합니다. 첫 글자를 바꿔 가며 '있음'이 나오는 것을 찾아보세요.</p>
+  {% if demo %}{% include "_deep_demo.html" %}{% endif %}
+</section>
+
+<section>
+  <h2>직접 해 보기</h2>
+  <a class="lab-cta" href="/vulnerable/blind">블라인드 SQL 인젝션 실습</a>
+  <a class="lab-cta ghost" href="{{ url_for('deep_topic', key='sqli') }}">SQL 인젝션 심화 →</a>
+</section>
+</div>
+{% endblock %}

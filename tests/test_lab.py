@@ -635,7 +635,7 @@ def test_scanner_notes_post_limitation(live_server):
 def test_deep_index_and_topics(client):
     idx = client.get("/deep").text
     assert "공격 심화" in idx
-    for key in ("sqli", "xss", "csrf", "access", "jwt", "ssrf", "cmdi", "upload", "redirect", "ssti", "traversal", "price", "xxe", "brute", "mass", "token"):
+    for key in ("sqli", "xss", "csrf", "access", "jwt", "ssrf", "cmdi", "upload", "redirect", "ssti", "traversal", "price", "xxe", "brute", "mass", "token", "blind", "clickjack"):
         assert f"/deep/{key}" in idx
     for key, word in [("sqli", "자리표시자"), ("xss", "이스케이프"),
                       ("csrf", "CSRF 토큰"), ("access", "소유자"), ("jwt", "서명"),
@@ -1010,3 +1010,12 @@ def test_token_safe_does_not_share_vulnerable_sessions(client):
     assert "그 번호의 세션이 없습니다" in safe
     with_result = client.get("/vulnerable/token", query_string={"token": "42"}).text
     assert "bob" in with_result
+
+
+def test_deep_demo_blind(client):
+    tok = _csrf(client)
+    r = client.post("/deep/blind", data={"payload": "admin' AND substr(password,1,1)='S' --", "csrf_token": tok}).text
+    assert "있음" in r.split("취약</span> 결과")[1].split("</pre>")[0]
+    assert "없음" in r.split("안전</span> 결과")[1].split("</pre>")[0]
+    for name in ("blind", "clickjack"):
+        assert client.get(f"/deep/{name}").status_code == 200

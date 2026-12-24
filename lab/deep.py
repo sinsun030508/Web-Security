@@ -8,6 +8,7 @@
 
 import posixpath
 import re
+import sqlite3
 from urllib.parse import parse_qsl
 
 from flask import abort, render_template, request
@@ -55,6 +56,10 @@ TOPICS = {
              "높음", "A01", "deep_mass.html"),
     "token": ("추측 가능한 세션 토큰 심화", "세션 번호가 순서대로라 남의 세션을 맞히는 공격.",
               "높음", "A07", "deep_token.html"),
+    "blind": ("블라인드 SQL 인젝션 심화", "'있음/없음'만 보고 비밀을 한 글자씩 알아내는 공격.",
+              "높음", "A03", "deep_blind.html"),
+    "clickjack": ("클릭재킹 심화", "보이지 않는 창을 겹쳐 사용자가 모르게 버튼을 누르게 하는 공격.",
+                  "중간", "A05", "deep_clickjack.html"),
 }
 
 # 인라인 데모가 있는 편과, 입력칸 안내 문구.
@@ -90,6 +95,8 @@ DEMO_META = {
              "example": "name=alice&role=admin", "lab": "mass", "lab_title": "권한 상승 실습"},
     "token": {"label": "내 세션 번호가 41일 때 맞혀 볼 번호", "placeholder": "42",
               "example": "42", "lab": "token", "lab_title": "세션 토큰 실습"},
+    "blind": {"label": "계정 확인 칸에 넣어 볼 값", "placeholder": "admin' AND substr(password,1,1)='S' --",
+              "example": "admin' AND substr(password,1,1)='S' --", "lab": "blind", "lab_title": "블라인드 SQL 인젝션 실습"},
 }
 
 
@@ -275,6 +282,15 @@ def register(app, query):
                     else "내(alice) 세션입니다." if guess == "41" else "없는 세션입니다.")
             safe = "없는 세션입니다. (토큰이 무작위라 숫자를 바꿔 맞힐 수 없음)"
             return {"code_label": "보낸 요청", "code": f"token={guess}", "vuln": vuln, "safe": safe}
+
+        if key == "blind":
+            sql = f"SELECT 1 FROM users_plain WHERE username = '{payload}'"
+            try:
+                vuln = "있음" if query(sql) else "없음"
+            except (sqlite3.Error, sqlite3.Warning):
+                vuln = "없음  (SQL 오류)"
+            safe = "있음" if query("SELECT 1 FROM users_plain WHERE username = ?", (payload,)) else "없음"
+            return {"code_label": "만들어진 SQL", "code": sql, "vuln": vuln, "safe": safe}
 
         return None
 
