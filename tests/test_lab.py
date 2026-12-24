@@ -949,3 +949,5 @@ def test_deep_demo_traversal(client):
     assert "접근 거부" not in r.split("취약</span> 결과")[1][:200].split("</pre>")[0]
     r = client.post("/deep/traversal", data={"payload": "nope.txt", "csrf_token": tok}).text
     assert "그런 파일이 없습니다" in r.split("안전</span> 결과")[1][:200]
+    r = client.post("/deep/traversal", data={"payload": ".", "csrf_token": tok}).text
+    assert "접근 거부" not in r.split("안전</span> 결과")[1][:200]

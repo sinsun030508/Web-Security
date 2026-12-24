@@ -88,6 +88,12 @@ return path.read_text()</pre>
 <section>
   <h2>여기서 바로 넣어 보기</h2>
   <p>가상 파일만 읽는 연습장입니다. 취약한 버전과 안전한 버전의 결과를 비교해 보세요.</p>
+  <div class="callout">
+    <p>이 연습장은 <strong>글자를 이어 붙인 뒤 <code>..</code>를 계산</strong>하므로 <code>../</code>가 통합니다. 위의 다른 유형은 조건이 달라 여기서는 "그런 파일이 없습니다"가 나옵니다.</p>
+    <p>· <strong>절대 경로</strong>는 파이썬 <code>os.path.join</code>처럼 경로를 합치는 함수에서 통합니다.</p>
+    <p>· <code>%2e%2e%2f</code>는 입력칸이 아니라 주소창에 직접 쓸 때 풀립니다. 실습 주소 뒤에 <code>?name=%2e%2e%2fsecret%2fconfig.txt</code>를 붙여 보세요.</p>
+    <p>· <code>....//</code>는 <code>../</code>를 지우기만 하는 검사가 있는 사이트에서 통합니다.</p>
+  </div>
   {% if demo %}{% include "_deep_demo.html" %}{% endif %}
 </section>
 

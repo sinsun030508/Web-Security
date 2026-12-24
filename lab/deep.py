@@ -191,7 +191,7 @@ def register(app, query):
             path = posixpath.normpath(PUBLIC_DIR + payload)
             found = VIRTUAL_FILES.get(path)
             vuln = found if found is not None else "그런 파일이 없습니다."
-            if not path.startswith(PUBLIC_DIR):
+            if not (path + "/").startswith(PUBLIC_DIR):  # 공개 폴더 자체(.)는 바깥이 아니다
                 safe = "접근 거부: 공개 폴더 바깥입니다."
             else:
                 safe = found if found is not None else "그런 파일이 없습니다."
