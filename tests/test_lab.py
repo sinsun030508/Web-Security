@@ -635,7 +635,7 @@ def test_scanner_notes_post_limitation(live_server):
 def test_deep_index_and_topics(client):
     idx = client.get("/deep").text
     assert "공격 심화" in idx
-    for key in ("sqli", "xss", "csrf", "access", "jwt", "ssrf", "cmdi", "upload", "redirect", "ssti"):
+    for key in ("sqli", "xss", "csrf", "access", "jwt", "ssrf", "cmdi", "upload", "redirect", "ssti", "traversal"):
         assert f"/deep/{key}" in idx
     for key, word in [("sqli", "자리표시자"), ("xss", "이스케이프"),
                       ("csrf", "CSRF 토큰"), ("access", "소유자"), ("jwt", "서명"),
@@ -939,3 +939,13 @@ def test_ssti_allows_simple_expressions_and_notes_empty(client):
     for ok in ("{{ 7*7 }}", "{{ (1+2)*3 % 4 }}", "{{ 'a' ~ 'b' }}", "안녕 {{ name }}", "{{ 7*7"):
         assert not ssti_too_heavy(ok), ok
     assert "빈 값" in client.get("/vulnerable/ssti", query_string={"greeting": "{{ config_x }}"}).text
+
+
+def test_deep_demo_traversal(client):
+    tok = _csrf(client)
+    r = client.post("/deep/traversal", data={"payload": "../secret/config.txt", "csrf_token": tok}).text
+    assert "/app/secret/config.txt" in r
+    assert "접근 거부" in r.split("안전</span> 결과")[1][:200]
+    assert "접근 거부" not in r.split("취약</span> 결과")[1][:200].split("</pre>")[0]
+    r = client.post("/deep/traversal", data={"payload": "nope.txt", "csrf_token": tok}).text
+    assert "그런 파일이 없습니다" in r.split("안전</span> 결과")[1][:200]

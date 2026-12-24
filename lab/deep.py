@@ -6,6 +6,7 @@
 취약한 버전과 안전한 버전의 결과를 비교해 볼 수 있다(인라인 데모).
 """
 
+import posixpath
 import re
 
 from flask import abort, render_template, request
@@ -15,6 +16,7 @@ from werkzeug.security import check_password_hash
 from .more_labs import CURRENT_USER, is_internal_path
 from .more_labs2 import (fake_ping, fake_shell, fetch_internal, is_public_http_url,
                          is_valid_host)
+from .more_labs import PUBLIC_DIR, VIRTUAL_FILES
 from .more_labs3 import SSTI_BLOCKED_MSG, sandbox_env, ssti_too_heavy
 from .more_labs4 import make_token, read_payload, valid_signature
 
@@ -40,6 +42,8 @@ TOPICS = {
                  "중간", "A01", "deep_redirect.html"),
     "ssti": ("템플릿 인젝션(SSTI) 심화", "사용자 입력이 서버 템플릿 문법으로 해석돼 계산·실행되는 공격.",
              "높음", "A03", "deep_ssti.html"),
+    "traversal": ("경로 조작 심화", "파일 이름에 ../ 를 섞어 공개 폴더 바깥의 파일을 읽는 공격.",
+                  "높음", "A01", "deep_traversal.html"),
 }
 
 # 인라인 데모가 있는 편과, 입력칸 안내 문구.
@@ -61,6 +65,8 @@ DEMO_META = {
                  "lab_title": "오픈 리다이렉트 실습"},
     "ssti": {"label": "인사말로 넣어 볼 값(템플릿 식)", "placeholder": "{{ 7*7 }}",
              "example": "{{ 7*7 }}", "lab": "ssti", "lab_title": "템플릿 인젝션 실습"},
+    "traversal": {"label": "파일 이름 칸에 넣어 볼 값", "placeholder": "../secret/config.txt",
+                  "example": "../secret/config.txt", "lab": "files", "lab_title": "경로 조작 실습"},
 }
 
 
@@ -179,6 +185,17 @@ def register(app, query):
             except Exception as exc:  # noqa: BLE001
                 vuln = f"템플릿 오류: {exc}  ⚠ 입력이 템플릿으로 해석됨"
             return {"code_label": None, "code": None, "vuln": vuln, "safe": safe}
+
+        if key == "traversal":
+            # 가상 파일 사전만 읽는다(실제 디스크는 건드리지 않음).
+            path = posixpath.normpath(PUBLIC_DIR + payload)
+            found = VIRTUAL_FILES.get(path)
+            vuln = found if found is not None else "그런 파일이 없습니다."
+            if not path.startswith(PUBLIC_DIR):
+                safe = "접근 거부: 공개 폴더 바깥입니다."
+            else:
+                safe = found if found is not None else "그런 파일이 없습니다."
+            return {"code_label": "계산된 최종 경로", "code": path, "vuln": vuln, "safe": safe}
 
         return None
 
