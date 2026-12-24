@@ -1047,3 +1047,9 @@ def test_upload_allows_photo_sized_files(client):
     data = {"file": (io.BytesIO(b"\x89PNG\r\n\x1a\n" + b"0" * 1_000_000), "a.png")}
     r = client.post("/vulnerable/upload", data=data, content_type="multipart/form-data")
     assert r.status_code == 200
+
+
+def test_long_search_and_korean_413(client):
+    assert client.get("/safe/union", query_string={"q": "a" * 60_000}).status_code == 200
+    r = client.post("/safe/login", data={"username": "a" * 1_000_000})
+    assert r.status_code == 413 and "너무 큽니다" in r.get_data(as_text=True)

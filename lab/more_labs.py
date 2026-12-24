@@ -67,7 +67,7 @@ def register(app, query, missions):
 
     @app.get("/safe/union")
     def safe_union():
-        q = request.args.get("q", "")
+        q = request.args.get("q", "")[:200]  # LIKE는 아주 긴 검색어를 받지 못한다
         sql = "SELECT name, price FROM products WHERE public = 1 AND name LIKE ?"
         rows = [tuple(r) for r in query(sql, (f"%{q}%",))]
         return render_union(True, q, sql, rows, None)

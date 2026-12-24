@@ -112,6 +112,10 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
         missions.reset()
         return redirect(url_for("index"))
 
+    @app.errorhandler(413)
+    def too_large(_error):
+        return "입력이나 파일이 너무 큽니다. (파일은 5MB까지)", 413, {"Content-Type": "text/plain; charset=utf-8"}
+
     @app.before_request
     def check_csrf_token():
         # 일부러 취약하게 둔 페이지만 빼고, 모든 POST 요청에서 토큰을 확인한다.
