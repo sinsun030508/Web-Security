@@ -79,6 +79,10 @@ DEMO_META = {
 }
 
 
+# 아주 긴 입력은 정규식 검사가 오래 걸리므로 앞부분만 쓴다.
+MAX_PAYLOAD = 2000
+
+
 def register(app, query):
     def run_demo(key, payload):
         """payload를 취약한 버전과 안전한 버전에 각각 넣어 결과를 비교한다.
@@ -215,8 +219,8 @@ def register(app, query):
         if key == "xxe":
             # 가상 파일 사전만 쓰고 실제 XML 파서는 사용하지 않는다.
             return {"code_label": "서버가 받은 XML", "code": payload,
-                    "vuln": f"이름: {resolve_xxe(payload) or '(<name> 태그를 찾지 못함)'}",
-                    "safe": f"이름: {read_name_safely(payload) or '(<name> 태그를 찾지 못함)'}  (외부 개체를 해석하지 않음)"}
+                    "vuln": f"이름: {resolve_xxe(payload) or '(이름이 비었거나 <name> 태그가 없음)'}",
+                    "safe": f"이름: {read_name_safely(payload) or '(이름이 비었거나 <name> 태그가 없음)'}  (외부 개체를 해석하지 않음)"}
 
         return None
 
@@ -235,7 +239,7 @@ def register(app, query):
         if key in DEMO_META:
             demo = {"key": key, **DEMO_META[key]}
             if request.method == "POST":
-                payload = request.form.get("payload", "")
+                payload = request.form.get("payload", "")[:MAX_PAYLOAD]
                 demo["payload"] = payload
                 demo["result"] = run_demo(key, payload)
         return render_template(template, title=title, summary=summary,

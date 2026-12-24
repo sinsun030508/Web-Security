@@ -976,3 +976,10 @@ def test_deep_demo_xxe(client):
     r = client.post("/deep/xxe", data={"payload": xml, "csrf_token": tok}).text
     assert "DB_PASSWORD" in r.split("취약</span> 결과")[1][:200]
     assert "DB_PASSWORD" not in r.split("안전</span> 결과")[1][:200]
+
+
+def test_xxe_long_input_is_fast(client):
+    import time
+    start = time.time()
+    r = client.post("/vulnerable/xxe", data={"xml": "<name>" * 20000, "csrf_token": _csrf(client)})
+    assert r.status_code == 200 and time.time() - start < 5

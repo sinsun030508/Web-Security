@@ -55,8 +55,13 @@ def valid_signature(token: str) -> bool:
     return hmac.compare_digest(sig, expected)
 
 
+# 태그를 안 닫은 아주 긴 입력은 검색이 오래 걸리므로 길이를 제한한다.
+XML_MAX_LEN = 2000
+
+
 def resolve_xxe(xml: str) -> str:
     """일부러 취약하게: <!ENTITY x SYSTEM "URI"> 를 가상 파일로 바꿔 넣는다."""
+    xml = xml[:XML_MAX_LEN]
     entity = re.search(r'<!ENTITY\s+(\w+)\s+SYSTEM\s+["\']([^"\']+)["\']', xml)
     if entity:
         name, uri = entity.group(1), entity.group(2)
@@ -67,6 +72,7 @@ def resolve_xxe(xml: str) -> str:
 
 def read_name_safely(xml: str) -> str:
     """안전하게: 외부 개체를 전혀 해석하지 않고 <name>만 글자로 읽는다."""
+    xml = xml[:XML_MAX_LEN]
     name_tag = re.search(r"<name>(.*?)</name>", xml, re.S)
     return name_tag.group(1).strip() if name_tag else ""
 

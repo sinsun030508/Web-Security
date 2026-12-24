@@ -74,6 +74,8 @@ etree.fromstring(data, parser)</pre>
 fromstring(data, forbid_dtd=True)</pre>
     </div>
   </div>
+  <p class="card-note">위 안전 코드는 <code>DOCTYPE</code>이 있으면 오류를 내고 거부합니다. 아래 연습장은 거부 대신
+     개체를 해석하지 않고 글자로 남기는 방식으로 흉내 냅니다. 입력은 앞 2,000자만 읽습니다.</p>
   <ul class="checklist">
     <li>DTD와 외부 개체 해석을 끈다</li>
     <li>파서 라이브러리를 최신으로 유지한다</li>
