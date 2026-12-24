@@ -4,11 +4,14 @@
 """
 
 import hashlib
+import logging
 
 from flask import render_template, request
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from lab import lessons
+
+log = logging.getLogger(__name__)
 
 LEAKED_PASSWORDS = {"alice": "letmein", "bob": "sunshine", "carol": "sunshine"}
 ITEMS = {"1": "노트북", "2": "키보드", "3": "마우스"}
@@ -37,7 +40,8 @@ def find_item_safe(item_id: str) -> str:
     """안전하게: 사용자에게는 일반적인 안내만 준다(자세한 내용은 서버 로그에 남긴다)."""
     try:
         return ITEMS[str(int(item_id))]
-    except (ValueError, KeyError):
+    except (ValueError, KeyError) as exc:
+        log.warning("상품 조회 실패: %s", type(exc).__name__)  # 입력값은 남기지 않는다
         return "요청하신 상품을 찾을 수 없습니다."
 
 
