@@ -25,6 +25,7 @@
   <p>주문 화면이 가격을 숨은 입력칸에 담아 보낸다고 해 봅시다.</p>
   <code class="sqlbox">&lt;input type="hidden" name="price" value="1200000"&gt;
 <span class="cmt"># 보내기 전에 <span class="inj">value="1"</span> 로 바꾸면 그대로 전달된다</span></code>
+  <p>이 실습은 값을 주소로 보내므로, 결제한 뒤 주소창의 <code>price=1200000</code>을 <code>price=1</code>로 바꾸는 것이 가장 쉬운 방법입니다.</p>
   <p>숨김 표시는 <strong>보이지 않게 할 뿐, 잠그지 않습니다</strong>. 개발자 도구나 직접 만든 요청으로 바꿀 수 있습니다.</p>
 </section>
 
@@ -32,7 +33,7 @@
   <h2>공격 유형</h2>
   <div class="card-grid">
     <div class="card"><h3>가격 바꾸기</h3><p>가격 값을 1원이나 0원으로 바꿔 결제합니다.</p></div>
-    <div class="card"><h3>음수 넣기</h3><p>음수 가격·수량으로 합계를 깎거나 환불을 노립니다.</p></div>
+    <div class="card"><h3>음수 넣기</h3><p>음수 가격·수량으로 합계를 깎거나 환불을 노립니다. 이 실습은 수량을 최소 1로 고정해 음수 <strong>가격</strong>만 통합니다.</p></div>
     <div class="card"><h3>할인·쿠폰 값 조작</h3><p>할인율, 배송비처럼 서버가 정해야 할 값을 바꿉니다.</p></div>
     <div class="card"><h3>단계 건너뛰기</h3><p>결제 확인 없이 완료 요청만 보냅니다.</p>
       <a class="tolab" href="/vulnerable/price">→ 가격 조작 실습</a></div>
@@ -64,7 +65,7 @@
   <div class="compare">
     <div class="panel bad">
       <h3><span class="tag">취약</span> 보낸 가격으로 계산</h3>
-      <pre>price = int(request.form["price"])
+      <pre>price = int(request.values["price"])
 total = price * quantity</pre>
     </div>
     <div class="panel good">
@@ -85,7 +86,7 @@ total = price * quantity</pre>
 
 <section>
   <h2>여기서 바로 넣어 보기</h2>
-  <p>가격 값을 바꿔 보내면 결제 금액이 어떻게 달라지는지 비교해 보세요.</p>
+  <p>가격 값을 바꿔 보내면 결제 금액이 어떻게 달라지는지 비교해 보세요. 정수가 아닌 값(<code>1.5</code>, <code>abc</code>)은 0으로 계산됩니다.</p>
   {% if demo %}{% include "_deep_demo.html" %}{% endif %}
 </section>
 

@@ -958,3 +958,13 @@ def test_deep_demo_price(client):
     r = client.post("/deep/price", data={"payload": "1", "csrf_token": tok}).text
     assert "결제 금액: 1원" in r.split("취약</span> 결과")[1][:200]
     assert "결제 금액: 1200000원" in r.split("안전</span> 결과")[1][:200]
+
+
+@pytest.mark.parametrize("item,price", [("노트북", 1200000), ("키보드", 80000), ("마우스", 30000)])
+def test_price_form_matches_selected_item(client, item, price):
+    # 상품을 바꾸면 숨은 가격도 함께 바뀌어야, 정상 결제가 조작으로 기록되지 않는다
+    page = client.get("/vulnerable/price", query_string={"item": item}).text
+    assert f'name="price" value="{price}"' in page and f'name="item" value="{item}"' in page
+    paid = client.get("/vulnerable/price", query_string={
+        "item": item, "price": str(price), "quantity": "1", "checkout": "1"}).text
+    assert f"결제 금액: {price}원" in paid
