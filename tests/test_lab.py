@@ -1161,3 +1161,18 @@ def test_deep_demo_batch6(client, key, payload, bad, good):
     r = client.post(f"/deep/{key}", data={"payload": payload, "csrf_token": _csrf(client)}).text
     assert bad in r.split("취약</span> 결과")[1].split("</pre>")[0]
     assert good in r.split("안전</span> 결과")[1].split("</pre>")[0]
+
+
+@pytest.mark.parametrize("data", [r'{"theme": "\ud800"}', r'{"__type__": "Command", "cmd": "\ud800"}'])
+def test_deserialize_lone_surrogate_does_not_crash(client, data):
+    assert client.get("/vulnerable/deserialize", query_string={"data": data}).status_code == 200
+    assert client.post("/deep/deserialize", data={"payload": data, "csrf_token": _csrf(client)}).status_code == 200
+
+
+def test_deserialize_notices_and_solve_rule(client):
+    from lab.more_labs6 import load_unsafe, ran_command
+    assert not ran_command(load_unsafe({"__type__": "Command", "cmd": "nope"}))
+    assert not ran_command(load_unsafe({"__type__": "Command", "cmd": ""}))
+    assert ran_command(load_unsafe({"__type__": "Command", "cmd": "whoami"}))
+    r = client.get("/vulnerable/deserialize", query_string={"data": "a" * 600}).text
+    assert "너무 깁니다" in r

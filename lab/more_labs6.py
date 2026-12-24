@@ -23,11 +23,22 @@ def parse_object(text: str):
     return data if isinstance(data, dict) else None
 
 
+def printable(text: str) -> str:
+    """JSON의 짝 없는 유니코드(\\ud800 등)는 화면에 쓸 수 없어 바꿔 둔다."""
+    return text.encode("utf-8", "replace").decode()
+
+
+def ran_command(output: str) -> bool:
+    """가짜 셸에서 실제로 실행된 명령이 하나라도 있었는지."""
+    return any(line.strip() and "command not found" not in line
+               for line in output.splitlines()) and output != "실행할 명령이 없습니다."
+
+
 def load_unsafe(data: dict) -> str:
     """일부러 취약하게: 입력이 말하는 타입의 객체를 만들고, 그 동작까지 실행한다."""
     if data.get("__type__") == "Command":
-        return fake_shell(str(data.get("cmd", "")))
-    return f"설정 불러옴: theme={data.get('theme', 'light')}"
+        return printable(fake_shell(str(data.get("cmd", "")))) or "실행할 명령이 없습니다."
+    return printable(f"설정 불러옴: theme={data.get('theme', 'light')}")
 
 
 def load_safe(data: dict) -> str:
@@ -54,15 +65,17 @@ def register(app, query, missions):
     # ---- 안전하지 않은 역직렬화 ----
 
     def deserialize(safe):
-        text = request.args.get("data", "")[:500]
+        text = request.args.get("data", "")
         result = None
-        if text:
+        if len(text) > 500:
+            text, result = text[:500], "데이터가 너무 깁니다(500자까지)."
+        elif text:
             data = parse_object(text)
             if data is None:
                 result = "JSON 객체 형식이 아닙니다."
             else:
                 result = (load_safe if safe else load_unsafe)(data)
-                if not safe and data.get("__type__") == "Command" and result.strip():
+                if not safe and data.get("__type__") == "Command" and ran_command(result):
                     missions.solve("deserialize")
         return render_template("deserialize.html", safe=safe, data=text, result=result,
                                lesson=lessons.DESERIALIZE)
