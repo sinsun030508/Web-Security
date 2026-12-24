@@ -1,2 +1,3 @@
 -r requirements.txt
 pytest
+scapy  # tools/make_sample_capture.py 연습 캡처 생성용

@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% from "csrf.html" import csrf_field with context %}
+{% block title %}세션 번호 확인{% endblock %}
+{% block content %}
+<h1>세션 번호 확인</h1>
+{% include "mission.html" %}
+<p>내 세션 번호: <code>{{ my_token }}</code></p>
+<form>
+  <label>조회할 세션 번호 <input name="token" value="{{ my_token }}" autocomplete="off"></label>
+  <button>이 세션의 주인 보기</button>
+</form>
+{% if looked_up %}<p class="result">세션 <code>{{ request.args.get('token') }}</code>의 주인: <strong>{{ looked_up }}</strong></p>
+{% elif request.args.get('token') %}<p class="result">그 번호의 세션이 없습니다.</p>{% endif %}
+{% include "lesson.html" %}
+{% endblock %}

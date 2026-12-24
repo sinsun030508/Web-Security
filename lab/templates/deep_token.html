@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('deep_index') }}">← 공격 심화 목록</a></p>
+
+<div class="deep-hero">
+  <p class="kicker">공격 심화</p>
+  <h1>{{ title }}</h1>
+  <p>{{ summary }}</p>
+  <div class="deep-chips">
+    <span class="chip sev {{ 'mid' if severity == '중간' else '' }}">심각도 {{ severity }}</span>
+    <span class="chip owasp">OWASP {{ owasp }}</span>
+  </div>
+</div>
+
+<section>
+  <h2>한눈에 보기</h2>
+  <p class="lead">로그인 상태는 <strong>세션 토큰</strong>으로 알아봅니다. 토큰이 1, 2, 3처럼 순서대로면 내 번호의 앞뒤 값을 넣어 <strong>남의 세션</strong>을 얻을 수 있습니다.</p>
+</section>
+
+<section>
+  <h2>어떻게 동작하나</h2>
+  <p>서버는 요청에 담긴 토큰을 세션 목록에서 찾아 "누구인지"를 정합니다. 토큰이 순서대로면, 내 번호를 알면 남의 번호도 알 수 있습니다.</p>
+  <code class="sqlbox">내 토큰 41 → <span class="inj">42</span> 를 넣으면 bob의 세션</code>
+</section>
+
+<section>
+  <h2>공격 유형</h2>
+  <div class="card-grid">
+    <div class="card"><h3>순차 번호</h3><p>앞뒤 숫자를 넣어 봅니다.</p></div>
+    <div class="card"><h3>약한 난수</h3><p>시간이나 아이디로 만든 값을 추측합니다.</p></div>
+    <div class="card"><h3>토큰 노출</h3><p>주소·로그·Referer에 남은 토큰을 가져갑니다.</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>단계별로 따라가기</h2>
+  <ol class="flow">
+    <li><span class="fl-title">내 토큰 확인</span><br>로그인 후 받은 값을 여러 번 모아 본다.</li>
+    <li><span class="fl-title">규칙 찾기</span><br>값이 일정하게 늘어나는지 본다.</li>
+    <li><span class="fl-title">남의 값 시도</span><br>추측한 값을 넣어 응답을 본다.</li>
+  </ol>
+</section>
+
+<section>
+  <h2>실제로 생기는 피해</h2>
+  <div class="callout warn">
+    <p>· <strong>계정 탈취</strong>: 비밀번호 없이 남으로 로그인됨</p>
+    <p>· <strong>관리자 세션</strong>: 관리자 번호를 맞히면 전체 장악</p>
+  </div>
+</section>
+
+<section>
+  <h2>막는 법</h2>
+  <p>토큰은 암호학적으로 안전한 무작위 값으로 만듭니다.</p>
+  <div class="compare">
+    <div class="panel bad"><h3><span class="tag">취약</span></h3><pre>counter += 1
+token = str(counter)</pre></div>
+    <div class="panel good"><h3><span class="tag">안전</span></h3><pre>token = secrets.token_urlsafe(32)</pre></div>
+  </div>
+  <ul class="checklist">
+    <li><code>secrets</code> 같은 안전한 난수를 쓴다</li>
+    <li>로그인 때 토큰을 새로 만들고 로그아웃·시간 초과 때 없앤다</li>
+    <li>쿠키에 <code>HttpOnly</code>, <code>Secure</code>, <code>SameSite</code>를 설정한다</li>
+    <li>토큰을 주소(URL)에 넣지 않는다 (이 실습은 배우려고 넣었습니다)</li>
+  </ul>
+</section>
+
+<section>
+  <h2>여기서 바로 넣어 보기</h2>
+  <p>내가 alice이고 세션 번호가 41인 상황입니다. 옆 번호를 넣어 보세요.</p>
+  {% if demo %}{% include "_deep_demo.html" %}{% endif %}
+</section>
+
+<section>
+  <h2>직접 해 보기</h2>
+  <a class="lab-cta" href="/vulnerable/token">세션 토큰 실습</a>
+  <a class="lab-cta ghost" href="{{ url_for('deep_topic', key='jwt') }}">JWT 심화 →</a>
+</section>
+</div>
+{% endblock %}

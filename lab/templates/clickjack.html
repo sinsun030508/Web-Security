@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% from "csrf.html" import csrf_field with context %}
+{% block title %}계정 설정{% endblock %}
+{% block content %}
+<h1>계정 설정</h1>
+{% include "mission.html" %}
+<p class="result">여기에 중요한 버튼이 있다고 가정합니다. 예: "계정 삭제", "결제하기".</p>
+<button onclick="this.textContent='눌렸습니다'">중요한 작업 실행</button>
+<p><a href="{{ url_for('clickjack_demo') }}">클릭재킹 시연 열기</a></p>
+{% include "lesson.html" %}
+{% endblock %}

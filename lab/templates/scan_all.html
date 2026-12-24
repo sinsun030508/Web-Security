@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}전체 점검{% endblock %}
+{% block content %}
+<p><a href="{{ url_for('index') }}">처음으로</a> · <a href="{{ url_for('scanner') }}">한 페이지만 점검</a></p>
+<h1>전체 실습 페이지 점검</h1>
+<p>모든 취약한 실습 페이지(<code>/vulnerable/...</code>)를 한 번에 검사합니다. 내 컴퓨터의 실습 사이트만 대상으로 합니다.</p>
+{% if not rows %}
+<form><button name="run" value="1">전체 점검 시작 ({{ labs|length }}개 페이지)</button></form>
+{% else %}
+<p><a href="{{ url_for('scan_all') }}">다시 설명 보기</a></p>
+<table>
+  <tr><th>실습</th><th>문제 수</th><th>높음</th><th>중간</th><th>낮음</th><th></th></tr>
+  {% for r in rows %}
+  <tr>
+    <td>{{ r.lab.title }}</td>
+    <td>{{ r.total }}</td>
+    <td>{% if r.counts['높음'] %}<span class="sev sev-높음">{{ r.counts['높음'] }}</span>{% endif %}</td>
+    <td>{% if r.counts['중간'] %}<span class="sev sev-중간">{{ r.counts['중간'] }}</span>{% endif %}</td>
+    <td>{% if r.counts['낮음'] %}<span class="sev sev-낮음">{{ r.counts['낮음'] }}</span>{% endif %}</td>
+    <td><a href="{{ url_for('scanner', url=request.scheme + '://' + request.host + r.path) }}">자세히</a></td>
+  </tr>
+  {% endfor %}
+</table>
+<p class="hint">각 페이지는 취약한 버전이라 문제가 나오는 것이 정상입니다. 안전한 버전(<code>/safe/...</code>)을 같은 방법으로 점검하면 문제가 크게 줄어듭니다.</p>
+{% endif %}
+{% endblock %}

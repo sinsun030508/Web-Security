@@ -2,14 +2,21 @@
 {% block title %}상품 검색{% endblock %}
 {% block content %}
 <h1>상품 검색</h1>
-<p class="hint"><code>&lt;img src=x onerror=alert(1)&gt;</code>를 검색해 보세요. 취약한 버전에서는 알림창이 뜹니다.</p>
+{% include "mission.html" %}
 <form>
   <label>검색어 <input name="q" value="{{ q }}"></label>
   <button>검색</button>
 </form>
 {% if q %}
 {# 취약한 버전만 |safe 로 자동 이스케이프를 끈다. #}
-<p class="result">검색어: {% if safe %}{{ q }}{% else %}{{ q|safe }}{% endif %}</p>
+{% if safe %}
+<p class="result">검색어: {{ q }}</p>
+{% else %}
+<p class="result">검색어: {{ q|safe }}</p>
+{% endif %}
+<h2>브라우저가 받은 HTML</h2>
+<pre>검색어: {% if safe %}{{ q|e|forceescape }}{% else %}{{ q }}{% endif %}</pre>
 {% endif %}
 <ul>{% for p in products %}<li>{{ p }}</li>{% else %}<li>결과가 없습니다.</li>{% endfor %}</ul>
+{% include "lesson.html" %}
 {% endblock %}

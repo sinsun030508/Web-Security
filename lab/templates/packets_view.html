@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}{{ cap.title }} · 패킷{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('packets_index') }}">← 패킷 분석 목록</a></p>
+
+<div class="deep-hero">
+  <p class="kicker">패킷 분석</p>
+  <h1>{{ cap.title }}</h1>
+  <p>{{ cap.desc }}</p>
+</div>
+
+<form method="get" class="pkt-filter">
+  <label for="filter">표시 필터</label>
+  <input id="filter" name="filter" value="{{ flt }}" placeholder="http, tcp, tls, 또는 찾을 글자(예: password)" autocomplete="off">
+  <button type="submit">적용</button>
+  {% if flt %}<a class="pkt-clear" href="{{ url_for('packets_view', name=cap.name) }}">지우기</a>{% endif %}
+</form>
+<p class="card-note">패킷 {{ packets|length }}개 표시 (전체 {{ total }}개). <code>http</code>, <code>tcp</code>, <code>tls</code>, 또는 찾을 글자(예: <code>password</code>)를 넣어 보세요.
+  이곳은 쉬운 필터만 지원합니다. <code>tcp.port == 5000</code> 같은 Wireshark 정식 문법은 <a href="{{ url_for('wireshark') }}">Wireshark 튜토리얼</a>에서 다룹니다.</p>
+
+<div class="pkt-table">
+  <table>
+    <tr><th>No.</th><th>시간</th><th>출발</th><th>도착</th><th>프로토콜</th><th>길이</th><th>정보</th><th></th></tr>
+    {% for p in packets %}
+    <tr class="{{ 'is-http' if p.proto == 'HTTP' or p.proto.startswith('TLS') }} {{ 'is-sel' if selected and selected.no == p.no }}">
+      <td>{{ p.no }}</td><td>{{ p.time }}</td><td>{{ p.src }}</td><td>{{ p.dst }}</td>
+      <td>{{ p.proto }}</td><td>{{ p.length }}</td><td class="pkt-info">{{ p.info }}</td>
+      <td><a href="{{ url_for('packets_view', name=cap.name, pkt=p.no, filter=flt or none) }}#detail">자세히</a></td>
+    </tr>
+    {% endfor %}
+  </table>
+</div>
+
+{% if selected %}
+<section id="detail">
+  <h2>패킷 {{ selected.no }} 상세</h2>
+  <div class="pkt-detail">
+    {% for layer, text in selected.layers %}
+    <p><span class="pkt-layer">{{ layer }}</span> {{ text }}</p>
+    {% endfor %}
+  </div>
+  {% if selected.body %}
+  <p class="demo-code-label">이 패킷이 실어 나른 내용</p>
+  <code class="sqlbox">{{ selected.body }}</code>
+  {% endif %}
+</section>
+{% endif %}
+
+<section id="follow">
+  <h2>대화 모아 보기 (Follow Stream)</h2>
+  {% if show_follow %}
+  <code class="sqlbox">{{ cap.follow }}</code>
+  <p><a class="tolab" href="{{ url_for('packets_view', name=cap.name, filter=flt or none, pkt=selected.no if selected else none) }}#follow">접기</a></p>
+  {% else %}
+  <p>요청과 응답을 하나의 대화로 이어서 봅니다.
+     <a class="tolab" href="{{ url_for('packets_view', name=cap.name, filter=flt or none, pkt=selected.no if selected else none, follow=1) }}#follow">→ 대화 펼치기</a></p>
+  {% endif %}
+</section>
+
+<section>
+  <h2>이 흐름에서 볼 것</h2>
+  <div class="callout warn"><p>{{ cap.attack_note }}</p></div>
+</section>
+</div>
+{% endblock %}

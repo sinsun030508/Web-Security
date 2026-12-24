@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}취약점 점검{% endblock %}
+{% block content %}
+<p><a href="{{ url_for('index') }}">처음으로</a></p>
+<h1>취약점 점검</h1>
+<p>실습 사이트의 페이지 주소를 넣으면 여러 취약점을 검사하고, 문제와 고치는 방법을 보여 줍니다. 내 컴퓨터(127.0.0.1)의 주소만 검사합니다. <a href="{{ url_for('scan_all') }}">전체 실습 페이지 한 번에 점검하기</a></p>
+<div class="hint">
+  <p><strong>해 보기</strong></p>
+  <p>취약한 페이지: <code>http://127.0.0.1:5000/vulnerable/search</code><br>
+  안전한 페이지: <code>http://127.0.0.1:5000/safe/search</code><br>
+  두 주소를 각각 넣어 결과가 어떻게 다른지 비교해 보세요.</p>
+</div>
+<form>
+  <label>점검할 주소 <input name="url" value="{{ url }}" autocomplete="off" placeholder="http://127.0.0.1:5000/vulnerable/search"></label>
+  <button>점검하기</button>
+</form>
+{% if error %}<p class="result error">{{ error }}</p>{% endif %}
+{% if status %}
+<h2>점검 결과: 문제 {{ findings|length }}개 <a class="level" href="{{ url_for('scanner', url=url, format='txt') }}">보고서 내려받기</a></h2>
+{% if not findings %}<p class="result">검사한 항목에서는 문제를 찾지 못했습니다.</p>{% endif %}
+<p class="hint">이 점검은 주소(GET)로 값을 넣어 보고 응답 헤더·쿠키·CSRF 토큰 유무를 봅니다. <strong>로그인처럼 POST로 보내는 폼의 입력값은 검사하지 않으므로</strong>, 문제가 0개여도 POST로만 생기는 취약점(예: 로그인 SQL 인젝션)은 없다고 단정할 수 없습니다. 각 실습의 "도전하기"로 직접 확인해 보세요.</p>
+{% for f in findings %}
+<div class="finding">
+  <h3><span class="sev sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title }}</h3>
+  <p><strong>무엇이 문제인가요?</strong> {{ f.problem }}</p>
+  <p><strong>어떻게 고치나요?</strong> {{ f.fix|note }}</p>
+</div>
+{% endfor %}
+<p class="hint">이 점검은 교육용이라 간단한 검사만 합니다. 실제 서비스는 전문 도구와 수동 점검을 함께 써야 하고, 허락받은 사이트에서만 해야 합니다.</p>
+{% endif %}
+{% endblock %}

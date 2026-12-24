@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% from "csrf.html" import csrf_field with context %}
+{% block title %}서버 상태 확인{% endblock %}
+{% block content %}
+<h1>서버 상태 확인</h1>
+{% include "mission.html" %}
+<p>호스트 이름을 넣으면 서버가 연결되는지 확인합니다. (진짜 셸이 아닌 연습용 가짜 셸입니다.)</p>
+<form>
+  <label>호스트 <input name="host" value="{{ host }}" autocomplete="off" placeholder="127.0.0.1"></label>
+  <button>확인</button>
+</form>
+{% if command %}<h2>실행된 명령</h2><pre>{{ command }}</pre>{% endif %}
+{% if output %}<h2>결과</h2><pre>{{ output }}</pre>{% endif %}
+{% include "lesson.html" %}
+{% endblock %}

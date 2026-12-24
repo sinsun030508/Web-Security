@@ -1,0 +1,15 @@
+{% macro snippet(s, kind) %}
+<p class="file">{{ s.file }}</p>
+<pre class="code {{ kind }}">{% for n, text, mark in s.lines() %}<span class="line{{ ' marked' if mark }}"><span class="no">{{ n }}</span>{{ text }}{% if mark %} <span class="num">{{ mark }}</span>{% endif %}</span>{% endfor %}</pre>
+<ol class="notes {{ kind }}">{% for note in s.marks.values() %}<li>{{ note|note }}</li>{% endfor %}</ol>
+{% endmacro %}
+<section class="lesson">
+<h2>어디가 문제인가요?</h2>
+<p>{{ lesson.summary|note }}</p>
+<h3>취약한 코드</h3>
+{{ snippet(lesson.vulnerable, "bad") }}
+<h3>공격이 통하는 과정</h3>
+<ol>{% for step in lesson.flow %}<li>{{ step|note }}</li>{% endfor %}</ol>
+<h3>고친 코드</h3>
+{{ snippet(lesson.fixed, "good") }}
+</section>

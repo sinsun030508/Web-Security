@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% from "csrf.html" import csrf_field with context %}
+{% block title %}필터 우회{% endblock %}
+{% block content %}
+<h1>상품 조회</h1>
+{% include "mission.html" %}
+<form>
+  {% if safe %}{{ csrf_field() }}{% endif %}
+  <label>상품 이름 <input name="name" autocomplete="off"></label>
+  <button formmethod="get">GET으로 보내기</button>
+  <button formmethod="post">POST로 보내기</button>
+</form>
+{% if blocked %}
+<p class="result">필터가 차단했습니다. ({{ request.method }} 요청)</p>
+{% elif sql %}
+<p class="result">{{ request.method }} 요청 결과: {% if error %}DB 오류: {{ error }}{% else %}{{ products|join(", ") or "결과가 없습니다." }}{% endif %}</p>
+<h2>실행된 SQL</h2>
+<pre>{{ sql }}</pre>
+{% endif %}
+{% include "lesson.html" %}
+{% endblock %}

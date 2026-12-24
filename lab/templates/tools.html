@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}페이로드 도구{% endblock %}
+{% block content %}
+<p><a href="{{ url_for('index') }}">처음으로</a></p>
+<h1>페이로드 도구</h1>
+<p>공격자와 방어자가 매일 쓰는 변환기입니다. 글자를 넣으면 URL·Base64·HTML 엔티티·16진수·해시로
+   어떻게 바뀌는지 한눈에 보여 줍니다. 예를 들어 <code>&lt;script&gt;</code>가 필터를 피하려고
+   <code>%3Cscript%3E</code>나 <code>&amp;lt;script&amp;gt;</code>로 어떻게 변하는지 확인해 보세요.</p>
+
+<form method="get" action="{{ url_for('tools') }}" class="tool-form">
+  <label for="text">바꿀 문자열</label>
+  <input type="text" id="text" name="text" value="{{ text }}"
+         placeholder="예: &lt;script&gt;alert(1)&lt;/script&gt;" autocomplete="off">
+  <button type="submit">변환</button>
+</form>
+
+{% if rows %}
+<table class="tool-result">
+  <thead><tr><th>형태</th><th>결과</th></tr></thead>
+  <tbody>
+    {% for name, value in rows %}
+    <tr><td>{{ name }}</td><td class="mono">{{ value }}</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+<p class="note-small">결과 계산은 모두 이 서버 안에서만 일어나고, 바깥으로 아무것도 보내지 않습니다.</p>
+{% endif %}
+
+<h2>이 도구가 왜 필요할까</h2>
+<ul>
+  <li><strong>필터 우회</strong>: 금지어 필터가 <code>&lt;script&gt;</code>만 막을 때, 인코딩한 값은 통과할 수 있습니다.</li>
+  <li><strong>해시 이해</strong>: 같은 입력은 늘 같은 해시가 되지만, 해시로는 원래 값을 되돌릴 수 없습니다.</li>
+  <li><strong>패킷 분석</strong>: Wireshark에서 보이는 <code>%</code> 섞인 값이 무슨 글자인지 디코딩해 볼 수 있습니다.</li>
+</ul>
+{% endblock %}

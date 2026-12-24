@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('deep_index') }}">← 공격 심화 목록</a></p>
+
+<div class="deep-hero">
+  <p class="kicker">공격 심화</p>
+  <h1>{{ title }}</h1>
+  <p>{{ summary }}</p>
+  <div class="deep-chips">
+    <span class="chip sev {{ 'mid' if severity == '중간' else '' }}">심각도 {{ severity }}</span>
+    <span class="chip owasp">OWASP {{ owasp }}</span>
+  </div>
+</div>
+
+<section>
+  <h2>한눈에 보기</h2>
+  <p class="lead">경로 조작(Path Traversal)은 <strong>사용자가 보낸 파일 이름으로 경로를 만들 때</strong> 생깁니다.
+     <code>..</code>는 "한 단계 위 폴더"라는 뜻이라, 이를 섞으면 <strong>보여 주려던 폴더 바깥</strong>의
+     설정 파일이나 비밀 파일까지 읽을 수 있습니다.</p>
+</section>
+
+<section>
+  <h2>어떻게 동작하나</h2>
+  <p>서버가 공개 폴더 뒤에 파일 이름을 그대로 이어 붙인다고 해 봅시다.</p>
+  <code class="sqlbox">/app/public/<span class="inj">../secret/config.txt</span>
+<span class="cmt"># .. 를 계산하면 /app/secret/config.txt 가 된다</span></code>
+  <p>개발자는 <code>public</code> 안의 파일만 읽힌다고 생각하지만, 실제로 열리는 것은 그 바깥의 파일입니다.</p>
+</section>
+
+<section>
+  <h2>공격 유형</h2>
+  <div class="card-grid">
+    <div class="card"><h3>상위 폴더로 나가기</h3><p><code>../</code>를 반복해 원하는 위치까지 올라갑니다.</p></div>
+    <div class="card"><h3>절대 경로 넣기</h3><p>언어에 따라 <code>/etc/passwd</code> 같은 절대 경로가 앞의 폴더를 통째로 대체합니다.</p></div>
+    <div class="card"><h3>인코딩 우회</h3><p><code>%2e%2e%2f</code>처럼 바꿔 써서 글자만 지우는 검사를 피합니다.</p></div>
+    <div class="card"><h3>겹쳐 쓰기</h3><p><code>....//</code>는 <code>../</code>를 한 번만 지우면 다시 <code>../</code>가 됩니다.</p>
+      <a class="tolab" href="/vulnerable/files">→ 경로 조작 실습</a></div>
+  </div>
+</section>
+
+<section>
+  <h2>단계별로 따라가기</h2>
+  <ol class="flow">
+    <li><span class="fl-title">파일 이름을 받는 곳 찾기</span><br><code>file</code>·<code>name</code>·<code>path</code> 같은 값을 받는 기능을 찾는다.</li>
+    <li><span class="fl-title">한 단계 올라가 보기</span><br><code>../</code>를 넣어 다른 결과가 나오는지 본다.</li>
+    <li><span class="fl-title">목표 파일 지정</span><br>설정 파일이나 계정 정보가 있는 위치를 적는다.</li>
+    <li><span class="fl-title">내용 읽기</span><br>확인 없이 읽으면 그 파일 내용이 그대로 나온다.</li>
+  </ol>
+</section>
+
+<section>
+  <h2>실제로 생기는 피해</h2>
+  <div class="callout warn">
+    <p>· <strong>비밀 유출</strong>: DB 비밀번호·API 키가 든 설정 파일 노출</p>
+    <p>· <strong>소스 유출</strong>: 서버 코드를 읽어 다른 취약점을 찾는 발판</p>
+    <p>· <strong>더 큰 사고</strong>: 쓰기 기능에 같은 실수가 있으면 파일을 덮어써 서버 장악까지</p>
+  </div>
+</section>
+
+<section>
+  <h2>막는 법</h2>
+  <p><code>../</code> 글자를 지우는 것보다, <strong>계산이 끝난 최종 경로</strong>가 허용한 폴더 안인지 확인합니다.</p>
+  <div class="compare">
+    <div class="panel bad">
+      <h3><span class="tag">취약</span> 이어 붙여 바로 읽기</h3>
+      <pre>path = BASE + name
+return open(path).read()</pre>
+    </div>
+    <div class="panel good">
+      <h3><span class="tag">안전</span> 최종 경로를 확인</h3>
+      <pre>base = Path(BASE).resolve()
+path = (base / name).resolve()
+if not path.is_relative_to(base):
+    abort(404)
+return path.read_text()</pre>
+    </div>
+  </div>
+  <ul class="checklist">
+    <li>가능하면 파일 이름 대신 번호(ID)를 받고, 서버가 실제 파일을 고른다</li>
+    <li>경로를 정규화한 뒤 허용 폴더 안인지 확인한다</li>
+    <li>Flask에서는 <code>send_from_directory</code>를 쓴다</li>
+    <li>웹 서버 계정이 읽을 수 있는 파일 자체를 최소한으로 둔다</li>
+  </ul>
+</section>
+
+<section>
+  <h2>여기서 바로 넣어 보기</h2>
+  <p>가상 파일만 읽는 연습장입니다. 취약한 버전과 안전한 버전의 결과를 비교해 보세요.</p>
+  <div class="callout">
+    <p>이 연습장은 <strong>글자를 이어 붙인 뒤 <code>..</code>를 계산</strong>하므로 <code>../</code>가 통합니다. 위의 다른 유형은 조건이 달라 여기서는 "그런 파일이 없습니다"가 나옵니다.</p>
+    <p>· <strong>절대 경로</strong>는 파이썬 <code>os.path.join</code>처럼 경로를 합치는 함수에서 통합니다.</p>
+    <p>· <code>%2e%2e%2f</code>는 입력칸이 아니라 주소창에 직접 쓸 때 풀립니다. 실습 주소 뒤에 <code>?name=%2e%2e%2fsecret%2fconfig.txt</code>를 붙여 보세요.</p>
+    <p>· <code>....//</code>는 <code>../</code>를 지우기만 하는 검사가 있는 사이트에서 통합니다.</p>
+  </div>
+  {% if demo %}{% include "_deep_demo.html" %}{% endif %}
+</section>
+
+<section>
+  <h2>직접 해 보기</h2>
+  <p>실습에서는 비밀 설정 파일을 읽어 내면 해결됩니다.</p>
+  <a class="lab-cta" href="/vulnerable/files">경로 조작 실습</a>
+  <a class="lab-cta ghost" href="{{ url_for('deep_topic', key='access') }}">접근 제어 심화 →</a>
+</section>
+</div>
+{% endblock %}

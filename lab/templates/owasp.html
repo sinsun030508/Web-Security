@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}OWASP Top 10{% endblock %}
+{% block content %}
+<p><a href="{{ url_for('index') }}">처음으로</a></p>
+<h1>OWASP Top 10 (2021)</h1>
+<p>OWASP Top 10은 웹에서 가장 흔하고 위험한 취약점 10가지를 모은 목록입니다. 이 사이트의 실습이 각 항목과 어떻게 연결되는지 정리했습니다.</p>
+{% for name, desc, labs, extra in groups %}
+<div class="finding">
+  <h3>{{ name }}</h3>
+  <p>{{ desc }}</p>
+  {% if labs %}<p>관련 실습: {% for lab in labs %}<a href="/vulnerable/{{ lab.key }}">{{ lab.title }}</a>{% if not loop.last %} · {% endif %}{% endfor %}</p>{% endif %}
+  {% if extra %}<p>관련 기능: <a href="{{ extra[1] }}">{{ extra[0] }}</a></p>{% endif %}
+</div>
+{% endfor %}
+<p class="hint">전체 설명은 <a href="https://owasp.org/Top10/">OWASP 공식 문서</a>를 참고하세요. 여기 없는 A06(취약한 구성요소), A08(무결성 실패)은 이 실습 사이트 범위 밖이라 뺐습니다.</p>
+{% endblock %}

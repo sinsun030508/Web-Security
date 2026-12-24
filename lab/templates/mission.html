@@ -1,0 +1,7 @@
+<div class="hint">
+  <p><strong>도전 과제</strong> <span class="level">{{ lesson.level }}</span>{% if lesson.key in missions.solved %} <span class="badge safe">해결</span>{% endif %}<br>{{ lesson.mission|note }}</p>
+  <details><summary>힌트 보기</summary><p>{{ lesson.hint|note }}</p></details>
+  <details><summary>정답 보기</summary><p>{{ lesson.answer|note }}</p></details>
+  {% if safe %}<p>이 페이지는 안전한 버전입니다. 같은 공격이 막히는지 확인해 보세요. <a href="/vulnerable/{{ lesson.key }}">취약한 버전 열기</a></p>
+  {% else %}<p>풀었다면 <a href="/safe/{{ lesson.key }}">안전한 버전</a>에도 같은 공격을 해 보세요.</p>{% endif %}
+</div>

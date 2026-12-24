@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% block title %}Wireshark 튜토리얼{% endblock %}
+{% block content %}
+<p><a href="{{ url_for('index') }}">처음으로</a></p>
+<h1>Wireshark로 패킷 분석하기</h1>
+<p>Wireshark는 컴퓨터가 주고받는 통신(패킷)을 하나하나 들여다보는 프로그램입니다. 이 튜토리얼은 연습용 캡처 파일을 열어 보는 것으로 시작하므로, Wireshark만 설치하면 바로 따라 할 수 있습니다.</p>
+<p class="hint">설치 없이 먼저 감을 잡고 싶다면 <a href="{{ url_for('packets_index') }}">사이트 안 패킷 분석</a>에서 같은 흐름을 목록·상세·필터로 바로 볼 수 있습니다.</p>
+
+<div class="hint">
+  <p><strong>이 튜토리얼에서 배우는 것</strong></p>
+  <p>① 화면 구성과 패킷 읽는 법 · ② 표시 필터로 원하는 패킷만 보기 · ③ 하나의 대화를 한 번에 보기(Follow Stream) · ④ HTTP에서 비밀번호가 새는 것 확인 · ⑤ TCP 연결이 시작되는 과정 · ⑥ 직접 캡처해서 HTTPS와 비교 · ⑦ 공격 요청 패킷 찾기</p>
+</div>
+
+<h2>준비물</h2>
+<ol>
+  <li><a href="https://www.wireshark.org/download.html">Wireshark</a>를 설치합니다. 설치 중에 나오는 <strong>Npcap</strong>도 함께 설치해야 내 컴퓨터 안의 통신(로컬호스트)을 볼 수 있습니다.</li>
+  <li>연습용 캡처 파일 <a href="{{ url_for('sample_capture') }}" download>sample-login.pcap</a>을 내려받습니다. (저장소의 <code>lab/captures/sample-login.pcap</code>에도 있습니다.) 실제 네트워크가 아니라 연습용으로 만든 가짜 패킷이라 안전합니다.</li>
+</ol>
+
+<h2>1. 파일 열고 화면 익히기</h2>
+<p>Wireshark를 켜고 <strong>File &gt; Open</strong>에서 <code>sample-login.pcap</code>을 엽니다. 화면은 위아래로 세 칸입니다.</p>
+<ul>
+  <li><strong>패킷 목록(위):</strong> 패킷이 한 줄씩. 번호, 시각, 출발지(Source), 도착지(Destination), 프로토콜, 요약이 보입니다.</li>
+  <li><strong>패킷 상세(가운데):</strong> 고른 패킷을 계층별로 펼쳐 봅니다. 아래로 갈수록 바깥 봉투(이더넷)에서 안쪽 내용(HTTP)으로 들어갑니다.</li>
+  <li><strong>바이트(아래):</strong> 실제로 오간 값. 왼쪽은 16진수, 오른쪽은 글자입니다.</li>
+</ul>
+<p>이 파일에는 12개의 패킷이 있습니다. 가짜 쇼핑몰(<code>shop.example.test</code>, 10.0.0.20)에 로그인하는 과정입니다.</p>
+
+<h2>2. 표시 필터: 원하는 패킷만 보기</h2>
+<p>맨 위 초록/흰색 칸이 <strong>표시 필터</strong>입니다. 조건을 적고 Enter를 누르면 맞는 패킷만 남습니다. 틀린 문법은 빨간색, 맞으면 초록색입니다. 지우면 다시 전부 보입니다.</p>
+<table>
+  <tr><th>필터</th><th>뜻</th></tr>
+  <tr><td><code>dns</code></td><td>주소를 묻고 답한 DNS 패킷만</td></tr>
+  <tr><td><code>http</code></td><td>HTTP 요청과 응답만</td></tr>
+  <tr><td><code>tcp.port == 80</code></td><td>80번 포트(웹)를 쓰는 패킷만</td></tr>
+  <tr><td><code>ip.addr == 10.0.0.20</code></td><td>그 서버와 주고받은 패킷만</td></tr>
+  <tr><td><code>http.request.method == "POST"</code></td><td>POST로 보낸 요청만</td></tr>
+  <tr><td><code>frame contains "password"</code></td><td>"password"라는 글자가 들어 있는 패킷만</td></tr>
+</table>
+<p>먼저 <code>dns</code>를 넣어 보세요. 패킷 2를 고르고 상세 칸의 <strong>Domain Name System</strong>을 펼치면, <code>shop.example.test</code>의 주소가 <code>10.0.0.20</code>이라는 답이 보입니다. 이름을 주소로 바꾸는 첫 단계입니다.</p>
+
+<h2>3. HTTP 로그인: 비밀번호가 그대로 보입니다</h2>
+<ol>
+  <li>필터에 <code>http.request.method == "POST"</code>를 넣고 패킷 6을 고릅니다.</li>
+  <li>상세 칸에서 <strong>Hypertext Transfer Protocol</strong>을 펼쳐 주소와 헤더를 봅니다.</li>
+  <li>그 아래 <strong>HTML Form URL Encoded</strong>를 펼칩니다.</li>
+</ol>
+<p class="result"><code>username = alice</code>, <code>password = alice-pass</code>가 그대로 보입니다. HTTP는 암호화하지 않으므로, 같은 네트워크에 있는 사람은 이 비밀번호를 읽을 수 있습니다. POST는 값을 주소 대신 본문에 담을 뿐, 숨기거나 암호화하지 않습니다.</p>
+
+<h2>4. Follow HTTP Stream: 대화를 한눈에</h2>
+<p>패킷 6에서 <strong>오른쪽 클릭 &gt; Follow &gt; HTTP Stream</strong>(또는 TCP Stream)을 누릅니다. 흩어져 있던 요청과 응답이 하나의 대화로 모여 보입니다. 보낸 쪽은 빨강, 받은 쪽은 파랑입니다. 로그인 요청부터 <code>alice님 환영</code> 응답까지 한 번에 읽을 수 있습니다. 창을 닫으면 필터가 <code>tcp.stream eq 0</code>으로 자동으로 바뀌는데, 이는 "이 한 번의 연결"만 보라는 뜻입니다.</p>
+
+<h2>5. TCP 3단계 연결(핸드셰이크)</h2>
+<p>필터를 <code>tcp.stream eq 0</code>로 바꾸면 이 한 번의 연결에 속한 패킷만 모두 보입니다. 그중 패킷 3~5가 웹 통신을 여는 과정입니다. (연결 신호만 추려 보려면 <code>tcp.flags.syn == 1</code>을 넣으면 되는데, 이때는 SYN이 붙은 패킷 3과 4만 나오고, 마지막 ACK인 패킷 5는 보이지 않습니다.)</p>
+<ol>
+  <li><strong>SYN</strong>(패킷 3): 손님이 "연결하자"고 신호를 보냅니다.</li>
+  <li><strong>SYN, ACK</strong>(패킷 4): 서버가 "좋다, 나도 하자"고 답합니다.</li>
+  <li><strong>ACK</strong>(패킷 5): 손님이 "확인했다"고 답합니다. 이제 데이터를 주고받습니다.</li>
+</ol>
+<p>세 번 인사를 주고받아야 연결이 열립니다. 그래서 '3-way handshake'라고 부릅니다.</p>
+
+<h2>6. 직접 캡처해서 HTTPS와 비교하기</h2>
+<p>이제 내 컴퓨터의 실습 사이트로 진짜 통신을 잡아 봅니다.</p>
+<h3>HTTP (비밀번호가 보임)</h3>
+<ol>
+  <li>Wireshark 첫 화면에서 <strong>Adapter for loopback traffic capture</strong>를 두 번 클릭합니다. (macOS·Linux는 <code>Loopback: lo</code>)</li>
+  <li>필터에 <code>http.request.method == "POST" &amp;&amp; tcp.port == 5000</code>을 넣습니다.</li>
+  <li><a href="{{ url_for('safe_login') }}">안전한 로그인</a>에서 <code>alice</code> / <code>alice-pass</code>로 로그인합니다.</li>
+  <li>잡힌 <code>POST /safe/login</code>을 고르고 <strong>HTML Form URL Encoded</strong>를 펼칩니다. 서버 코드가 안전해도 통신이 HTTP면 비밀번호가 그대로 보입니다.</li>
+</ol>
+<h3>HTTPS (암호화되어 안 보임)</h3>
+<ol>
+  <li>실습 사이트를 <code>Ctrl+C</code>로 끄고 HTTPS로 다시 켭니다.
+    <pre>.venv\Scripts\python -m lab --https</pre></li>
+  <li>브라우저에서 <code>https://127.0.0.1:5443</code>을 엽니다. 실습용 임시 인증서라 경고가 나오는데, 이 실습 주소에서만 '고급 &gt; 계속'을 눌러 진행하세요.</li>
+  <li>Wireshark 필터를 <code>tls &amp;&amp; tcp.port == 5443</code>으로 바꾸고 다시 로그인합니다.</li>
+  <li><strong>Application Data</strong> 패킷을 고릅니다. 암호화된 값만 보이고 <code>alice-pass</code>는 어디에도 없습니다.</li>
+</ol>
+
+<h2>7. 공격 요청 패킷 찾기</h2>
+<p>로그인 실습이 아니라 다른 공격도 패킷으로 남습니다. 루프백 캡처를 켠 채로 아래를 해 보세요.</p>
+<ul>
+  <li><a href="/vulnerable/search">검색 XSS</a> 페이지에서 검색어로 <code>&lt;script&gt;</code>를 넣어 본 뒤 필터 <code>http.request.uri contains "script"</code> — 주소에 담겨 나간 공격 코드가 보입니다.</li>
+  <li><a href="{{ url_for('vulnerable_login') }}">로그인</a>에 <code>admin' --</code>를 넣은 뒤 필터 <code>http.request.method == "POST" &amp;&amp; frame contains "--"</code> — SQL 인젝션 문자열이 그대로 전송된 것이 보입니다.</li>
+</ul>
+<p>방어하는 쪽은 이렇게 패킷에서 공격 흔적을 찾아 탐지 규칙을 만듭니다. 단, HTTPS로 암호화하면 이 내용도 가려지므로, 실제 탐지는 서버 로그나 복호화 설정과 함께 합니다.</p>
+
+<h2>무엇을 막고, 무엇을 못 막나요?</h2>
+<table>
+  <tr><th>상황</th><th>HTTPS로 막히나요?</th></tr>
+  <tr><td>같은 와이파이에서 비밀번호 엿보기</td><td>막힙니다. 암호화되어 읽을 수 없습니다.</td></tr>
+  <tr><td>SQL 인젝션, XSS</td><td>막히지 않습니다. 공격 입력도 암호화된 채 서버까지 그대로 가므로, 서버 코드를 고쳐야 합니다.</td></tr>
+</table>
+<p class="hint">다른 사람의 통신을 허락 없이 캡처하는 것은 불법이 될 수 있습니다. 내 컴퓨터나 허락받은 네트워크에서만 연습하세요. 이 연습 파일의 계정과 주소는 모두 가짜입니다.</p>
+{% endblock %}

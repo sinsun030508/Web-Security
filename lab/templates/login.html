@@ -1,9 +1,11 @@
 {% extends "base.html" %}
+{% from "csrf.html" import csrf_field with context %}
 {% block title %}로그인{% endblock %}
 {% block content %}
 <h1>로그인</h1>
-<p class="hint">정상 계정은 <code>alice</code> / <code>alice-pass</code>입니다. 아이디에 <code>admin' --</code>를, 비밀번호에 아무 글자나 넣어 보세요.</p>
+{% include "mission.html" %}
 <form method="post">
+  {% if safe %}{{ csrf_field() }}{% endif %}
   <label>아이디 <input name="username" autocomplete="off"></label>
   <label>비밀번호 <input name="password" type="password" autocomplete="off"></label>
   <button>로그인</button>
@@ -13,4 +15,5 @@
 <h2>실행된 SQL</h2>
 <pre>{{ sql }}</pre>
 {% endif %}
+{% include "lesson.html" %}
 {% endblock %}

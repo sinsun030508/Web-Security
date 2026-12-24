@@ -1,30 +1,102 @@
-"""SQL 인젝션과 XSS 실습 사이트.
+"""웹 보안 실습 사이트.
 
 /vulnerable/ 아래는 일부러 취약하게 만든 페이지이고, /safe/ 아래는 같은 기능을 고친 페이지다.
 """
 
+import os
+import re
+import secrets
 import sqlite3
+import time
 from threading import Lock
 
-from flask import Flask, redirect, render_template, request, url_for
+from flask import (
+    Flask, abort, redirect, render_template, request, send_from_directory, session, url_for
+)
+from markupsafe import Markup, escape
 from werkzeug.security import check_password_hash, generate_password_hash
 
+from lab import (
+    capture, deep, detect, learn, lessons, more_labs, more_labs2, more_labs3,
+    more_labs4, quiz, scan_page, tools,
+)
 from lab.db import create_db
+from lab.missions import Missions
 
 # 없는 아이디도 해시를 비교하게 해서, 응답 시간으로 아이디 존재 여부를 알 수 없게 한다.
 DUMMY_HASH = generate_password_hash("dummy")
 
 
-def create_app() -> Flask:
+def looks_like_attack(value: str) -> bool:
+    """공격에 자주 쓰이는 글자가 있는지 보는 단순한 필터."""
+    return "'" in value or "--" in value
+
+
+def runs_script(value: str) -> bool:
+    """도전 과제 채점용: 스크립트를 실행할 만한 HTML인지 대략 본다."""
+    return bool(re.search(r"<script|<[a-z][^>]*\son\w+\s*=|javascript:", value, re.I))
+
+
+def format_note(text: str) -> Markup:
+    """해설의 `코드`와 **강조**를 HTML로 바꾼다. 나머지는 이스케이프한다."""
+    html = re.sub(r"`([^`]+)`", r"<code>\1</code>", str(escape(text)))
+    return Markup(re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", html))
+
+
+def csrf_token() -> str:
+    """세션마다 하나씩 만드는, 다른 사이트가 알 수 없는 값."""
+    if "csrf_token" not in session:
+        session["csrf_token"] = secrets.token_hex(16)
+    return session["csrf_token"]
+
+
+# 한 SQL이 쓸 수 있는 최대 시간(초)
+QUERY_SECONDS = 1.0
+MAX_ROWS = 1000
+# 요청 본문 크기 제한(넘으면 413). 파일 업로드만 더 크게 허용한다.
+MAX_BODY = 500_000
+MAX_UPLOAD = 5_000_000
+
+
+def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
     app = Flask(__name__)
     # 다른 도메인 이름으로 들어온 요청은 거부한다(DNS 리바인딩 방지).
     app.config["TRUSTED_HOSTS"] = ["localhost", "127.0.0.1"]
+    app.config.update(
+        SECRET_KEY=secrets.token_hex(32),
+        SESSION_COOKIE_SAMESITE="Lax",
+        SESSION_COOKIE_SECURE=https,
+        MAX_CONTENT_LENGTH=MAX_BODY,
+    )
+
+    @app.before_request
+    def allow_larger_uploads():
+        # 본문을 읽기 전(CSRF 확인보다 먼저)에 정해야 적용된다.
+        if request.path.endswith("/upload"):
+            request.max_content_length = MAX_UPLOAD
+    app.add_template_filter(format_note, "note")
+    app.add_template_global(csrf_token)
+    if progress_path == "":
+        progress_path = os.path.join(app.instance_path, "progress.json")
+        os.makedirs(app.instance_path, exist_ok=True)
+    missions = Missions(progress_path)  # progress_path=None이면 저장하지 않는다(테스트)
+    app.add_template_global(missions, "missions")
     db = create_db()
     lock = Lock()
 
+    # 입력이 섞인 SQL이 끝나지 않거나 아주 큰 값을 만들면 사이트 전체가 멈추므로 제한한다.
+    if hasattr(db, "setlimit"):  # Python 3.11 이상
+        db.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, 1_000_000)
+
     def query(sql, params=()):
         with lock:
-            return db.execute(sql, params).fetchall()
+            deadline = time.monotonic() + QUERY_SECONDS
+            # 0이 아닌 값을 돌려주면 실행이 중단되고 sqlite3.OperationalError가 난다.
+            db.set_progress_handler(lambda: time.monotonic() > deadline, 10_000)
+            try:
+                return db.execute(sql, params).fetchmany(MAX_ROWS)  # 줄 수도 제한
+            finally:
+                db.set_progress_handler(None, 0)
 
     def add_post(board):
         with lock, db:
@@ -32,7 +104,25 @@ def create_app() -> Flask:
 
     @app.get("/")
     def index():
-        return render_template("index.html")
+        return render_template("index.html", labs=lessons.LABS,
+                               owasp_tags=learn.owasp_tag_map())
+
+    @app.post("/reset-progress")
+    def reset_progress():
+        missions.reset()
+        return redirect(url_for("index"))
+
+    @app.errorhandler(413)
+    def too_large(_error):
+        return "입력이나 파일이 너무 큽니다. (파일은 5MB까지)", 413, {"Content-Type": "text/plain; charset=utf-8"}
+
+    @app.before_request
+    def check_csrf_token():
+        # 일부러 취약하게 둔 페이지만 빼고, 모든 POST 요청에서 토큰을 확인한다.
+        if request.method == "POST" and not request.path.startswith("/vulnerable/"):
+            sent = request.form.get("csrf_token", "")
+            if not secrets.compare_digest(sent.encode(), csrf_token().encode()):
+                abort(400, "CSRF 토큰이 없거나 틀려서 요청을 거부했습니다.")
 
     # ---- SQL 인젝션: 로그인 ----
 
@@ -52,7 +142,11 @@ def create_app() -> Flask:
                 user = rows[0]["username"] if rows else None
             except (sqlite3.Error, sqlite3.Warning) as exc:
                 error = str(exc)  # 취약: DB 오류 내용을 사용자에게 보여준다.
-        return render_template("login.html", safe=False, sql=sql, user=user, error=error)
+            if user == "admin" and password != "S3cret-admin!":
+                missions.solve("login")
+        return render_template(
+            "login.html", safe=False, sql=sql, user=user, error=error, lesson=lessons.LOGIN
+        )
 
     @app.route("/safe/login", methods=["GET", "POST"])
     def safe_login():
@@ -66,14 +160,21 @@ def create_app() -> Flask:
             stored = rows[0]["password_hash"] if rows else DUMMY_HASH
             if check_password_hash(stored, password) and rows:
                 user = rows[0]["username"]
-        return render_template("login.html", safe=True, sql=sql, user=user, error=None)
+        return render_template(
+            "login.html", safe=True, sql=sql, user=user, error=None, lesson=lessons.LOGIN
+        )
 
     # ---- 반사형 XSS: 검색 ----
 
     def search(safe):
         q = request.args.get("q", "")
-        products = [r["name"] for r in query("SELECT name FROM products") if q in r["name"]]
-        return render_template("search.html", safe=safe, q=q, products=products)
+        products = [r["name"] for r in query("SELECT name FROM products WHERE public = 1")
+                    if q in r["name"]]
+        if not safe and runs_script(q):
+            missions.solve("search")
+        return render_template(
+            "search.html", safe=safe, q=q, products=products, lesson=lessons.SEARCH
+        )
 
     @app.get("/vulnerable/search")
     def vulnerable_search():
@@ -88,9 +189,13 @@ def create_app() -> Flask:
     def board(name, endpoint):
         if request.method == "POST":
             add_post(name)
+            if name == "vulnerable" and runs_script(request.form.get("body", "")):
+                missions.solve("board")
             return redirect(url_for(endpoint))
         posts = [r["body"] for r in query("SELECT body FROM posts WHERE board = ?", (name,))]
-        return render_template("board.html", safe=name == "safe", posts=posts)
+        return render_template(
+            "board.html", safe=name == "safe", posts=posts, lesson=lessons.BOARD
+        )
 
     @app.route("/vulnerable/board", methods=["GET", "POST"])
     def vulnerable_board():
@@ -100,15 +205,91 @@ def create_app() -> Flask:
     def safe_board():
         return board("safe", "safe_board")
 
+    # ---- GET만 검사하는 필터와 POST 우회: 상품 조회 ----
+
+    @app.route("/vulnerable/filter", methods=["GET", "POST"])
+    def vulnerable_filter():
+        sql = error = None
+        blocked = False
+        products = []
+        if "name" in request.values:
+            # 취약: 필터는 GET 값만 보는데, 아래에서는 POST 값도 사용한다.
+            if looks_like_attack(request.args.get("name", "")):
+                blocked = True
+            else:
+                name = request.values.get("name", "")
+                sql = f"SELECT name FROM products WHERE public = 1 AND name = '{name}'"
+                try:
+                    products = [r["name"] for r in query(sql)]
+                    if "미공개 신제품" in products:
+                        missions.solve("filter")
+                except (sqlite3.Error, sqlite3.Warning) as exc:
+                    error = str(exc)
+        return render_template(
+            "filter.html", safe=False, sql=sql, blocked=blocked, products=products,
+            error=error, lesson=lessons.FILTER
+        )
+
+    @app.route("/safe/filter", methods=["GET", "POST"])
+    def safe_filter():
+        sql = None
+        products = []
+        if "name" in request.values:
+            name = request.values.get("name", "")
+            sql = "SELECT name FROM products WHERE public = 1 AND name = ?"
+            products = [r["name"] for r in query(sql, (name,))]
+        return render_template(
+            "filter.html", safe=True, sql=sql, blocked=False, products=products,
+            error=None, lesson=lessons.FILTER
+        )
+
+    # ---- Wireshark: HTTP와 HTTPS 비교 ----
+
+    @app.get("/wireshark")
+    def wireshark():
+        return render_template("wireshark.html")
+
+    @app.get("/captures/sample-login.pcap")
+    def sample_capture():
+        # 연습용 캡처 파일을 내려받게 한다. captures 폴더 밖은 보내지 않는다.
+        folder = os.path.join(app.root_path, "captures")
+        return send_from_directory(folder, "sample-login.pcap", as_attachment=True)
+
+    more_labs.register(app, query, missions)
+    more_labs2.register(app, query, missions)
+    more_labs3.register(app, query, missions)
+    more_labs4.register(app, query, missions)
+    scan_page.register(app)
+    learn.register(app)
+    detect.register(app)
+    tools.register(app)
+    quiz.register(app)
+    deep.register(app, query)
+    capture.register(app)
+
     @app.after_request
     def security_headers(response):
-        # 안전 페이지에는 이스케이프가 뚫려도 스크립트 실행을 막는 2차 방어선을 둔다.
-        if request.path.startswith("/safe/"):
+        # 클릭재킹 시연 페이지는 안쪽 창(iframe)을 보여 줘야 하므로 frame-src 'self'를 허용한다.
+        # 자기 자신은 남의 창에 들어가지 않도록 frame-ancestors 'none'은 유지한다.
+        if request.path == "/clickjack-demo":
+            response.headers["Content-Security-Policy"] = (
+                "default-src 'self'; style-src 'self' 'unsafe-inline'; "
+                "frame-src 'self'; frame-ancestors 'none'"
+            )
+            response.headers["X-Content-Type-Options"] = "nosniff"
+            response.headers["X-Frame-Options"] = "DENY"
+            response.headers["Referrer-Policy"] = "no-referrer"
+            response.headers["Permissions-Policy"] = "geolocation=(), camera=(), microphone=()"
+        # 취약 페이지를 뺀 모든 페이지에, 이스케이프가 뚫려도 스크립트 실행을 막는 2차 방어선을 둔다.
+        elif not request.path.startswith("/vulnerable/"):
             response.headers["Content-Security-Policy"] = (
                 "default-src 'none'; style-src 'self'; form-action 'self'; "
                 "base-uri 'none'; frame-ancestors 'none'"
             )
             response.headers["X-Content-Type-Options"] = "nosniff"
+            response.headers["X-Frame-Options"] = "DENY"
+            response.headers["Referrer-Policy"] = "no-referrer"
+            response.headers["Permissions-Policy"] = "geolocation=(), camera=(), microphone=()"
         return response
 
     return app

@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}방어 치트시트{% endblock %}
+{% block content %}
+<p><a href="{{ url_for('index') }}">처음으로</a></p>
+<h1>방어 치트시트</h1>
+<p>각 공격을 막는 핵심 방법을 한눈에 모았습니다. 자세한 코드는 실습 페이지의 "고친 코드"에 있습니다.</p>
+<table>
+  <tr><th>공격</th><th>핵심 방어</th></tr>
+  {% for r in rows %}
+  <tr><td><a href="/safe/{{ r.lab.key }}">{{ r.lab.title }}</a></td><td>{{ r.fix|note }}</td></tr>
+  {% endfor %}
+</table>
+<p class="hint">공통 원칙: 입력값은 명령이 아니라 값으로 다루고(이스케이프·자리표시자), 권한과 가격 같은 중요한 값은 서버가 정하며, 금지 목록보다 허용 목록을 쓰고, 보안 헤더와 HTTPS를 기본으로 켭니다.</p>
+{% endblock %}

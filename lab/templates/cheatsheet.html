@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}공격 치트시트{% endblock %}
+{% block content %}
+<p><a href="{{ url_for('index') }}">처음으로</a></p>
+<h1>공격 치트시트</h1>
+<p>각 실습에서 성공하는 입력(페이로드)을 한눈에 모았습니다. 반드시 이 실습 사이트나 허락받은 사이트에서만 사용하세요.</p>
+<table>
+  <tr><th>실습</th><th>난이도</th><th>넣어 볼 입력</th><th></th></tr>
+  {% for lab in rows %}
+  <tr>
+    <td>{{ lab.title }}</td>
+    <td>{{ lab.level }}</td>
+    <td>{{ lab.answer|note }}</td>
+    <td><a href="/vulnerable/{{ lab.key }}">열기</a></td>
+  </tr>
+  {% endfor %}
+</table>
+<p class="hint">입력의 원리와 고치는 방법은 각 실습 페이지의 해설에 있습니다.</p>
+{% endblock %}

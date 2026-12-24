@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% from "csrf.html" import csrf_field with context %}
+{% block title %}내 권한{% endblock %}
+{% block content %}
+<h1>내 권한</h1>
+{% include "mission.html" %}
+<p class="result">{% if is_admin %}관리자 화면입니다. 회원 3명을 관리할 수 있습니다.{% else %}일반 회원입니다. 관리자 화면은 볼 수 없습니다.{% endif %}</p>
+<p>서버가 판단한 권한: <code>{{ role }}</code></p>
+{% include "lesson.html" %}
+{% endblock %}

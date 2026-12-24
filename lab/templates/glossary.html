@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}용어 사전{% endblock %}
+{% block content %}
+<p><a href="{{ url_for('index') }}">처음으로</a></p>
+<h1>웹 보안 용어 사전</h1>
+<p>실습에 나오는 용어를 짧게 정리했습니다.</p>
+<dl class="glossary">
+  {% for term, meaning in terms %}
+  <dt>{{ term }}</dt><dd>{{ meaning|note }}</dd>
+  {% endfor %}
+</dl>
+{% endblock %}

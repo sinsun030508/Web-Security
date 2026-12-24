@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% from "csrf.html" import csrf_field with context %}
+{% block title %}내 주문 보기{% endblock %}
+{% block content %}
+<h1>내 주문 보기</h1>
+{% include "mission.html" %}
+<form>
+  <label>주문 번호 <input name="id" value="{{ order_id }}" autocomplete="off"></label>
+  <button>조회</button>
+</form>
+{% if order %}
+<table>
+  <tr><th>주문 번호</th><td>{{ order["id"] }}</td></tr>
+  <tr><th>주문한 사람</th><td>{{ order["owner"] }}</td></tr>
+  <tr><th>상품</th><td>{{ order["item"] }}</td></tr>
+  <tr><th>배송지</th><td>{{ order["address"] }}</td></tr>
+</table>
+{% else %}<p class="result">주문을 찾을 수 없습니다.</p>{% endif %}
+{% include "lesson.html" %}
+{% endblock %}

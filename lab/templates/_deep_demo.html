@@ -1,0 +1,37 @@
+{% from "csrf.html" import csrf_field with context %}
+{# 페이지를 떠나지 않고 바로 공격을 넣어 취약/안전 결과를 비교하는 인라인 데모 #}
+<div class="demo" id="demo">
+  <form method="post" action="#demo" class="demo-form">
+    {{ csrf_field() }}
+    <label for="payload">{{ demo.label }}</label>
+    <input id="payload" name="payload" value="{{ demo.payload or '' }}"
+           placeholder="{{ demo.placeholder }}" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <p class="demo-actions">
+      <button type="submit">공격 넣어 보기</button>
+      <span class="demo-hint">예시: <code>{{ demo.example }}</code></span>
+    </p>
+  </form>
+
+  {% if demo.result and demo.result.empty %}
+  <p class="demo-out card-note">값을 넣고 '공격 넣어 보기'를 눌러 주세요.</p>
+  {% elif demo.result %}
+  <div class="demo-out">
+    {% if demo.result.code %}
+    <p class="demo-code-label">{{ demo.result.code_label }}</p>
+    <code class="sqlbox">{{ demo.result.code }}</code>
+    {% endif %}
+    <div class="compare">
+      <div class="panel bad">
+        <h3><span class="tag">취약</span> 결과</h3>
+        <pre>{{ demo.result.vuln }}</pre>
+      </div>
+      <div class="panel good">
+        <h3><span class="tag">안전</span> 결과</h3>
+        <pre>{{ demo.result.safe }}</pre>
+      </div>
+    </div>
+    <p class="card-note">실제 셸·네트워크·디스크는 쓰지 않고, 실습과 같은 방식으로 결과만 보여 줍니다.
+      전체 화면과 해설은 <a href="/vulnerable/{{ demo.lab }}">{{ demo.lab_title }}</a>에서 볼 수 있습니다.</p>
+  </div>
+  {% endif %}
+</div>

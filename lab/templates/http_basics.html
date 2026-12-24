@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}HTTP 기초{% endblock %}
+{% block content %}
+<p><a href="{{ url_for('index') }}">처음으로</a></p>
+<h1>HTTP 기초</h1>
+<p>웹은 브라우저가 <strong>요청(request)</strong>을 보내고 서버가 <strong>응답(response)</strong>을 돌려주는 방식으로 움직입니다.
+   실습에 나오는 공격은 대부분 이 요청·응답의 어딘가에 값을 끼워 넣는 것이므로, 먼저 구조를 알아 두면 이해가 빠릅니다.</p>
+
+<h2>요청과 응답의 생김새</h2>
+<pre>POST /safe/login HTTP/1.1
+Host: 127.0.0.1:5000
+Content-Type: application/x-www-form-urlencoded
+Cookie: session=abc123
+
+username=alice&amp;password=alice-pass</pre>
+<p>첫 줄은 <strong>메서드 + 경로</strong>, 다음은 <strong>헤더</strong>들, 빈 줄 뒤가 <strong>본문(body)</strong>입니다.
+   서버는 비슷한 모양으로 상태 코드(예: <code>200 OK</code>)와 함께 답합니다. 이 원본 모양은
+   <a href="{{ url_for('wireshark') }}">Wireshark 튜토리얼</a>에서 실제 패킷으로도 볼 수 있습니다.</p>
+
+<h2>메서드</h2>
+<table>
+  <thead><tr><th>메서드</th><th>언제 쓰나</th><th>이 사이트에서 보기</th></tr></thead>
+  <tbody>
+    {% for name, desc, lab in methods %}
+    <tr><td>{{ name }}</td><td>{{ desc|note }}</td>
+      <td>{% if lab %}<a href="/vulnerable/{{ lab.key }}">{{ lab.title }}</a>{% else %}—{% endif %}</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+<h2>상태 코드</h2>
+<table>
+  <thead><tr><th>묶음</th><th>뜻</th><th>이 사이트에서 보기</th></tr></thead>
+  <tbody>
+    {% for name, desc, lab in status %}
+    <tr><td>{{ name }}</td><td>{{ desc|note }}</td>
+      <td>{% if lab %}<a href="/vulnerable/{{ lab.key }}">{{ lab.title }}</a>{% else %}—{% endif %}</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+<h2>알아 둘 헤더</h2>
+<table>
+  <thead><tr><th>헤더</th><th>하는 일</th><th>이 사이트에서 보기</th></tr></thead>
+  <tbody>
+    {% for name, desc, lab in headers %}
+    <tr><td>{{ name }}</td><td>{{ desc|note }}</td>
+      <td>{% if lab %}<a href="/vulnerable/{{ lab.key }}">{{ lab.title }}</a>{% else %}—{% endif %}</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+<h2>쿠키와 세션</h2>
+<p>로그인하면 서버가 <code>Set-Cookie</code>로 세션 값을 주고, 브라우저는 다음 요청마다 <code>Cookie</code>로 돌려보냅니다.
+   이 값이 추측 가능하거나(→ <a href="/vulnerable/token">추측 가능한 세션</a>) 조작을 그대로 믿으면(→ <a href="/vulnerable/role">쿠키 조작</a>) 문제가 됩니다.
+   값을 여러 형태로 바꿔 보려면 <a href="{{ url_for('tools') }}">페이로드 도구</a>를 쓰세요.</p>
+{% endblock %}

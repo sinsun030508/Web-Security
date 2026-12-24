@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('deep_index') }}">← 공격 심화 목록</a></p>
+
+<div class="deep-hero">
+  <p class="kicker">공격 심화</p>
+  <h1>{{ title }}</h1>
+  <p>{{ summary }}</p>
+  <div class="deep-chips">
+    <span class="chip sev {{ 'mid' if severity == '중간' else '' }}">심각도 {{ severity }}</span>
+    <span class="chip owasp">OWASP {{ owasp }} SSRF</span>
+  </div>
+</div>
+
+<section>
+  <h2>한눈에 보기</h2>
+  <p class="lead">SSRF(서버 측 요청 위조)는 "이 주소의 내용을 가져와 줘" 같은 기능에서, <strong>서버가 공격자가 준 주소로 대신 접속</strong>하게 만드는 공격입니다.
+     서버는 방화벽 안쪽에 있으므로, 바깥에서는 못 보던 <strong>내부망·클라우드 설정 서버</strong>에 서버를 시켜 접근할 수 있습니다.</p>
+</section>
+
+<section>
+  <h2>어떻게 동작하나</h2>
+  <p>URL을 받아 미리보기를 만들어 주는 기능이 있다고 해 봅시다. 주소를 검사하지 않으면 내부 주소도 그대로 가져옵니다.</p>
+  <code class="sqlbox">GET /preview?url=<span class="inj">http://169.254.169.254/latest/meta-data/</span>
+<span class="cmt"># 클라우드 내부 설정 서버 — 바깥에서는 못 가지만 서버는 간다</span></code>
+  <p>공격자는 <code>http://127.0.0.1:...</code> 나 사설망 주소(<code>10.x</code>, <code>192.168.x</code>), 클라우드 메타데이터 주소를 넣어
+     <strong>서버를 대리인으로 삼아</strong> 내부를 들여다봅니다.</p>
+  <div class="callout">
+    <p>이 사이트의 SSRF 실습은 실제 네트워크를 건드리지 않고 <strong>가짜 내부 페이지</strong>로 시뮬레이션합니다. 원리를 안전하게 체험하기 위해서입니다.</p>
+  </div>
+</section>
+
+<section>
+  <h2>노리는 곳</h2>
+  <div class="card-grid">
+    <div class="card">
+      <h3>클라우드 메타데이터</h3>
+      <p><code>169.254.169.254</code> 로 접근해 임시 자격 증명·설정을 빼냅니다.</p>
+    </div>
+    <div class="card">
+      <h3>내부 서비스</h3>
+      <p>외부에 공개되지 않은 관리자 페이지·DB·캐시 서버에 서버를 통해 접근합니다.</p>
+      <a class="tolab" href="/vulnerable/ssrf">→ SSRF 실습</a>
+    </div>
+    <div class="card">
+      <h3>포트 스캔</h3>
+      <p>응답 차이로 내부에서 어떤 포트·서비스가 열려 있는지 알아냅니다.</p>
+    </div>
+    <div class="card">
+      <h3>우회</h3>
+      <p>리다이렉트·다른 표기법(진수·@ 포함 주소)으로 단순 차단을 피합니다.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>단계별로 따라가기</h2>
+  <ol class="flow">
+    <li><span class="fl-title">기능 찾기</span><br>URL·이미지 주소·웹훅처럼 서버가 대신 접속하는 입력을 찾는다.</li>
+    <li><span class="fl-title">내부 주소 입력</span><br>그 자리에 내부·메타데이터 주소를 넣는다.</li>
+    <li><span class="fl-title">대리 요청</span><br>서버가 방화벽 안쪽에서 그 주소로 접속한다.</li>
+    <li><span class="fl-title">결과</span><br>내부 응답·자격 증명이 공격자에게 돌아온다.</li>
+  </ol>
+</section>
+
+<section>
+  <h2>실제로 생기는 피해</h2>
+  <div class="callout warn">
+    <p>· <strong>자격 증명 탈취</strong>: 클라우드 임시 키를 빼내 계정 장악</p>
+    <p>· <strong>내부 정보 노출</strong>: 외부에 공개되지 않은 관리자·내부 API 접근</p>
+    <p>· <strong>내부 정찰</strong>: 열린 포트·서비스 파악</p>
+  </div>
+</section>
+
+<section>
+  <h2>막는 법</h2>
+  <p>핵심은 <strong>나갈 수 있는 주소를 허용 목록으로 제한</strong>하는 것입니다. 사용자가 준 주소를 그대로 믿지 않습니다.</p>
+  <div class="compare">
+    <div class="panel bad">
+      <h3><span class="tag">취약</span> 주소 그대로 요청</h3>
+      <pre>url = request.args["url"]
+resp = http_get(url)
+return resp.text</pre>
+    </div>
+    <div class="panel good">
+      <h3><span class="tag">안전</span> 허용 목록 확인</h3>
+      <pre>host = urlparse(url).hostname
+ip = resolve(host)
+if host not in ALLOWED \
+   or is_private(ip):
+    abort(400)
+resp = http_get(url)</pre>
+    </div>
+  </div>
+  <ul class="checklist">
+    <li>나갈 수 있는 도메인·IP를 허용 목록으로 정한다</li>
+    <li>사설망·루프백·클라우드 메타데이터 주소(<code>169.254.169.254</code>)를 막는다</li>
+    <li>이름이 내부 IP로 연결될 수 있으니, 접속 직전의 IP도 확인한다</li>
+    <li>리다이렉트를 따라가지 않거나, 따라간 최종 주소도 다시 검사한다</li>
+    <li>필요한 포트·프로토콜만 허용한다(예: http/https만)</li>
+  </ul>
+</section>
+
+<section>
+  <h2>여기서 바로 넣어 보기</h2>
+  <p>페이지를 떠나지 않고 주소를 넣어, 취약한 버전과 안전한 버전의 결과를 바로 비교해 보세요.</p>
+  {% if demo %}{% include "_deep_demo.html" %}{% endif %}
+</section>
+
+<section>
+  <h2>직접 해 보기</h2>
+  <p>안전한 버전이 내부 주소를 어떻게 막는지 코드로 확인해 보세요. (실습은 가짜 내부 페이지로 안전하게 시뮬레이션합니다.)</p>
+  <a class="lab-cta" href="/vulnerable/ssrf">SSRF 실습</a>
+  <a class="lab-cta ghost" href="{{ url_for('deep_topic', key='cmdi') }}">명령어 주입 심화 →</a>
+</section>
+</div>
+{% endblock %}

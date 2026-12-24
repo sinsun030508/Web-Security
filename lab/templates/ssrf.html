@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% from "csrf.html" import csrf_field with context %}
+{% block title %}이미지 미리보기{% endblock %}
+{% block content %}
+<h1>이미지 미리보기</h1>
+{% include "mission.html" %}
+<p>이미지 주소를 넣으면 서버가 대신 가져와 보여 줍니다. 외부 예시: <code>https://example.com/logo.png</code></p>
+<form>
+  <label>이미지 주소 <input name="url" value="{{ url }}" autocomplete="off" placeholder="https://example.com/logo.png"></label>
+  <button>가져오기</button>
+</form>
+{% if body %}<h2>서버가 받아 온 내용</h2><pre>{{ body }}</pre>{% endif %}
+{% include "lesson.html" %}
+{% endblock %}

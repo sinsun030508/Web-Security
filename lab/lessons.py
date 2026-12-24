@@ -1,0 +1,878 @@
+"""각 실습 페이지에 보여 줄 코드와 해설.
+
+코드에서 `marks`에 적힌 줄(1부터 셈)은 화면에서 강조되고, 같은 순서의 해설 번호가 붙는다.
+강조된 줄은 실제 코드에 있는 줄과 같아야 한다(tests/test_lab.py에서 확인).
+"""
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Snippet:
+    file: str
+    code: str
+    marks: dict[int, str]  # 줄 번호 -> 해설
+
+    def lines(self):
+        """(줄 번호, 코드, 해설 번호 또는 None) 목록."""
+        order = {line: i for i, line in enumerate(self.marks, start=1)}
+        return [(n, text, order.get(n)) for n, text in enumerate(self.code.splitlines(), start=1)]
+
+
+@dataclass(frozen=True)
+class Lesson:
+    key: str  # 주소와 도전 과제 기록에 쓰는 이름 (/vulnerable/<key>, /safe/<key>)
+    title: str
+    level: str
+    mission: str
+    hint: str
+    answer: str
+    summary: str
+    vulnerable: Snippet
+    flow: list[str]
+    fixed: Snippet
+
+
+LOGIN = Lesson(
+    key="login",
+    title="SQL 인젝션: 로그인 뚫기",
+    level="초급",
+    mission="비밀번호를 모르는 채로 `admin` 계정에 로그인하세요. (정상 계정은 `alice` / `alice-pass`)",
+    hint="아이디의 따옴표를 닫고, 뒤에 남는 비밀번호 검사를 주석으로 만들어 보세요. SQL의 주석은 `--`입니다.",
+    answer="아이디: `admin' --`, 비밀번호: 아무 글자",
+    summary="사용자가 입력한 글자가 '값'이 아니라 'SQL 명령의 일부'로 실행되는 것이 문제입니다.",
+    vulnerable=Snippet(
+        file="lab/app.py",
+        code="""\
+username = request.form.get("username", "")
+password = request.form.get("password", "")
+sql = (
+    "SELECT username FROM users_plain "
+    f"WHERE username = '{username}' AND password = '{password}'"
+)
+try:
+    rows = query(sql)
+    user = rows[0]["username"] if rows else None
+except (sqlite3.Error, sqlite3.Warning) as exc:
+    error = str(exc)""",
+        marks={
+            5: "**문제가 시작되는 곳입니다.** 입력값을 따옴표 사이에 그대로 끼워 넣습니다. "
+            "입력값에 `'`가 들어 있으면 거기서 문자열이 끝나고, 그 뒤의 글자는 SQL 명령이 됩니다.",
+            8: "DB는 완성된 문장만 받으므로, 어디까지가 개발자가 쓴 코드이고 어디부터가 입력값인지 구분하지 못합니다.",
+            9: "결과가 한 줄이라도 있으면 로그인시킵니다. 비밀번호가 맞았는지는 따로 확인하지 않습니다.",
+            11: "DB 오류를 화면에 그대로 보여 줍니다. 공격자는 이 오류를 보고 SQL 구조를 짐작할 수 있습니다.",
+        },
+    ),
+    flow=[
+        "아이디에 `admin' --`를 넣습니다.",
+        "SQL이 `WHERE username = 'admin' --' AND password = '...'`로 완성됩니다.",
+        "`'`가 아이디 문자열을 닫고, `--`는 그 뒤를 모두 주석으로 만듭니다.",
+        "DB가 실제로 실행하는 조건은 `WHERE username = 'admin'`뿐입니다. 비밀번호 검사가 사라져 관리자로 로그인됩니다.",
+    ],
+    fixed=Snippet(
+        file="lab/app.py",
+        code="""\
+sql = "SELECT username, password_hash FROM users_hashed WHERE username = ?"
+rows = query(sql, (username,))
+stored = rows[0]["password_hash"] if rows else DUMMY_HASH
+if check_password_hash(stored, password) and rows:
+    user = rows[0]["username"]""",
+        marks={
+            1: "입력값이 들어갈 자리를 `?`로 비워 둡니다. SQL 문장의 구조가 여기서 확정됩니다.",
+            2: "입력값은 문장과 따로 전달됩니다. `admin' --`를 넣어도 '이름이 `admin' --`인 사용자'를 찾을 뿐입니다.",
+            4: "비밀번호는 SQL 조건이 아니라 해시 비교로 확인합니다. DB가 유출되어도 원래 비밀번호가 바로 드러나지 않습니다.",
+        },
+    ),
+)
+
+SEARCH = Lesson(
+    key="search",
+    title="반사형 XSS: 검색",
+    level="초급",
+    mission="검색창을 이용해 이 페이지에서 알림창을 띄우세요.",
+    hint="`<script>` 말고도 이미지 로딩에 실패할 때 실행되는 `onerror`가 있습니다.",
+    answer="`<img src=x onerror=alert(1)>`",
+    summary="사용자가 입력한 글자를 브라우저가 '글자'가 아니라 'HTML 코드'로 읽는 것이 문제입니다.",
+    vulnerable=Snippet(
+        file="lab/templates/search.html",
+        code='<p class="result">검색어: {{ q|safe }}</p>',
+        marks={
+            1: "**문제가 시작되는 곳입니다.** Flask의 HTML 템플릿은 원래 `<`를 `&lt;`로 바꿔 줍니다(이스케이프). "
+            "`|safe`는 '이 값은 안전하니 바꾸지 말라'는 뜻이라 그 보호가 꺼집니다. "
+            "`q`는 누구나 바꿀 수 있는 주소창의 값이므로 안전하지 않습니다.",
+        },
+    ),
+    flow=[
+        "검색어에 `<img src=x onerror=alert(1)>`를 넣습니다.",
+        "서버가 이 글자를 응답 HTML에 그대로 넣습니다.",
+        "브라우저는 진짜 이미지 태그로 읽고 `x`라는 이미지를 불러오려다 실패합니다.",
+        "실패했을 때 실행하라고 적힌 `onerror`의 자바스크립트가 실행됩니다.",
+        "검색어가 주소에 들어 있으므로, 공격자는 이 주소를 링크로 보내 다른 사람의 브라우저에서 코드를 실행할 수 있습니다.",
+    ],
+    fixed=Snippet(
+        file="lab/templates/search.html",
+        code='<p class="result">검색어: {{ q }}</p>',
+        marks={
+            1: "`|safe`를 뺐습니다. `<img ...>`가 `&lt;img ...&gt;`로 바뀌어 브라우저가 태그가 아닌 글자로 보여 줍니다. "
+            "안전한 버전은 CSP 헤더도 보내서, 실수로 이스케이프가 빠져도 스크립트 실행을 막습니다.",
+        },
+    ),
+)
+
+BOARD = Lesson(
+    key="board",
+    title="저장형 XSS: 게시판",
+    level="초급",
+    mission="게시판을 여는 모든 사람에게 알림창이 뜨게 만드세요. 글은 서버를 다시 켜면 지워집니다.",
+    hint="검색 실습에서 쓴 방법을 글 내용에 써 보세요.",
+    answer="`<img src=x onerror=alert(1)>`",
+    summary="검색과 원인은 같지만, 공격 코드가 서버에 저장되어 페이지를 여는 모든 사람에게 실행됩니다.",
+    vulnerable=Snippet(
+        file="lab/templates/board.html",
+        code="""\
+{% for post in posts %}
+<div class="result">{{ post|safe }}</div>
+{% endfor %}""",
+        marks={
+            2: "**문제가 시작되는 곳입니다.** DB에서 꺼낸 글을 `|safe`로 이스케이프 없이 출력합니다. "
+            "DB에 있던 값이라도 처음에 사용자가 쓴 글이므로 믿으면 안 됩니다.",
+        },
+    ),
+    flow=[
+        "공격자가 `<img src=x onerror=alert(1)>`를 글로 남깁니다.",
+        "서버가 그 글을 DB에 저장합니다.",
+        "다른 사용자가 게시판을 열면 저장된 글이 HTML로 출력됩니다.",
+        "링크를 누르지 않고 게시판만 열어도 공격 코드가 실행됩니다. 그래서 반사형보다 피해가 큽니다.",
+    ],
+    fixed=Snippet(
+        file="lab/templates/board.html",
+        code="""\
+{% for post in posts %}
+<div class="result">{{ post }}</div>
+{% endfor %}""",
+        marks={
+            2: "출력할 때 이스케이프합니다. 저장할 때 `<`를 지우는 방식은 빠뜨리기 쉽고 정상적인 글도 망가뜨리므로, "
+            "화면에 내보내는 순간에 처리하는 것이 기본입니다.",
+        },
+    ),
+)
+
+FILTER = Lesson(
+    key="filter",
+    title="필터 우회: GET과 POST",
+    level="중급",
+    mission="공개되지 않은 상품의 이름을 알아내세요. 먼저 `노트북`을 조회해 보세요.",
+    hint="조건을 항상 참으로 만들면 모든 상품이 나옵니다. GET이 막히면 다른 방법으로 보내 보세요.",
+    answer="`' OR 1=1 --`를 입력하고 'POST로 보내기'",
+    summary="공격을 막는 필터가 GET 값만 검사하는데, 실제 기능은 POST 값도 받는 것이 문제입니다.",
+    vulnerable=Snippet(
+        file="lab/app.py",
+        code="""\
+if looks_like_attack(request.args.get("name", "")):
+    blocked = True
+else:
+    name = request.values.get("name", "")
+    sql = f"SELECT name FROM products WHERE public = 1 AND name = '{name}'"
+    products = [r["name"] for r in query(sql)]""",
+        marks={
+            1: "**첫 번째 문제입니다.** `request.args`에는 주소에 붙은 GET 값만 들어 있습니다. "
+            "POST로 보낸 값은 요청 본문에 있어서 여기서는 빈 문자열로 보이고, 검사를 그냥 통과합니다.",
+            4: "**두 번째 문제입니다.** `request.values`는 GET과 POST 값을 모두 읽습니다. 검사한 값과 사용하는 값이 서로 다릅니다.",
+            5: "**근본 원인입니다.** 입력값을 SQL에 이어 붙입니다. 필터를 지나오기만 하면 바로 SQL 인젝션이 됩니다.",
+        },
+    ),
+    flow=[
+        "`' OR 1=1 --`를 GET으로 보내면 필터가 `'`를 발견하고 막습니다.",
+        "같은 글자를 POST로 보내면 주소에는 아무 값도 없으므로 필터가 빈 문자열을 검사하고 통과시킵니다.",
+        "SQL이 `WHERE public = 1 AND name = '' OR 1=1 --'`로 완성됩니다.",
+        "`OR 1=1`은 항상 참이므로 공개하지 않은 상품까지 모두 나옵니다.",
+    ],
+    fixed=Snippet(
+        file="lab/app.py",
+        code="""\
+name = request.values.get("name", "")
+sql = "SELECT name FROM products WHERE public = 1 AND name = ?"
+products = [r["name"] for r in query(sql, (name,))]""",
+        marks={
+            2: "근본 원인을 고쳤습니다. 입력값이 SQL 명령이 될 수 없으므로 GET으로 오든 POST로 오든 결과가 같습니다.",
+            3: "필터에 기대지 않습니다. 실제 서비스의 웹 방화벽(WAF)도 보조 수단이며, 쓴다면 주소, 본문, 쿠키, 헤더를 모두 검사해야 합니다.",
+        },
+    ),
+)
+
+MORE = "lab/more_labs.py"
+
+UNION = Lesson(
+    key="union",
+    title="SQL 인젝션: 다른 표의 데이터 빼내기",
+    level="고급",
+    mission="상품 검색창만 써서 `admin`의 비밀번호를 알아내세요.",
+    hint="`UNION SELECT`를 쓰면 다른 표의 결과를 뒤에 붙일 수 있습니다. 앞의 검색처럼 열이 2개여야 하고, "
+    "표 이름은 `users_plain`, 열 이름은 `username`과 `password`입니다.",
+    answer="`' UNION SELECT username, password FROM users_plain --`",
+    summary="검색 기능 하나가 뚫리면 상품과 관계없는 회원 정보까지 빠져나갈 수 있습니다.",
+    vulnerable=Snippet(
+        file=MORE,
+        code="""\
+sql = f"SELECT name, price FROM products WHERE public = 1 AND name LIKE '%{q}%'"
+rows = [tuple(r) for r in query(sql)]""",
+        marks={
+            1: "**문제가 시작되는 곳입니다.** 검색어를 SQL에 이어 붙입니다. 따옴표를 닫으면 새로운 `SELECT`까지 덧붙일 수 있습니다.",
+            2: "DB가 돌려준 결과를 그대로 화면에 보여 줍니다. 붙여 넣은 `SELECT`의 결과인 아이디와 비밀번호도 상품처럼 나옵니다.",
+        },
+    ),
+    flow=[
+        "`'`로 검색어 문자열을 닫습니다. `LIKE '%'`가 되어 앞의 검색은 정상으로 끝납니다.",
+        "`UNION SELECT username, password FROM users_plain`이 회원 표의 결과를 뒤에 붙입니다.",
+        "`--`가 뒤에 남은 `%'`를 주석으로 만들어 문법 오류를 막습니다.",
+        "상품 이름 자리에 아이디가, 가격 자리에 비밀번호가 나옵니다.",
+    ],
+    fixed=Snippet(
+        file=MORE,
+        code="""\
+sql = "SELECT name, price FROM products WHERE public = 1 AND name LIKE ?"
+rows = [tuple(r) for r in query(sql, (f"%{q}%",))]""",
+        marks={
+            1: "검색어 자리를 `?`로 비워 SQL의 구조를 고정합니다.",
+            2: "`%`는 SQL 문장이 아니라 전달하는 값에 붙입니다. 비밀번호를 해시로 저장하면 만약 유출되어도 피해가 줄어듭니다.",
+        },
+    ),
+)
+
+BLACKLIST = Lesson(
+    key="blacklist",
+    title="XSS: 금지어 필터 뚫기",
+    level="중급",
+    mission="`<script>`를 지우는 필터가 있습니다. 필터를 뚫고 알림창을 띄우세요.",
+    hint="필터는 `<script>` 태그만 압니다. 자바스크립트를 실행하는 다른 태그와 속성을 써 보세요.",
+    answer="`<img src=x onerror=alert(1)>` 또는 `<svg onload=alert(1)>`",
+    summary="위험한 글자를 하나씩 금지하는 방식은 빠뜨린 것이 있으면 바로 뚫립니다.",
+    vulnerable=Snippet(
+        file=MORE,
+        code="""\
+shown = re.sub(r"</?script[^>]*>", "", text, flags=re.I)
+shown = Markup(shown)""",
+        marks={
+            1: "**문제가 시작되는 곳입니다.** `<script>` 태그만 지웁니다. `onerror`, `onload`처럼 스크립트를 실행하는 방법은 아주 많습니다.",
+            2: "`Markup`은 '이 HTML은 안전하다'고 표시하는 것이라 자동 이스케이프가 꺼집니다. 필터를 너무 믿은 것입니다.",
+        },
+    ),
+    flow=[
+        "`<script>alert(1)</script>`를 넣으면 태그가 지워져 `alert(1)`이라는 글자만 남습니다.",
+        "`<img src=x onerror=alert(1)>`에는 `script`라는 글자가 없어 그대로 통과합니다.",
+        "이미지를 불러오지 못한 브라우저가 `onerror`의 코드를 실행합니다.",
+    ],
+    fixed=Snippet(
+        file=MORE,
+        code="shown = text",
+        marks={
+            1: "금지어 필터를 없애고 템플릿의 자동 이스케이프에 맡깁니다. 어떤 태그든 글자로만 보입니다. "
+            "굵은 글씨처럼 일부 HTML을 꼭 허용해야 한다면, 허용할 것만 정해 두는 검증된 라이브러리를 씁니다.",
+        },
+    ),
+)
+
+ORDER = Lesson(
+    key="order",
+    title="접근 제어: 남의 주문 보기",
+    level="초급",
+    mission="지금 `alice`로 로그인한 상태입니다. 다른 사람의 주문과 배송지를 찾아보세요.",
+    hint="주문 번호는 하나씩 커집니다.",
+    answer="주문 번호에 `1002` 또는 `1003`",
+    summary="로그인했는지만 확인하고, 그 주문이 '내 것인지'는 확인하지 않는 것이 문제입니다. 이런 취약점을 IDOR라고 부릅니다.",
+    vulnerable=Snippet(
+        file=MORE,
+        code="""\
+rows = query("SELECT * FROM orders WHERE id = ?", (order_id,))""",
+        marks={
+            1: "**문제가 있는 곳입니다.** `?`를 써서 SQL 인젝션은 막았습니다. 하지만 번호만 맞으면 누구의 주문이든 꺼내 줍니다.",
+        },
+    ),
+    flow=[
+        "`alice`가 자기 주문 `1001`을 봅니다.",
+        "주소의 `id=1001`을 `id=1002`로 바꿉니다.",
+        "서버가 주문의 주인을 확인하지 않고 `bob`의 이름과 배송지를 보여 줍니다.",
+    ],
+    fixed=Snippet(
+        file=MORE,
+        code="""\
+rows = query("SELECT * FROM orders WHERE id = ? AND owner = ?", (order_id, CURRENT_USER))""",
+        marks={
+            1: "로그인한 사용자의 주문일 때만 꺼냅니다. 사용자 이름은 요청에서 받지 않고 서버가 아는 로그인 정보를 씁니다. "
+            "주문 번호를 추측하기 어렵게 바꾸는 것만으로는 부족합니다.",
+        },
+    ),
+)
+
+ROLE = Lesson(
+    key="role",
+    title="쿠키 조작: 관리자 되기",
+    level="중급",
+    mission="쿠키를 바꿔서 관리자 화면을 여세요.",
+    hint="`F12`를 누르고 Chrome과 Edge는 '애플리케이션', Firefox는 '저장소' 탭에서 쿠키를 찾으세요. 값은 두 번 눌러 바꿀 수 있습니다.",
+    answer="쿠키 `role`의 값을 `admin`으로 바꾸고 새로 고침",
+    summary="쿠키는 사용자의 브라우저에 저장되므로 사용자가 마음대로 바꿀 수 있습니다.",
+    vulnerable=Snippet(
+        file=MORE,
+        code="""\
+role = request.cookies.get("role", "user")
+is_admin = role == "admin\"""",
+        marks={
+            1: "**문제가 시작되는 곳입니다.** 권한을 쿠키에서 읽습니다. 쿠키는 브라우저가 보내는 값이라 입력창의 글자처럼 믿으면 안 됩니다.",
+            2: "그 값만 보고 관리자라고 판단합니다.",
+        },
+    ),
+    flow=[
+        "서버가 처음에 `role=user` 쿠키를 줍니다.",
+        "사용자가 개발자 도구에서 `role=admin`으로 바꿉니다.",
+        "다음 요청에서 서버가 바뀐 값을 그대로 믿고 관리자 화면을 보여 줍니다.",
+    ],
+    fixed=Snippet(
+        file=MORE,
+        code="""\
+role = ROLES.get(CURRENT_USER, "user")
+is_admin = role == "admin\"""",
+        marks={
+            1: "권한은 서버에 저장된 값에서 찾습니다. 브라우저에는 로그인한 사람을 구별하는 값만 두고, "
+            "그 값도 바꿀 수 없게 서명하거나 추측할 수 없는 무작위 값으로 만듭니다.",
+        },
+    ),
+)
+
+FILES = Lesson(
+    key="files",
+    title="경로 조작: 숨은 파일 읽기",
+    level="중급",
+    mission="공개 폴더 바깥에 있는 `/app/secret/config.txt`를 읽으세요. (실제 파일이 아닌 연습용 가상 파일입니다)",
+    hint="`..`는 한 단계 위 폴더를 뜻합니다. 지금 위치는 `/app/public/`입니다.",
+    answer="`../secret/config.txt`",
+    summary="사용자가 보낸 파일 이름으로 경로를 만들 때, 결과가 허용한 폴더 안에 있는지 확인하지 않는 것이 문제입니다.",
+    vulnerable=Snippet(
+        file=MORE,
+        code="""\
+path = posixpath.normpath(PUBLIC_DIR + name)
+content = VIRTUAL_FILES.get(path)""",
+        marks={
+            1: "**문제가 시작되는 곳입니다.** 파일 이름을 폴더 뒤에 이어 붙입니다. 이름에 `../`가 있으면 폴더 밖으로 나갑니다.",
+            2: "경로가 어디를 가리키는지 확인하지 않고 바로 읽습니다.",
+        },
+    ),
+    flow=[
+        "파일 이름에 `../secret/config.txt`를 넣습니다.",
+        "경로가 `/app/public/../secret/config.txt`가 됩니다.",
+        "`..` 때문에 `/app/secret/config.txt`로 바뀝니다.",
+        "비밀 설정 파일의 내용이 화면에 나옵니다.",
+    ],
+    fixed=Snippet(
+        file=MORE,
+        code="""\
+path = posixpath.normpath(PUBLIC_DIR + name)
+content = VIRTUAL_FILES.get(path) if path.startswith(PUBLIC_DIR) else None""",
+        marks={
+            2: "`..`를 모두 계산한 **최종 경로**가 공개 폴더 안일 때만 읽습니다. `../`라는 글자를 지우는 방식은 다른 표현으로 뚫릴 수 있습니다. "
+            "Flask에서 실제 파일을 보낼 때는 이 검사를 해 주는 `send_from_directory`를 씁니다.",
+        },
+    ),
+)
+
+EMAIL = Lesson(
+    key="email",
+    title="CSRF: 나도 모르게 이메일 바뀌기",
+    level="중급",
+    mission="'공격자 사이트'를 열고 버튼을 눌러, 내 이메일이 바뀌는지 확인하세요.",
+    hint="아래의 '공격자 사이트 열기'를 누르고, 이벤트 버튼 두 개의 결과를 비교해 보세요.",
+    answer="공격자 사이트에서 '취약한 사이트 공격' 버튼 누르기",
+    summary="요청이 내 사이트의 화면에서 온 것인지, 다른 사이트가 몰래 보낸 것인지 구분하지 않는 것이 문제입니다.",
+    vulnerable=Snippet(
+        file=MORE,
+        code="""\
+if request.method == "POST":
+    emails["vulnerable"] = request.form.get("email", "")""",
+        marks={
+            2: "**문제가 있는 곳입니다.** POST 요청이 오면 바로 바꿉니다. 브라우저는 다른 사이트가 보낸 폼에도 "
+            "로그인 쿠키를 붙일 수 있어서, 서버에는 본인이 한 일처럼 보입니다.",
+        },
+    ),
+    flow=[
+        "사용자가 쇼핑몰에 로그인한 채로 공격자 사이트를 엽니다.",
+        "공격자 사이트의 '경품 받기' 버튼에는 이메일을 바꾸는 폼이 숨어 있습니다.",
+        "버튼을 누르면 브라우저가 쇼핑몰로 요청을 보냅니다.",
+        "이메일이 공격자의 주소로 바뀝니다. 공격자는 비밀번호 찾기로 계정을 빼앗을 수 있습니다.",
+    ],
+    fixed=Snippet(
+        file="lab/app.py",
+        code="""\
+sent = request.form.get("csrf_token", "")
+if not secrets.compare_digest(sent.encode(), csrf_token().encode()):
+    abort(400, "CSRF 토큰이 없거나 틀려서 요청을 거부했습니다.")""",
+        marks={
+            1: "내 사이트의 폼에는 무작위 값(CSRF 토큰)을 숨겨 둡니다. 다른 사이트는 이 값을 읽을 수 없습니다.",
+            2: "토큰이 세션의 값과 다르면 요청을 처리하기 전에 거부합니다. 쿠키에 `SameSite` 속성을 함께 쓰면 더 안전합니다.",
+        },
+    ),
+)
+
+BRUTE = Lesson(
+    key="brute",
+    title="비밀번호 대입: 끝없이 시도하기",
+    level="초급",
+    mission="자동 대입으로 `bob`의 비밀번호를 찾아내세요.",
+    hint="사람들이 많이 쓰는 비밀번호 목록을 차례로 넣어 보는 공격입니다. 버튼만 누르면 됩니다.",
+    answer="'자동 대입 시작' 누르기",
+    summary="로그인을 몇 번이든 틀려도 되고, 비밀번호가 너무 흔한 것이 문제입니다.",
+    vulnerable=Snippet(
+        file=MORE,
+        code="""\
+def try_login(password):
+    return "성공" if password == BOB_PASSWORD else "실패\"""",
+        marks={
+            2: "**문제가 있는 곳입니다.** 몇 번 틀렸는지 세지 않습니다. 프로그램은 1초에도 수많은 비밀번호를 시도할 수 있습니다.",
+        },
+    ),
+    flow=[
+        "공격자가 많이 쓰이는 비밀번호 목록을 준비합니다.",
+        "프로그램이 목록을 차례로 로그인에 넣습니다.",
+        "제한이 없으므로 맞을 때까지 계속할 수 있고, 흔한 비밀번호는 금방 뚫립니다.",
+    ],
+    fixed=Snippet(
+        file=MORE,
+        code="""\
+def try_login_limited(password):
+    now = time.monotonic()
+    failures[:] = [t for t in failures if now - t < LOCK_SECONDS]
+    if len(failures) >= MAX_FAILURES:
+        return "잠김"
+    if password == BOB_PASSWORD:
+        return "성공"
+    failures.append(now)
+    return "실패\"""",
+        marks={
+            3: "최근에 틀린 기록만 남깁니다. 시간이 지나면 잠금이 풀립니다.",
+            4: "최근에 5번 틀렸으면 비밀번호를 확인하지도 않고 거부합니다. "
+            "실제 서비스에서는 IP별 제한, 2단계 인증, 흔한 비밀번호 금지도 함께 씁니다.",
+        },
+    ),
+)
+
+REDIRECT = Lesson(
+    key="redirect",
+    title="가짜 링크: 다른 사이트로 보내기",
+    level="초급",
+    mission="이 사이트의 주소로 시작하지만, 누르면 `https://example.com`으로 가는 링크를 만드세요.",
+    hint="이동할 주소를 정하는 `next` 값에 다른 사이트의 주소를 통째로 넣어 보세요.",
+    answer="이동할 곳에 `https://example.com` 입력",
+    summary="이동할 주소를 사용자가 정하게 하고 확인하지 않는 것이 문제입니다. 오픈 리다이렉트라고 부릅니다.",
+    vulnerable=Snippet(
+        file=MORE,
+        code="return redirect(target)",
+        marks={
+            1: "**문제가 있는 곳입니다.** 주소창의 `next` 값이 가리키는 곳이라면 어디로든 보냅니다.",
+        },
+    ),
+    flow=[
+        "공격자가 `http://믿는사이트/redirect?next=https://가짜사이트` 링크를 보냅니다.",
+        "받은 사람은 앞부분의 믿는 주소만 보고 누릅니다.",
+        "믿는 사이트가 가짜 사이트로 보내고, 똑같이 생긴 로그인 화면에 비밀번호를 입력하게 됩니다.",
+    ],
+    fixed=Snippet(
+        file=MORE,
+        code="""\
+if not is_internal_path(target):
+    return render_template("redirect.html", safe=True, blocked=True, lesson=lessons.REDIRECT)
+return redirect(target)""",
+        marks={
+            1: "`/`로 시작하는 우리 사이트 안의 경로만 허용합니다. `//가짜사이트`나 `/\\\\가짜사이트`도 브라우저가 다른 사이트로 "
+            "읽을 수 있으므로 함께 막습니다.",
+        },
+    ),
+)
+
+LABS = [
+    LOGIN, SEARCH, BOARD, ORDER, BRUTE, REDIRECT,
+    FILTER, BLACKLIST, ROLE, FILES, EMAIL, UNION,
+]
+
+MORE2 = "lab/more_labs2.py"
+
+CMDINJ = Lesson(
+    key="cmdinj",
+    title="명령어 주입: 서버에서 명령 실행",
+    level="고급",
+    mission="서버 상태 확인 도구를 이용해, 입력한 호스트 이름 말고 다른 명령도 실행되게 만드세요. (실제 시스템이 아닌 연습용 가짜 셸입니다)",
+    hint="`;`나 `&&`로 명령을 이어 붙일 수 있습니다. `whoami`를 넣어 보세요.",
+    answer="`127.0.0.1; whoami`",
+    summary="사용자가 넣은 값을 운영체제 명령에 그대로 이어 붙이는 것이 문제입니다. 이 실습은 안전을 위해 진짜 셸이 아니라 가짜 셸을 씁니다.",
+    vulnerable=Snippet(
+        file=MORE2,
+        code='''command = f"ping -c 1 {host}"
+output = fake_shell(command)''',
+        marks={
+            1: "**문제가 시작되는 곳입니다.** 입력한 호스트 이름을 명령 문자열에 그대로 붙입니다. `;`를 넣으면 거기서 명령이 끝나고 새 명령이 시작됩니다.",
+            2: "완성된 문자열을 셸이 해석합니다. 셸은 어디까지가 원래 명령이고 어디부터가 입력값인지 구분하지 못합니다.",
+        },
+    ),
+    flow=[
+        "호스트에 `127.0.0.1; whoami`를 넣습니다.",
+        "명령이 `ping -c 1 127.0.0.1; whoami`가 됩니다.",
+        "셸은 이것을 두 개의 명령으로 읽습니다: `ping`과 `whoami`.",
+        "서버에서 `whoami`가 실행되어, 공격자가 서버의 명령을 마음대로 쓸 수 있게 됩니다.",
+    ],
+    fixed=Snippet(
+        file=MORE2,
+        code='''if not is_valid_host(host):
+    output = "호스트 이름 형식이 올바르지 않습니다."
+else:
+    output = fake_ping(host)''',
+        marks={
+            1: "입력값이 호스트 이름 형식(글자, 숫자, 점, 붙임표)인지 먼저 확인합니다. `;`나 공백은 통과하지 못합니다.",
+            4: "셸을 거치지 않고 필요한 기능만 직접 호출합니다. 실제 코드에서는 `subprocess`에 인자를 **목록**으로 넘기고 `shell=True`를 쓰지 않습니다.",
+        },
+    ),
+)
+
+SSRF = Lesson(
+    key="ssrf",
+    title="SSRF: 서버를 대신 요청하게 하기",
+    level="고급",
+    mission="이미지 미리보기 기능을 이용해, 외부에는 공개되지 않은 내부 주소 `http://169.254.169.254/secret`의 내용을 꺼내 보세요. (연습용 가상 주소)",
+    hint="미리보기 주소에 내부 주소를 그대로 넣어 보세요. 서버가 대신 그 주소로 접속합니다.",
+    answer="`http://169.254.169.254/secret`",
+    summary="서버가 사용자가 준 주소로 대신 접속하는데, 어떤 주소인지 확인하지 않는 것이 문제입니다. 공격자는 외부에서 못 가는 내부 주소를 서버를 통해 엿봅니다.",
+    vulnerable=Snippet(
+        file=MORE2,
+        code='''target = request.args.get("url", "")
+body = fetch_internal(target)''',
+        marks={
+            1: "**문제가 시작되는 곳입니다.** 어떤 주소든 그대로 받습니다.",
+            2: "서버가 그 주소로 접속합니다. 서버는 내부망 안에 있으므로, 외부에서 막힌 주소도 서버에서는 열립니다.",
+        },
+    ),
+    flow=[
+        "미리보기 주소에 `http://169.254.169.254/secret`를 넣습니다.",
+        "서버가 그 내부 주소로 접속해 내용을 받아 옵니다.",
+        "내부에만 있던 비밀 설정(예: 클라우드 접근 키)이 화면에 나옵니다.",
+    ],
+    fixed=Snippet(
+        file=MORE2,
+        code='''if not is_public_http_url(target):
+    body = "허용되지 않은 주소입니다. 외부 공개 주소만 가져올 수 있습니다."''',
+        marks={
+            1: "외부의 공개 주소만 허용합니다. 내부망 주소(`127.0.0.1`, `169.254.x.x`, `10.x`, `192.168.x` 등)와 `http`/`https`가 아닌 주소는 막습니다. 이름이 내부 주소로 바뀌는 경우까지 막으려면 접속 직전 IP도 확인합니다.",
+        },
+    ),
+)
+
+MASS = Lesson(
+    key="mass",
+    title="권한 상승: 숨은 항목 덮어쓰기",
+    level="중급",
+    mission="프로필 수정 폼은 이름만 바꾸는 것처럼 보입니다. 폼에 없는 `role` 항목을 함께 보내 관리자가 되어 보세요.",
+    hint="개발자 도구로 폼 안에 `<input name='role' value='admin'>`을 추가하고 저장해 보세요.",
+    answer="요청에 `role=admin` 추가",
+    summary="요청에 들어온 항목을 가리지 않고 통째로 저장하는 것이 문제입니다. 화면에 없는 항목도 사용자가 보내면 그대로 들어갑니다. 이를 mass assignment라고 합니다.",
+    vulnerable=Snippet(
+        file=MORE2,
+        code='''for field, value in request.form.items():
+    profile[field] = value''',
+        marks={
+            1: "**문제가 있는 곳입니다.** 들어온 모든 항목을 반복하며 저장합니다. `name`뿐 아니라 `role`이 와도 그대로 받습니다.",
+            2: "`role` 같은 민감한 항목까지 사용자가 정할 수 있게 됩니다.",
+        },
+    ),
+    flow=[
+        "정상 폼은 `name`만 보냅니다.",
+        "공격자가 요청에 `role=admin`을 덧붙입니다.",
+        "서버가 모든 항목을 저장하면서 `role`도 `admin`으로 바꿉니다.",
+        "일반 사용자가 관리자 권한을 얻습니다.",
+    ],
+    fixed=Snippet(
+        file=MORE2,
+        code='''if "name" in request.form:
+    profile["name"] = request.form["name"]''',
+        marks={
+            1: "바꿀 수 있는 항목(`name`)만 골라서 저장합니다.",
+            2: "`role` 같은 항목은 요청에서 받지 않습니다. 허용 목록(allow-list)을 정해 두는 방식입니다.",
+        },
+    ),
+)
+
+TOKEN = Lesson(
+    key="token",
+    title="추측 가능한 세션: 남의 로그인 훔치기",
+    level="중급",
+    mission="로그인하면 받는 세션 번호에 규칙이 있습니다. 다른 사람의 세션 번호를 알아내 그 사람으로 접속해 보세요.",
+    hint="세션 번호가 어떻게 만들어지는지 보세요. 1씩 커진다면, 내 번호의 앞뒤를 넣어 보면 됩니다.",
+    answer="세션 번호를 내 번호 ±1로 바꿔서 조회",
+    summary="세션 번호를 순서대로 만들면 다음 번호를 쉽게 추측할 수 있는 것이 문제입니다.",
+    vulnerable=Snippet(
+        file=MORE2,
+        code='''token_state["counter"] += 1
+token = str(token_state["counter"])
+token_state["sessions"][token] = username''',
+        marks={
+            1: "**문제가 시작되는 곳입니다.** 번호를 1씩 올려서 만듭니다. 내 번호가 `42`면 남의 번호는 `41`, `43`일 가능성이 큽니다.",
+            3: "그 번호만 맞으면 누구의 세션이든 꺼내 줍니다.",
+        },
+    ),
+    flow=[
+        "로그인해서 세션 번호 `42`를 받습니다.",
+        "번호를 `41`로 바꿔 조회합니다.",
+        "서버가 번호만 보고 다른 사용자의 세션을 내어 줍니다.",
+        "그 사람으로 로그인한 상태가 됩니다.",
+    ],
+    fixed=Snippet(
+        file=MORE2,
+        code='''token = secrets.token_urlsafe(32)
+token_state["sessions"][token] = username''',
+        marks={
+            1: "추측할 수 없는 긴 무작위 값으로 세션 번호를 만듭니다. 다음 번호를 알아낼 방법이 없습니다. 세션 쿠키에는 `HttpOnly`, `Secure`, `SameSite`도 함께 설정합니다.",
+        },
+    ),
+)
+
+UPLOAD = Lesson(
+    key="upload",
+    title="파일 업로드: 위험한 파일 올리기",
+    level="중급",
+    mission="프로필 사진 업로드는 이미지를 기대합니다. 스크립트가 든 `.html` 파일을 올려, 그 파일을 열었을 때 알림창이 뜨게 만드세요. (파일은 서버에 저장하지 않고 내용만 검사하는 연습입니다)",
+    hint="파일 이름 끝(확장자)만 검사하고 내용은 안 볼 수 있습니다. `.html` 파일에 `<script>`를 넣어 올려 보세요.",
+    answer="`<script>alert(1)</script>`가 든 `.html` 파일 업로드",
+    summary="올라온 파일의 종류를 제대로 확인하지 않고, 올린 그대로 다시 보여 주는 것이 문제입니다.",
+    vulnerable=Snippet(
+        file=MORE2,
+        code='''content = (head + rest).decode("utf-8", "replace")
+preview = Markup(content)''',
+        marks={
+            1: "올라온 파일을 내용 그대로 읽습니다.",
+            2: "**문제가 있는 곳입니다.** 그 내용을 이스케이프 없이 화면에 넣습니다. `.html` 안의 `<script>`가 실행됩니다. 파일을 서버에 저장하고 누구나 접근하게 두면, 다른 사람도 모두 공격받습니다.",
+        },
+    ),
+    flow=[
+        "`<script>alert(1)</script>`가 든 `evil.html`을 올립니다.",
+        "서버가 확장자나 내용을 제대로 검사하지 않고 받습니다.",
+        "미리보기에서 그 내용을 HTML로 출력합니다.",
+        "스크립트가 실행됩니다. 실제 서비스라면 그 파일을 여는 모든 사람이 피해를 봅니다.",
+    ],
+    fixed=Snippet(
+        file=MORE2,
+        code='''if not is_allowed_image(uploaded.filename, head):
+    return "이미지 파일만 올릴 수 있습니다."
+preview = f"이미지 미리보기: {escape(uploaded.filename)}"''',
+        marks={
+            1: "허용한 확장자인지, 파일 앞부분(매직 넘버)이 진짜 이미지인지 함께 확인합니다. 둘 중 하나만으로는 부족합니다.",
+            3: "내용을 HTML로 출력하지 않습니다. 실제 서비스에서는 올린 파일을 실행되지 않는 별도 위치에 두고, 이름도 서버가 새로 짓습니다.",
+        },
+    ),
+)
+
+CLICKJACK = Lesson(
+    key="clickjack",
+    title="클릭재킹: 보이지 않는 창에 가두기",
+    level="초급",
+    mission="공격 시연 페이지를 열어, 이 사이트가 다른 사이트의 투명한 창(iframe) 안에 갇힐 수 있는지 확인하세요.",
+    hint="아래 '클릭재킹 시연 열기'를 누르면, 취약한 페이지와 안전한 페이지를 각각 창 안에 넣어 봅니다.",
+    answer="시연 페이지에서 두 창을 비교",
+    summary="내 페이지가 다른 사이트의 창(iframe) 안에 들어가는 것을 막지 않는 것이 문제입니다. 공격자는 투명한 창으로 덮어, 사용자가 의도와 다른 버튼을 누르게 만듭니다.",
+    vulnerable=Snippet(
+        file=MORE2,
+        code='''response = make_response(render_template("clickjack.html", safe=False, lesson=lessons.CLICKJACK))
+return response''',
+        marks={
+            1: "**문제가 있는 곳입니다.** 이 응답에는 창에 들어가는 것을 막는 헤더가 없습니다. 어떤 사이트든 이 페이지를 자기 창(iframe) 안에 넣을 수 있습니다.",
+        },
+    ),
+    flow=[
+        "공격자가 자기 사이트에 이 페이지를 투명한 창으로 올립니다.",
+        "투명한 창 바로 아래에 '경품 받기' 같은 미끼 버튼을 둡니다.",
+        "사용자는 미끼를 누른다고 생각하지만, 실제로는 투명한 창 안의 버튼(예: 결제, 삭제)을 누릅니다.",
+    ],
+    fixed=Snippet(
+        file="lab/app.py",
+        code='''response.headers["Content-Security-Policy"] = (
+    "default-src 'none'; style-src 'self'; form-action 'self'; "
+    "base-uri 'none'; frame-ancestors 'none'"
+)
+response.headers["X-Frame-Options"] = "DENY"''',
+        marks={
+            3: "`frame-ancestors 'none'`(CSP)로 어떤 사이트의 창에도 들어가지 않게 합니다.",
+            5: "오래된 브라우저를 위해 `X-Frame-Options: DENY`도 함께 보냅니다. 이 사이트의 안전한 페이지에는 이미 두 헤더가 들어 있습니다.",
+        },
+    ),
+)
+
+LABS += [CMDINJ, SSRF, MASS, TOKEN, UPLOAD, CLICKJACK]
+
+MORE3 = "lab/more_labs3.py"
+
+BLIND = Lesson(
+    key="blind",
+    title="블라인드 SQL 인젝션: 참/거짓으로 알아내기",
+    level="고급",
+    mission="계정 확인 기능은 '있음'과 '없음'만 알려 줍니다. 이것만으로 admin 계정 비밀번호의 첫 글자를 알아내세요. (비밀번호는 대문자로 시작합니다)",
+    hint="`admin' AND substr(password,1,1)='S' --`를 넣어 '있음'이 나오면 첫 글자가 S입니다. 글자를 바꿔 가며 찾습니다.",
+    answer="`admin' AND substr(password,1,1)='S' --` → '있음'",
+    summary="데이터를 직접 보여 주지 않아도, 참일 때와 거짓일 때 응답이 다르면 한 글자씩 알아낼 수 있는 것이 문제입니다.",
+    vulnerable=Snippet(
+        file=MORE3,
+        code='''sql = f"SELECT 1 FROM users_plain WHERE username = '{username}'"
+exists = bool(query(sql))''',
+        marks={
+            1: "**문제가 시작되는 곳입니다.** 입력값을 SQL에 그대로 붙입니다. `admin' AND ... --`로 조건을 덧붙일 수 있습니다.",
+            2: "결과가 있으면 '있음', 없으면 '없음'만 보여 줍니다. 데이터를 직접 보여 주지 않아도 이 차이가 정보가 됩니다.",
+        },
+    ),
+    flow=[
+        "`admin' AND substr(password,1,1)='S' --`를 넣습니다.",
+        "조건이 참이면(첫 글자가 S) '있음', 거짓이면 '없음'이 나옵니다.",
+        "글자를 A, B, C... 로 바꿔 가며 '있음'이 나오는 글자를 찾습니다.",
+        "같은 방법으로 두 번째, 세 번째 글자까지 한 글자씩 비밀번호 전체를 알아냅니다. 프로그램을 쓰면 순식간입니다.",
+    ],
+    fixed=Snippet(
+        file=MORE3,
+        code='''sql = "SELECT 1 FROM users_plain WHERE username = ?"
+exists = bool(query(sql, (username,)))''',
+        marks={
+            1: "`?` 자리표시자로 입력값을 값으로만 전달합니다. 조건을 덧붙일 수 없어 '있음/없음'이 추측에 쓰이지 못합니다.",
+        },
+    ),
+)
+
+SSTI = Lesson(
+    key="ssti",
+    title="템플릿 인젝션(SSTI): 수식이 계산되다",
+    level="고급",
+    mission="인사말 미리보기에 `{{7*7}}`을 넣어, 화면에 `49`가 나오게 만드세요.",
+    hint="서버가 입력을 '글자'가 아니라 '템플릿'으로 처리하면 `{{7*7}}` 같은 식이 계산됩니다.",
+    answer="`{{7*7}}` → 49",
+    summary="사용자 입력을 템플릿 문법으로 해석하는 것이 문제입니다. 실제 서비스에서는 서버 파일이나 명령까지 읽힐 수 있어, 이 실습은 안전한 샌드박스에서만 계산되게 막아 두었습니다.",
+    vulnerable=Snippet(
+        file=MORE3,
+        code='''template = sandbox_env.from_string(greeting)
+rendered = template.render()''',
+        marks={
+            1: "**문제가 시작되는 곳입니다.** 사용자가 넣은 글자를 템플릿으로 만듭니다.",
+            2: "템플릿을 실행하면 `{{7*7}}` 같은 식이 계산됩니다. (여기서는 샌드박스라 위험한 기능은 막혀 있습니다.)",
+        },
+    ),
+    flow=[
+        "인사말에 `{{7*7}}`을 넣습니다.",
+        "서버가 이것을 템플릿으로 해석해 `49`로 계산합니다.",
+        "식이 계산된다는 것은, 막지 않으면 서버 설정이나 파일에 접근하는 코드도 실행될 수 있다는 뜻입니다.",
+    ],
+    fixed=Snippet(
+        file=MORE3,
+        code='''rendered = escape(greeting)''',
+        marks={
+            1: "입력을 템플릿이 아니라 글자로만 다룹니다. `{{7*7}}`은 계산되지 않고 그대로 보입니다. 꼭 템플릿이 필요하면 사용자 입력을 템플릿 '코드'가 아니라 '값'으로만 넘깁니다.",
+        },
+    ),
+)
+
+PRICE = Lesson(
+    key="price",
+    title="가격 조작: 숨은 값 바꾸기",
+    level="초급",
+    mission="주문 폼에는 가격이 숨은 값으로 들어 있습니다. 그 값을 바꿔 더 싸게 결제해 보세요.",
+    hint="개발자 도구로 `price` 숨은 입력의 값을 바꾸거나, 결제한 뒤 주소창의 `price=1200000`을 `price=1`로 바꿔 보세요.",
+    answer="요청의 `price`를 실제보다 작은 값으로 변경",
+    summary="가격처럼 바뀌면 안 되는 값을 사용자가 보낸 요청에서 그대로 믿는 것이 문제입니다.",
+    vulnerable=Snippet(
+        file=MORE3,
+        code='''price = to_int(request.values.get("price"), 0)
+total = price * quantity''',
+        marks={
+            1: "**문제가 있는 곳입니다.** 가격을 사용자가 보낸 값에서 읽습니다(`to_int`는 숫자로 바꿀 뿐입니다). 사용자는 이 값을 마음대로 바꿀 수 있습니다.",
+            2: "바뀐 가격으로 결제 금액을 계산합니다.",
+        },
+    ),
+    flow=[
+        "정상 폼은 상품의 진짜 가격을 숨은 값으로 보냅니다.",
+        "공격자가 그 값을 `1`로 바꿉니다.",
+        "서버가 바뀐 가격을 믿고 1원으로 계산합니다.",
+    ],
+    fixed=Snippet(
+        file=MORE3,
+        code='''price = PRICES[item]
+total = price * quantity''',
+        marks={
+            1: "가격은 요청이 아니라 서버가 가진 상품 정보에서 가져옵니다. 사용자는 상품과 수량만 정할 수 있습니다.",
+        },
+    ),
+)
+
+LABS += [BLIND, SSTI, PRICE]
+
+MORE4 = "lab/more_labs4.py"
+
+JWT = Lesson(
+    key="jwt",
+    title="JWT 검증 누락: 토큰 위조",
+    level="고급",
+    mission="로그인 토큰(JWT)의 내용만 바꿔서 관리자가 되어 보세요. 아래 '관리자 토큰 위조' 버튼을 쓰면 됩니다.",
+    hint="JWT는 '머리글.내용.서명' 세 부분입니다. 서버가 서명을 확인하지 않으면, 내용의 role만 admin으로 바꿔도 통합니다.",
+    answer="'관리자 토큰 위조' 버튼 누르기 (서명이 틀린 토큰)",
+    summary="토큰의 서명을 확인하지 않고 내용을 그대로 믿는 것이 문제입니다. 내용은 누구나 읽고 바꿀 수 있습니다.",
+    vulnerable=Snippet(
+        file=MORE4,
+        code='''payload = read_payload(token)
+role = payload.get("role", "user") if isinstance(payload, dict) else "user"
+if not safe and role == "admin" and not valid_signature(token):
+    missions.solve("jwt")''',
+        marks={
+            2: "**문제가 있는 곳입니다.** 서명을 확인하지 않고 토큰 내용에서 role을 읽습니다. 내용은 그냥 base64라 누구나 바꿀 수 있습니다.",
+        },
+    ),
+    flow=[
+        "서버가 준 토큰의 내용(role=user)을 base64로 풀어 봅니다.",
+        "role을 admin으로 바꾸고 다시 base64로 만듭니다. 서명은 맞출 수 없으니 아무 값이나 둡니다.",
+        "서버가 서명을 확인하지 않으므로 바뀐 role=admin을 그대로 믿습니다.",
+        "관리자 권한을 얻습니다.",
+    ],
+    fixed=Snippet(
+        file=MORE4,
+        code='''if safe and not valid_signature(token):
+    note = "토큰 서명이 올바르지 않습니다. 거부합니다."
+    role = "anonymous"''',
+        marks={
+            1: "토큰을 쓰기 전에 서명을 먼저 확인합니다. 내용을 바꾸면 서명이 맞지 않아 거부됩니다.",
+            2: "서명 비밀키는 서버만 알고 있어, 공격자는 올바른 서명을 만들 수 없습니다. `alg:none`(서명 없음)도 허용하지 않습니다.",
+        },
+    ),
+)
+
+XXE = Lesson(
+    key="xxe",
+    title="XXE: XML로 서버 파일 읽기",
+    level="고급",
+    mission="주소록(XML) 업로드 기능을 이용해, 서버의 비밀 파일 내용을 이름 자리에 나오게 만드세요. (실제 파일이 아닌 연습용 가상 파일입니다)",
+    hint="XML 맨 위에 외부 개체를 선언하고(`<!ENTITY xxe SYSTEM \"file:///app/secret/config.txt\">`), 이름 자리에 `&xxe;`를 씁니다. 예시 버튼을 쓰면 채워집니다.",
+    answer="`<!ENTITY xxe SYSTEM \"file:///app/secret/config.txt\">`와 `&xxe;` 사용",
+    summary="XML 파서가 외부 개체(`<!ENTITY ... SYSTEM ...>`)를 해석하도록 둔 것이 문제입니다. 공격자는 이것으로 서버의 파일을 읽습니다.",
+    vulnerable=Snippet(
+        file=MORE4,
+        code='''name, uri = entity.group(1), entity.group(2)
+xml = xml.replace(f"&{name};", XXE_FILES.get(uri, "(알 수 없는 주소)"))''',
+        marks={
+            1: "**문제가 있는 곳입니다.** 선언된 외부 개체의 주소(`file:///...`)를 읽어 들입니다.",
+            2: "그 내용을 `&xxe;` 자리에 넣습니다. 실제 파서라면 서버의 진짜 파일을 읽게 됩니다. (여기서는 가상 파일로 안전하게 흉내 냅니다.)",
+        },
+    ),
+    flow=[
+        "XML 위쪽에 `<!ENTITY xxe SYSTEM \"file:///app/secret/config.txt\">`를 선언합니다.",
+        "이름 자리에 `&xxe;`를 씁니다.",
+        "파서가 `&xxe;`를 그 파일의 내용으로 바꿉니다.",
+        "비밀 파일 내용이 화면에 이름처럼 나옵니다.",
+    ],
+    fixed=Snippet(
+        file=MORE4,
+        code='''def read_name_safely(xml: str) -> str:
+    """안전하게: 외부 개체를 전혀 해석하지 않고 <name>만 글자로 읽는다."""
+    name_tag = re.search(r"<name>(.*?)</name>", xml, re.S)''',
+        marks={
+            1: "외부 개체를 해석하지 않습니다. `&xxe;`는 글자로만 남습니다.",
+            3: "실제 서비스에서는 파서 설정에서 DTD와 외부 개체를 꺼야 합니다(예: 파이썬은 `defusedxml` 사용).",
+        },
+    ),
+)
+
+LABS += [JWT, XXE]

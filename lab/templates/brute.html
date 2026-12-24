@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% from "csrf.html" import csrf_field with context %}
+{% block title %}bob의 로그인{% endblock %}
+{% block content %}
+<h1>bob의 로그인</h1>
+{% include "mission.html" %}
+<form method="post">
+  {% if safe %}{{ csrf_field() }}{% endif %}
+  <button>자동 대입 시작</button>
+</form>
+{% if attempts %}
+<table>
+  <tr><th>시도</th><th>비밀번호</th><th>결과</th></tr>
+  {% for password, result in attempts %}<tr><td>{{ loop.index }}</td><td>{{ password }}</td><td>{{ result }}</td></tr>{% endfor %}
+</table>
+<p class="result">{% if attempts[-1][1] == "성공" %}{{ attempts|length }}번 만에 비밀번호를 찾았습니다.{% else %}비밀번호를 찾지 못했습니다. 5번 틀리면 {{ lock_seconds }}초 동안 잠깁니다.{% endif %}</p>
+{% endif %}
+{% include "lesson.html" %}
+{% endblock %}

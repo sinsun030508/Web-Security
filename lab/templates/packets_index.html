@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}패킷 분석{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('index') }}">← 처음으로</a></p>
+
+<div class="deep-hero">
+  <p class="kicker">네트워크</p>
+  <h1>사이트 안 패킷 분석</h1>
+  <p>Wireshark를 따로 열지 않고, 미리 만들어 둔 연습용 통신 기록을 목록·상세·필터로 살펴봅니다.
+     로그인(HTTP·HTTPS)·XSS·SQL 인젝션 네 가지 흐름을 담았습니다. 모두 가짜 데이터입니다.</p>
+</div>
+
+<div class="card-grid">
+  {% for name, title, desc in caps %}
+  <div class="card">
+    <h3>{{ title }}</h3>
+    <p>{{ desc }}</p>
+    <a class="tolab" href="{{ url_for('packets_view', name=name) }}">→ 패킷 열기</a>
+  </div>
+  {% endfor %}
+</div>
+
+<section>
+  <h2>더 깊이</h2>
+  <p class="lead">실제 Wireshark로 직접 캡처해 따라 하려면 <a href="{{ url_for('wireshark') }}">Wireshark 튜토리얼</a>을,
+     연습용 파일은 <a href="{{ url_for('sample_capture') }}">sample-login.pcap</a>을 보세요.</p>
+</section>
+</div>
+{% endblock %}
