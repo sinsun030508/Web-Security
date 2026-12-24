@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('deep_index') }}">← 공격 심화 목록</a></p>
+
+<div class="deep-hero">
+  <p class="kicker">공격 심화</p>
+  <h1>{{ title }}</h1>
+  <p>{{ summary }}</p>
+  <div class="deep-chips">
+    <span class="chip sev {{ 'mid' if severity == '중간' else '' }}">심각도 {{ severity }}</span>
+    <span class="chip owasp">OWASP {{ owasp }}</span>
+  </div>
+</div>
+
+<section>
+  <h2>한눈에 보기</h2>
+  <p class="lead">HTML 폼은 GET과 POST만 보낼 수 있어서, 일부 프레임워크는 <strong>_method 값으로 메서드를 바꿔</strong> 줍니다. 검사가 이를 모르면 구멍이 됩니다.</p>
+</section>
+
+<section>
+  <h2>어떻게 동작하나</h2>
+  <p>방화벽이나 앞단은 POST로 보고, 앱은 DELETE로 처리합니다.</p>
+  <code class="sqlbox">POST /notice  <span class="inj">_method=DELETE</span></code>
+</section>
+
+<section>
+  <h2>공격 유형</h2>
+  <div class="card-grid">
+    <div class="card"><h3>폼 값</h3><p><code>_method</code> 항목을 덧붙입니다.</p></div>
+    <div class="card"><h3>헤더</h3><p><code>X-HTTP-Method-Override</code>를 보냅니다. (이 연습장은 폼 값만 흉내 냅니다.)</p></div>
+    <div class="card"><h3>다른 메서드</h3><p>검사에 없는 PUT·PATCH를 시도합니다.</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>단계별로 따라가기</h2>
+  <ol class="flow">
+    <li><span class="fl-title">막힌 동작 찾기</span><br>DELETE가 거절되는지 본다.</li>
+    <li><span class="fl-title">재정의 시도</span><br>POST에 _method를 붙인다.</li>
+    <li><span class="fl-title">결과 확인</span><br>실제로 지워졌는지 본다.</li>
+  </ol>
+</section>
+
+<section>
+  <h2>실제로 생기는 피해</h2>
+  <div class="callout warn">
+    <p>· <strong>권한 우회</strong>: 일반 사용자가 삭제·수정</p>
+    <p>· <strong>방화벽 우회</strong>: 메서드 기준 규칙이 무력화</p>
+  </div>
+</section>
+
+<section>
+  <h2>막는 법</h2>
+  <p>실제로 실행할 동작을 정한 뒤 그 동작의 권한을 확인합니다.</p>
+  <div class="compare">
+    <div class="panel bad"><h3><span class="tag">취약</span></h3><pre>if request.method == "DELETE":
+    require_admin()</pre></div>
+    <div class="panel good"><h3><span class="tag">안전</span></h3><pre>action = effective_method(request)
+if action == "DELETE":
+    require_admin()
+run(action)</pre></div>
+  </div>
+  <ul class="checklist">
+    <li>권한 검사는 실행할 동작 기준으로</li>
+    <li>필요 없으면 메서드 재정의를 끈다</li>
+    <li>상태를 바꾸는 요청에는 CSRF 토큰도 확인한다</li>
+  </ul>
+</section>
+
+<section>
+  <h2>여기서 바로 넣어 보기</h2>
+  <p>_method 값을 바꿔 두 버전을 비교해 보세요.</p>
+  {% if demo %}{% include "_deep_demo.html" %}{% endif %}
+</section>
+
+<section>
+  <h2>직접 해 보기</h2>
+  <a class="lab-cta" href="/vulnerable/method">메서드 재정의 실습</a>
+  <a class="lab-cta ghost" href="{{ url_for('deep_topic', key='access') }}">접근 제어 심화 →</a>
+</section>
+</div>
+{% endblock %}

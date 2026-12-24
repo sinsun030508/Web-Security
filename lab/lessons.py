@@ -1510,3 +1510,65 @@ return min(len(head) + 1, len(text))''',
 )
 
 LABS += [XFF, REDOS]
+
+MORE14 = "lab/more_labs14.py"
+
+SSRFIP = Lesson(
+    key="ssrfip",
+    title="SSRF 우회: 같은 주소, 다른 표기",
+    level="고급",
+    mission="`127.0.0.1`과 `localhost`가 막힌 상태에서 서버 자신에게 접속시키세요.",
+    hint="IP 주소는 숫자 하나로도, 짧게도 적을 수 있습니다.",
+    answer="`127.1` 또는 `2130706433`",
+    summary="주소의 글자를 차단 목록과 비교하는 것이 문제입니다. 같은 주소를 적는 방법은 여러 가지입니다.",
+    vulnerable=Snippet(
+        file=MORE14,
+        code='''if host.lower() in BLOCKED_HOSTS:
+    return DENIED''',
+        marks={1: "**문제가 있는 곳입니다.** `127.1`은 목록에 없지만 같은 주소입니다."},
+    ),
+    flow=[
+        "서버가 주소를 받아 대신 접속하는 기능이 있습니다.",
+        "공격자가 `127.0.0.1`을 넣으면 막힙니다.",
+        "같은 주소를 다른 표기로 적습니다.",
+        "서버가 자기 자신의 관리자 화면을 가져옵니다.",
+    ],
+    fixed=Snippet(
+        file=MORE14,
+        code='''ip = resolve(host)
+if ip is None or not ipaddress.ip_address(ip).is_global:
+    return DENIED''',
+        marks={2: "실제 주소로 바꾼 뒤 판단합니다. 실제 서비스에서는 확인한 그 주소로 접속하고, 리다이렉트도 다시 검사합니다."},
+    ),
+)
+
+METHOD = Lesson(
+    key="method",
+    title="메서드 재정의: 막은 문 옆의 문",
+    level="중급",
+    mission="일반 사용자로 공지를 삭제하세요.",
+    hint="`DELETE`는 막혀 있습니다. 일부 프레임워크는 `_method` 값을 진짜 메서드 대신 씁니다.",
+    answer="메서드 `POST`, `_method`에 `DELETE`",
+    summary="권한을 확인하는 곳과 동작을 정하는 곳이 다른 값을 보는 것이 문제입니다.",
+    vulnerable=Snippet(
+        file=MORE14,
+        code='''if method == "DELETE":
+    return "일반 사용자는 삭제할 수 없습니다.", False
+if (override or method) == "DELETE":''',
+        marks={1: "진짜 메서드만 검사합니다.", 3: "**문제가 있는 곳입니다.** 실행할 때는 `_method`를 따릅니다."},
+    ),
+    flow=[
+        "공격자가 `DELETE` 요청을 보내면 막힙니다.",
+        "`POST`로 보내면서 `_method=DELETE`를 붙입니다.",
+        "검사는 `POST`라서 통과합니다.",
+        "앱은 삭제를 실행합니다.",
+    ],
+    fixed=Snippet(
+        file=MORE14,
+        code='''action = override or method
+if action == "DELETE":''',
+        marks={1: "실제로 할 동작을 한 번 정하고, 검사와 실행에 같은 값을 씁니다. 필요 없으면 재정의를 끕니다."},
+    ),
+)
+
+LABS += [SSRFIP, METHOD]

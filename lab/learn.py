@@ -32,7 +32,7 @@ GLOSSARY = [
 # (OWASP 2021 항목, 설명, 해당 실습 key 목록, 추가 링크(이름, 경로) 또는 None)
 OWASP = [
     ("A01 접근 제어 실패", "로그인·권한 확인이 제대로 안 되는 문제.",
-     ["order", "role", "files", "mass", "redirect", "email", "graphql", "zipslip"], None),
+     ["order", "role", "files", "mass", "redirect", "email", "graphql", "zipslip", "method"], None),
     ("A02 암호화 실패", "비밀번호 평문 저장, 서명 미검증, 통신 미암호화 등.",
      ["login", "jwt", "storage", "timing"], None),
     ("A03 인젝션", "SQL·명령어·HTML 등에 입력값이 명령으로 섞여 드는 문제.",
@@ -48,7 +48,7 @@ OWASP = [
     ("A09 로깅·모니터링 실패", "공격을 기록하거나 알아채지 못하는 문제.",
      ["logforge"], ("공격 탐지 로그 보기", "/logs")),
     ("A10 SSRF", "서버가 공격자가 준 주소로 대신 요청하는 문제.",
-     ["ssrf"], None),
+     ["ssrf", "ssrfip"], None),
 ]
 
 # 각 실습의 '대표' OWASP 항목(첫 페이지 꼬리표용). 한 실습이 여러 항목에 걸쳐도 하나만 고른다.
@@ -57,7 +57,7 @@ PRIMARY = {
     "union": "A03", "cmdinj": "A03", "upload": "A03", "blind": "A03", "ssti": "A03",
     "order": "A01", "role": "A01", "files": "A01", "mass": "A01", "redirect": "A01", "email": "A01",
     "brute": "A07", "token": "A07",
-    "jwt": "A02", "clickjack": "A05", "xxe": "A05", "price": "A04", "ssrf": "A10", "cors": "A05", "nosql": "A03", "hostreset": "A05", "crlf": "A03", "race": "A04", "deserialize": "A08", "fixation": "A07", "storage": "A02", "errors": "A05", "csvi": "A03", "logforge": "A09", "graphql": "A01", "hpp": "A04", "oauth": "A07", "xff": "A07", "redos": "A04", "timing": "A02", "zipslip": "A01", "takeover": "A05", "twofa": "A07", "cachetrick": "A05",
+    "jwt": "A02", "clickjack": "A05", "xxe": "A05", "price": "A04", "ssrf": "A10", "cors": "A05", "nosql": "A03", "hostreset": "A05", "crlf": "A03", "race": "A04", "deserialize": "A08", "fixation": "A07", "storage": "A02", "errors": "A05", "csvi": "A03", "logforge": "A09", "graphql": "A01", "hpp": "A04", "oauth": "A07", "xff": "A07", "redos": "A04", "ssrfip": "A10", "method": "A01", "timing": "A02", "zipslip": "A01", "takeover": "A05", "twofa": "A07", "cachetrick": "A05",
 }
 
 

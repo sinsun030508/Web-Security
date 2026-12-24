@@ -18,7 +18,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 from lab import (
     capture, deep, detect, learn, lessons, more_labs, more_labs2, more_labs3,
-    more_labs4, more_labs5, more_labs6, more_labs7, more_labs8, more_labs9, more_labs10, more_labs11, more_labs12, more_labs13, quiz, scan_page, tools,
+    more_labs4, more_labs5, more_labs6, more_labs7, more_labs8, more_labs9, more_labs10, more_labs11, more_labs12, more_labs13, more_labs14, quiz, scan_page, tools,
 )
 from lab.db import create_db
 from lab.missions import Missions
@@ -292,6 +292,7 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
     more_labs11.register(app, query, missions)
     more_labs12.register(app, query, missions)
     more_labs13.register(app, query, missions)
+    more_labs14.register(app, query, missions)
     scan_page.register(app)
     learn.register(app)
     detect.register(app)
