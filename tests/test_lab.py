@@ -1430,8 +1430,8 @@ def test_redos_lab(client):
     assert steps_unsafe("a" * 59 + "!") == MAX_STEPS and steps_unsafe("!" ) == 1
     assert steps_safe("a" * 24 + "!") == 25
     arg = {"text": "a" * 24 + "!"}
-    assert "한참 멈춥니다" in client.get("/vulnerable/redos", query_string=arg).text
-    assert "한참 멈춥니다" not in client.get("/safe/redos", query_string=arg).text.split('class="result">')[1].split("</p>")[0]
+    assert "점점 오래 멈춥니다" in client.get("/vulnerable/redos", query_string=arg).text
+    assert "점점 오래 멈춥니다" not in client.get("/safe/redos", query_string=arg).text.split('class="result">')[1].split("</p>")[0]
 
 
 @pytest.mark.parametrize("key,payload,bad,good", [
@@ -1442,3 +1442,12 @@ def test_deep_demo_batch13(client, key, payload, bad, good):
     r = client.post(f"/deep/{key}", data={"payload": payload, "csrf_token": _csrf(client)}).text
     assert bad in r.split("취약</span> 결과")[1].split("</pre>")[0]
     assert good in r.split("안전</span> 결과")[1].split("</pre>")[0]
+
+
+def test_batch13_review_fixes(client):
+    from lab.more_labs13 import steps_safe
+    assert steps_safe("!" + "a" * 24) == 1 and steps_safe("a" * 24 + "!") == 25 and steps_safe("aaa") == 3
+    long = client.get("/vulnerable/redos", query_string={"text": "a" * 70 + "!"}).text
+    assert "60자까지만" in long
+    big = client.get("/vulnerable/redos", query_string={"text": "a" * 40 + "!"}).text
+    assert "10억 번 이상" in big

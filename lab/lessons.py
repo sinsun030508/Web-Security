@@ -1466,7 +1466,7 @@ XFF = Lesson(
         code='''ip = forwarded_for.split(",")[0].strip() or CONNECTION_IP
 if FAILED.get(ip, 0) >= LIMIT:
     return ip, BLOCKED''',
-        marks={1: "**문제가 있는 곳입니다.** 헤더의 첫 값을 그대로 믿습니다."},
+        marks={1: "**문제가 있는 곳입니다.** 헤더의 첫 값을 그대로 믿습니다. 주소 형식조차 확인하지 않아 `abc`도 통과합니다."},
     ),
     flow=[
         "공격자가 몇 번 틀려 주소가 막힙니다.",
@@ -1503,9 +1503,9 @@ REDOS = Lesson(
     ],
     fixed=Snippet(
         file=MORE13,
-        code='''def steps_safe(text: str) -> int:
-    return len(text)''',
-        marks={1: "`^a+$`처럼 겹치지 않는 모양으로 바꾸면 글자 수만큼만 봅니다. 입력 길이 제한도 둡니다."},
+        code='''head = re.match(r"a*", text).group()
+return min(len(head) + 1, len(text))''',
+        marks={2: "`^a+$`처럼 겹치지 않는 모양은 글자를 한 번씩만 보고, 틀리면 바로 멈춥니다. 입력 길이 제한도 둡니다."},
     ),
 )
 

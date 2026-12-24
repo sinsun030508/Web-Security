@@ -32,7 +32,7 @@ from .more_labs8 import cell_safe, cell_unsafe, csv_text, log_line_safe, log_lin
 from .more_labs9 import open_page_safe, open_page_unsafe, visit_safe, visit_unsafe
 from .more_labs11 import extract_target_safe, extract_target_unsafe, transfer_safe, transfer_unsafe
 from .more_labs12 import authorize_safe, authorize_unsafe, check_pin_safe, check_pin_unsafe
-from .more_labs13 import attempt_safe, attempt_unsafe, steps_safe, steps_unsafe
+from .more_labs13 import MAX_TEXT, TOO_LONG, describe, attempt_safe, attempt_unsafe, steps_safe, steps_unsafe
 from .more_labs10 import NAME_RE, graphql_safe, graphql_unsafe, visit_event_safe, visit_event_unsafe
 from .more_labs4 import NOSQL_UNSUPPORTED, has_unsupported_operator, nosql_login_safe, nosql_login_unsafe, parse_login, allowlist_cors, browser_allows_read, is_origin, reflect_cors, make_token, read_name_safely, read_payload, resolve_xxe, valid_signature
 
@@ -534,9 +534,11 @@ def register(app, query):
                     "vuln": show(attempt_unsafe(value)), "safe": show(attempt_safe(value))}
 
         if key == "redos":
-            text = payload.strip()[:60]
+            text = payload.strip()
+            if len(text) > MAX_TEXT:
+                return {"code_label": "검사한 글", "code": text[:MAX_TEXT], "vuln": TOO_LONG, "safe": TOO_LONG}
             return {"code_label": "검사한 글", "code": text,
-                    "vuln": f"약 {steps_unsafe(text):,}번 확인", "safe": f"약 {steps_safe(text):,}번 확인"}
+                    "vuln": f"{describe(steps_unsafe(text))} 확인", "safe": f"{describe(steps_safe(text))} 확인"}
 
         return None
 

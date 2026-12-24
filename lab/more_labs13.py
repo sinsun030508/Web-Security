@@ -14,6 +14,8 @@ FAILED = {CONNECTION_IP: 3}  # 이미 3번 틀렸다
 LIMIT = 3
 BLOCKED = "시도 횟수를 넘어 막혔습니다."
 MAX_STEPS = 10**9
+MAX_TEXT = 60
+TOO_LONG = f"{MAX_TEXT}자까지만 됩니다."
 SLOW_STEPS = 10**6
 
 
@@ -42,8 +44,15 @@ def steps_unsafe(text: str) -> int:
 
 
 def steps_safe(text: str) -> int:
-    """`^a+$`는 글자를 한 번씩만 본다."""
-    return len(text)
+    """`^a+$`는 글자를 한 번씩만 보고, 맞지 않는 글자에서 바로 멈춘다."""
+    head = re.match(r"a*", text).group()
+    return min(len(head) + 1, len(text))
+
+
+def describe(steps: int) -> str:
+    if steps >= MAX_STEPS:
+        return "10억 번 이상"
+    return f"약 {steps:,}번"
 
 
 def register(app, query, missions):
@@ -56,13 +65,15 @@ def register(app, query, missions):
                                lesson=lessons.XFF)
 
     def redos(safe):
-        text = request.args.get("text", "").strip()[:60]
+        text = request.args.get("text", "").strip()
         result = None
-        if text:
+        if len(text) > MAX_TEXT:  # 잘라 내면 끝 글자가 사라지므로 거절한다
+            text, result = text[:MAX_TEXT], TOO_LONG
+        elif text:
             steps = (steps_safe if safe else steps_unsafe)(text)
-            result = f"정규식이 약 {steps:,}번 확인합니다."
+            result = f"정규식이 {describe(steps)} 확인합니다."
             if steps >= SLOW_STEPS:
-                result += " 서버가 한참 멈춥니다."
+                result += " a가 하나 늘 때마다 걸리는 시간이 두 배가 되어, 서버가 점점 오래 멈춥니다."
                 if not safe:
                     missions.solve("redos")
         return render_template("redos.html", safe=safe, text=text, result=result,
