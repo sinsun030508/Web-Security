@@ -21,7 +21,7 @@
 
 <section>
   <h2>어떻게 동작하나</h2>
-  <p>아래는 모두 서버 자신을 가리킬 수 있는 표기입니다.</p>
+  <p>아래는 모두 서버 자신을 가리킬 수 있는 표기입니다. 통하는 표기는 운영체제와 프로그램마다 다릅니다. 예를 들어 윈도우의 파이썬은 <code>127.1</code>을 거절하지만 curl은 접속합니다. 리눅스에서는 <code>0.0.0.0</code>도 흔히 쓰입니다.</p>
   <code class="sqlbox">127.0.0.1 = <span class="inj">127.1</span> = <span class="inj">2130706433</span> = <span class="inj">0x7f000001</span></code>
 </section>
 
@@ -58,7 +58,7 @@
     <div class="panel bad"><h3><span class="tag">취약</span></h3><pre>if host in ["127.0.0.1", "localhost"]:
     reject()</pre></div>
     <div class="panel good"><h3><span class="tag">안전</span></h3><pre>ip = resolve(host)
-if not ip_address(ip).is_global:
+if not ip_address(ip).is_global or ip_address(ip).is_multicast:
     reject()
 connect(ip)</pre></div>
   </div>

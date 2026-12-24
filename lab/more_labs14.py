@@ -32,7 +32,10 @@ def resolve(host: str):
 
 
 def describe_target(ip: str) -> str:
-    if ipaddress.ip_address(ip).is_loopback:
+    address = ipaddress.ip_address(ip)
+    if address.is_unspecified:
+        return f"{ip}: 리눅스에서는 보통 서버 자신으로 연결되어, 관리자 화면을 가져왔습니다(흉내)."
+    if address.is_loopback:
         return f"{ip}(서버 자신)의 관리자 화면을 가져왔습니다(흉내)."
     return f"{ip}에 접속합니다(흉내)."
 
@@ -48,7 +51,8 @@ def fetch_unsafe(host: str) -> str:
 def fetch_safe(host: str) -> str:
     """안전하게: 실제 주소로 바꾼 뒤, 공개된 주소일 때만 허용한다."""
     ip = resolve(host)
-    if ip is None or not ipaddress.ip_address(ip).is_global:
+    address = ipaddress.ip_address(ip) if ip else None
+    if address is None or not address.is_global or address.is_multicast:
         return DENIED
     return describe_target(ip)
 
@@ -57,14 +61,15 @@ def handle_unsafe(method: str, override: str):
     """일부러 취약하게: 앞에서는 진짜 메서드만 막고, 뒤에서는 `_method` 값을 따른다. (결과, 삭제됨)."""
     if method == "DELETE":
         return "일반 사용자는 삭제할 수 없습니다.", False
-    if (override or method) == "DELETE":
+    action = override if method == "POST" and override else method  # POST일 때만 바꾼다
+    if action == "DELETE":
         return "공지를 삭제했습니다(흉내).", True
     return "공지를 보여 줍니다.", False
 
 
 def handle_safe(method: str, override: str):
     """안전하게: 실제로 할 동작을 먼저 정하고, 그 동작의 권한을 확인한다."""
-    action = override or method
+    action = override if method == "POST" and override else method
     if action == "DELETE":
         return "일반 사용자는 삭제할 수 없습니다.", False
     return "공지를 보여 줍니다.", False
@@ -76,7 +81,7 @@ def register(app, query, missions):
         result = None
         if host:
             result = (fetch_safe if safe else fetch_unsafe)(host)
-            if not safe and "서버 자신" in result:
+            if not safe and "서버 자신" in result:  # 0.0.0.0 우회도 포함
                 missions.solve("ssrfip")
         return render_template("ssrfip.html", safe=safe, host=host, result=result,
                                lesson=lessons.SSRFIP)

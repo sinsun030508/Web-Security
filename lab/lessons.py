@@ -1520,7 +1520,7 @@ SSRFIP = Lesson(
     mission="`127.0.0.1`과 `localhost`가 막힌 상태에서 서버 자신에게 접속시키세요.",
     hint="IP 주소는 숫자 하나로도, 짧게도 적을 수 있습니다.",
     answer="`127.1` 또는 `2130706433`",
-    summary="주소의 글자를 차단 목록과 비교하는 것이 문제입니다. 같은 주소를 적는 방법은 여러 가지입니다.",
+    summary="주소의 글자를 차단 목록과 비교하는 것이 문제입니다. 같은 주소를 적는 방법은 여러 가지입니다. 통하는 표기는 운영체제와 프로그램마다 다릅니다(예: 윈도우의 파이썬은 `127.1`을 거절하지만 curl은 접속합니다).",
     vulnerable=Snippet(
         file=MORE14,
         code='''if host.lower() in BLOCKED_HOSTS:
@@ -1536,9 +1536,10 @@ SSRFIP = Lesson(
     fixed=Snippet(
         file=MORE14,
         code='''ip = resolve(host)
-if ip is None or not ipaddress.ip_address(ip).is_global:
+address = ipaddress.ip_address(ip) if ip else None
+if address is None or not address.is_global or address.is_multicast:
     return DENIED''',
-        marks={2: "실제 주소로 바꾼 뒤 판단합니다. 실제 서비스에서는 확인한 그 주소로 접속하고, 리다이렉트도 다시 검사합니다."},
+        marks={3: "실제 주소로 바꾼 뒤 판단하고, 멀티캐스트도 막습니다. 실제 서비스에서는 확인한 그 주소로 접속하고, 리다이렉트도 다시 검사합니다."},
     ),
 )
 
@@ -1554,7 +1555,7 @@ METHOD = Lesson(
         file=MORE14,
         code='''if method == "DELETE":
     return "일반 사용자는 삭제할 수 없습니다.", False
-if (override or method) == "DELETE":''',
+action = override if method == "POST" and override else method  # POST일 때만 바꾼다''',
         marks={1: "진짜 메서드만 검사합니다.", 3: "**문제가 있는 곳입니다.** 실행할 때는 `_method`를 따릅니다."},
     ),
     flow=[
@@ -1565,7 +1566,7 @@ if (override or method) == "DELETE":''',
     ],
     fixed=Snippet(
         file=MORE14,
-        code='''action = override or method
+        code='''action = override if method == "POST" and override else method
 if action == "DELETE":''',
         marks={1: "실제로 할 동작을 한 번 정하고, 검사와 실행에 같은 값을 씁니다. 필요 없으면 재정의를 끕니다."},
     ),

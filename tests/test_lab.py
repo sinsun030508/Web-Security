@@ -1483,3 +1483,12 @@ def test_deep_demo_batch14(client, key, payload, bad, good):
     r = client.post(f"/deep/{key}", data={"payload": payload, "csrf_token": _csrf(client)}).text
     assert bad in r.split("취약</span> 결과")[1].split("</pre>")[0]
     assert good in r.split("안전</span> 결과")[1].split("</pre>")[0]
+
+
+def test_batch14_review_fixes(client):
+    from lab.more_labs14 import DENIED, fetch_safe, fetch_unsafe
+    for bad in ("224.0.0.1", "239.255.255.250"):
+        assert fetch_safe(bad) == DENIED, bad
+    assert "서버 자신" in fetch_unsafe("0") and fetch_safe("0.0.0.0") == DENIED
+    arg = {"method": "GET", "_method": "DELETE"}
+    assert '<p class="result">공지를 보여' in client.get("/vulnerable/method", query_string=arg).text
