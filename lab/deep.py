@@ -16,7 +16,7 @@ from werkzeug.security import check_password_hash
 from .more_labs import CURRENT_USER, is_internal_path
 from .more_labs2 import (fake_ping, fake_shell, fetch_internal, is_public_http_url,
                          is_valid_host)
-from .more_labs import PUBLIC_DIR, VIRTUAL_FILES
+from .more_labs import BOB_PASSWORD, MAX_FAILURES, PUBLIC_DIR, VIRTUAL_FILES
 from .more_labs3 import PRICES, SSTI_BLOCKED_MSG, sandbox_env, ssti_too_heavy, to_int
 from .more_labs4 import make_token, read_name_safely, read_payload, resolve_xxe, valid_signature
 
@@ -48,6 +48,8 @@ TOPICS = {
               "높음", "A04", "deep_price.html"),
     "xxe": ("XXE 심화", "XML의 외부 개체를 해석하게 둬 서버 파일이 읽히는 공격.",
             "높음", "A05", "deep_xxe.html"),
+    "brute": ("비밀번호 대입 심화", "흔한 비밀번호를 차례로 넣어 보는 공격과 시도 제한.",
+              "높음", "A07", "deep_brute.html"),
 }
 
 # 인라인 데모가 있는 편과, 입력칸 안내 문구.
@@ -76,6 +78,9 @@ DEMO_META = {
     "xxe": {"label": "보낼 XML (한 줄)", "placeholder": "<contact><name>bob</name></contact>",
             "example": '<!DOCTYPE c [<!ENTITY x SYSTEM "file:///app/secret/config.txt">]><contact><name>&x;</name></contact>',
             "lab": "xxe", "lab_title": "XXE 실습"},
+    "brute": {"label": "bob에게 차례로 시도할 비밀번호 (쉼표로 구분, 최대 20개)", "placeholder": "123456, password, sunshine",
+              "example": "123456, password, qwerty, 111111, abc123, letmein, sunshine", "lab": "brute",
+              "lab_title": "비밀번호 대입 실습"},
 }
 
 
@@ -221,6 +226,27 @@ def register(app, query):
             return {"code_label": "서버가 받은 XML", "code": payload,
                     "vuln": f"이름: {resolve_xxe(payload) or '(이름이 비었거나 <name> 태그가 없음)'}",
                     "safe": f"이름: {read_name_safely(payload) or '(이름이 비었거나 <name> 태그가 없음)'}  (외부 개체를 해석하지 않음)"}
+
+        if key == "brute":
+            # 상태를 저장하지 않고 '한 번에 몇 개 시도'를 계산만 한다.
+            guesses = [g.strip() for g in payload.split(",") if g.strip()][:20]
+            if not guesses:
+                return {"empty": True}
+            vuln_log, safe_log = [], []
+            for i, guess in enumerate(guesses, 1):
+                ok = guess == BOB_PASSWORD
+                vuln_log.append(f"{i}. {guess} → {'성공' if ok else '실패'}")
+                if ok:
+                    break
+            for i, guess in enumerate(guesses, 1):
+                if i > MAX_FAILURES:
+                    safe_log.append(f"{i}. {guess} → 잠김 (확인하지 않음)")
+                    continue
+                ok = guess == BOB_PASSWORD
+                safe_log.append(f"{i}. {guess} → {'성공' if ok else '실패'}")
+                if ok:
+                    break
+            return {"code_label": None, "code": None, "vuln": "\n".join(vuln_log), "safe": "\n".join(safe_log)}
 
         return None
 
