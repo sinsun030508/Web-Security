@@ -100,9 +100,14 @@ def allowlist_cors(origin: str) -> dict:
     return headers
 
 
+def is_origin(value: str) -> bool:
+    """브라우저가 보내는 Origin 모양(http/https 주소 또는 null)인지 확인한다."""
+    return value == "null" or re.fullmatch(r"https?://[^\s/*]+", value) is not None
+
+
 def browser_allows_read(origin: str, headers: dict) -> bool:
     """브라우저 규칙 흉내: 허용 헤더의 Origin이 요청한 곳과 같아야 응답을 읽을 수 있다."""
-    return bool(origin) and headers.get("Access-Control-Allow-Origin") == origin
+    return is_origin(origin) and headers.get("Access-Control-Allow-Origin") == origin
 
 
 def register(app, query, missions):
@@ -135,15 +140,17 @@ def register(app, query, missions):
 
     def cors_lab(safe):
         origin = request.args.get("origin", "")[:200].strip()
-        headers = readable = None
-        if origin:
+        headers = readable = invalid = None
+        if origin and not is_origin(origin):
+            invalid = True
+        elif origin:
             headers = allowlist_cors(origin) if safe else reflect_cors(origin)
             readable = browser_allows_read(origin, headers)
             if (not safe and readable and origin not in CORS_ALLOWED
                     and origin.startswith(("https://", "http://"))):
                 missions.solve("cors")
         return render_template("cors.html", safe=safe, origin=origin, headers=headers,
-                               readable=readable, secret=CORS_SECRET, lesson=lessons.CORS)
+                               readable=readable, invalid=invalid, secret=CORS_SECRET, lesson=lessons.CORS)
 
     app.add_url_rule("/vulnerable/cors", "vulnerable_cors", lambda: cors_lab(False))
     app.add_url_rule("/safe/cors", "safe_cors", lambda: cors_lab(True))

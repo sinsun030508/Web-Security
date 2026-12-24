@@ -10,6 +10,7 @@
   <label>요청을 보낸 곳(Origin) <input name="origin" value="{{ origin }}" placeholder="https://evil.example" autocomplete="off"></label>
   <button>요청 보내기</button>
 </form>
+{% if invalid %}<p class="result">Origin 형식이 아닙니다. <code>https://evil.example</code>처럼 입력하세요.</p>{% endif %}
 {% if headers is not none %}
 <h2>서버가 돌려준 헤더</h2>
 <pre>{% for name, value in headers.items() %}{{ name }}: {{ value }}

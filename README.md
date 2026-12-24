@@ -47,6 +47,7 @@ macOS와 Linux에서는 `py` 대신 `python3`, `.venv\Scripts\python` 대신 `.v
 | 가격 조작 | 초급 | 숨은 `price` 값을 작게 변경 |
 | JWT 검증 누락 | 고급 | role을 admin으로 바꾼 토큰 위조 |
 | XXE(XML 외부 개체) | 고급 | `<!ENTITY xxe SYSTEM "file:///...">` |
+| CORS 설정 실수 | 중급 | Origin을 `https://evil.example`로 |
 
 - **취약점 점검:** 첫 페이지의 "취약점 점검"에서 사이트 주소를 넣으면 반사형 XSS, SQL 인젝션 흔적, 빠진 보안 헤더(CSP·X-Frame-Options·Referrer-Policy·Permissions-Policy 등), 쿠키 설정(HttpOnly·SameSite), 오픈 리다이렉트, CSRF 토큰 유무를 검사하고 고치는 방법을 보여 줍니다. "전체 점검"으로 모든 실습 페이지를 한 번에 검사하고, 결과를 텍스트 보고서로 내려받을 수 있습니다. 내 컴퓨터(127.0.0.1)의 주소만 검사합니다.
 - **학습 자료:** HTTP 기초(요청·응답 구조, 메서드, 상태 코드, 주요 헤더, 쿠키·세션을 각 실습과 연결), 용어 사전, OWASP Top 10(2021)과 실습 연결, 공격 치트시트, 방어 치트시트 페이지가 있습니다.

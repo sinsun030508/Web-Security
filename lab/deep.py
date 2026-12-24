@@ -20,7 +20,7 @@ from .more_labs2 import (fake_ping, fake_shell, fetch_internal, is_public_http_u
                          is_valid_host)
 from .more_labs import BOB_PASSWORD, MAX_FAILURES, PUBLIC_DIR, VIRTUAL_FILES
 from .more_labs3 import PRICES, SSTI_BLOCKED_MSG, sandbox_env, ssti_too_heavy, to_int
-from .more_labs4 import allowlist_cors, browser_allows_read, reflect_cors, make_token, read_name_safely, read_payload, resolve_xxe, valid_signature
+from .more_labs4 import allowlist_cors, browser_allows_read, is_origin, reflect_cors, make_token, read_name_safely, read_payload, resolve_xxe, valid_signature
 
 # key -> (제목, 한 줄 설명, 심각도, OWASP, 템플릿). 첫 페이지 카드와 /deep 목록에 쓰인다.
 TOPICS = {
@@ -298,6 +298,9 @@ def register(app, query):
 
         if key == "cors":
             origin = payload.strip()
+            if not is_origin(origin):
+                msg = "Origin 형식이 아닙니다. https://evil.example처럼 입력하세요."
+                return {"code_label": None, "code": None, "vuln": msg, "safe": msg}
             def show(headers):
                 lines = [f"{k}: {v}" for k, v in headers.items()] or ["(허용 헤더 없음)"]
                 lines.append("→ 응답을 읽을 수 있음" if browser_allows_read(origin, headers) else "→ 브라우저가 막음")

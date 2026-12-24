@@ -1071,3 +1071,9 @@ def test_deep_demo_cors(client):
     r = client.post("/deep/cors", data={"payload": "https://evil.example", "csrf_token": _csrf(client)}).text
     assert "응답을 읽을 수 있음" in r.split("취약</span> 결과")[1].split("</pre>")[0]
     assert "브라우저가 막음" in r.split("안전</span> 결과")[1].split("</pre>")[0]
+
+
+@pytest.mark.parametrize("value", ["*", "evil.example", "https://evil.example/path"])
+def test_cors_rejects_non_origin_values(client, value):
+    text = client.get("/vulnerable/cors", query_string={"origin": value}).text
+    assert "Origin 형식이 아닙니다" in text and "practice-only" not in text

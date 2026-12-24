@@ -899,13 +899,14 @@ headers["Access-Control-Allow-Credentials"] = "true"''',
         "공격자 사이트의 코드가 쇼핑몰 API를 쿠키와 함께 요청합니다.",
         "서버가 공격자 Origin을 그대로 허용합니다.",
         "브라우저가 응답을 공격자 코드에 넘겨, 개인정보가 빠져나갑니다.",
+        "실제로는 세션 쿠키가 `SameSite=None`이거나 공격 페이지가 같은 사이트의 하위 도메인일 때 주로 성립합니다. 다른 경우에는 브라우저가 쿠키를 싣지 않을 수 있습니다.",
     ],
     fixed=Snippet(
         file=MORE4,
         code='''if origin in CORS_ALLOWED:
     headers["Access-Control-Allow-Origin"] = origin''',
         marks={
-            1: "미리 정한 목록과 **정확히 일치**할 때만 허용합니다. 앞부분·뒷부분 일치 검사는 `shop.example.evil.example` 같은 주소에 뚫립니다.",
+            1: "미리 정한 목록과 **정확히 일치**할 때만 허용합니다. 앞부분만 검사하면 `shop.example.evil.example`, 뒷부분만 검사하면 `evilshop.example` 같은 주소에 뚫립니다.",
         },
     ),
 )
