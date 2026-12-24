@@ -1176,3 +1176,11 @@ def test_deserialize_notices_and_solve_rule(client):
     assert ran_command(load_unsafe({"__type__": "Command", "cmd": "whoami"}))
     r = client.get("/vulnerable/deserialize", query_string={"data": "a" * 600}).text
     assert "너무 깁니다" in r
+
+
+def test_deep_index_groups_by_owasp(client):
+    from lab.deep import TOPICS
+    page = client.get("/deep").text
+    for code in {meta[3] for meta in TOPICS.values()}:
+        assert f'href="#{code}"' in page and f'id="{code}"' in page
+    assert page.count('class="card"') == len(TOPICS)

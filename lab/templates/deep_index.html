@@ -11,8 +11,16 @@
      동작 원리, 공격 유형, 단계별 예시, 실제 피해, 막는 법을 한 페이지에 정리했습니다.</p>
 </div>
 
+<nav class="jump" aria-label="분류 바로가기">
+  {% for code, name, items in groups %}<a href="#{{ code }}">{{ code }} ({{ items|length }})</a>{% endfor %}
+</nav>
+<p class="card-note">모두 {{ total }}편</p>
+
+{% for code, name, items in groups %}
+<section id="{{ code }}">
+<h2>{{ name }}</h2>
 <div class="card-grid">
-  {% for key, title, summary, severity, owasp, _tpl in topics %}
+  {% for key, title, summary, severity, owasp, _tpl in items %}
   <div class="card">
     <h3>{{ title }}</h3>
     <p>{{ summary }}</p>
@@ -21,5 +29,7 @@
   </div>
   {% endfor %}
 </div>
+</section>
+{% endfor %}
 </div>
 {% endblock %}

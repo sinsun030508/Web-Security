@@ -15,6 +15,7 @@ from flask import abort, render_template, request
 from markupsafe import escape
 from werkzeug.security import check_password_hash
 
+from . import learn
 from .more_labs import CURRENT_USER, is_internal_path
 from .more_labs2 import (fake_ping, fake_shell, fetch_internal, is_public_http_url,
                          is_valid_host)
@@ -385,8 +386,13 @@ def register(app, query):
 
     @app.get("/deep")
     def deep_index():
-        topics = [(key, *meta) for key, meta in TOPICS.items()]
-        return render_template("deep_index.html", topics=topics)
+        # OWASP 항목 순서로 묶어, 편이 많아져도 찾기 쉽게 한다.
+        names = {name.split()[0]: name for name, *_ in learn.OWASP}
+        groups = {}
+        for key, meta in TOPICS.items():
+            groups.setdefault(meta[3], []).append((key, *meta))
+        return render_template("deep_index.html", total=len(TOPICS),
+                               groups=[(code, names.get(code, code), groups[code]) for code in sorted(groups)])
 
     @app.route("/deep/<key>", methods=["GET", "POST"])
     def deep_topic(key):
