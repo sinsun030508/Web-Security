@@ -912,3 +912,37 @@ headers["Access-Control-Allow-Credentials"] = "true"''',
 )
 
 LABS += [CORS]
+
+NOSQL = Lesson(
+    key="nosql",
+    title="NoSQL 인젝션: 연산자로 로그인 뚫기",
+    level="중급",
+    mission="비밀번호를 모른 채로 `admin`으로 로그인해 보세요.",
+    hint="비밀번호 자리에 글자 대신 객체를 넣어 보세요. `$ne`는 '같지 않다'는 뜻입니다.",
+    answer="`{\"id\": \"admin\", \"pw\": {\"$ne\": \"\"}}`",
+    summary="받은 값이 글자인지 확인하지 않고 검색 조건에 그대로 넣는 것이 문제입니다. 객체를 보내면 값이 아니라 '조건'으로 해석됩니다.",
+    vulnerable=Snippet(
+        file=MORE4,
+        code='''if nosql_match(user["id"], data.get("id")) and nosql_match(user["pw"], data.get("pw")):
+    return user["id"]''',
+        marks={
+            1: "**문제가 있는 곳입니다.** 입력의 타입을 확인하지 않아, `{\"$ne\": \"\"}`가 '빈 값이 아니면 통과'라는 조건이 됩니다.",
+        },
+    ),
+    flow=[
+        "로그인 요청이 JSON으로 전송됩니다.",
+        "공격자가 `pw`에 문자열 대신 `{\"$ne\": \"\"}` 객체를 보냅니다.",
+        "데이터베이스가 '비밀번호가 빈 값이 아닌 사용자'를 찾습니다.",
+        "비밀번호를 모른 채 admin으로 로그인됩니다.",
+    ],
+    fixed=Snippet(
+        file=MORE4,
+        code='''if not isinstance(data.get("id"), str) or not isinstance(data.get("pw"), str):
+    return None''',
+        marks={
+            1: "값이 문자열이 아니면 거부합니다. 실제 서비스에서는 비밀번호를 해시로 저장해, 조건 검색이 아니라 해시 비교로 확인합니다.",
+        },
+    ),
+)
+
+LABS += [NOSQL]

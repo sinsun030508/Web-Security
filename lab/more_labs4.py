@@ -110,6 +110,45 @@ def browser_allows_read(origin: str, headers: dict) -> bool:
     return is_origin(origin) and headers.get("Access-Control-Allow-Origin") == origin
 
 
+# 연습용 문서 DB(실제 MongoDB는 쓰지 않고 조건 비교만 흉내 낸다).
+NOSQL_USERS = [{"id": "admin", "pw": "S3cure-practice"}, {"id": "bob", "pw": "sunshine"}]
+NOSQL_EXAMPLE = '{"id": "admin", "pw": {"$ne": ""}}'
+
+
+def nosql_match(value, condition) -> bool:
+    """값이 조건에 맞는지 본다. 조건이 객체면 $ne, $gt 연산자로 해석한다."""
+    if isinstance(condition, dict):
+        if not condition or any(op not in ("$ne", "$gt") or not isinstance(arg, str)
+                                for op, arg in condition.items()):
+            return False
+        return all(value != arg if op == "$ne" else value > arg for op, arg in condition.items())
+    return value == condition
+
+
+def parse_login(body: str):
+    """JSON 객체가 아니면 None."""
+    try:
+        data = json.loads(body)
+    except (ValueError, RecursionError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def nosql_login_unsafe(data: dict):
+    """일부러 취약하게: 입력의 타입을 확인하지 않고 그대로 검색 조건으로 쓴다."""
+    for user in NOSQL_USERS:
+        if nosql_match(user["id"], data.get("id")) and nosql_match(user["pw"], data.get("pw")):
+            return user["id"]
+    return None
+
+
+def nosql_login_safe(data: dict):
+    """안전하게: 아이디와 비밀번호가 문자열일 때만 비교한다."""
+    if not isinstance(data.get("id"), str) or not isinstance(data.get("pw"), str):
+        return None
+    return nosql_login_unsafe(data)
+
+
 def register(app, query, missions):
     # ---- JWT 검증 누락 ----
 
@@ -154,6 +193,28 @@ def register(app, query, missions):
 
     app.add_url_rule("/vulnerable/cors", "vulnerable_cors", lambda: cors_lab(False))
     app.add_url_rule("/safe/cors", "safe_cors", lambda: cors_lab(True))
+
+    # ---- NoSQL 인젝션 ----
+
+    def nosql_lab(safe):
+        body = request.form.get("body", "")[:500]
+        result = None
+        if body and request.method == "POST":
+            data = parse_login(body)
+            if data is None:
+                result = "JSON 객체 형식이 아닙니다."
+            else:
+                user = (nosql_login_safe if safe else nosql_login_unsafe)(data)
+                result = f"로그인 성공: {user}" if user else "로그인 실패"
+                # 비밀번호를 몰라도(연산자로) admin이 되면 해결
+                if not safe and user == "admin" and isinstance(data.get("pw"), dict):
+                    missions.solve("nosql")
+        return render_template("nosql.html", safe=safe, body=body, result=result,
+                               example=NOSQL_EXAMPLE, lesson=lessons.NOSQL)
+
+    app.add_url_rule("/vulnerable/nosql", "vulnerable_nosql", lambda: nosql_lab(False),
+                     methods=["GET", "POST"])
+    app.add_url_rule("/safe/nosql", "safe_nosql", lambda: nosql_lab(True), methods=["GET", "POST"])
 
     # ---- XXE ----
 

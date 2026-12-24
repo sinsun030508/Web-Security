@@ -635,7 +635,7 @@ def test_scanner_notes_post_limitation(live_server):
 def test_deep_index_and_topics(client):
     idx = client.get("/deep").text
     assert "공격 심화" in idx
-    for key in ("sqli", "xss", "csrf", "access", "jwt", "ssrf", "cmdi", "upload", "redirect", "ssti", "traversal", "price", "xxe", "brute", "mass", "token", "blind", "clickjack", "cors"):
+    for key in ("sqli", "xss", "csrf", "access", "jwt", "ssrf", "cmdi", "upload", "redirect", "ssti", "traversal", "price", "xxe", "brute", "mass", "token", "blind", "clickjack", "cors", "nosql"):
         assert f"/deep/{key}" in idx
     for key, word in [("sqli", "자리표시자"), ("xss", "이스케이프"),
                       ("csrf", "CSRF 토큰"), ("access", "소유자"), ("jwt", "서명"),
@@ -1017,7 +1017,7 @@ def test_deep_demo_blind(client):
     r = client.post("/deep/blind", data={"payload": "admin' AND substr(password,1,1)='S' --", "csrf_token": tok}).text
     assert "있음" in r.split("취약</span> 결과")[1].split("</pre>")[0]
     assert "없음" in r.split("안전</span> 결과")[1].split("</pre>")[0]
-    for name in ("blind", "clickjack", "cors"):
+    for name in ("blind", "clickjack", "cors", "nosql"):
         assert client.get(f"/deep/{name}").status_code == 200
 
 
@@ -1077,3 +1077,23 @@ def test_deep_demo_cors(client):
 def test_cors_rejects_non_origin_values(client, value):
     text = client.get("/vulnerable/cors", query_string={"origin": value}).text
     assert "Origin 형식이 아닙니다" in text and "practice-only" not in text
+
+
+def test_nosql_operator_login(client):
+    body = '{"id": "admin", "pw": {"$ne": ""}}'
+    assert "로그인 성공: admin" in client.post("/vulnerable/nosql", data={"body": body}).text
+    r = client.post("/safe/nosql", data={"body": body, "csrf_token": _csrf(client)}).text
+    assert "로그인 실패" in r and "로그인 성공" not in r
+
+
+@pytest.mark.parametrize("body", ["x", "[1]", '{"id": "admin", "pw": {"$ne": 1}}',
+                                  '{"id": "admin", "pw": {}}', "[" * 400])
+def test_nosql_bad_bodies_do_not_crash(client, body):
+    r = client.post("/vulnerable/nosql", data={"body": body})
+    assert r.status_code == 200 and "로그인 성공" not in r.text
+
+
+def test_deep_demo_nosql(client):
+    r = client.post("/deep/nosql", data={"payload": '{"id": "admin", "pw": {"$gt": ""}}', "csrf_token": _csrf(client)}).text
+    assert "로그인 성공: admin" in r.split("취약</span> 결과")[1].split("</pre>")[0]
+    assert "로그인 실패" in r.split("안전</span> 결과")[1].split("</pre>")[0]
