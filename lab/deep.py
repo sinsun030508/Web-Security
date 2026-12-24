@@ -17,7 +17,7 @@ from .more_labs import CURRENT_USER, is_internal_path
 from .more_labs2 import (fake_ping, fake_shell, fetch_internal, is_public_http_url,
                          is_valid_host)
 from .more_labs import PUBLIC_DIR, VIRTUAL_FILES
-from .more_labs3 import SSTI_BLOCKED_MSG, sandbox_env, ssti_too_heavy
+from .more_labs3 import PRICES, SSTI_BLOCKED_MSG, sandbox_env, ssti_too_heavy, to_int
 from .more_labs4 import make_token, read_payload, valid_signature
 
 # key -> (제목, 한 줄 설명, 심각도, OWASP, 템플릿). 첫 페이지 카드와 /deep 목록에 쓰인다.
@@ -44,6 +44,8 @@ TOPICS = {
              "높음", "A03", "deep_ssti.html"),
     "traversal": ("경로 조작 심화", "파일 이름에 ../ 를 섞어 공개 폴더 바깥의 파일을 읽는 공격.",
                   "높음", "A01", "deep_traversal.html"),
+    "price": ("가격 조작 심화", "브라우저가 보낸 가격을 서버가 그대로 믿어 싸게 결제되는 공격.",
+              "높음", "A04", "deep_price.html"),
 }
 
 # 인라인 데모가 있는 편과, 입력칸 안내 문구.
@@ -67,6 +69,8 @@ DEMO_META = {
              "example": "{{ 7*7 }}", "lab": "ssti", "lab_title": "템플릿 인젝션 실습"},
     "traversal": {"label": "파일 이름 칸에 넣어 볼 값", "placeholder": "../secret/config.txt",
                   "example": "../secret/config.txt", "lab": "files", "lab_title": "경로 조작 실습"},
+    "price": {"label": "노트북 1대를 살 때 요청에 담아 보낼 price 값", "placeholder": "1",
+              "example": "1", "lab": "price", "lab_title": "가격 조작 실습"},
 }
 
 
@@ -196,6 +200,12 @@ def register(app, query):
             else:
                 safe = found if found is not None else "그런 파일이 없습니다."
             return {"code_label": "계산된 최종 경로", "code": path, "vuln": vuln, "safe": safe}
+
+        if key == "price":
+            # 취약: 요청에 담긴 가격을 그대로 계산. 안전: 서버가 가진 가격만 사용.
+            sent = to_int(payload, 0)
+            return {"code_label": "브라우저가 보내는 값", "code": f"item=노트북&quantity=1&price={payload}",
+                    "vuln": f"결제 금액: {sent}원", "safe": f"결제 금액: {PRICES['노트북']}원  (보낸 price는 무시)"}
 
         return None
 

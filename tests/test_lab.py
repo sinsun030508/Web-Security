@@ -635,7 +635,7 @@ def test_scanner_notes_post_limitation(live_server):
 def test_deep_index_and_topics(client):
     idx = client.get("/deep").text
     assert "공격 심화" in idx
-    for key in ("sqli", "xss", "csrf", "access", "jwt", "ssrf", "cmdi", "upload", "redirect", "ssti", "traversal"):
+    for key in ("sqli", "xss", "csrf", "access", "jwt", "ssrf", "cmdi", "upload", "redirect", "ssti", "traversal", "price"):
         assert f"/deep/{key}" in idx
     for key, word in [("sqli", "자리표시자"), ("xss", "이스케이프"),
                       ("csrf", "CSRF 토큰"), ("access", "소유자"), ("jwt", "서명"),
@@ -951,3 +951,10 @@ def test_deep_demo_traversal(client):
     assert "그런 파일이 없습니다" in r.split("안전</span> 결과")[1][:200]
     r = client.post("/deep/traversal", data={"payload": ".", "csrf_token": tok}).text
     assert "접근 거부" not in r.split("안전</span> 결과")[1][:200]
+
+
+def test_deep_demo_price(client):
+    tok = _csrf(client)
+    r = client.post("/deep/price", data={"payload": "1", "csrf_token": tok}).text
+    assert "결제 금액: 1원" in r.split("취약</span> 결과")[1][:200]
+    assert "결제 금액: 1200000원" in r.split("안전</span> 결과")[1][:200]

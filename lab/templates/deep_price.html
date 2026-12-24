@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('deep_index') }}">← 공격 심화 목록</a></p>
+
+<div class="deep-hero">
+  <p class="kicker">공격 심화</p>
+  <h1>{{ title }}</h1>
+  <p>{{ summary }}</p>
+  <div class="deep-chips">
+    <span class="chip sev {{ 'mid' if severity == '중간' else '' }}">심각도 {{ severity }}</span>
+    <span class="chip owasp">OWASP {{ owasp }}</span>
+  </div>
+</div>
+
+<section>
+  <h2>한눈에 보기</h2>
+  <p class="lead">가격 조작은 <strong>바뀌면 안 되는 값을 브라우저가 보낸 대로 믿을 때</strong> 생깁니다.
+     화면에 보이지 않는 <code>hidden</code> 값도 사용자가 얼마든지 바꿔 보낼 수 있습니다.</p>
+</section>
+
+<section>
+  <h2>어떻게 동작하나</h2>
+  <p>주문 화면이 가격을 숨은 입력칸에 담아 보낸다고 해 봅시다.</p>
+  <code class="sqlbox">&lt;input type="hidden" name="price" value="1200000"&gt;
+<span class="cmt"># 보내기 전에 <span class="inj">value="1"</span> 로 바꾸면 그대로 전달된다</span></code>
+  <p>숨김 표시는 <strong>보이지 않게 할 뿐, 잠그지 않습니다</strong>. 개발자 도구나 직접 만든 요청으로 바꿀 수 있습니다.</p>
+</section>
+
+<section>
+  <h2>공격 유형</h2>
+  <div class="card-grid">
+    <div class="card"><h3>가격 바꾸기</h3><p>가격 값을 1원이나 0원으로 바꿔 결제합니다.</p></div>
+    <div class="card"><h3>음수 넣기</h3><p>음수 가격·수량으로 합계를 깎거나 환불을 노립니다.</p></div>
+    <div class="card"><h3>할인·쿠폰 값 조작</h3><p>할인율, 배송비처럼 서버가 정해야 할 값을 바꿉니다.</p></div>
+    <div class="card"><h3>단계 건너뛰기</h3><p>결제 확인 없이 완료 요청만 보냅니다.</p>
+      <a class="tolab" href="/vulnerable/price">→ 가격 조작 실습</a></div>
+  </div>
+</section>
+
+<section>
+  <h2>단계별로 따라가기</h2>
+  <ol class="flow">
+    <li><span class="fl-title">요청 들여다보기</span><br>주문할 때 어떤 값이 서버로 가는지 확인한다.</li>
+    <li><span class="fl-title">바뀌면 안 될 값 찾기</span><br>가격·할인·합계가 요청에 담겨 있는지 본다.</li>
+    <li><span class="fl-title">값 바꿔 보내기</span><br>더 작은 값으로 바꿔 요청한다.</li>
+    <li><span class="fl-title">결과 확인</span><br>결제 금액이 따라 바뀌면 서버가 그 값을 믿는 것이다.</li>
+  </ol>
+</section>
+
+<section>
+  <h2>실제로 생기는 피해</h2>
+  <div class="callout warn">
+    <p>· <strong>금전 손실</strong>: 상품이 헐값이나 공짜로 팔림</p>
+    <p>· <strong>환불·적립 악용</strong>: 음수 값으로 잔액이 늘어남</p>
+    <p>· <strong>발견 지연</strong>: 정상 주문처럼 보여 정산 때에야 드러남</p>
+  </div>
+</section>
+
+<section>
+  <h2>막는 법</h2>
+  <p>브라우저에서는 <strong>무엇을 몇 개 살지만</strong> 받고, 가격과 합계는 서버가 가진 값으로 계산합니다.</p>
+  <div class="compare">
+    <div class="panel bad">
+      <h3><span class="tag">취약</span> 보낸 가격으로 계산</h3>
+      <pre>price = int(request.form["price"])
+total = price * quantity</pre>
+    </div>
+    <div class="panel good">
+      <h3><span class="tag">안전</span> 서버의 가격으로 계산</h3>
+      <pre>price = PRICES[item]
+if quantity &lt; 1:
+    abort(400)
+total = price * quantity</pre>
+    </div>
+  </div>
+  <ul class="checklist">
+    <li>가격·할인·합계는 서버에서 다시 계산한다</li>
+    <li>수량은 정수이고 허용 범위 안인지 확인한다</li>
+    <li>결제 대행사의 결제 금액이 서버 금액과 같은지 대조한다</li>
+    <li>hidden 값, 화면의 JavaScript 검사는 방어로 치지 않는다</li>
+  </ul>
+</section>
+
+<section>
+  <h2>여기서 바로 넣어 보기</h2>
+  <p>가격 값을 바꿔 보내면 결제 금액이 어떻게 달라지는지 비교해 보세요.</p>
+  {% if demo %}{% include "_deep_demo.html" %}{% endif %}
+</section>
+
+<section>
+  <h2>직접 해 보기</h2>
+  <p>실습에서는 정가보다 싸게 결제하면 해결됩니다.</p>
+  <a class="lab-cta" href="/vulnerable/price">가격 조작 실습</a>
+  <a class="lab-cta ghost" href="{{ url_for('deep_topic', key='access') }}">접근 제어 심화 →</a>
+</section>
+</div>
+{% endblock %}
