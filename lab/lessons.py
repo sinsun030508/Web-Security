@@ -1197,8 +1197,8 @@ return f"10:00:00 LOGIN FAIL user={value}"''',
     ],
     fixed=Snippet(
         file=MORE8,
-        code=r'''value = unquote(name).replace("\r", "\\r").replace("\n", "\\n")''',
-        marks={1: "줄바꿈을 눈에 보이는 표기로 바꿉니다. JSON 같은 구조화 로그를 쓰면 더 안전합니다."},
+        code='''value = "".join(c if c.isprintable() else repr(c)[1:-1] for c in unquote(name))''',
+        marks={1: "줄바꿈과 제어 문자처럼 출력할 수 없는 글자를 모두 눈에 보이는 표기로 바꿉니다. JSON 같은 구조화 로그를 쓰면 더 안전합니다."},
     ),
 )
 

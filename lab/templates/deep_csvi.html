@@ -57,7 +57,7 @@
   <p>수식으로 읽히는 시작 글자를 무력화합니다.</p>
   <div class="compare">
     <div class="panel bad"><h3><span class="tag">취약</span></h3><pre>writer.writerow([name])</pre></div>
-    <div class="panel good"><h3><span class="tag">안전</span></h3><pre>if name.startswith(("=", "+", "-", "@", "\t", "\r")):
+    <div class="panel good"><h3><span class="tag">안전</span></h3><pre>if name.startswith(("=", "+", "-", "@", "\t", "\r", "\n")):
     name = "'" + name
 writer.writerow([name])</pre></div>
   </div>

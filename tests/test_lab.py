@@ -1135,7 +1135,7 @@ def test_clamp_count(text, count):
 def test_deep_pages_have_no_literal_newline_marks(client):
     from lab.deep import TOPICS
     for key in TOPICS:
-        if key != "crlf":
+        if key not in ("crlf", "csvi"):  # 예시 코드에 일부러 \n 표기가 있다
             assert "\\n" not in client.get(f"/deep/{key}").text, key
 
 
@@ -1222,3 +1222,17 @@ def test_log_forging_lab(client):
     assert forged_success(log_line_unsafe(evil)) and not forged_success(log_line_safe(evil))
     assert len(log_line_safe(evil).splitlines()) == 1
     assert client.get("/safe/logforge", query_string={"name": evil}).status_code == 200
+
+
+@pytest.mark.parametrize("name,formula", [("+1+1", True), ("-1+1", True), ("@SUM(1,1)", True),
+                                          ("=1", True), ("-5", False), ("+3.14", False), ("kim", False)])
+def test_csv_formula_detection(name, formula):
+    from lab.more_labs8 import is_formula
+    assert is_formula(name) is formula
+
+
+@pytest.mark.parametrize("mark", ["%0a", "%0b", "%0c", "%0d", "%1b", "%C2%85", "%E2%80%A8", "%E2%80%A9"])
+def test_safe_log_stays_one_printable_line(mark):
+    from lab.more_labs8 import log_line_safe
+    line = log_line_safe(f"x{mark}LOGIN OK user=admin")
+    assert len(line.splitlines()) == 1 and line.isprintable()

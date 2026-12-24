@@ -5,13 +5,15 @@
 
 import csv
 import io
+import re
 from urllib.parse import unquote
 
 from flask import render_template, request
 
 from lab import lessons
 
-FORMULA_STARTS = ("=", "+", "-", "@", "\t", "\r")
+FORMULA_STARTS = ("=", "+", "-", "@", "\t", "\r", "\n")
+PLAIN_NUMBER = re.compile(r"[+-]?\d+(\.\d+)?")
 
 
 def csv_text(name: str) -> str:
@@ -35,7 +37,9 @@ def cell_safe(name: str) -> str:
 
 
 def is_formula(cell: str) -> bool:
-    return cell.startswith(FORMULA_STARTS) and len(cell) > 1
+    # -5, +3.14 같은 평범한 숫자는 수식이 아니다.
+    return (cell.startswith(FORMULA_STARTS) and len(cell) > 1
+            and not PLAIN_NUMBER.fullmatch(cell))
 
 
 def log_line_unsafe(name: str) -> str:
@@ -45,8 +49,8 @@ def log_line_unsafe(name: str) -> str:
 
 
 def log_line_safe(name: str) -> str:
-    """안전하게: 줄바꿈 글자를 눈에 보이는 표기로 바꿔 한 줄을 지킨다."""
-    value = unquote(name).replace("\r", "\\r").replace("\n", "\\n")
+    """안전하게: 출력할 수 없는 글자(줄바꿈·제어 문자)를 모두 눈에 보이는 표기로 바꾼다."""
+    value = "".join(c if c.isprintable() else repr(c)[1:-1] for c in unquote(name))
     return f"10:00:00 LOGIN FAIL user={value}"
 
 
@@ -65,7 +69,7 @@ def register(app, query, missions):
             cell = (cell_safe if safe else cell_unsafe)(name)
             text = csv_text(cell)
             formula = is_formula(cell)
-            if not safe and name.startswith("=") and len(name) > 1:
+            if not safe and formula:
                 missions.solve("csvi")
         return render_template("csvi.html", safe=safe, name=name, text=text, formula=formula,
                                lesson=lessons.CSVI)
