@@ -635,7 +635,7 @@ def test_scanner_notes_post_limitation(live_server):
 def test_deep_index_and_topics(client):
     idx = client.get("/deep").text
     assert "공격 심화" in idx
-    for key in ("sqli", "xss", "csrf", "access", "jwt", "ssrf", "cmdi", "upload", "redirect", "ssti", "traversal", "price", "xxe", "brute", "mass", "token", "blind", "clickjack", "cors", "nosql", "hostreset", "crlf", "race", "deserialize", "fixation"):
+    for key in ("sqli", "xss", "csrf", "access", "jwt", "ssrf", "cmdi", "upload", "redirect", "ssti", "traversal", "price", "xxe", "brute", "mass", "token", "blind", "clickjack", "cors", "nosql", "hostreset", "crlf", "race", "deserialize", "fixation", "storage", "errors"):
         assert f"/deep/{key}" in idx
     for key, word in [("sqli", "자리표시자"), ("xss", "이스케이프"),
                       ("csrf", "CSRF 토큰"), ("access", "소유자"), ("jwt", "서명"),
@@ -1017,7 +1017,7 @@ def test_deep_demo_blind(client):
     r = client.post("/deep/blind", data={"payload": "admin' AND substr(password,1,1)='S' --", "csrf_token": tok}).text
     assert "있음" in r.split("취약</span> 결과")[1].split("</pre>")[0]
     assert "없음" in r.split("안전</span> 결과")[1].split("</pre>")[0]
-    for name in ("blind", "clickjack", "cors", "nosql", "hostreset", "crlf", "race", "deserialize", "fixation"):
+    for name in ("blind", "clickjack", "cors", "nosql", "hostreset", "crlf", "race", "deserialize", "fixation", "storage", "errors"):
         assert client.get(f"/deep/{name}").status_code == 200
 
 
@@ -1184,3 +1184,25 @@ def test_deep_index_groups_by_owasp(client):
     for code in {meta[3] for meta in TOPICS.values()}:
         assert f'href="#{code}"' in page and f'id="{code}"' in page
     assert page.count('class="card"') == len(TOPICS)
+
+
+def test_storage_lab(client):
+    v = client.get("/vulnerable/storage", query_string={"guess": "sunshine"}).text
+    assert "bob, carol" in v and "0571749e2ac330a7455809c6b0e7af90" in v
+    s = client.get("/safe/storage", query_string={"guess": "x"}).text
+    assert "0571749e2ac330a7455809c6b0e7af90" not in s and "scrypt" in s
+
+
+@pytest.mark.parametrize("item,leak", [("abc", True), ("99", True), ("1", False), ("\u00b2", True), ("9" * 100, True)])
+def test_errors_lab(client, item, leak):
+    v = client.get("/vulnerable/errors", query_string={"id": item}).text
+    assert ("practice-only" in v) is leak
+    assert "practice-only" not in client.get("/safe/errors", query_string={"id": item}).text
+
+
+def test_deep_demo_batch7(client):
+    r = client.post("/deep/storage", data={"payload": "sunshine", "csrf_token": _csrf(client)}).text
+    assert r.split("취약</span> 결과")[1].split("</pre>")[0].count("0571749e2ac330a7455809c6b0e7af90") == 2
+    safe = r.split("안전</span> 결과")[1].split("</pre>")[0]
+    hashes = [line.split()[-1] for line in safe.splitlines() if "저장:" in line]
+    assert len(set(hashes)) == 2

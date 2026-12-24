@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% from "csrf.html" import csrf_field with context %}
+{% block title %}유출된 사용자 표{% endblock %}
+{% block content %}
+<h1>유출된 사용자 표</h1>
+{% include "mission.html" %}
+<p>데이터베이스가 유출됐다고 가정합니다. 저장된 비밀번호 값을 보고 원래 비밀번호를 맞혀 보세요. 흔한 비밀번호: <code>123456</code>, <code>password</code>, <code>letmein</code>, <code>sunshine</code>.</p>
+<pre>{% for name, value in table.items() %}{{ name }}  {{ value }}
+{% endfor %}</pre>
+<form method="get">
+  <label>비밀번호 추측 <input name="guess" value="{{ guess }}" autocomplete="off"></label>
+  <button>맞는 사용자 찾기</button>
+</form>
+{% if guess %}<p class="result">{% if matched %}일치: <strong>{{ matched|join(", ") }}</strong>{% else %}일치하는 사용자가 없습니다.{% endif %}</p>{% endif %}
+{% include "lesson.html" %}
+{% endblock %}

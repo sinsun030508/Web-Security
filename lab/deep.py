@@ -25,6 +25,7 @@ from .more_labs5 import (clamp_count, headers_safe, headers_unsafe, redeem_safe,
                          redeem_unsafe, reset_link_safe, reset_link_unsafe)
 from .more_labs6 import (load_safe, load_unsafe, parse_object, session_after_login_safe,
                          session_after_login_unsafe)
+from .more_labs7 import find_item_safe, find_item_unsafe, strong_hash, weak_hash
 from .more_labs4 import NOSQL_UNSUPPORTED, has_unsupported_operator, nosql_login_safe, nosql_login_unsafe, parse_login, allowlist_cors, browser_allows_read, is_origin, reflect_cors, make_token, read_name_safely, read_payload, resolve_xxe, valid_signature
 
 # key -> (제목, 한 줄 설명, 심각도, OWASP, 템플릿). 첫 페이지 카드와 /deep 목록에 쓰인다.
@@ -79,6 +80,10 @@ TOPICS = {
                     "높음", "A08", "deep_deserialize.html"),
     "fixation": ("세션 고정 심화", "공격자가 미리 심은 세션 ID가 로그인 세션이 되는 공격.",
                  "높음", "A07", "deep_fixation.html"),
+    "storage": ("비밀번호 저장 심화", "유출돼도 비밀번호를 쉽게 알 수 없게 저장하는 방법.",
+                "높음", "A02", "deep_storage.html"),
+    "errors": ("오류 정보 노출 심화", "오류 화면이 파일 경로와 설정 값을 알려 주는 문제.",
+               "중간", "A05", "deep_errors.html"),
 }
 
 # 인라인 데모가 있는 편과, 입력칸 안내 문구.
@@ -131,6 +136,10 @@ DEMO_META = {
                     "lab_title": "역직렬화 실습"},
     "fixation": {"label": "공격자가 미리 심은 세션 ID", "placeholder": "attacker123", "example": "attacker123",
                  "lab": "fixation", "lab_title": "세션 고정 실습"},
+    "storage": {"label": "저장해 볼 비밀번호", "placeholder": "sunshine", "example": "sunshine",
+                "lab": "storage", "lab_title": "비밀번호 저장 실습"},
+    "errors": {"label": "조회할 상품 번호", "placeholder": "abc", "example": "abc",
+               "lab": "errors", "lab_title": "오류 정보 노출 실습"},
 }
 
 
@@ -381,6 +390,18 @@ def register(app, query):
                 return f"로그인 뒤 세션 ID: {issued}\n→ {result}"
             return {"code_label": "공격자가 심은 ID", "code": sid,
                     "vuln": show(session_after_login_unsafe(sid)), "safe": show(session_after_login_safe(sid))}
+
+        if key == "storage":
+            pw = payload[:100]
+            def twice(fn):
+                return f"alice에게 저장: {fn(pw)}\nbob에게 저장:   {fn(pw)}"
+            return {"code_label": "두 사용자가 같은 비밀번호를 쓸 때", "code": pw,
+                    "vuln": twice(weak_hash), "safe": twice(strong_hash)}
+
+        if key == "errors":
+            item_id = payload[:100]
+            return {"code_label": "보낸 요청", "code": f"id={item_id}",
+                    "vuln": find_item_unsafe(item_id), "safe": find_item_safe(item_id)}
 
         return None
 

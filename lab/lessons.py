@@ -1090,3 +1090,59 @@ FIXATION = Lesson(
 )
 
 LABS += [DESERIALIZE, FIXATION]
+
+MORE7 = "lab/more_labs7.py"
+
+STORAGE = Lesson(
+    key="storage",
+    title="약한 비밀번호 저장: 유출된 해시 풀기",
+    level="중급",
+    mission="유출된 사용자 표를 보고 `bob`의 비밀번호를 알아내세요.",
+    hint="같은 비밀번호는 같은 값이 됩니다. 흔한 비밀번호를 하나씩 넣어 보세요.",
+    answer="`sunshine`",
+    summary="솔트 없는 빠른 해시(MD5)로 저장한 것이 문제입니다. 같은 비밀번호는 같은 값이 되고, 흔한 비밀번호는 순식간에 맞춰집니다.",
+    vulnerable=Snippet(
+        file=MORE7,
+        code='''return hashlib.md5(password.encode("utf-8", "replace")).hexdigest()''',
+        marks={1: "**문제가 있는 곳입니다.** 솔트가 없고 아주 빠른 해시라 대입하기 쉽습니다."},
+    ),
+    flow=[
+        "데이터베이스가 유출됩니다.",
+        "공격자가 흔한 비밀번호의 해시를 미리 만들어 둡니다.",
+        "같은 값을 찾으면 비밀번호를 알게 됩니다.",
+        "같은 비밀번호를 쓰는 다른 사이트도 시도합니다.",
+    ],
+    fixed=Snippet(
+        file=MORE7,
+        code='''return generate_password_hash(password.encode("utf-8", "replace").decode())''',
+        marks={1: "솔트를 넣은 느린 해시를 씁니다. 같은 비밀번호도 저장 값이 달라지고, 한 번 시도하는 데 시간이 걸립니다."},
+    ),
+)
+
+ERRORS = Lesson(
+    key="errors",
+    title="오류 메시지 정보 노출: 에러가 비밀을 말하다",
+    level="초급",
+    mission="상품 조회를 일부러 실패시켜 서버 설정 값을 알아내세요.",
+    hint="번호 자리에 숫자가 아닌 글자나 없는 번호를 넣어 보세요.",
+    answer="`abc` 같은 값 입력",
+    summary="오류가 났을 때 내부 정보(파일 경로, 설정 값)를 화면에 그대로 보여 주는 것이 문제입니다.",
+    vulnerable=Snippet(
+        file=MORE7,
+        code='''except (ValueError, KeyError) as exc:
+    return f"Traceback: {type(exc).__name__}: {exc}\\n  File \\"/srv/shop/items.py\\", line 12\\n  설정: {FAKE_CONFIG}"''',
+        marks={2: "**문제가 있는 곳입니다.** 오류 내용과 설정 값을 사용자에게 보여 줍니다."},
+    ),
+    flow=[
+        "공격자가 이상한 값을 넣어 오류를 냅니다.",
+        "오류 화면에 파일 경로·라이브러리·설정이 나옵니다.",
+        "그 정보로 다음 공격을 정합니다.",
+    ],
+    fixed=Snippet(
+        file=MORE7,
+        code='''return "요청하신 상품을 찾을 수 없습니다."''',
+        marks={1: "사용자에게는 일반 안내만 보여 주고, 자세한 내용은 서버 로그에만 남깁니다. 운영 환경에서 디버그 모드를 끕니다."},
+    ),
+)
+
+LABS += [STORAGE, ERRORS]

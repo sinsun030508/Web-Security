@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('deep_index') }}">← 공격 심화 목록</a></p>
+
+<div class="deep-hero">
+  <p class="kicker">공격 심화</p>
+  <h1>{{ title }}</h1>
+  <p>{{ summary }}</p>
+  <div class="deep-chips">
+    <span class="chip sev {{ 'mid' if severity == '중간' else '' }}">심각도 {{ severity }}</span>
+    <span class="chip owasp">OWASP {{ owasp }}</span>
+  </div>
+</div>
+
+<section>
+  <h2>한눈에 보기</h2>
+  <p class="lead">비밀번호는 <strong>원래 값으로 되돌릴 수 없게</strong>, 그리고 <strong>대입하기 어렵게</strong> 저장해야 합니다. 평문이나 빠른 해시는 DB가 유출되면 곧바로 뚫립니다.</p>
+</section>
+
+<section>
+  <h2>어떻게 동작하나</h2>
+  <p>공격자는 흔한 비밀번호의 해시를 미리 만들어 두고 비교합니다. <strong>솔트</strong>는 이 표를 쓸모없게 만들고, <strong>느린 해시</strong>는 하나씩 대입하는 것을 어렵게 합니다.</p>
+  <code class="sqlbox">md5("sunshine") = <span class="inj">누가 써도 같은 값</span></code>
+</section>
+
+<section>
+  <h2>공격 유형</h2>
+  <div class="card-grid">
+    <div class="card"><h3>사전 대입</h3><p>흔한 비밀번호를 해시해 비교합니다.</p></div>
+    <div class="card"><h3>미리 계산한 표</h3><p>같은 해시는 한 번에 여러 계정을 뚫습니다.</p></div>
+    <div class="card"><h3>재사용 공격</h3><p>알아낸 비밀번호를 다른 서비스에 써 봅니다.</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>단계별로 따라가기</h2>
+  <ol class="flow">
+    <li><span class="fl-title">DB 확보</span><br>SQL 인젝션 등으로 표를 얻는다.</li>
+    <li><span class="fl-title">형식 확인</span><br>해시 길이와 모양으로 알고리즘을 추측한다.</li>
+    <li><span class="fl-title">대입</span><br>후보를 해시해 일치하는 것을 찾는다.</li>
+  </ol>
+</section>
+
+<section>
+  <h2>실제로 생기는 피해</h2>
+  <div class="callout warn">
+    <p>· <strong>계정 대량 탈취</strong>: 많은 사용자의 비밀번호가 한꺼번에 노출</p>
+    <p>· <strong>2차 피해</strong>: 다른 사이트 계정까지 위험</p>
+  </div>
+</section>
+
+<section>
+  <h2>막는 법</h2>
+  <p>검증된 비밀번호 해시 함수를 씁니다(Argon2id, scrypt, bcrypt, PBKDF2).</p>
+  <div class="compare">
+    <div class="panel bad"><h3><span class="tag">취약</span></h3><pre>stored = hashlib.md5(pw.encode()).hexdigest()</pre></div>
+    <div class="panel good"><h3><span class="tag">안전</span></h3><pre>stored = generate_password_hash(pw)
+check_password_hash(stored, pw)</pre></div>
+  </div>
+  <ul class="checklist">
+    <li>솔트를 넣은 느린 해시를 쓴다</li>
+    <li>MD5·SHA-1·SHA-256 단독 사용을 피한다</li>
+    <li>흔하거나 유출된 비밀번호는 막는다</li>
+    <li>2단계 인증을 함께 쓴다</li>
+  </ul>
+</section>
+
+<section>
+  <h2>여기서 바로 넣어 보기</h2>
+  <p>같은 비밀번호를 두 사용자에게 저장하면 값이 어떻게 달라지는지 비교해 보세요.</p>
+  {% if demo %}{% include "_deep_demo.html" %}{% endif %}
+</section>
+
+<section>
+  <h2>직접 해 보기</h2>
+  <a class="lab-cta" href="/vulnerable/storage">비밀번호 저장 실습</a>
+  <a class="lab-cta ghost" href="{{ url_for('deep_topic', key='brute') }}">비밀번호 대입 심화 →</a>
+</section>
+</div>
+{% endblock %}
