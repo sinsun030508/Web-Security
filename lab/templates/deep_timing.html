@@ -22,7 +22,8 @@
 <section>
   <h2>어떻게 동작하나</h2>
   <p>모든 조합을 시도하는 대신 한 자리씩 맞힐 수 있습니다.</p>
-  <code class="sqlbox">0000 → 10ms, <span class="inj">7</span>000 → 20ms, <span class="inj">73</span>00 → 30ms</code>
+  <code class="sqlbox">0000 → 10ms, <span class="inj">4</span>000 → 20ms, <span class="inj">48</span>00 → 30ms</code>
+  <p class="card-note">그림의 번호는 설명용이며 실습의 정답과 다릅니다.</p>
 </section>
 
 <section>
@@ -57,7 +58,7 @@
   <div class="compare">
     <div class="panel bad"><h3><span class="tag">취약</span></h3><pre>if guess == secret:
     allow()</pre></div>
-    <div class="panel good"><h3><span class="tag">안전</span></h3><pre>if hmac.compare_digest(guess, secret):
+    <div class="panel good"><h3><span class="tag">안전</span></h3><pre>if hmac.compare_digest(guess.encode(), secret.encode()):
     allow()</pre></div>
   </div>
   <ul class="checklist">

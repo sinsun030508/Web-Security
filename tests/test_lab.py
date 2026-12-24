@@ -1383,3 +1383,12 @@ def test_deep_demo_batch12(client, key, payload, bad, good):
     r = client.post(f"/deep/{key}", data={"payload": payload, "csrf_token": _csrf(client)}).text
     assert bad in r.split("취약</span> 결과")[1].split("</pre>")[0]
     assert good in r.split("안전</span> 결과")[1].split("</pre>")[0]
+
+
+def test_batch12_review_fixes(client):
+    from lab.more_labs12 import host_of
+    for same in ("https://app.example./", "https://app.example\\@evil.example/"):
+        assert host_of(same) == "app.example", same
+    assert host_of("https://app.example@evil.example/") == "evil.example"
+    page = client.get("/deep/timing").text
+    assert ">7</span>000" not in page and "7000" not in page

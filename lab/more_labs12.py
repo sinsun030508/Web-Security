@@ -33,7 +33,9 @@ def authorize_safe(redirect_uri: str) -> str:
 
 def host_of(url: str):
     try:
-        return urlsplit(url).hostname
+        # 브라우저는 http(s) 주소의 \\를 /로 읽고, 도메인 끝의 점은 같은 곳을 뜻한다.
+        host = urlsplit(url.replace("\\", "/")).hostname
+        return host.rstrip(".") if host else host
     except ValueError:
         return None
 

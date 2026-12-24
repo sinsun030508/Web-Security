@@ -187,7 +187,7 @@ DEMO_META = {
     "oauth": {"label": "redirect_uri", "placeholder": "https://app.example.evil.example/",
               "example": "https://app.example.evil.example/", "lab": "oauth",
               "lab_title": "OAuth 리다이렉트 우회 실습"},
-    "timing": {"label": "시도할 번호", "placeholder": "7000", "example": "7000", "lab": "timing",
+    "timing": {"label": "시도할 번호", "placeholder": "0000", "example": "0000", "lab": "timing",
                "lab_title": "타이밍 공격 실습"},
 }
 
