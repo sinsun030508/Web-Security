@@ -18,7 +18,7 @@ from .more_labs2 import (fake_ping, fake_shell, fetch_internal, is_public_http_u
                          is_valid_host)
 from .more_labs import PUBLIC_DIR, VIRTUAL_FILES
 from .more_labs3 import PRICES, SSTI_BLOCKED_MSG, sandbox_env, ssti_too_heavy, to_int
-from .more_labs4 import make_token, read_payload, valid_signature
+from .more_labs4 import make_token, read_name_safely, read_payload, resolve_xxe, valid_signature
 
 # key -> (제목, 한 줄 설명, 심각도, OWASP, 템플릿). 첫 페이지 카드와 /deep 목록에 쓰인다.
 TOPICS = {
@@ -46,6 +46,8 @@ TOPICS = {
                   "높음", "A01", "deep_traversal.html"),
     "price": ("가격 조작 심화", "브라우저가 보낸 가격을 서버가 그대로 믿어 싸게 결제되는 공격.",
               "높음", "A04", "deep_price.html"),
+    "xxe": ("XXE 심화", "XML의 외부 개체를 해석하게 둬 서버 파일이 읽히는 공격.",
+            "높음", "A05", "deep_xxe.html"),
 }
 
 # 인라인 데모가 있는 편과, 입력칸 안내 문구.
@@ -71,6 +73,9 @@ DEMO_META = {
                   "example": "../secret/config.txt", "lab": "files", "lab_title": "경로 조작 실습"},
     "price": {"label": "노트북 1대를 살 때 요청에 담아 보낼 price 값", "placeholder": "1",
               "example": "1", "lab": "price", "lab_title": "가격 조작 실습"},
+    "xxe": {"label": "보낼 XML (한 줄)", "placeholder": "<contact><name>bob</name></contact>",
+            "example": '<!DOCTYPE c [<!ENTITY x SYSTEM "file:///app/secret/config.txt">]><contact><name>&x;</name></contact>',
+            "lab": "xxe", "lab_title": "XXE 실습"},
 }
 
 
@@ -206,6 +211,12 @@ def register(app, query):
             sent = to_int(payload, 0)
             return {"code_label": "브라우저가 보내는 값", "code": f"item=노트북&quantity=1&price={payload}",
                     "vuln": f"결제 금액: {sent}원", "safe": f"결제 금액: {PRICES['노트북']}원  (보낸 price는 무시)"}
+
+        if key == "xxe":
+            # 가상 파일 사전만 쓰고 실제 XML 파서는 사용하지 않는다.
+            return {"code_label": "서버가 받은 XML", "code": payload,
+                    "vuln": f"이름: {resolve_xxe(payload) or '(<name> 태그를 찾지 못함)'}",
+                    "safe": f"이름: {read_name_safely(payload) or '(<name> 태그를 찾지 못함)'}  (외부 개체를 해석하지 않음)"}
 
         return None
 

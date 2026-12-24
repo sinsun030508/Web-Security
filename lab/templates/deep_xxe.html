@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('deep_index') }}">← 공격 심화 목록</a></p>
+
+<div class="deep-hero">
+  <p class="kicker">공격 심화</p>
+  <h1>{{ title }}</h1>
+  <p>{{ summary }}</p>
+  <div class="deep-chips">
+    <span class="chip sev {{ 'mid' if severity == '중간' else '' }}">심각도 {{ severity }}</span>
+    <span class="chip owasp">OWASP {{ owasp }}</span>
+  </div>
+</div>
+
+<section>
+  <h2>한눈에 보기</h2>
+  <p class="lead">XXE(XML 외부 개체)는 XML을 읽는 프로그램이 <strong>문서 안에서 선언한 '외부 개체'를 그대로 따라가게</strong> 둘 때 생깁니다.
+     개체가 파일 주소를 가리키면, 그 파일 내용이 문서에 끼워 넣어져 응답으로 돌아올 수 있습니다.</p>
+</section>
+
+<section>
+  <h2>어떻게 동작하나</h2>
+  <p>XML은 <code>&lt;!ENTITY&gt;</code>로 '이 이름은 이 내용'이라고 정할 수 있고, <code>SYSTEM</code>을 쓰면 파일이나 주소를 가리킵니다.</p>
+  <code class="sqlbox">&lt;!DOCTYPE c [<span class="inj">&lt;!ENTITY x SYSTEM "file:///app/secret/config.txt"&gt;</span>]&gt;
+&lt;contact&gt;&lt;name&gt;<span class="inj">&amp;x;</span>&lt;/name&gt;&lt;/contact&gt;</code>
+  <p>파서가 <code>&amp;x;</code>를 파일 내용으로 바꾸면, '이름' 자리에 비밀 설정이 나타납니다.</p>
+</section>
+
+<section>
+  <h2>공격 유형</h2>
+  <div class="card-grid">
+    <div class="card"><h3>파일 읽기</h3><p><code>file://</code> 개체로 서버의 설정·계정 파일을 읽습니다.</p></div>
+    <div class="card"><h3>서버를 통한 요청</h3><p><code>http://</code> 개체로 내부망에 요청을 보냅니다(SSRF).</p></div>
+    <div class="card"><h3>개체 폭탄</h3><p>개체를 겹겹이 정의해 메모리를 바닥냅니다(서비스 거부).</p></div>
+    <div class="card"><h3>블라인드 XXE</h3><p>응답에 내용이 안 보여도 바깥 서버로 보내게 합니다.</p>
+      <a class="tolab" href="/vulnerable/xxe">→ XXE 실습</a></div>
+  </div>
+  <p class="card-note">이 사이트는 '파일 읽기'만 가상 파일로 흉내 냅니다.</p>
+</section>
+
+<section>
+  <h2>단계별로 따라가기</h2>
+  <ol class="flow">
+    <li><span class="fl-title">XML을 받는 곳 찾기</span><br>업로드, API 요청 본문, 문서 파일(docx·svg) 처리 기능을 본다.</li>
+    <li><span class="fl-title">개체 선언 넣기</span><br><code>DOCTYPE</code>에 외부 개체를 선언한다.</li>
+    <li><span class="fl-title">보이는 자리에 쓰기</span><br>응답에 다시 나오는 값 자리에 개체를 참조한다.</li>
+    <li><span class="fl-title">내용 확인</span><br>파일 내용이 돌아오면 파서가 외부 개체를 해석하는 것이다.</li>
+  </ol>
+</section>
+
+<section>
+  <h2>실제로 생기는 피해</h2>
+  <div class="callout warn">
+    <p>· <strong>비밀 유출</strong>: 설정 파일의 비밀번호·키 노출</p>
+    <p>· <strong>내부망 접근</strong>: 서버가 대신 요청해 내부 서비스에 닿음</p>
+    <p>· <strong>서비스 중단</strong>: 개체 폭탄으로 서버가 멈춤</p>
+  </div>
+</section>
+
+<section>
+  <h2>막는 법</h2>
+  <p>XML 파서에서 <strong>DTD와 외부 개체를 끄는 것</strong>이 핵심입니다. 필요 없다면 JSON 같은 단순한 형식을 씁니다.</p>
+  <div class="compare">
+    <div class="panel bad">
+      <h3><span class="tag">취약</span> 개체 해석을 켠 파서</h3>
+      <pre>parser = etree.XMLParser(resolve_entities=True)
+etree.fromstring(data, parser)</pre>
+    </div>
+    <div class="panel good">
+      <h3><span class="tag">안전</span> 외부 개체를 막는 라이브러리</h3>
+      <pre>from defusedxml.ElementTree import fromstring
+fromstring(data, forbid_dtd=True)</pre>
+    </div>
+  </div>
+  <ul class="checklist">
+    <li>DTD와 외부 개체 해석을 끈다</li>
+    <li>파서 라이브러리를 최신으로 유지한다</li>
+    <li>업로드한 문서 파일(SVG 등)도 XML임을 잊지 않는다</li>
+    <li>서버 계정이 읽을 수 있는 파일을 최소한으로 둔다</li>
+  </ul>
+</section>
+
+<section>
+  <h2>여기서 바로 넣어 보기</h2>
+  <p>실제 파서 없이 가상 파일만 읽는 연습장입니다. 예시를 복사해 넣고 두 결과를 비교해 보세요.</p>
+  {% if demo %}{% include "_deep_demo.html" %}{% endif %}
+</section>
+
+<section>
+  <h2>직접 해 보기</h2>
+  <a class="lab-cta" href="/vulnerable/xxe">XXE 실습</a>
+  <a class="lab-cta ghost" href="{{ url_for('deep_topic', key='ssrf') }}">SSRF 심화 →</a>
+</section>
+</div>
+{% endblock %}

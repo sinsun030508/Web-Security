@@ -635,7 +635,7 @@ def test_scanner_notes_post_limitation(live_server):
 def test_deep_index_and_topics(client):
     idx = client.get("/deep").text
     assert "공격 심화" in idx
-    for key in ("sqli", "xss", "csrf", "access", "jwt", "ssrf", "cmdi", "upload", "redirect", "ssti", "traversal", "price"):
+    for key in ("sqli", "xss", "csrf", "access", "jwt", "ssrf", "cmdi", "upload", "redirect", "ssti", "traversal", "price", "xxe"):
         assert f"/deep/{key}" in idx
     for key, word in [("sqli", "자리표시자"), ("xss", "이스케이프"),
                       ("csrf", "CSRF 토큰"), ("access", "소유자"), ("jwt", "서명"),
@@ -968,3 +968,11 @@ def test_price_form_matches_selected_item(client, item, price):
     paid = client.get("/vulnerable/price", query_string={
         "item": item, "price": str(price), "quantity": "1", "checkout": "1"}).text
     assert f"결제 금액: {price}원" in paid
+
+
+def test_deep_demo_xxe(client):
+    tok = _csrf(client)
+    xml = '<!DOCTYPE c [<!ENTITY x SYSTEM "file:///app/secret/config.txt">]><contact><name>&x;</name></contact>'
+    r = client.post("/deep/xxe", data={"payload": xml, "csrf_token": tok}).text
+    assert "DB_PASSWORD" in r.split("취약</span> 결과")[1][:200]
+    assert "DB_PASSWORD" not in r.split("안전</span> 결과")[1][:200]
