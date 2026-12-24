@@ -104,8 +104,13 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
 
     @app.get("/")
     def index():
-        return render_template("index.html", labs=lessons.LABS,
-                               owasp_tags=learn.owasp_tag_map())
+        tags = learn.owasp_tag_map()
+        q = request.args.get("q", "").strip()[:50]
+        word = q.lower()
+        # 제목·설명·영문 이름·OWASP 번호 중 하나에 검색어가 있으면 보여 준다.
+        shown = [lab for lab in lessons.LABS
+                 if word in f"{lab.title} {lab.summary} {lab.key} {tags.get(lab.key, '')}".lower()]
+        return render_template("index.html", labs=shown, total=len(lessons.LABS), q=q, owasp_tags=tags)
 
     @app.post("/reset-progress")
     def reset_progress():

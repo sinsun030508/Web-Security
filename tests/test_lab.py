@@ -1236,3 +1236,11 @@ def test_safe_log_stays_one_printable_line(mark):
     from lab.more_labs8 import log_line_safe
     line = log_line_safe(f"x{mark}LOGIN OK user=admin")
     assert len(line.splitlines()) == 1 and line.isprintable()
+
+
+def test_home_search(client):
+    page = client.get("/", query_string={"q": "nosql"}).text
+    assert "검색 결과 1개" in page and "/vulnerable/nosql" in page and "/vulnerable/login" not in page
+    assert "검색 결과 0개" in client.get("/", query_string={"q": "없는말zzz"}).text
+    assert "/vulnerable/storage" in client.get("/", query_string={"q": "A02"}).text
+    assert "<script>x" not in client.get("/", query_string={"q": "<script>x"}).text

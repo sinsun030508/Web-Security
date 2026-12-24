@@ -9,12 +9,20 @@
   <p>취약한 버전에서 공격을 성공시킨 뒤, 안전한 버전에서는 왜 막히는지 코드로 확인해 보세요.
      처음이라면 <strong>초급</strong>부터 하나씩 해 보시길 권합니다.</p>
   <div class="deep-chips">
-    <span class="chip">도전 과제 {{ labs|length }}개</span>
+    <span class="chip">도전 과제 {{ total }}개</span>
     <span class="chip owasp">{{ missions.solved|length }}개 해결</span>
   </div>
 </div>
 
 <p class="deep-banner"><a href="{{ url_for('deep_index') }}">📖 공격 심화 — 원리부터 방어까지 자세히 읽기 →</a></p>
+
+<form method="get" action="{{ url_for('index') }}" class="tool-form">
+  <div><label for="q">실습 찾기</label>
+  <input type="text" id="q" name="q" value="{{ q }}" placeholder="예: XSS, 쿠키, A01" autocomplete="off"></div>
+  <button type="submit">찾기</button>
+  {% if q %}<a href="{{ url_for('index') }}">전체 보기</a>{% endif %}
+</form>
+{% if q %}<p class="card-note">'{{ q }}' 검색 결과 {{ labs|length }}개</p>{% endif %}
 
 <nav class="jump">
   <a href="#beginner">초급</a>
