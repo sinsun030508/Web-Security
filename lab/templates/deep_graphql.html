@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('deep_index') }}">← 공격 심화 목록</a></p>
+
+<div class="deep-hero">
+  <p class="kicker">공격 심화</p>
+  <h1>{{ title }}</h1>
+  <p>{{ summary }}</p>
+  <div class="deep-chips">
+    <span class="chip sev {{ 'mid' if severity == '중간' else '' }}">심각도 {{ severity }}</span>
+    <span class="chip owasp">OWASP {{ owasp }}</span>
+  </div>
+</div>
+
+<section>
+  <h2>한눈에 보기</h2>
+  <p class="lead">GraphQL은 <strong>받고 싶은 항목을 요청하는 쪽이 고르는</strong> API입니다. 서버가 항목마다 권한을 보지 않으면 감춰 둔 값까지 나갑니다.</p>
+</section>
+
+<section>
+  <h2>어떻게 동작하나</h2>
+  <p>화면에서 쓰지 않는 필드도 API에 있으면 질의에 적을 수 있습니다.</p>
+  <code class="sqlbox">{ user(id: <span class="inj">2</span>) { name <span class="inj">passwordHash</span> } }</code>
+</section>
+
+<section>
+  <h2>공격 유형</h2>
+  <div class="card-grid">
+    <div class="card"><h3>구조 조회</h3><p><code>__schema</code>로 필드 이름을 알아냅니다.</p></div>
+    <div class="card"><h3>필드 추가</h3><p>화면에 없는 필드를 덧붙입니다.</p></div>
+    <div class="card"><h3>번호 바꾸기</h3><p>남의 객체를 요청합니다(IDOR).</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>단계별로 따라가기</h2>
+  <ol class="flow">
+    <li><span class="fl-title">API 찾기</span><br>화면이 부르는 GraphQL 주소를 본다.</li>
+    <li><span class="fl-title">구조 보기</span><br>어떤 타입과 필드가 있는지 묻는다.</li>
+    <li><span class="fl-title">골라 받기</span><br>민감한 필드를 질의에 적는다.</li>
+  </ol>
+</section>
+
+<section>
+  <h2>실제로 생기는 피해</h2>
+  <div class="callout warn">
+    <p>· <strong>개인정보 유출</strong>: 남의 연락처·내부 값</p>
+    <p>· <strong>비밀값 유출</strong>: 비밀번호 해시, 토큰</p>
+  </div>
+</section>
+
+<section>
+  <h2>막는 법</h2>
+  <p>필드와 객체마다 서버에서 권한을 확인합니다. 구조 조회를 끄는 것만으로는 막히지 않습니다.</p>
+  <div class="compare">
+    <div class="panel bad"><h3><span class="tag">취약</span></h3><pre>return {f: user[f] for f in fields}</pre></div>
+    <div class="panel good"><h3><span class="tag">안전</span></h3><pre>if user_id != current_user.id:
+    deny()
+return {f: user[f] for f in fields if f in PUBLIC_FIELDS}</pre></div>
+  </div>
+  <ul class="checklist">
+    <li>객체마다 소유자를 확인한다</li>
+    <li>공개할 필드를 허용 목록으로 정한다</li>
+    <li>운영에서는 구조 조회를 끄고, 질의 깊이·크기를 제한한다</li>
+  </ul>
+</section>
+
+<section>
+  <h2>여기서 바로 넣어 보기</h2>
+  <p>질의를 바꿔 두 버전의 응답을 비교해 보세요. 이 연습장은 user 조회와 __schema만 알아듣습니다.</p>
+  {% if demo %}{% include "_deep_demo.html" %}{% endif %}
+</section>
+
+<section>
+  <h2>직접 해 보기</h2>
+  <a class="lab-cta" href="/vulnerable/graphql">GraphQL 과다 노출 실습</a>
+  <a class="lab-cta ghost" href="{{ url_for('deep_topic', key='access') }}">접근 제어 심화 →</a>
+</section>
+</div>
+{% endblock %}

@@ -32,7 +32,7 @@ GLOSSARY = [
 # (OWASP 2021 항목, 설명, 해당 실습 key 목록, 추가 링크(이름, 경로) 또는 None)
 OWASP = [
     ("A01 접근 제어 실패", "로그인·권한 확인이 제대로 안 되는 문제.",
-     ["order", "role", "files", "mass", "redirect", "email"], None),
+     ["order", "role", "files", "mass", "redirect", "email", "graphql"], None),
     ("A02 암호화 실패", "비밀번호 평문 저장, 서명 미검증, 통신 미암호화 등.",
      ["login", "jwt", "storage"], None),
     ("A03 인젝션", "SQL·명령어·HTML 등에 입력값이 명령으로 섞여 드는 문제.",
@@ -40,7 +40,7 @@ OWASP = [
     ("A04 안전하지 않은 설계", "기능 설계 단계의 약점. 시도 제한 없음, 가격을 사용자가 정함 등.",
      ["brute", "price", "race"], None),
     ("A05 보안 설정 오류", "보안 헤더 누락, XML 외부 개체 허용 등.",
-     ["clickjack", "xxe", "cors", "hostreset", "errors", "cachetrick"], None),
+     ["clickjack", "xxe", "cors", "hostreset", "errors", "cachetrick", "takeover"], None),
     ("A07 인증 실패", "약한 비밀번호, 추측 가능한 세션 등.",
      ["brute", "token", "fixation", "twofa"], None),
     ("A08 무결성 실패", "믿을 수 없는 데이터를 검증 없이 객체로 되살리는 문제 등.",
@@ -57,7 +57,7 @@ PRIMARY = {
     "union": "A03", "cmdinj": "A03", "upload": "A03", "blind": "A03", "ssti": "A03",
     "order": "A01", "role": "A01", "files": "A01", "mass": "A01", "redirect": "A01", "email": "A01",
     "brute": "A07", "token": "A07",
-    "jwt": "A02", "clickjack": "A05", "xxe": "A05", "price": "A04", "ssrf": "A10", "cors": "A05", "nosql": "A03", "hostreset": "A05", "crlf": "A03", "race": "A04", "deserialize": "A08", "fixation": "A07", "storage": "A02", "errors": "A05", "csvi": "A03", "logforge": "A09", "twofa": "A07", "cachetrick": "A05",
+    "jwt": "A02", "clickjack": "A05", "xxe": "A05", "price": "A04", "ssrf": "A10", "cors": "A05", "nosql": "A03", "hostreset": "A05", "crlf": "A03", "race": "A04", "deserialize": "A08", "fixation": "A07", "storage": "A02", "errors": "A05", "csvi": "A03", "logforge": "A09", "graphql": "A01", "takeover": "A05", "twofa": "A07", "cachetrick": "A05",
 }
 
 

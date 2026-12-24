@@ -5,7 +5,7 @@
 
 import posixpath
 
-from flask import render_template, request
+from flask import make_response, render_template, request
 
 from lab import lessons
 
@@ -73,8 +73,12 @@ def register(app, query, missions):
             attacker = page if cached else "로그인이 필요합니다."
             if not safe and cached:
                 missions.solve("cachetrick")
-        return render_template("cachetrick.html", safe=safe, path=path, page=page,
-                               cached=cached, attacker=attacker, lesson=lessons.CACHETRICK)
+        response = make_response(render_template(
+            "cachetrick.html", safe=safe, path=path, page=page,
+            cached=cached, attacker=attacker, lesson=lessons.CACHETRICK))
+        if safe:
+            response.headers["Cache-Control"] = "no-store"
+        return response
 
     for key, view in (("twofa", twofa), ("cachetrick", cachetrick)):
         app.add_url_rule(f"/vulnerable/{key}", f"vulnerable_{key}", lambda view=view: view(False))

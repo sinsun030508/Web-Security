@@ -9,6 +9,8 @@
 import posixpath
 import re
 import sqlite3
+import json
+
 from urllib.parse import parse_qsl
 
 from flask import abort, render_template, request
@@ -28,6 +30,7 @@ from .more_labs6 import (load_safe, load_unsafe, parse_object, session_after_log
 from .more_labs7 import find_item_safe, find_item_unsafe, strong_hash, weak_hash
 from .more_labs8 import cell_safe, cell_unsafe, csv_text, log_line_safe, log_line_unsafe
 from .more_labs9 import open_page_safe, open_page_unsafe, visit_safe, visit_unsafe
+from .more_labs10 import graphql_safe, graphql_unsafe, visit_event_safe, visit_event_unsafe
 from .more_labs4 import NOSQL_UNSUPPORTED, has_unsupported_operator, nosql_login_safe, nosql_login_unsafe, parse_login, allowlist_cors, browser_allows_read, is_origin, reflect_cors, make_token, read_name_safely, read_payload, resolve_xxe, valid_signature
 
 # key -> (제목, 한 줄 설명, 심각도, OWASP, 템플릿). 첫 페이지 카드와 /deep 목록에 쓰인다.
@@ -94,6 +97,10 @@ TOPICS = {
               "높음", "A07", "deep_twofa.html"),
     "cachetrick": ("웹 캐시 속이기 심화", "개인 화면이 캐시에 저장돼 남이 받아 가는 공격.",
                    "높음", "A05", "deep_cachetrick.html"),
+    "graphql": ("GraphQL 과다 노출 심화", "질의에 적기만 하면 감춰 둔 정보까지 나오는 문제.",
+                "높음", "A01", "deep_graphql.html"),
+    "takeover": ("서브도메인 탈취 심화", "버려진 DNS 기록으로 회사 주소를 차지하는 공격.",
+                 "높음", "A05", "deep_takeover.html"),
 }
 
 # 인라인 데모가 있는 편과, 입력칸 안내 문구.
@@ -158,6 +165,11 @@ DEMO_META = {
               "lab": "twofa", "lab_title": "2단계 인증 우회 실습"},
     "cachetrick": {"label": "피해자가 여는 주소", "placeholder": "/account/photo.css",
                    "example": "/account/photo.css", "lab": "cachetrick", "lab_title": "웹 캐시 속이기 실습"},
+    "graphql": {"label": "보낼 질의", "placeholder": "{ user(id: 2) { passwordHash } }",
+                "example": "{ user(id: 2) { passwordHash } }", "lab": "graphql",
+                "lab_title": "GraphQL 과다 노출 실습"},
+    "takeover": {"label": "호스팅에 만들 사이트 이름", "placeholder": "shop-event", "example": "shop-event",
+                 "lab": "takeover", "lab_title": "서브도메인 탈취 실습"},
 }
 
 
@@ -445,6 +457,18 @@ def register(app, query):
                 return f"피해자 화면: {page}\n캐시에 저장: {'예' if cached else '아니요'}\n공격자가 받는 것: {got}"
             return {"code_label": "피해자가 여는 주소", "code": path,
                     "vuln": show(visit_unsafe(path)), "safe": show(visit_safe(path))}
+
+        if key == "graphql":
+            text = payload.strip()[:300]
+            def dump(data):
+                return json.dumps(data, ensure_ascii=False)
+            return {"code_label": "alice가 보낸 질의", "code": text,
+                    "vuln": dump(graphql_unsafe(text)), "safe": dump(graphql_safe(text))}
+
+        if key == "takeover":
+            name = payload.strip().lower()[:30]
+            return {"code_label": "호스팅에 만든 사이트", "code": f"{name}.pages.example",
+                    "vuln": visit_event_unsafe(name), "safe": visit_event_safe(name)}
 
         return None
 

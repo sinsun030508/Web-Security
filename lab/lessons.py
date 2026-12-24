@@ -1244,9 +1244,10 @@ CACHETRICK = Lesson(
     summary="서버와 캐시가 주소를 다르게 해석하는 것이 문제입니다. 서버는 개인 화면을 주는데, 캐시는 정적 파일인 줄 알고 저장합니다.",
     vulnerable=Snippet(
         file=MORE9,
-        code='''cached = posixpath.splitext(path)[1].lower() in CACHEABLE_EXTENSIONS
+        code='''return path == "/account" or path.startswith("/account/")
+cached = posixpath.splitext(path)[1].lower() in CACHEABLE_EXTENSIONS
 return ACCOUNT_PAGE, cached''',
-        marks={1: "**문제가 있는 곳입니다.** 확장자만 보고 저장합니다.", 2: "뒤에 무엇이 붙어도 개인 화면을 돌려줍니다."},
+        marks={1: "`/account/` 뒤에 무엇이 붙어도 계정 주소로 봅니다.", 2: "**문제가 있는 곳입니다.** 확장자만 보고 저장합니다."},
     ),
     flow=[
         "공격자가 `/account/photo.css` 링크를 피해자에게 보냅니다.",
@@ -1257,9 +1258,69 @@ return ACCOUNT_PAGE, cached''',
     fixed=Snippet(
         file=MORE9,
         code='''if path != "/account":
-    return "없는 페이지입니다.", False''',
-        marks={1: "정확한 주소만 받습니다. 개인 화면에는 `Cache-Control: no-store`를 보내고, 캐시는 응답 헤더를 따르게 합니다."},
+    return "없는 페이지입니다.", False
+response.headers["Cache-Control"] = "no-store"''',
+        marks={1: "정확한 주소만 받습니다.", 3: "개인 화면은 저장하지 말라고 알립니다. 캐시도 이 헤더를 따르게 설정해야 합니다."},
     ),
 )
 
 LABS += [TWOFA, CACHETRICK]
+
+MORE10 = "lab/more_labs10.py"
+
+GRAPHQL = Lesson(
+    key="graphql",
+    title="GraphQL 과다 노출: 달라는 대로 주기",
+    level="중급",
+    mission="alice로 로그인한 상태에서 admin(id 2)의 `passwordHash`를 알아내세요.",
+    hint="`{ __schema }`로 어떤 필드가 있는지 먼저 물어보세요.",
+    answer="`{ user(id: 2) { passwordHash } }`",
+    summary="화면에 안 보이는 필드라도 질의에 적으면 주는 것이 문제입니다. 누구의 정보인지, 어떤 필드인지 확인하지 않습니다.",
+    vulnerable=Snippet(
+        file=MORE10,
+        code='''user = PEOPLE.get(user_id, {})
+return {field: user[field] for field in fields if field in user}''',
+        marks={1: "**문제가 있는 곳입니다.** 내 번호인지 보지 않습니다.", 2: "있는 필드면 무엇이든 담습니다."},
+    ),
+    flow=[
+        "공격자가 구조 조회로 필드 이름을 알아냅니다.",
+        "화면에서는 쓰지 않는 필드를 질의에 적습니다.",
+        "번호를 남의 것으로 바꿉니다.",
+        "서버가 그대로 돌려줍니다.",
+    ],
+    fixed=Snippet(
+        file=MORE10,
+        code='''if user_id != CURRENT_ID or any(field not in PUBLIC_FIELDS for field in fields):
+    return {"error": "볼 수 없는 정보입니다."}''',
+        marks={1: "객체(누구 것인지)와 필드(무엇인지)를 모두 확인합니다."},
+    ),
+)
+
+TAKEOVER = Lesson(
+    key="takeover",
+    title="서브도메인 탈취: 주인 없는 이름표",
+    level="고급",
+    mission="`old-event.shop.example`에 내 화면이 나오게 하세요.",
+    hint="DNS는 `shop-event.pages.example`을 가리키는데, 그 사이트는 지워졌습니다.",
+    answer="`shop-event`",
+    summary="호스팅은 지웠는데 DNS 기록을 남겨 둔 것이 문제입니다. 같은 이름을 만든 사람이 회사 주소를 차지합니다.",
+    vulnerable=Snippet(
+        file=MORE10,
+        code='''if claimed == DANGLING:
+    return "공격자의 화면이 old-event.shop.example 주소로 보입니다."''',
+        marks={1: "**문제가 있는 곳입니다.** DNS가 가리키는 이름을 누구나 새로 만들 수 있습니다."},
+    ),
+    flow=[
+        "회사가 이벤트 사이트를 외부 호스팅에 만들고 서브도메인을 연결합니다.",
+        "이벤트가 끝나 호스팅 사이트만 지웁니다.",
+        "공격자가 DNS 기록을 보고 같은 이름의 사이트를 만듭니다.",
+        "회사 주소에서 공격자의 화면이 나옵니다.",
+    ],
+    fixed=Snippet(
+        file=MORE10,
+        code='''return "old-event.shop.example: 그런 주소가 없습니다(DNS 기록 삭제됨)."''',
+        marks={1: "서비스를 지우기 전에 DNS 기록부터 지웁니다."},
+    ),
+)
+
+LABS += [GRAPHQL, TAKEOVER]
