@@ -31,6 +31,7 @@ from .more_labs7 import find_item_safe, find_item_unsafe, strong_hash, weak_hash
 from .more_labs8 import cell_safe, cell_unsafe, csv_text, log_line_safe, log_line_unsafe
 from .more_labs9 import open_page_safe, open_page_unsafe, visit_safe, visit_unsafe
 from .more_labs11 import extract_target_safe, extract_target_unsafe, transfer_safe, transfer_unsafe
+from .more_labs12 import authorize_safe, authorize_unsafe, check_pin_safe, check_pin_unsafe
 from .more_labs10 import NAME_RE, graphql_safe, graphql_unsafe, visit_event_safe, visit_event_unsafe
 from .more_labs4 import NOSQL_UNSUPPORTED, has_unsupported_operator, nosql_login_safe, nosql_login_unsafe, parse_login, allowlist_cors, browser_allows_read, is_origin, reflect_cors, make_token, read_name_safely, read_payload, resolve_xxe, valid_signature
 
@@ -106,6 +107,10 @@ TOPICS = {
             "중간", "A04", "deep_hpp.html"),
     "zipslip": ("Zip Slip 심화", "압축 파일 속 이름으로 폴더 밖에 파일을 쓰는 공격.",
                 "높음", "A01", "deep_zipslip.html"),
+    "oauth": ("OAuth 리다이렉트 우회 심화", "인증 코드를 남의 서버로 보내게 만드는 공격.",
+              "높음", "A07", "deep_oauth.html"),
+    "timing": ("타이밍 공격 심화", "응답 시간 차이로 비밀 값을 한 글자씩 알아내는 공격.",
+               "중간", "A02", "deep_timing.html"),
 }
 
 # 인라인 데모가 있는 편과, 입력칸 안내 문구.
@@ -179,6 +184,11 @@ DEMO_META = {
             "example": "to=alice-savings&to=mallory", "lab": "hpp", "lab_title": "파라미터 중복 실습"},
     "zipslip": {"label": "압축 안의 파일 이름", "placeholder": "../app.py", "example": "../app.py",
                 "lab": "zipslip", "lab_title": "Zip Slip 실습"},
+    "oauth": {"label": "redirect_uri", "placeholder": "https://app.example.evil.example/",
+              "example": "https://app.example.evil.example/", "lab": "oauth",
+              "lab_title": "OAuth 리다이렉트 우회 실습"},
+    "timing": {"label": "시도할 번호", "placeholder": "7000", "example": "7000", "lab": "timing",
+               "lab_title": "타이밍 공격 실습"},
 }
 
 
@@ -493,6 +503,19 @@ def register(app, query):
             return {"code_label": "압축 안의 이름", "code": name,
                     "vuln": f"풀리는 위치: {extract_target_unsafe(name)}",
                     "safe": f"풀리는 위치: {kept}" if kept else "업로드 폴더 밖이라 풀지 않습니다."}
+
+        if key == "oauth":
+            uri = payload.strip()[:200]
+            return {"code_label": "요청한 redirect_uri", "code": uri,
+                    "vuln": authorize_unsafe(uri), "safe": authorize_safe(uri)}
+
+        if key == "timing":
+            guess = payload.strip()[:8]
+            def show(result):
+                ok, elapsed = result
+                return f"{'맞았습니다' if ok else '틀렸습니다'}. 응답 시간 {elapsed}ms"
+            return {"code_label": "시도한 번호", "code": guess,
+                    "vuln": show(check_pin_unsafe(guess)), "safe": show(check_pin_safe(guess))}
 
         return None
 

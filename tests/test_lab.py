@@ -635,7 +635,7 @@ def test_scanner_notes_post_limitation(live_server):
 def test_deep_index_and_topics(client):
     idx = client.get("/deep").text
     assert "공격 심화" in idx
-    for key in ("sqli", "xss", "csrf", "access", "jwt", "ssrf", "cmdi", "upload", "redirect", "ssti", "traversal", "price", "xxe", "brute", "mass", "token", "blind", "clickjack", "cors", "nosql", "hostreset", "crlf", "race", "deserialize", "fixation", "storage", "errors", "csvi", "logforge", "twofa", "cachetrick", "graphql", "takeover", "hpp", "zipslip"):
+    for key in ("sqli", "xss", "csrf", "access", "jwt", "ssrf", "cmdi", "upload", "redirect", "ssti", "traversal", "price", "xxe", "brute", "mass", "token", "blind", "clickjack", "cors", "nosql", "hostreset", "crlf", "race", "deserialize", "fixation", "storage", "errors", "csvi", "logforge", "twofa", "cachetrick", "graphql", "takeover", "hpp", "zipslip", "oauth", "timing"):
         assert f"/deep/{key}" in idx
     for key, word in [("sqli", "자리표시자"), ("xss", "이스케이프"),
                       ("csrf", "CSRF 토큰"), ("access", "소유자"), ("jwt", "서명"),
@@ -1017,7 +1017,7 @@ def test_deep_demo_blind(client):
     r = client.post("/deep/blind", data={"payload": "admin' AND substr(password,1,1)='S' --", "csrf_token": tok}).text
     assert "있음" in r.split("취약</span> 결과")[1].split("</pre>")[0]
     assert "없음" in r.split("안전</span> 결과")[1].split("</pre>")[0]
-    for name in ("blind", "clickjack", "cors", "nosql", "hostreset", "crlf", "race", "deserialize", "fixation", "storage", "errors", "csvi", "logforge", "twofa", "cachetrick", "graphql", "takeover", "hpp", "zipslip"):
+    for name in ("blind", "clickjack", "cors", "nosql", "hostreset", "crlf", "race", "deserialize", "fixation", "storage", "errors", "csvi", "logforge", "twofa", "cachetrick", "graphql", "takeover", "hpp", "zipslip", "oauth", "timing"):
         assert client.get(f"/deep/{name}").status_code == 200
 
 
@@ -1355,3 +1355,31 @@ def test_batch11_review_fixes(client):
     for bad in ("..\\app.py", "C:\\x", "C:x"):
         assert extract_target_safe(bad) is None, bad
     assert transfer_safe("to=alice-savings&to=") == NOT_ALLOWED
+
+
+def test_oauth_lab(client):
+    arg = {"redirect_uri": "https://app.example.evil.example/"}
+    assert "인증 코드" in client.get("/vulnerable/oauth", query_string=arg).text.split('class="result">')[1].split("</p>")[0]
+    assert '<p class="result">등록되지 않은' in client.get("/safe/oauth", query_string=arg).text
+    for bad in ("https://[", "x" * 300):
+        assert client.get("/vulnerable/oauth", query_string={"redirect_uri": bad}).status_code == 200
+    assert client.get("/vulnerable/oauth", query_string={"redirect_uri": "https://app.example["}).status_code == 200
+
+
+def test_timing_lab(client):
+    from lab.more_labs12 import check_pin_safe, check_pin_unsafe
+    assert [check_pin_unsafe(g)[1] for g in ("0000", "7000", "7300", "7390", "7391")] == [10, 20, 30, 40, 50]
+    assert check_pin_unsafe("7391")[0] and not check_pin_unsafe("73910")[0]
+    assert {check_pin_safe(g)[1] for g in ("0000", "7390")} == {50}
+    for bad in ("가나", "<b>"):
+        assert client.get("/safe/timing", query_string={"pin": bad}).status_code == 200
+
+
+@pytest.mark.parametrize("key,payload,bad,good", [
+    ("oauth", "https://app.example.evil.example/", "인증 코드", "등록되지 않은"),
+    ("timing", "7000", "20ms", "50ms"),
+])
+def test_deep_demo_batch12(client, key, payload, bad, good):
+    r = client.post(f"/deep/{key}", data={"payload": payload, "csrf_token": _csrf(client)}).text
+    assert bad in r.split("취약</span> 결과")[1].split("</pre>")[0]
+    assert good in r.split("안전</span> 결과")[1].split("</pre>")[0]

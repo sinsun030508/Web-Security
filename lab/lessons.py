@@ -1389,3 +1389,64 @@ if not target.startswith(UPLOAD_DIR + "/"):
 )
 
 LABS += [HPP, ZIPSLIP]
+
+MORE12 = "lab/more_labs12.py"
+
+OAUTH = Lesson(
+    key="oauth",
+    title="OAuth 리다이렉트 우회: 코드가 새는 주소",
+    level="고급",
+    mission="`https://app.example`의 로그인 인증 코드가 다른 서버로 가게 하세요.",
+    hint="앞부분만 검사합니다. `https://app.example`로 시작하는 다른 도메인을 만들 수 있을까요?",
+    answer="`https://app.example.evil.example/`",
+    summary="인증 코드를 받을 주소를 앞부분만 비교하는 것이 문제입니다. 비슷하게 시작하는 남의 도메인도 통과합니다.",
+    vulnerable=Snippet(
+        file=MORE12,
+        code='''if not redirect_uri.startswith(APP_ORIGIN):
+    return REJECTED''',
+        marks={1: "**문제가 있는 곳입니다.** `app.example.evil.example`도 이 글자로 시작합니다."},
+    ),
+    flow=[
+        "공격자가 `redirect_uri`를 자기 도메인으로 바꾼 로그인 링크를 만듭니다.",
+        "피해자가 진짜 로그인 화면에서 로그인합니다.",
+        "인증 서버가 앞부분만 보고 코드를 보냅니다.",
+        "공격자가 코드를 받아 로그인을 시도합니다.",
+    ],
+    fixed=Snippet(
+        file=MORE12,
+        code='''if redirect_uri != REGISTERED_URI:
+    return REJECTED''',
+        marks={1: "미리 등록한 주소와 정확히 같을 때만 보냅니다. 실제로는 PKCE와 `state`도 함께 씁니다."},
+    ),
+)
+
+TIMING = Lesson(
+    key="timing",
+    title="타이밍 공격: 시간이 알려 주는 정답",
+    level="고급",
+    mission="응답 시간만 보고 4자리 비밀 번호를 알아내세요.",
+    hint="첫 자리를 0부터 9까지 바꿔 보고, 시간이 긴 숫자를 고르세요.",
+    answer="`7391`",
+    summary="비밀 값을 한 글자씩 비교하다 틀리면 바로 끝내는 것이 문제입니다. 많이 맞을수록 오래 걸립니다.",
+    vulnerable=Snippet(
+        file=MORE12,
+        code='''for mine, real in zip(guess, PIN):
+    if mine != real:
+        return False, elapsed
+    elapsed += 10''',
+        marks={3: "**문제가 있는 곳입니다.** 틀린 자리에서 바로 끝납니다.", 4: "맞은 글자만큼 시간이 늘어납니다."},
+    ),
+    flow=[
+        "첫 자리를 바꿔 가며 보내고 시간을 잽니다.",
+        "가장 오래 걸린 숫자를 고릅니다.",
+        "다음 자리를 같은 방법으로 찾습니다.",
+        "10,000번 대신 40번 안팎으로 알아냅니다.",
+    ],
+    fixed=Snippet(
+        file=MORE12,
+        code='''return hmac.compare_digest(guess.encode(), PIN.encode()), 50''',
+        marks={1: "내용이 어디서 달라도 시간이 달라지지 않는 비교를 씁니다. 시도 횟수 제한도 필요합니다."},
+    ),
+)
+
+LABS += [OAUTH, TIMING]
