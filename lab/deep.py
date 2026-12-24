@@ -32,6 +32,7 @@ from .more_labs8 import cell_safe, cell_unsafe, csv_text, log_line_safe, log_lin
 from .more_labs9 import open_page_safe, open_page_unsafe, visit_safe, visit_unsafe
 from .more_labs11 import extract_target_safe, extract_target_unsafe, transfer_safe, transfer_unsafe
 from .more_labs12 import authorize_safe, authorize_unsafe, check_pin_safe, check_pin_unsafe
+from .more_labs13 import attempt_safe, attempt_unsafe, steps_safe, steps_unsafe
 from .more_labs10 import NAME_RE, graphql_safe, graphql_unsafe, visit_event_safe, visit_event_unsafe
 from .more_labs4 import NOSQL_UNSUPPORTED, has_unsupported_operator, nosql_login_safe, nosql_login_unsafe, parse_login, allowlist_cors, browser_allows_read, is_origin, reflect_cors, make_token, read_name_safely, read_payload, resolve_xxe, valid_signature
 
@@ -111,6 +112,10 @@ TOPICS = {
               "높음", "A07", "deep_oauth.html"),
     "timing": ("타이밍 공격 심화", "응답 시간 차이로 비밀 값을 한 글자씩 알아내는 공격.",
                "중간", "A02", "deep_timing.html"),
+    "xff": ("IP 위조 심화", "요청 헤더를 바꿔 시도 제한과 접근 제한을 속이는 공격.",
+            "중간", "A07", "deep_xff.html"),
+    "redos": ("ReDoS 심화", "짧은 입력으로 정규식을 멈추게 만드는 공격.",
+              "중간", "A04", "deep_redos.html"),
 }
 
 # 인라인 데모가 있는 편과, 입력칸 안내 문구.
@@ -189,6 +194,10 @@ DEMO_META = {
               "lab_title": "OAuth 리다이렉트 우회 실습"},
     "timing": {"label": "시도할 번호", "placeholder": "0000", "example": "0000", "lab": "timing",
                "lab_title": "타이밍 공격 실습"},
+    "xff": {"label": "X-Forwarded-For 값", "placeholder": "198.51.100.7", "example": "198.51.100.7",
+            "lab": "xff", "lab_title": "IP 위조 실습"},
+    "redos": {"label": "검사할 글", "placeholder": "aaaaaaaaaaaaaaaaaaaaaaaa!",
+              "example": "aaaaaaaaaaaaaaaaaaaaaaaa!", "lab": "redos", "lab_title": "ReDoS 실습"},
 }
 
 
@@ -516,6 +525,18 @@ def register(app, query):
                 return f"{'맞았습니다' if ok else '틀렸습니다'}. 응답 시간 {elapsed}ms"
             return {"code_label": "시도한 번호", "code": guess,
                     "vuln": show(check_pin_unsafe(guess)), "safe": show(check_pin_safe(guess))}
+
+        if key == "xff":
+            value = payload.strip()[:100]
+            def show(result):
+                return f"센 주소: {result[0]}. {result[1]}"
+            return {"code_label": "요청 헤더", "code": f"X-Forwarded-For: {value}",
+                    "vuln": show(attempt_unsafe(value)), "safe": show(attempt_safe(value))}
+
+        if key == "redos":
+            text = payload.strip()[:60]
+            return {"code_label": "검사한 글", "code": text,
+                    "vuln": f"약 {steps_unsafe(text):,}번 확인", "safe": f"약 {steps_safe(text):,}번 확인"}
 
         return None
 

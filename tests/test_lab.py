@@ -635,7 +635,7 @@ def test_scanner_notes_post_limitation(live_server):
 def test_deep_index_and_topics(client):
     idx = client.get("/deep").text
     assert "공격 심화" in idx
-    for key in ("sqli", "xss", "csrf", "access", "jwt", "ssrf", "cmdi", "upload", "redirect", "ssti", "traversal", "price", "xxe", "brute", "mass", "token", "blind", "clickjack", "cors", "nosql", "hostreset", "crlf", "race", "deserialize", "fixation", "storage", "errors", "csvi", "logforge", "twofa", "cachetrick", "graphql", "takeover", "hpp", "zipslip", "oauth", "timing"):
+    for key in ("sqli", "xss", "csrf", "access", "jwt", "ssrf", "cmdi", "upload", "redirect", "ssti", "traversal", "price", "xxe", "brute", "mass", "token", "blind", "clickjack", "cors", "nosql", "hostreset", "crlf", "race", "deserialize", "fixation", "storage", "errors", "csvi", "logforge", "twofa", "cachetrick", "graphql", "takeover", "hpp", "zipslip", "oauth", "timing", "xff", "redos"):
         assert f"/deep/{key}" in idx
     for key, word in [("sqli", "자리표시자"), ("xss", "이스케이프"),
                       ("csrf", "CSRF 토큰"), ("access", "소유자"), ("jwt", "서명"),
@@ -1017,7 +1017,7 @@ def test_deep_demo_blind(client):
     r = client.post("/deep/blind", data={"payload": "admin' AND substr(password,1,1)='S' --", "csrf_token": tok}).text
     assert "있음" in r.split("취약</span> 결과")[1].split("</pre>")[0]
     assert "없음" in r.split("안전</span> 결과")[1].split("</pre>")[0]
-    for name in ("blind", "clickjack", "cors", "nosql", "hostreset", "crlf", "race", "deserialize", "fixation", "storage", "errors", "csvi", "logforge", "twofa", "cachetrick", "graphql", "takeover", "hpp", "zipslip", "oauth", "timing"):
+    for name in ("blind", "clickjack", "cors", "nosql", "hostreset", "crlf", "race", "deserialize", "fixation", "storage", "errors", "csvi", "logforge", "twofa", "cachetrick", "graphql", "takeover", "hpp", "zipslip", "oauth", "timing", "xff", "redos"):
         assert client.get(f"/deep/{name}").status_code == 200
 
 
@@ -1413,3 +1413,32 @@ def test_next_unsolved_and_todo_filter(client):
     assert "이미 모두 풀었습니다" in found and "다른 말로" not in found
     assert 'href="/?todo=1">검색 지우기' in found
     assert "다음에 풀 실습" in client.get("/vulnerable/timing").text
+
+
+def test_xff_lab(client):
+    arg = {"xff": "198.51.100.7"}
+    assert "한 번 더 확인" in client.get("/vulnerable/xff", query_string=arg).text.split('class="result">')[1]
+    assert "막혔습니다" in client.get("/safe/xff", query_string=arg).text.split('class="result">')[1].split("</p>")[0]
+    for blocked in ("", "203.0.113.9", " , 1.1.1.1"):
+        body = client.get("/vulnerable/xff", query_string={"xff": blocked}).text
+        assert "막혔습니다" in body.split('class="result">')[1].split("</p>")[0], blocked
+
+
+def test_redos_lab(client):
+    from lab.more_labs13 import MAX_STEPS, steps_safe, steps_unsafe
+    assert steps_unsafe("aaaa") == 4 and steps_unsafe("a" * 10 + "!") == 1024
+    assert steps_unsafe("a" * 59 + "!") == MAX_STEPS and steps_unsafe("!" ) == 1
+    assert steps_safe("a" * 24 + "!") == 25
+    arg = {"text": "a" * 24 + "!"}
+    assert "한참 멈춥니다" in client.get("/vulnerable/redos", query_string=arg).text
+    assert "한참 멈춥니다" not in client.get("/safe/redos", query_string=arg).text.split('class="result">')[1].split("</p>")[0]
+
+
+@pytest.mark.parametrize("key,payload,bad,good", [
+    ("xff", "198.51.100.7", "한 번 더 확인", "막혔습니다"),
+    ("redos", "a" * 24 + "!", "16,777,216", "25번"),
+])
+def test_deep_demo_batch13(client, key, payload, bad, good):
+    r = client.post(f"/deep/{key}", data={"payload": payload, "csrf_token": _csrf(client)}).text
+    assert bad in r.split("취약</span> 결과")[1].split("</pre>")[0]
+    assert good in r.split("안전</span> 결과")[1].split("</pre>")[0]

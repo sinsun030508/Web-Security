@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('deep_index') }}">← 공격 심화 목록</a></p>
+
+<div class="deep-hero">
+  <p class="kicker">공격 심화</p>
+  <h1>{{ title }}</h1>
+  <p>{{ summary }}</p>
+  <div class="deep-chips">
+    <span class="chip sev {{ 'mid' if severity == '중간' else '' }}">심각도 {{ severity }}</span>
+    <span class="chip owasp">OWASP {{ owasp }}</span>
+  </div>
+</div>
+
+<section>
+  <h2>한눈에 보기</h2>
+  <p class="lead">ReDoS는 <strong>되돌아가며 맞춰 보는 정규식</strong>의 성질을 노립니다. 입력은 짧아도 계산은 폭발합니다.</p>
+</section>
+
+<section>
+  <h2>어떻게 동작하나</h2>
+  <p><code>(a+)+</code>는 a 여러 개를 묶는 방법이 너무 많습니다. 끝에서 실패하면 그 방법을 모두 시도합니다.</p>
+  <code class="sqlbox">aaaaaaaaaaaaaaaaaaaaaaaa<span class="inj">!</span></code>
+</section>
+
+<section>
+  <h2>공격 유형</h2>
+  <div class="card-grid">
+    <div class="card"><h3>중첩 반복</h3><p><code>(a+)+</code>, <code>(.*)*</code></p></div>
+    <div class="card"><h3>겹치는 선택</h3><p><code>(a|aa)+</code></p></div>
+    <div class="card"><h3>사용자 정규식</h3><p>검색어를 정규식으로 그대로 씀</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>단계별로 따라가기</h2>
+  <ol class="flow">
+    <li><span class="fl-title">검사 찾기</span><br>형식 검사가 있는 입력을 찾는다.</li>
+    <li><span class="fl-title">길이 늘리기</span><br>입력을 늘리며 응답 시간을 본다.</li>
+    <li><span class="fl-title">멈추기</span><br>느린 요청을 여러 개 보낸다.</li>
+  </ol>
+</section>
+
+<section>
+  <h2>실제로 생기는 피해</h2>
+  <div class="callout warn">
+    <p>· <strong>서비스 중단</strong>: 요청 몇 개로 CPU가 가득 참</p>
+    <p>· <strong>연쇄 지연</strong>: 다른 요청이 줄을 섬</p>
+  </div>
+</section>
+
+<section>
+  <h2>막는 법</h2>
+  <p>중첩 반복을 없애고, 입력 길이를 제한합니다.</p>
+  <div class="compare">
+    <div class="panel bad"><h3><span class="tag">취약</span></h3><pre>re.fullmatch(r"(a+)+", text)</pre></div>
+    <div class="panel good"><h3><span class="tag">안전</span></h3><pre>if len(text) > 100:
+    reject()
+re.fullmatch(r"a+", text)</pre></div>
+  </div>
+  <ul class="checklist">
+    <li>반복 안에 반복을 쓰지 않는다</li>
+    <li>정규식 검사 전에 길이를 제한한다</li>
+    <li>사용자 입력을 정규식으로 쓰지 않는다(re.escape)</li>
+  </ul>
+</section>
+
+<section>
+  <h2>여기서 바로 넣어 보기</h2>
+  <p>글을 바꿔 확인 횟수를 비교해 보세요. 횟수는 계산한 값입니다.</p>
+  {% if demo %}{% include "_deep_demo.html" %}{% endif %}
+</section>
+
+<section>
+  <h2>직접 해 보기</h2>
+  <a class="lab-cta" href="/vulnerable/redos">ReDoS 실습</a>
+  <a class="lab-cta ghost" href="{{ url_for('deep_topic', key='blind') }}">블라인드 SQL 인젝션 심화 →</a>
+</section>
+</div>
+{% endblock %}

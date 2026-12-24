@@ -1450,3 +1450,63 @@ TIMING = Lesson(
 )
 
 LABS += [OAUTH, TIMING]
+
+MORE13 = "lab/more_labs13.py"
+
+XFF = Lesson(
+    key="xff",
+    title="IP 위조: 헤더를 믿는 시도 제한",
+    level="중급",
+    mission="이 주소는 이미 3번 틀려 막혔습니다. 한 번 더 시도할 기회를 만드세요.",
+    hint="서버는 `X-Forwarded-For`에 적힌 주소를 접속 주소라고 믿습니다. 이 값은 누가 적을까요?",
+    answer="`198.51.100.7`처럼 다른 주소",
+    summary="요청을 보낸 쪽이 마음대로 적는 헤더로 사용자를 구분하는 것이 문제입니다. 값을 바꿀 때마다 새 사람이 됩니다.",
+    vulnerable=Snippet(
+        file=MORE13,
+        code='''ip = forwarded_for.split(",")[0].strip() or CONNECTION_IP
+if FAILED.get(ip, 0) >= LIMIT:
+    return ip, BLOCKED''',
+        marks={1: "**문제가 있는 곳입니다.** 헤더의 첫 값을 그대로 믿습니다."},
+    ),
+    flow=[
+        "공격자가 몇 번 틀려 주소가 막힙니다.",
+        "`X-Forwarded-For`에 다른 주소를 적어 보냅니다.",
+        "서버는 처음 보는 사용자로 셉니다.",
+        "값을 바꿔 가며 계속 대입합니다.",
+    ],
+    fixed=Snippet(
+        file=MORE13,
+        code='''ip = CONNECTION_IP
+if FAILED.get(ip, 0) >= LIMIT:''',
+        marks={1: "실제 접속 주소로 셉니다. 프록시 뒤라면 믿는 프록시가 덧붙인 값만 읽고, 계정별 제한도 함께 둡니다."},
+    ),
+)
+
+REDOS = Lesson(
+    key="redos",
+    title="ReDoS: 정규식이 서버를 멈춘다",
+    level="고급",
+    mission="짧은 입력 하나로 정규식이 100만 번 넘게 확인하게 만드세요.",
+    hint="`a`를 많이 적고, 마지막에 맞지 않는 글자를 하나 붙여 보세요.",
+    answer="`aaaaaaaaaaaaaaaaaaaaaaaa!`",
+    summary="`(a+)+`처럼 반복 안에 반복이 있으면, 맞지 않는 입력에서 나누는 경우의 수를 모두 해 봅니다.",
+    vulnerable=Snippet(
+        file=MORE13,
+        code='''return min(2 ** len(head), MAX_STEPS)''',
+        marks={1: "`^(a+)+$`의 확인 횟수를 흉내 냅니다. a가 하나 늘 때마다 **두 배**가 됩니다."},
+    ),
+    flow=[
+        "공격자가 거의 맞는 긴 입력을 보냅니다.",
+        "정규식 엔진이 가능한 나눔을 모두 다시 해 봅니다.",
+        "요청 하나가 CPU를 오래 붙잡습니다.",
+        "몇 개만 보내도 다른 사용자가 기다립니다.",
+    ],
+    fixed=Snippet(
+        file=MORE13,
+        code='''def steps_safe(text: str) -> int:
+    return len(text)''',
+        marks={1: "`^a+$`처럼 겹치지 않는 모양으로 바꾸면 글자 수만큼만 봅니다. 입력 길이 제한도 둡니다."},
+    ),
+)
+
+LABS += [XFF, REDOS]
