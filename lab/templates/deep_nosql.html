@@ -31,6 +31,7 @@
   <h2>공격 유형</h2>
   <div class="card-grid">
     <div class="card"><h3>비교 연산자</h3><p><code>$ne</code>, <code>$gt</code>로 항상 참인 조건을 만듭니다.</p></div>
+    <div class="card"><h3>폼 입력으로 보내기</h3><p>일부 웹 프레임워크는 <code>pw[$ne]=</code> 같은 폼 값을 <code>{"pw": {"$ne": ""}}</code> 객체로 바꿔, JSON을 받지 않는 로그인도 뚫릴 수 있습니다.</p></div>
     <div class="card"><h3>정규식</h3><p><code>$regex</code>로 비밀번호를 한 글자씩 알아냅니다. (이 연습장은 지원하지 않습니다.)</p></div>
     <div class="card"><h3>자바스크립트 실행</h3><p><code>$where</code>에 코드를 섞습니다. (이 연습장은 지원하지 않습니다.)</p>
       <a class="tolab" href="/vulnerable/nosql">→ NoSQL 인젝션 실습</a></div>

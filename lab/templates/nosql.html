@@ -8,7 +8,7 @@
    실제 데이터베이스 없이 조건 비교만 흉내 냅니다.</p>
 <form method="post">
   {% if safe %}{{ csrf_field() }}{% endif %}
-  <label>요청 본문(JSON) <input name="body" value="{{ body }}" placeholder='{{ example }}' autocomplete="off" spellcheck="false"></label>
+  <label>요청 본문(JSON) <input name="body" value="{{ body }}" placeholder='{"id": "bob", "pw": "비밀번호"}' autocomplete="off" spellcheck="false"></label>
   <button>로그인</button>
 </form>
 {% if result %}<p class="result">{{ result }}</p>{% endif %}

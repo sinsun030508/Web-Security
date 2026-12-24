@@ -1086,7 +1086,7 @@ def test_nosql_operator_login(client):
     assert "로그인 실패" in r and "로그인 성공" not in r
 
 
-@pytest.mark.parametrize("body", ["x", "[1]", '{"id": "admin", "pw": {"$ne": 1}}',
+@pytest.mark.parametrize("body", ["x", "[1]", '{"id": "admin", "pw": {"$gt": 1}}',
                                   '{"id": "admin", "pw": {}}', "[" * 400])
 def test_nosql_bad_bodies_do_not_crash(client, body):
     r = client.post("/vulnerable/nosql", data={"body": body})
@@ -1097,3 +1097,11 @@ def test_deep_demo_nosql(client):
     r = client.post("/deep/nosql", data={"payload": '{"id": "admin", "pw": {"$gt": ""}}', "csrf_token": _csrf(client)}).text
     assert "로그인 성공: admin" in r.split("취약</span> 결과")[1].split("</pre>")[0]
     assert "로그인 실패" in r.split("안전</span> 결과")[1].split("</pre>")[0]
+
+
+def test_nosql_ne_other_types_and_unsupported_notice(client):
+    for arg in ("null", "1"):
+        body = '{"id": "admin", "pw": {"$ne": %s}}' % arg
+        assert "로그인 성공: admin" in client.post("/vulnerable/nosql", data={"body": body}).text
+    r = client.post("/vulnerable/nosql", data={"body": '{"id": "admin", "pw": {"$regex": "^S"}}'}).text
+    assert "연산자만 지원합니다" in r

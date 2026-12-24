@@ -115,10 +115,19 @@ NOSQL_USERS = [{"id": "admin", "pw": "S3cure-practice"}, {"id": "bob", "pw": "su
 NOSQL_EXAMPLE = '{"id": "admin", "pw": {"$ne": ""}}'
 
 
+NOSQL_OPS = ("$ne", "$gt")
+NOSQL_UNSUPPORTED = "이 연습장은 $ne와 $gt 연산자만 지원합니다."
+
+
+def has_unsupported_operator(data: dict) -> bool:
+    return any(isinstance(v, dict) and any(op not in NOSQL_OPS for op in v) for v in data.values())
+
+
 def nosql_match(value, condition) -> bool:
     """값이 조건에 맞는지 본다. 조건이 객체면 $ne, $gt 연산자로 해석한다."""
     if isinstance(condition, dict):
-        if not condition or any(op not in ("$ne", "$gt") or not isinstance(arg, str)
+        # $ne는 타입이 달라도 '같지 않음'(실제 MongoDB처럼), $gt는 글자끼리만 비교한다.
+        if not condition or any(op not in NOSQL_OPS or (op == "$gt" and not isinstance(arg, str))
                                 for op, arg in condition.items()):
             return False
         return all(value != arg if op == "$ne" else value > arg for op, arg in condition.items())
@@ -203,6 +212,8 @@ def register(app, query, missions):
             data = parse_login(body)
             if data is None:
                 result = "JSON 객체 형식이 아닙니다."
+            elif not safe and has_unsupported_operator(data):
+                result = NOSQL_UNSUPPORTED
             else:
                 user = (nosql_login_safe if safe else nosql_login_unsafe)(data)
                 result = f"로그인 성공: {user}" if user else "로그인 실패"
@@ -210,7 +221,7 @@ def register(app, query, missions):
                 if not safe and user == "admin" and isinstance(data.get("pw"), dict):
                     missions.solve("nosql")
         return render_template("nosql.html", safe=safe, body=body, result=result,
-                               example=NOSQL_EXAMPLE, lesson=lessons.NOSQL)
+                               lesson=lessons.NOSQL)
 
     app.add_url_rule("/vulnerable/nosql", "vulnerable_nosql", lambda: nosql_lab(False),
                      methods=["GET", "POST"])
