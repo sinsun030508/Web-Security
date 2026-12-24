@@ -56,7 +56,8 @@
   <p>헤더에 넣는 값에서 줄바꿈을 거부하고, 프레임워크의 헤더 기능을 씁니다.</p>
   <div class="compare">
     <div class="panel bad"><h3><span class="tag">취약</span></h3><pre>raw = "Set-Cookie: lang=" + value + "\r\n"</pre></div>
-    <div class="panel good"><h3><span class="tag">안전</span></h3><pre>resp.set_cookie("lang", value)  # 줄바꿈은 오류</pre></div>
+    <div class="panel good"><h3><span class="tag">안전</span></h3><pre>resp.set_cookie("lang", value)
+# 줄바꿈이 글자로 바뀌어 새 줄이 생기지 않음</pre></div>
   </div>
   <ul class="checklist">
     <li>헤더를 문자열로 직접 조립하지 않는다</li>

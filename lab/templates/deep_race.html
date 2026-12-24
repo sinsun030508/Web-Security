@@ -55,8 +55,12 @@
   <h2>막는 법</h2>
   <p>확인과 변경을 한 번에 처리합니다.</p>
   <div class="compare">
-    <div class="panel bad"><h3><span class="tag">취약</span></h3><pre>if not coupon.used:\n    apply()\n    coupon.used = True</pre></div>
-    <div class="panel good"><h3><span class="tag">안전</span></h3><pre>UPDATE coupons SET used = 1\n WHERE id = ? AND used = 0\n-- 바뀐 줄이 1개일 때만 apply()</pre></div>
+    <div class="panel bad"><h3><span class="tag">취약</span></h3><pre>if not coupon.used:
+    apply()
+    coupon.used = True</pre></div>
+    <div class="panel good"><h3><span class="tag">안전</span></h3><pre>UPDATE coupons SET used = 1
+ WHERE id = ? AND used = 0
+-- 바뀐 줄이 1개일 때만 apply()</pre></div>
   </div>
   <ul class="checklist">
     <li>조건부 UPDATE나 행 잠금을 쓴다</li>

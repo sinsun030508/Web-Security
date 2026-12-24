@@ -3,6 +3,7 @@
 메일·헤더·결제는 모두 화면에 보여 주기만 하고 실제로 보내거나 저장하지 않는다.
 """
 
+import re
 from urllib.parse import unquote
 
 from flask import render_template, request
@@ -59,7 +60,11 @@ def redeem_safe(count: int) -> int:
 
 def clamp_count(text: str) -> int:
     """동시에 보낼 요청 수는 1~10. 숫자가 아니면 1."""
-    return min(max(int(text), 1), 10) if text.isdecimal() and len(text) <= 3 else 1
+    text = text.strip()
+    if not text.isdecimal():
+        return 1
+    # 아주 긴 숫자는 int()로 바꾸지 않고 바로 최댓값으로 본다.
+    return 10 if len(text.lstrip("0")) > 2 else min(max(int(text), 1), 10)
 
 
 def register(app, query, missions):
@@ -70,7 +75,7 @@ def register(app, query, missions):
         link = None
         if host:
             link = (reset_link_safe if safe else reset_link_unsafe)(host)
-            if not safe and host == "evil.example":
+            if not safe and host.lower().split(":")[0] == "evil.example":  # 대소문자·포트는 같은 곳
                 missions.solve("hostreset")
         return render_template("hostreset.html", safe=safe, host=host, link=link,
                                lesson=lessons.HOSTRESET)
@@ -86,7 +91,7 @@ def register(app, query, missions):
                 rejected = head is None
             else:
                 head = headers_unsafe(lang)
-                if "\nSet-Cookie: admin=" in head:
+                if re.search(r"\nset-cookie:\s*admin=", head, re.I):  # 헤더 이름은 대소문자를 안 가림
                     missions.solve("crlf")
         return render_template("crlf.html", safe=safe, lang=lang, head=head, rejected=rejected,
                                lesson=lessons.CRLF)

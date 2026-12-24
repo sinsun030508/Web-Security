@@ -1124,3 +1124,16 @@ def test_new_labs_vulnerable_and_safe(client, key, arg, bad, good):
 @pytest.mark.parametrize("count", ["0", "-3", "abc", "9999999", "²"])
 def test_race_odd_counts(client, count):
     assert client.get("/vulnerable/race", query_string={"count": count}).status_code == 200
+
+
+@pytest.mark.parametrize("text,count", [("100", 10), ("1000", 10), (" 5 ", 5), ("007", 7), ("0", 1), ("x", 1)])
+def test_clamp_count(text, count):
+    from lab.more_labs5 import clamp_count
+    assert clamp_count(text) == count
+
+
+def test_deep_pages_have_no_literal_newline_marks(client):
+    from lab.deep import TOPICS
+    for key in TOPICS:
+        if key != "crlf":
+            assert "\\n" not in client.get(f"/deep/{key}").text, key
