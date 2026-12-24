@@ -27,7 +27,7 @@ def parse_query(text: str):
     found = QUERY_RE.fullmatch(text.strip())
     if not found:
         return None
-    return int(found.group(1)), re.split(r"[,\s]+", found.group(2).strip())
+    return int(found.group(1)), [name for name in re.split(r"[,\s]+", found.group(2)) if name]
 
 
 def graphql_unsafe(text: str):
@@ -38,6 +38,8 @@ def graphql_unsafe(text: str):
     if parsed is None:
         return {"error": "알아듣지 못하는 질의입니다."}
     user_id, fields = parsed
+    if not fields:
+        return {"error": "받고 싶은 필드를 하나 이상 적으세요."}
     user = PEOPLE.get(user_id, {})
     return {field: user[field] for field in fields if field in user}
 
@@ -48,6 +50,8 @@ def graphql_safe(text: str):
     if parsed is None:
         return {"error": "허용하지 않는 질의입니다."}
     user_id, fields = parsed
+    if not fields:
+        return {"error": "받고 싶은 필드를 하나 이상 적으세요."}
     if user_id != CURRENT_ID or any(field not in PUBLIC_FIELDS for field in fields):
         return {"error": "볼 수 없는 정보입니다."}
     return {field: PEOPLE[user_id][field] for field in fields}
@@ -57,7 +61,8 @@ def visit_event_unsafe(claimed: str) -> str:
     """일부러 취약하게: DNS 기록이 남아 있어, 같은 이름을 먼저 만든 사람의 화면이 나온다."""
     if claimed == DANGLING:
         return "공격자의 화면이 old-event.shop.example 주소로 보입니다."
-    return "404: 호스팅에 그런 이름의 사이트가 없습니다."
+    return ("사이트는 만들었지만 회사 주소에는 안 나옵니다. 회사 DNS는 shop-event.pages.example을 가리키는데, "
+            "그 이름은 아직 비어 있습니다.")
 
 
 def visit_event_safe(claimed: str) -> str:

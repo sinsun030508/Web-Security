@@ -30,7 +30,7 @@ from .more_labs6 import (load_safe, load_unsafe, parse_object, session_after_log
 from .more_labs7 import find_item_safe, find_item_unsafe, strong_hash, weak_hash
 from .more_labs8 import cell_safe, cell_unsafe, csv_text, log_line_safe, log_line_unsafe
 from .more_labs9 import open_page_safe, open_page_unsafe, visit_safe, visit_unsafe
-from .more_labs10 import graphql_safe, graphql_unsafe, visit_event_safe, visit_event_unsafe
+from .more_labs10 import NAME_RE, graphql_safe, graphql_unsafe, visit_event_safe, visit_event_unsafe
 from .more_labs4 import NOSQL_UNSUPPORTED, has_unsupported_operator, nosql_login_safe, nosql_login_unsafe, parse_login, allowlist_cors, browser_allows_read, is_origin, reflect_cors, make_token, read_name_safely, read_payload, resolve_xxe, valid_signature
 
 # key -> (제목, 한 줄 설명, 심각도, OWASP, 템플릿). 첫 페이지 카드와 /deep 목록에 쓰인다.
@@ -467,6 +467,9 @@ def register(app, query):
 
         if key == "takeover":
             name = payload.strip().lower()[:30]
+            if not NAME_RE.fullmatch(name):
+                notice = "이름에는 영문 소문자, 숫자, -만 쓸 수 있습니다."
+                return {"code_label": "호스팅에 만들 이름", "code": name, "vuln": notice, "safe": notice}
             return {"code_label": "호스팅에 만든 사이트", "code": f"{name}.pages.example",
                     "vuln": visit_event_unsafe(name), "safe": visit_event_safe(name)}
 

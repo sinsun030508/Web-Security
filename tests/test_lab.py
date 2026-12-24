@@ -1310,3 +1310,13 @@ def test_deep_demo_batch10(client, key, payload, bad, good):
     r = client.post(f"/deep/{key}", data={"payload": payload, "csrf_token": _csrf(client)}).text
     assert bad in r.split("취약</span> 결과")[1].split("</pre>")[0]
     assert good in r.split("안전</span> 결과")[1].split("</pre>")[0]
+
+
+def test_batch10_review_fixes(client):
+    ok = {"query": "{ user(id: 1) { name, email, } }"}
+    assert "alice@shop.example" in client.get("/safe/graphql", query_string=ok).text
+    empty = {"query": "{ user(id: 1) { } }"}
+    assert "하나 이상" in client.get("/safe/graphql", query_string=empty).text
+    r = client.post("/deep/takeover", data={"payload": "shop-event.pages.example",
+                                            "csrf_token": _csrf(client)}).text
+    assert "pages.example.pages.example" not in r and "영문 소문자" in r

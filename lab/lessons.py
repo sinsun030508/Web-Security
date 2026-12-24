@@ -1244,10 +1244,12 @@ CACHETRICK = Lesson(
     summary="서버와 캐시가 주소를 다르게 해석하는 것이 문제입니다. 서버는 개인 화면을 주는데, 캐시는 정적 파일인 줄 알고 저장합니다.",
     vulnerable=Snippet(
         file=MORE9,
-        code='''return path == "/account" or path.startswith("/account/")
-cached = posixpath.splitext(path)[1].lower() in CACHEABLE_EXTENSIONS
-return ACCOUNT_PAGE, cached''',
-        marks={1: "`/account/` 뒤에 무엇이 붙어도 계정 주소로 봅니다.", 2: "**문제가 있는 곳입니다.** 확장자만 보고 저장합니다."},
+        code='''def is_account_path(path: str) -> bool:
+    return path == "/account" or path.startswith("/account/")
+def visit_unsafe(path: str):
+    cached = posixpath.splitext(path)[1].lower() in CACHEABLE_EXTENSIONS
+    return ACCOUNT_PAGE, cached''',
+        marks={2: "`/account/` 뒤에 무엇이 붙어도 계정 주소로 봅니다.", 4: "**문제가 있는 곳입니다.** 확장자만 보고 저장합니다."},
     ),
     flow=[
         "공격자가 `/account/photo.css` 링크를 피해자에게 보냅니다.",
