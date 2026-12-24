@@ -1146,3 +1146,60 @@ ERRORS = Lesson(
 )
 
 LABS += [STORAGE, ERRORS]
+
+MORE8 = "lab/more_labs8.py"
+
+CSVI = Lesson(
+    key="csvi",
+    title="CSV 수식 주입: 내려받은 파일이 공격하다",
+    level="중급",
+    mission="회원 이름에 수식을 넣어, 관리자가 내려받은 CSV를 열면 수식이 실행되게 만드세요.",
+    hint="표 계산 프로그램은 `=`로 시작하는 칸을 수식으로 읽습니다.",
+    answer="`=1+1` 처럼 `=`로 시작하는 이름",
+    summary="사용자 입력을 CSV 칸에 그대로 쓰는 것이 문제입니다. 서버는 안전해 보여도, 파일을 연 사람의 프로그램에서 수식이 실행됩니다.",
+    vulnerable=Snippet(
+        file=MORE8,
+        code='''return name''',
+        marks={1: "**문제가 있는 곳입니다.** 입력을 그대로 칸에 넣습니다. CSV의 따옴표 처리는 수식 실행을 막지 않습니다."},
+    ),
+    flow=[
+        "공격자가 이름을 수식으로 등록합니다.",
+        "관리자가 회원 목록을 CSV로 내려받습니다.",
+        "표 계산 프로그램에서 파일을 열면 수식이 실행됩니다.",
+        "링크를 누르게 하거나 데이터를 밖으로 보냅니다.",
+    ],
+    fixed=Snippet(
+        file=MORE8,
+        code='''if name.startswith(FORMULA_STARTS):
+    return "'" + name''',
+        marks={1: "`=`, `+`, `-`, `@` 등으로 시작하면 앞에 작은따옴표를 붙여 글자로 읽게 합니다."},
+    ),
+)
+
+LOGFORGE = Lesson(
+    key="logforge",
+    title="로그 위조: 기록을 속이다",
+    level="중급",
+    mission="로그인 실패 기록에, `admin`이 로그인에 성공한 것처럼 보이는 줄을 끼워 넣으세요.",
+    hint="이름에 줄바꿈(`%0a`)을 넣으면 새 줄이 생깁니다. `LOGIN OK user=admin`을 이어 적어 보세요.",
+    answer="`x%0a10:00:01 LOGIN OK user=admin`",
+    summary="입력의 줄바꿈을 그대로 로그에 쓰는 것이 문제입니다. 가짜 줄이 진짜 기록처럼 보여 사고 조사를 속입니다.",
+    vulnerable=Snippet(
+        file=MORE8,
+        code='''value = unquote(name)
+return f"10:00:00 LOGIN FAIL user={value}"''',
+        marks={2: "**문제가 있는 곳입니다.** 줄바꿈이 든 값도 그대로 기록합니다."},
+    ),
+    flow=[
+        "공격자가 아이디에 줄바꿈과 가짜 기록을 함께 넣습니다.",
+        "서버가 실패 기록을 남길 때 그대로 씁니다.",
+        "로그에 가짜 줄이 생겨 조사하는 사람을 속입니다.",
+    ],
+    fixed=Snippet(
+        file=MORE8,
+        code=r'''value = unquote(name).replace("\r", "\\r").replace("\n", "\\n")''',
+        marks={1: "줄바꿈을 눈에 보이는 표기로 바꿉니다. JSON 같은 구조화 로그를 쓰면 더 안전합니다."},
+    ),
+)
+
+LABS += [CSVI, LOGFORGE]

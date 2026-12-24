@@ -26,6 +26,7 @@ from .more_labs5 import (clamp_count, headers_safe, headers_unsafe, redeem_safe,
 from .more_labs6 import (load_safe, load_unsafe, parse_object, session_after_login_safe,
                          session_after_login_unsafe)
 from .more_labs7 import find_item_safe, find_item_unsafe, strong_hash, weak_hash
+from .more_labs8 import cell_safe, cell_unsafe, csv_text, log_line_safe, log_line_unsafe
 from .more_labs4 import NOSQL_UNSUPPORTED, has_unsupported_operator, nosql_login_safe, nosql_login_unsafe, parse_login, allowlist_cors, browser_allows_read, is_origin, reflect_cors, make_token, read_name_safely, read_payload, resolve_xxe, valid_signature
 
 # key -> (제목, 한 줄 설명, 심각도, OWASP, 템플릿). 첫 페이지 카드와 /deep 목록에 쓰인다.
@@ -84,6 +85,10 @@ TOPICS = {
                 "높음", "A02", "deep_storage.html"),
     "errors": ("오류 정보 노출 심화", "오류 화면이 파일 경로와 설정 값을 알려 주는 문제.",
                "중간", "A05", "deep_errors.html"),
+    "csvi": ("CSV 수식 주입 심화", "내려받은 CSV를 여는 사람의 프로그램에서 수식이 실행되는 공격.",
+             "중간", "A03", "deep_csvi.html"),
+    "logforge": ("로그 위조 심화", "입력의 줄바꿈으로 가짜 기록을 끼워 넣는 공격.",
+                 "중간", "A09", "deep_logforge.html"),
 }
 
 # 인라인 데모가 있는 편과, 입력칸 안내 문구.
@@ -140,6 +145,10 @@ DEMO_META = {
                 "lab": "storage", "lab_title": "비밀번호 저장 실습"},
     "errors": {"label": "조회할 상품 번호", "placeholder": "abc", "example": "abc",
                "lab": "errors", "lab_title": "오류 정보 노출 실습"},
+    "csvi": {"label": "CSV 칸에 들어갈 이름", "placeholder": "=1+1", "example": "=1+1",
+             "lab": "csvi", "lab_title": "CSV 수식 주입 실습"},
+    "logforge": {"label": "로그인에 쓴 아이디", "placeholder": "x%0a10:00:01 LOGIN OK user=admin",
+                 "example": "x%0a10:00:01 LOGIN OK user=admin", "lab": "logforge", "lab_title": "로그 위조 실습"},
 }
 
 
@@ -402,6 +411,16 @@ def register(app, query):
             item_id = payload[:100]
             return {"code_label": "보낸 요청", "code": f"id={item_id}",
                     "vuln": find_item_unsafe(item_id), "safe": find_item_safe(item_id)}
+
+        if key == "csvi":
+            name = payload[:200]
+            return {"code_label": "입력한 이름", "code": name,
+                    "vuln": csv_text(cell_unsafe(name)), "safe": csv_text(cell_safe(name))}
+
+        if key == "logforge":
+            name = payload[:200]
+            return {"code_label": "입력한 아이디", "code": name,
+                    "vuln": log_line_unsafe(name), "safe": log_line_safe(name)}
 
         return None
 

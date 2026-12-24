@@ -635,7 +635,7 @@ def test_scanner_notes_post_limitation(live_server):
 def test_deep_index_and_topics(client):
     idx = client.get("/deep").text
     assert "공격 심화" in idx
-    for key in ("sqli", "xss", "csrf", "access", "jwt", "ssrf", "cmdi", "upload", "redirect", "ssti", "traversal", "price", "xxe", "brute", "mass", "token", "blind", "clickjack", "cors", "nosql", "hostreset", "crlf", "race", "deserialize", "fixation", "storage", "errors"):
+    for key in ("sqli", "xss", "csrf", "access", "jwt", "ssrf", "cmdi", "upload", "redirect", "ssti", "traversal", "price", "xxe", "brute", "mass", "token", "blind", "clickjack", "cors", "nosql", "hostreset", "crlf", "race", "deserialize", "fixation", "storage", "errors", "csvi", "logforge"):
         assert f"/deep/{key}" in idx
     for key, word in [("sqli", "자리표시자"), ("xss", "이스케이프"),
                       ("csrf", "CSRF 토큰"), ("access", "소유자"), ("jwt", "서명"),
@@ -1017,7 +1017,7 @@ def test_deep_demo_blind(client):
     r = client.post("/deep/blind", data={"payload": "admin' AND substr(password,1,1)='S' --", "csrf_token": tok}).text
     assert "있음" in r.split("취약</span> 결과")[1].split("</pre>")[0]
     assert "없음" in r.split("안전</span> 결과")[1].split("</pre>")[0]
-    for name in ("blind", "clickjack", "cors", "nosql", "hostreset", "crlf", "race", "deserialize", "fixation", "storage", "errors"):
+    for name in ("blind", "clickjack", "cors", "nosql", "hostreset", "crlf", "race", "deserialize", "fixation", "storage", "errors", "csvi", "logforge"):
         assert client.get(f"/deep/{name}").status_code == 200
 
 
@@ -1206,3 +1206,19 @@ def test_deep_demo_batch7(client):
     safe = r.split("안전</span> 결과")[1].split("</pre>")[0]
     hashes = [line.split()[-1] for line in safe.splitlines() if "저장:" in line]
     assert len(set(hashes)) == 2
+
+
+def test_csv_formula_lab(client):
+    from lab.more_labs8 import cell_safe
+    assert "실행될 수 있습니다" in client.get("/vulnerable/csvi", query_string={"name": "=1+1"}).text
+    assert "글자로 읽힙니다" in client.get("/safe/csvi", query_string={"name": "=1+1"}).text
+    for start in ("=", "+", "-", "@", "\t", "\r"):
+        assert cell_safe(start + "x").startswith("'")
+
+
+def test_log_forging_lab(client):
+    from lab.more_labs8 import forged_success, log_line_safe, log_line_unsafe
+    evil = "x%0a10:00:01 LOGIN OK user=admin"
+    assert forged_success(log_line_unsafe(evil)) and not forged_success(log_line_safe(evil))
+    assert len(log_line_safe(evil).splitlines()) == 1
+    assert client.get("/safe/logforge", query_string={"name": evil}).status_code == 200

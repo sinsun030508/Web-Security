@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% from "csrf.html" import csrf_field with context %}
+{% block title %}로그인 기록{% endblock %}
+{% block content %}
+<h1>로그인 기록</h1>
+{% include "mission.html" %}
+<p>로그인에 실패한 아이디가 서버 로그에 남습니다. 로그는 화면에 보여 주기만 합니다.</p>
+<form method="get">
+  <label>아이디 <input name="name" value="{{ name }}" autocomplete="off" spellcheck="false"></label>
+  <button>로그인 시도</button>
+</form>
+{% if log %}<h2>서버 로그</h2>
+<pre>{{ log }}</pre>{% endif %}
+{% include "lesson.html" %}
+{% endblock %}

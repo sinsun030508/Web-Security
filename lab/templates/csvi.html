@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% from "csrf.html" import csrf_field with context %}
+{% block title %}회원 목록 내보내기{% endblock %}
+{% block content %}
+<h1>회원 목록 내보내기</h1>
+{% include "mission.html" %}
+<p>회원 이름을 넣으면 관리자가 내려받을 CSV 내용을 보여 줍니다. 파일은 실제로 만들지 않습니다.</p>
+<form method="get">
+  <label>회원 이름 <input name="name" value="{{ name }}" autocomplete="off" spellcheck="false"></label>
+  <button>CSV 만들기</button>
+</form>
+{% if text %}<pre>{{ text }}</pre>
+<p class="result">{% if formula %}이 파일을 표 계산 프로그램에서 열면 이름 칸이 <strong>수식으로 실행될 수 있습니다</strong>.{% else %}이름 칸은 글자로 읽힙니다.{% endif %}</p>{% endif %}
+{% include "lesson.html" %}
+{% endblock %}
