@@ -22,18 +22,19 @@
   <button type="submit">찾기</button>
   {% if q %}<a href="{{ url_for('index') }}">전체 보기</a>{% endif %}
 </form>
-{% if q %}<p class="card-note">'{{ q }}' 검색 결과 {{ labs|length }}개</p>{% endif %}
+{% if q %}<p class="card-note search-result">'{{ q }}' 검색 결과 {{ labs|length }}개{% if not labs %}. 다른 말로 찾아 보세요(예: XSS, 쿠키, A01).{% endif %}</p>{% endif %}
 
 <nav class="jump">
-  <a href="#beginner">초급</a>
-  <a href="#intermediate">중급</a>
-  <a href="#advanced">고급</a>
+{% for lvl, anchor in [('초급', 'beginner'), ('중급', 'intermediate'), ('고급', 'advanced')] %}
+  {% if labs|selectattr('level', 'equalto', lvl)|list %}<a href="#{{ anchor }}">{{ lvl }}</a>{% endif %}
+{% endfor %}
   <a href="#tools">도구·점검</a>
   <a href="#learn">학습 자료</a>
 </nav>
 <p class="lead">카드의 꼬리표(예: A03)는 <a href="{{ url_for('owasp') }}">OWASP Top 10</a> 항목입니다.</p>
 
 {% for lvl, anchor in [('초급', 'beginner'), ('중급', 'intermediate'), ('고급', 'advanced')] %}
+{% if labs|selectattr('level', 'equalto', lvl)|list %}
 <section id="{{ anchor }}">
   <h2>{{ lvl }}</h2>
   <div class="card-grid">
@@ -50,6 +51,7 @@
     {% endfor %}
   </div>
 </section>
+{% endif %}
 {% endfor %}
 
 <section id="tools">

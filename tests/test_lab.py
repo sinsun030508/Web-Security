@@ -1244,3 +1244,11 @@ def test_home_search(client):
     assert "검색 결과 0개" in client.get("/", query_string={"q": "없는말zzz"}).text
     assert "/vulnerable/storage" in client.get("/", query_string={"q": "A02"}).text
     assert "<script>x" not in client.get("/", query_string={"q": "<script>x"}).text
+
+
+def test_home_search_hides_empty_levels(client):
+    none = client.get("/", query_string={"q": "없는말zzz"}).text
+    assert 'id="beginner"' not in none and 'href="#advanced"' not in none and "다른 말로" in none
+    full = client.get("/").text
+    for anchor in ("beginner", "intermediate", "advanced"):
+        assert f'id="{anchor}"' in full and f'href="#{anchor}"' in full
