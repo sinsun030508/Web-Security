@@ -1379,10 +1379,12 @@ ZIPSLIP = Lesson(
     ],
     fixed=Snippet(
         file=MORE11,
-        code='''target = posixpath.normpath(posixpath.join(UPLOAD_DIR, name))
+        code=r'''if "\\" in name or ":" in name:  # 윈도우에서는 역슬래시와 드라이브 문자도 경로가 된다
+    return None
+target = posixpath.normpath(posixpath.join(UPLOAD_DIR, name))
 if not target.startswith(UPLOAD_DIR + "/"):
     return None''',
-        marks={2: "정리한 최종 경로가 업로드 폴더 안인지 확인합니다."},
+        marks={1: "윈도우 서버를 위해 역슬래시와 콜론이 든 이름은 거절합니다.", 4: "정리한 최종 경로가 업로드 폴더 안인지 확인합니다."},
     ),
 )
 

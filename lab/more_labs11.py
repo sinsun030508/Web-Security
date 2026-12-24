@@ -25,7 +25,7 @@ def transfer_unsafe(raw: str) -> str:
 
 def transfer_safe(raw: str) -> str:
     """안전하게: 값이 정확히 하나일 때만 받고, 검사한 그 값으로 실행한다."""
-    values = parse_qs(raw).get("to", [])
+    values = parse_qs(raw, keep_blank_values=True).get("to", [])
     if len(values) != 1 or values[0] != ALLOWED_PAYEE:
         return NOT_ALLOWED
     return f"{values[0]} 계좌로 10,000원을 보냈습니다."
@@ -38,6 +38,8 @@ def extract_target_unsafe(name: str) -> str:
 
 def extract_target_safe(name: str):
     """안전하게: 정리한 결과가 업로드 폴더 안일 때만 푼다. 아니면 None."""
+    if "\\" in name or ":" in name:  # 윈도우에서는 역슬래시와 드라이브 문자도 경로가 된다
+        return None
     target = posixpath.normpath(posixpath.join(UPLOAD_DIR, name))
     if not target.startswith(UPLOAD_DIR + "/"):
         return None
@@ -51,7 +53,7 @@ def register(app, query, missions):
         if raw:
             result = (transfer_safe if safe else transfer_unsafe)(raw)
             sent_to = parse_qs(raw).get("to", [""])[-1]
-            if not safe and result != NOT_ALLOWED and sent_to != ALLOWED_PAYEE:
+            if not safe and result != NOT_ALLOWED and sent_to == "mallory":
                 missions.solve("hpp")
         return render_template("hpp.html", safe=safe, params=raw, result=result, lesson=lessons.HPP)
 
