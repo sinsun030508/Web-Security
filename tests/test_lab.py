@@ -920,3 +920,22 @@ def test_cmdinj_pipe_marks_solved(client):
     # 파이프(|)로 공격해도 도전 과제가 해결로 기록돼야 한다
     client.get("/vulnerable/cmdinj", query_string={"host": "127.0.0.1 | cat /etc/passwd"})
     assert _lab_solved(client, "cmdinj")
+
+
+@pytest.mark.parametrize("payload", [
+    "{{ lipsum(n=99999999) }}", "{{ 'a'*30000000 }}", "{{ [0]*99999999 }}",
+    "{{ '%099999999d' % 1 }}", "{{ 'a'.center(99999999) }}", "{{ 'a'|center(99999999) }}",
+    "{{ '{:>99999999}'.format(1) }}", "{{ range(99999999)|list }}",
+])
+def test_ssti_growth_expressions_blocked(client, payload):
+    from lab.more_labs3 import ssti_too_heavy
+    assert ssti_too_heavy(payload)
+    r = client.get("/vulnerable/ssti", query_string={"greeting": payload})
+    assert "허용되지 않는" in r.text and len(r.data) < 100_000
+
+
+def test_ssti_allows_simple_expressions_and_notes_empty(client):
+    from lab.more_labs3 import ssti_too_heavy
+    for ok in ("{{ 7*7 }}", "{{ (1+2)*3 % 4 }}", "{{ 'a' ~ 'b' }}", "안녕 {{ name }}", "{{ 7*7"):
+        assert not ssti_too_heavy(ok), ok
+    assert "빈 값" in client.get("/vulnerable/ssti", query_string={"greeting": "{{ config_x }}"}).text

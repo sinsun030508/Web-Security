@@ -6,6 +6,7 @@ SSTI는 안전을 위해 Jinja SandboxedEnvironment에서만 계산되게 한다
 import sqlite3
 
 from flask import render_template, request
+from jinja2 import TemplateSyntaxError, nodes
 from jinja2.sandbox import SandboxedEnvironment
 from markupsafe import escape
 
@@ -15,15 +16,51 @@ from lab import lessons
 PRICES = {"노트북": 1200000, "키보드": 80000, "마우스": 30000}
 
 sandbox_env = SandboxedEnvironment()
+# lipsum처럼 인자만 키우면 끝없이 계산하는 기본 함수는 쓸 수 없게 모두 뺀다.
+sandbox_env.globals.clear()
 
-# 샌드박스는 위험한 '기능'은 막지만 '계산 시간'은 막지 않는다.
-# {% for %} 반복이나 ** 거듭제곱으로 아주 무거운 계산을 넣으면 서버가 느려질 수 있어,
-# 길이와 몇 가지 문법을 미리 거른다(실습·심화 데모 공용).
+# 샌드박스는 위험한 '기능'은 막지만 '계산 시간·메모리'는 막지 않는다.
+# 금지 목록을 늘리면 다른 식이 또 빠져나가므로, 허용하는 문법만 정해 둔다(실습·심화 데모 공용).
+# 함수 호출·필터·반복문·거듭제곱은 빠져 있고, *와 %는 숫자끼리만 된다.
 SSTI_MAX_LEN = 200
+SSTI_BLOCKED_MSG = ("허용되지 않는 문법이거나 입력이 너무 깁니다. 이 실습장은 무거운 계산을 막으려고 "
+                    "함수 호출·필터·반복문·**·글자 곱하기와 200자 초과 입력을 받지 않습니다.")
+
+_SAFE_NODES = (
+    nodes.Template, nodes.Output, nodes.TemplateData, nodes.Const, nodes.Name,
+    nodes.Getattr, nodes.Getitem, nodes.Slice, nodes.Tuple, nodes.List, nodes.Dict, nodes.Pair,
+    nodes.Add, nodes.Sub, nodes.Mul, nodes.Div, nodes.FloorDiv, nodes.Mod, nodes.Neg, nodes.Pos,
+    nodes.Not, nodes.And, nodes.Or, nodes.Compare, nodes.Operand, nodes.Concat, nodes.CondExpr,
+)
+
+
+def _is_number(node) -> bool:
+    if isinstance(node, nodes.Const):
+        return isinstance(node.value, (int, float))
+    if isinstance(node, (nodes.Neg, nodes.Pos)):
+        return _is_number(node.node)
+    if isinstance(node, (nodes.Add, nodes.Sub, nodes.Mul, nodes.Div, nodes.FloorDiv, nodes.Mod)):
+        return _is_number(node.left) and _is_number(node.right)
+    return False
 
 
 def ssti_too_heavy(expr: str) -> bool:
-    return len(expr) > SSTI_MAX_LEN or "{%" in expr or "**" in expr
+    """계산하기 전에 거를 입력이면 True. 문법 오류는 여기서 거르지 않고 그대로 보여 준다."""
+    if len(expr) > SSTI_MAX_LEN or "{%" in expr:
+        return True
+    try:
+        tree = sandbox_env.parse(expr)
+    except TemplateSyntaxError:
+        return False
+    except Exception:  # 너무 깊게 겹친 괄호 등 해석 자체가 실패하면 계산하지 않는다
+        return True
+    for node in [tree, *tree.find_all(nodes.Node)]:
+        if not isinstance(node, _SAFE_NODES):
+            return True
+        # 'a'*30000000, '%099999999d' % 1 처럼 결과를 부풀리는 연산은 숫자끼리만
+        if isinstance(node, (nodes.Mul, nodes.Mod)) and not _is_number(node):
+            return True
+    return False
 
 
 def to_int(value, default):
@@ -68,11 +105,13 @@ def register(app, query, missions):
             if safe:
                 rendered = escape(greeting)
             elif ssti_too_heavy(greeting):
-                rendered = "입력이 너무 길거나 허용되지 않는 문법입니다({%, ** 또는 200자 초과 — 무거운 계산 방지)."
+                rendered = SSTI_BLOCKED_MSG
             else:
                 try:
                     template = sandbox_env.from_string(greeting)
                     rendered = template.render()
+                    if not rendered.strip():
+                        rendered = "(빈 값: 샌드박스가 막았거나 없는 이름)"
                 except Exception as exc:  # 샌드박스에서 식을 평가하다 나는 오류를 모두 글자로 보여 준다
                     rendered = f"템플릿 오류: {exc}"
                 if rendered and rendered.strip() == "49":

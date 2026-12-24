@@ -15,7 +15,7 @@ from werkzeug.security import check_password_hash
 from .more_labs import CURRENT_USER, is_internal_path
 from .more_labs2 import (fake_ping, fake_shell, fetch_internal, is_public_http_url,
                          is_valid_host)
-from .more_labs3 import sandbox_env, ssti_too_heavy
+from .more_labs3 import SSTI_BLOCKED_MSG, sandbox_env, ssti_too_heavy
 from .more_labs4 import make_token, read_payload, valid_signature
 
 # key -> (제목, 한 줄 설명, 심각도, OWASP, 템플릿). 첫 페이지 카드와 /deep 목록에 쓰인다.
@@ -166,7 +166,7 @@ def register(app, query):
             # 화면 템플릿이 자동 이스케이프하므로 여기서 payload를 또 이스케이프하지 않는다.
             safe = f"화면 표시 → {payload}  (식이 아니라 글자로만 보여 줌)"
             if ssti_too_heavy(payload):
-                vuln = "입력이 너무 길거나 허용되지 않는 문법입니다({%, ** 또는 200자 초과 — 무거운 계산 방지)."
+                vuln = SSTI_BLOCKED_MSG
                 return {"code_label": None, "code": None, "vuln": vuln, "safe": safe}
             try:
                 result = sandbox_env.from_string(payload).render()
