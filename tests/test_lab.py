@@ -1034,3 +1034,16 @@ def test_endless_sql_is_interrupted(client, path, arg):
     assert r.status_code == 200 and time.time() - start < 5
     r = client.post("/deep/sqli", data={"payload": bomb, "csrf_token": _csrf(client)})
     assert r.status_code == 200 and "interrupted" in r.text
+
+
+@pytest.mark.parametrize("path", ["/safe/login", "/vulnerable/login", "/safe/filter", "/vulnerable/board"])
+def test_huge_body_is_rejected_not_500(client, path):
+    r = client.post(path, data={"username": "a" * 1_100_000, "body": "a" * 1_100_000})
+    assert r.status_code == 413
+
+
+def test_upload_allows_photo_sized_files(client):
+    import io
+    data = {"file": (io.BytesIO(b"\x89PNG\r\n\x1a\n" + b"0" * 1_000_000), "a.png")}
+    r = client.post("/vulnerable/upload", data=data, content_type="multipart/form-data")
+    assert r.status_code == 200

@@ -52,6 +52,10 @@ def csrf_token() -> str:
 
 # 한 SQL이 쓸 수 있는 최대 시간(초)
 QUERY_SECONDS = 1.0
+MAX_ROWS = 1000
+# 요청 본문 크기 제한(넘으면 413). 파일 업로드만 더 크게 허용한다.
+MAX_BODY = 500_000
+MAX_UPLOAD = 5_000_000
 
 
 def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
@@ -62,7 +66,14 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
         SECRET_KEY=secrets.token_hex(32),
         SESSION_COOKIE_SAMESITE="Lax",
         SESSION_COOKIE_SECURE=https,
+        MAX_CONTENT_LENGTH=MAX_BODY,
     )
+
+    @app.before_request
+    def allow_larger_uploads():
+        # 본문을 읽기 전(CSRF 확인보다 먼저)에 정해야 적용된다.
+        if request.path.endswith("/upload"):
+            request.max_content_length = MAX_UPLOAD
     app.add_template_filter(format_note, "note")
     app.add_template_global(csrf_token)
     if progress_path == "":
@@ -83,7 +94,7 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
             # 0이 아닌 값을 돌려주면 실행이 중단되고 sqlite3.OperationalError가 난다.
             db.set_progress_handler(lambda: time.monotonic() > deadline, 10_000)
             try:
-                return db.execute(sql, params).fetchall()
+                return db.execute(sql, params).fetchmany(MAX_ROWS)  # 줄 수도 제한
             finally:
                 db.set_progress_handler(None, 0)
 
