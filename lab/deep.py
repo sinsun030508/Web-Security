@@ -8,6 +8,7 @@
 
 import posixpath
 import re
+from urllib.parse import parse_qsl
 
 from flask import abort, render_template, request
 from markupsafe import escape
@@ -50,6 +51,10 @@ TOPICS = {
             "높음", "A05", "deep_xxe.html"),
     "brute": ("비밀번호 대입 심화", "흔한 비밀번호를 차례로 넣어 보는 공격과 시도 제한.",
               "높음", "A07", "deep_brute.html"),
+    "mass": ("권한 상승(Mass Assignment) 심화", "폼에 없는 항목을 끼워 보내 권한까지 바꾸는 공격.",
+             "높음", "A01", "deep_mass.html"),
+    "token": ("추측 가능한 세션 토큰 심화", "세션 번호가 순서대로라 남의 세션을 맞히는 공격.",
+              "높음", "A07", "deep_token.html"),
 }
 
 # 인라인 데모가 있는 편과, 입력칸 안내 문구.
@@ -81,6 +86,10 @@ DEMO_META = {
     "brute": {"label": "bob에게 차례로 시도할 비밀번호 (쉼표로 구분, 최대 20개)", "placeholder": "123456, password, sunshine",
               "example": "123456, password, qwerty, 111111, abc123, letmein, sunshine", "lab": "brute",
               "lab_title": "비밀번호 대입 실습"},
+    "mass": {"label": "프로필 수정 요청에 담아 보낼 항목 (a=b&c=d 형식)", "placeholder": "name=alice&role=admin",
+             "example": "name=alice&role=admin", "lab": "mass", "lab_title": "권한 상승 실습"},
+    "token": {"label": "내 세션 번호가 41일 때 맞혀 볼 번호", "placeholder": "42",
+              "example": "42", "lab": "token", "lab_title": "세션 토큰 실습"},
 }
 
 
@@ -247,6 +256,23 @@ def register(app, query):
                 if ok:
                     break
             return {"code_label": None, "code": None, "vuln": "\n".join(vuln_log), "safe": "\n".join(safe_log)}
+
+        if key == "mass":
+            # 저장하지 않고 '요청이 저장되면 프로필이 어떻게 되는지'만 계산한다.
+            sent = dict(parse_qsl(payload, keep_blank_values=True)[:10])
+            if not sent:
+                return {"empty": True}
+            vuln = {"name": "alice", "role": "user", **sent}
+            safe = {"name": sent.get("name", "alice"), "role": "user"}
+            show = lambda d: "\n".join(f"{k} = {v}" for k, v in d.items())
+            return {"code_label": "서버가 받은 항목", "code": payload, "vuln": show(vuln), "safe": show(safe)}
+
+        if key == "token":
+            guess = payload.strip()
+            vuln = ("bob의 세션입니다. 번호가 순서대로라 바로 맞혔습니다." if guess == "42"
+                    else "내(alice) 세션입니다." if guess == "41" else "없는 세션입니다.")
+            safe = "없는 세션입니다. (토큰이 무작위라 숫자를 바꿔 맞힐 수 없음)"
+            return {"code_label": "보낸 요청", "code": f"token={guess}", "vuln": vuln, "safe": safe}
 
         return None
 

@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('deep_index') }}">← 공격 심화 목록</a></p>
+
+<div class="deep-hero">
+  <p class="kicker">공격 심화</p>
+  <h1>{{ title }}</h1>
+  <p>{{ summary }}</p>
+  <div class="deep-chips">
+    <span class="chip sev {{ 'mid' if severity == '중간' else '' }}">심각도 {{ severity }}</span>
+    <span class="chip owasp">OWASP {{ owasp }}</span>
+  </div>
+</div>
+
+<section>
+  <h2>한눈에 보기</h2>
+  <p class="lead">Mass Assignment는 <strong>요청에 들어온 항목을 가리지 않고 통째로 저장</strong>할 때 생깁니다. 화면에 없는 <code>role</code> 같은 항목도 사용자가 보내면 그대로 들어갑니다.</p>
+</section>
+
+<section>
+  <h2>공격 유형</h2>
+  <div class="card-grid">
+    <div class="card"><h3>권한 올리기</h3><p><code>role=admin</code>, <code>is_admin=1</code>을 덧붙입니다.</p></div>
+    <div class="card"><h3>소유자 바꾸기</h3><p><code>user_id</code>를 바꿔 남의 자료로 만듭니다.</p></div>
+    <div class="card"><h3>상태 조작</h3><p><code>verified=true</code>, <code>balance</code> 같은 내부 값을 바꿉니다.</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>단계별로 따라가기</h2>
+  <ol class="flow">
+    <li><span class="fl-title">요청 살펴보기</span><br>프로필 수정 때 어떤 항목이 가는지 본다.</li>
+    <li><span class="fl-title">숨은 이름 추측</span><br><code>role</code>, <code>admin</code> 같은 흔한 이름을 덧붙인다.</li>
+    <li><span class="fl-title">결과 확인</span><br>권한이나 값이 바뀌었는지 본다.</li>
+  </ol>
+</section>
+
+<section>
+  <h2>실제로 생기는 피해</h2>
+  <div class="callout warn">
+    <p>· <strong>관리자 탈취</strong>: 일반 계정이 관리자가 됨</p>
+    <p>· <strong>데이터 오염</strong>: 잔액·인증 상태 같은 값이 조작됨</p>
+  </div>
+</section>
+
+<section>
+  <h2>막는 법</h2>
+  <p>바꿔도 되는 항목만 골라 저장합니다(허용 목록).</p>
+  <div class="compare">
+    <div class="panel bad"><h3><span class="tag">취약</span></h3><pre>for k, v in request.form.items():
+    user[k] = v</pre></div>
+    <div class="panel good"><h3><span class="tag">안전</span></h3><pre>ALLOWED = {"name", "bio"}
+for k in ALLOWED &amp; request.form.keys():
+    user[k] = request.form[k]</pre></div>
+  </div>
+  <ul class="checklist">
+    <li>입력용 모델과 저장용 모델을 나눈다</li>
+    <li>권한·잔액 같은 항목은 사용자 입력으로 절대 받지 않는다</li>
+    <li>권한 변경은 별도의 관리자 기능에서만 하고 기록한다</li>
+  </ul>
+</section>
+
+<section>
+  <h2>여기서 바로 넣어 보기</h2>
+  <p>실제로 저장하지 않고 결과만 계산합니다. 항목은 앞 10개만 봅니다.</p>
+  {% if demo %}{% include "_deep_demo.html" %}{% endif %}
+</section>
+
+<section>
+  <h2>직접 해 보기</h2>
+  <a class="lab-cta" href="/vulnerable/mass">권한 상승 실습</a>
+  <a class="lab-cta ghost" href="{{ url_for('deep_topic', key='access') }}">접근 제어 심화 →</a>
+</section>
+</div>
+{% endblock %}
