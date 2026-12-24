@@ -635,7 +635,7 @@ def test_scanner_notes_post_limitation(live_server):
 def test_deep_index_and_topics(client):
     idx = client.get("/deep").text
     assert "공격 심화" in idx
-    for key in ("sqli", "xss", "csrf", "access", "jwt", "ssrf", "cmdi", "upload", "redirect", "ssti", "traversal", "price", "xxe", "brute", "mass", "token", "blind", "clickjack", "cors", "nosql"):
+    for key in ("sqli", "xss", "csrf", "access", "jwt", "ssrf", "cmdi", "upload", "redirect", "ssti", "traversal", "price", "xxe", "brute", "mass", "token", "blind", "clickjack", "cors", "nosql", "hostreset", "crlf", "race"):
         assert f"/deep/{key}" in idx
     for key, word in [("sqli", "자리표시자"), ("xss", "이스케이프"),
                       ("csrf", "CSRF 토큰"), ("access", "소유자"), ("jwt", "서명"),
@@ -1017,7 +1017,7 @@ def test_deep_demo_blind(client):
     r = client.post("/deep/blind", data={"payload": "admin' AND substr(password,1,1)='S' --", "csrf_token": tok}).text
     assert "있음" in r.split("취약</span> 결과")[1].split("</pre>")[0]
     assert "없음" in r.split("안전</span> 결과")[1].split("</pre>")[0]
-    for name in ("blind", "clickjack", "cors", "nosql"):
+    for name in ("blind", "clickjack", "cors", "nosql", "hostreset", "crlf", "race"):
         assert client.get(f"/deep/{name}").status_code == 200
 
 
@@ -1105,3 +1105,22 @@ def test_nosql_ne_other_types_and_unsupported_notice(client):
         assert "로그인 성공: admin" in client.post("/vulnerable/nosql", data={"body": body}).text
     r = client.post("/vulnerable/nosql", data={"body": '{"id": "admin", "pw": {"$regex": "^S"}}'}).text
     assert "연산자만 지원합니다" in r
+
+
+@pytest.mark.parametrize("key,arg,bad,good", [
+    ("hostreset", {"host": "evil.example"}, "https://evil.example/reset", "https://shop.example/reset"),
+    ("crlf", {"lang": "ko%0d%0aSet-Cookie: admin=1"}, "Set-Cookie: admin=1", "거부했습니다"),
+    ("race", {"count": "5"}, "할인 합계: 25000원", "할인 합계: 5000원"),
+])
+def test_new_labs_vulnerable_and_safe(client, key, arg, bad, good):
+    v = client.get(f"/vulnerable/{key}", query_string=arg)
+    assert bad in v.text and "admin=1" not in v.headers.get("Set-Cookie", "")
+    assert good in client.get(f"/safe/{key}", query_string=arg).text
+    demo = client.post(f"/deep/{key}", data={"payload": list(arg.values())[0], "csrf_token": _csrf(client)}).text
+    assert bad in demo.split("취약</span> 결과")[1].split("</pre>")[0]
+    assert good in demo.split("안전</span> 결과")[1].split("</pre>")[0]
+
+
+@pytest.mark.parametrize("count", ["0", "-3", "abc", "9999999", "²"])
+def test_race_odd_counts(client, count):
+    assert client.get("/vulnerable/race", query_string={"count": count}).status_code == 200

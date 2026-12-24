@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% from "csrf.html" import csrf_field with context %}
+{% block title %}비밀번호 재설정{% endblock %}
+{% block content %}
+<h1>비밀번호 재설정</h1>
+{% include "mission.html" %}
+<p>재설정 메일에 들어갈 링크를 서버가 만듭니다. 요청의 Host 값을 바꿔 보세요. 메일은 실제로 보내지 않습니다.</p>
+<form method="get">
+  <label>요청의 Host <input name="host" value="{{ host }}" placeholder="shop.example" autocomplete="off"></label>
+  <button>재설정 메일 만들기</button>
+</form>
+{% if link %}<h2>보낼 메일</h2>
+<pre>받는 사람: alice@shop.example
+비밀번호를 다시 정하려면 아래 링크를 누르세요.
+{{ link }}</pre>{% endif %}
+{% include "lesson.html" %}
+{% endblock %}

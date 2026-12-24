@@ -946,3 +946,89 @@ NOSQL = Lesson(
 )
 
 LABS += [NOSQL]
+
+MORE5 = "lab/more_labs5.py"
+
+HOSTRESET = Lesson(
+    key="hostreset",
+    title="재설정 링크 변조: 메일이 가짜 주소로",
+    level="중급",
+    mission="비밀번호 재설정 메일의 링크가 `evil.example`을 가리키게 만드세요.",
+    hint="서버가 링크를 만들 때 요청의 `Host` 값을 씁니다. 그 값을 바꿔 보세요.",
+    answer="Host에 `evil.example` 입력",
+    summary="요청에 담긴 `Host` 값을 믿고 메일 링크를 만드는 것이 문제입니다. 공격자가 피해자 이메일로 재설정을 요청하면서 Host를 바꾸면, 피해자가 링크를 누를 때 토큰이 공격자에게 갑니다.",
+    vulnerable=Snippet(
+        file=MORE5,
+        code='''return f"https://{host}/reset?token={RESET_TOKEN}"''',
+        marks={1: "**문제가 있는 곳입니다.** 사용자가 바꿀 수 있는 `host`가 링크의 주소가 됩니다."},
+    ),
+    flow=[
+        "공격자가 피해자의 이메일로 비밀번호 재설정을 요청하면서 Host를 `evil.example`로 바꿉니다.",
+        "서버가 그 값으로 링크를 만들어 **진짜** 메일을 피해자에게 보냅니다.",
+        "피해자가 링크를 누르면 토큰이 공격자 서버에 전달됩니다.",
+        "공격자가 그 토큰으로 비밀번호를 바꿉니다.",
+    ],
+    fixed=Snippet(
+        file=MORE5,
+        code='''return f"https://{SITE_HOST}/reset?token={RESET_TOKEN}"''',
+        marks={1: "주소는 요청이 아니라 서버 설정값을 씁니다. 허용할 Host 목록(Flask `TRUSTED_HOSTS`)도 함께 씁니다."},
+    ),
+)
+
+CRLF = Lesson(
+    key="crlf",
+    title="HTTP 헤더 주입: 줄바꿈 하나로 헤더 추가",
+    level="고급",
+    mission="언어 설정 값에 줄바꿈을 섞어, 응답에 `admin` 쿠키를 만드는 헤더 줄을 끼워 넣으세요.",
+    hint="줄바꿈은 `%0d%0a`로 적습니다. `ko` 뒤에 `%0d%0aSet-Cookie: admin=1`을 붙여 보세요.",
+    answer="`ko%0d%0aSet-Cookie: admin=1`",
+    summary="입력값의 줄바꿈을 그대로 응답 헤더에 넣는 것이 문제입니다. 헤더는 줄 단위라, 줄바꿈을 넣으면 새 헤더가 생깁니다.",
+    vulnerable=Snippet(
+        file=MORE5,
+        code='''value = unquote(lang)
+return f"HTTP/1.1 200 OK\\r\\nSet-Cookie: lang={value}\\r\\nContent-Type: text/html"''',
+        marks={2: "**문제가 있는 곳입니다.** 줄바꿈이 든 값도 그대로 헤더에 붙입니다."},
+    ),
+    flow=[
+        "언어 설정 값이 응답의 `Set-Cookie` 헤더에 들어갑니다.",
+        "값에 `%0d%0a`(줄바꿈)를 섞습니다.",
+        "줄바꿈 뒤의 글이 새 헤더 줄이 됩니다.",
+        "공격자가 원하는 쿠키를 심거나 응답을 조작합니다.",
+    ],
+    fixed=Snippet(
+        file=MORE5,
+        code='''if "\\r" in value or "\\n" in value:
+    return None''',
+        marks={1: "줄바꿈이 있으면 거부합니다. 요즘 웹 프레임워크는 헤더의 줄바꿈을 스스로 막으니, 헤더를 문자열로 직접 조립하지 마세요."},
+    ),
+)
+
+RACE = Lesson(
+    key="race",
+    title="경쟁 상태: 쿠폰을 여러 번 쓰기",
+    level="고급",
+    mission="한 번만 쓸 수 있는 5,000원 쿠폰으로 5,000원보다 많이 할인받으세요.",
+    hint="요청을 하나씩 보내지 말고, 여러 개를 **동시에** 보내 보세요.",
+    answer="동시에 보낼 요청 수를 2 이상으로",
+    summary="'아직 안 썼는지 확인'과 '썼다고 기록' 사이에 틈이 있는 것이 문제입니다. 동시에 온 요청은 모두 확인을 통과합니다.",
+    vulnerable=Snippet(
+        file=MORE5,
+        code='''passed = [not used for _ in range(count)]
+used = True''',
+        marks={1: "**문제가 있는 곳입니다.** 모두가 먼저 확인하고, 기록은 나중에 합니다."},
+    ),
+    flow=[
+        "공격자가 같은 쿠폰 사용 요청을 동시에 여러 개 보냅니다.",
+        "모든 요청이 '아직 안 씀'을 확인합니다.",
+        "그다음에야 '사용함'이 기록됩니다.",
+        "할인이 여러 번 적용됩니다.",
+    ],
+    fixed=Snippet(
+        file=MORE5,
+        code='''if not used:
+    used = True''',
+        marks={1: "확인과 기록을 끊기지 않는 한 동작으로 합니다. 실제로는 DB의 `UPDATE ... WHERE used = 0`처럼 조건부 갱신이나 잠금, 유일 제약을 씁니다."},
+    ),
+)
+
+LABS += [HOSTRESET, CRLF, RACE]

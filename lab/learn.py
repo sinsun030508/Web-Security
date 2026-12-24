@@ -36,11 +36,11 @@ OWASP = [
     ("A02 암호화 실패", "비밀번호 평문 저장, 서명 미검증, 통신 미암호화 등.",
      ["login", "jwt"], None),
     ("A03 인젝션", "SQL·명령어·HTML 등에 입력값이 명령으로 섞여 드는 문제.",
-     ["login", "search", "board", "filter", "blacklist", "union", "cmdinj", "upload", "blind", "ssti", "nosql"], None),
+     ["login", "search", "board", "filter", "blacklist", "union", "cmdinj", "upload", "blind", "ssti", "nosql", "crlf"], None),
     ("A04 안전하지 않은 설계", "기능 설계 단계의 약점. 시도 제한 없음, 가격을 사용자가 정함 등.",
-     ["brute", "price"], None),
+     ["brute", "price", "race"], None),
     ("A05 보안 설정 오류", "보안 헤더 누락, XML 외부 개체 허용 등.",
-     ["clickjack", "xxe", "cors"], None),
+     ["clickjack", "xxe", "cors", "hostreset"], None),
     ("A07 인증 실패", "약한 비밀번호, 추측 가능한 세션 등.",
      ["brute", "token"], None),
     ("A09 로깅·모니터링 실패", "공격을 기록하거나 알아채지 못하는 문제.",
@@ -55,7 +55,7 @@ PRIMARY = {
     "union": "A03", "cmdinj": "A03", "upload": "A03", "blind": "A03", "ssti": "A03",
     "order": "A01", "role": "A01", "files": "A01", "mass": "A01", "redirect": "A01", "email": "A01",
     "brute": "A07", "token": "A07",
-    "jwt": "A02", "clickjack": "A05", "xxe": "A05", "price": "A04", "ssrf": "A10", "cors": "A05", "nosql": "A03",
+    "jwt": "A02", "clickjack": "A05", "xxe": "A05", "price": "A04", "ssrf": "A10", "cors": "A05", "nosql": "A03", "hostreset": "A05", "crlf": "A03", "race": "A04",
 }
 
 
