@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}입력 형식 검사{% endblock %}
+{% block content %}
+<h1>입력 형식 검사</h1>
+{% include "mission.html" %}
+<p>입력이 <code>a</code>로만 되어 있는지 정규식으로 검사합니다. 60자까지 받으며, 느린 정규식을 실제로 돌리지는 않고 횟수를 계산해 보여 줍니다.</p>
+<form method="get">
+  <label>검사할 글 <input name="text" value="{{ text }}" placeholder="aaaa" autocomplete="off" spellcheck="false"></label>
+  <button>검사</button>
+</form>
+{% if result %}<p class="result">{{ result }}</p>{% endif %}
+{% include "lesson.html" %}
+{% endblock %}

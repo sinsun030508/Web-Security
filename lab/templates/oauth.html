@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}외부 로그인{% endblock %}
+{% block content %}
+<h1>외부 로그인</h1>
+{% include "mission.html" %}
+<p>로그인하면 인증 서버가 <code>redirect_uri</code>로 인증 코드를 보냅니다. 등록해 둔 주소는 <code>https://app.example/callback</code>입니다. 실제로 보내지는 않습니다.</p>
+<form method="get">
+  <label>redirect_uri <input name="redirect_uri" value="{{ uri }}" placeholder="https://app.example/callback" autocomplete="off" spellcheck="false"></label>
+  <button>로그인</button>
+</form>
+{% if result %}<p class="result">{{ result }}</p>{% endif %}
+{% include "lesson.html" %}
+{% endblock %}

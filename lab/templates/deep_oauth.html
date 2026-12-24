@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('deep_index') }}">← 공격 심화 목록</a></p>
+
+<div class="deep-hero">
+  <p class="kicker">공격 심화</p>
+  <h1>{{ title }}</h1>
+  <p>{{ summary }}</p>
+  <div class="deep-chips">
+    <span class="chip sev {{ 'mid' if severity == '중간' else '' }}">심각도 {{ severity }}</span>
+    <span class="chip owasp">OWASP {{ owasp }}</span>
+  </div>
+</div>
+
+<section>
+  <h2>한눈에 보기</h2>
+  <p class="lead">'구글로 로그인' 같은 방식(OAuth)은 로그인 결과를 <strong>돌아갈 주소</strong>로 보냅니다. 그 주소 검사가 느슨하면 코드가 남에게 갑니다.</p>
+</section>
+
+<section>
+  <h2>어떻게 동작하나</h2>
+  <p>앞부분 비교는 도메인의 끝을 보지 않습니다.</p>
+  <code class="sqlbox">https://app.example<span class="inj">.evil.example</span>/</code>
+</section>
+
+<section>
+  <h2>공격 유형</h2>
+  <div class="card-grid">
+    <div class="card"><h3>앞부분 일치</h3><p>허용 주소로 시작하는 다른 도메인을 씁니다.</p></div>
+    <div class="card"><h3>@ 사용</h3><p><code>https://app.example@evil.example</code>의 실제 도메인은 뒤쪽입니다.</p></div>
+    <div class="card"><h3>열린 리다이렉트 연결</h3><p>허용된 주소 안의 리다이렉트를 거쳐 밖으로 보냅니다.</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>단계별로 따라가기</h2>
+  <ol class="flow">
+    <li><span class="fl-title">링크 만들기</span><br>redirect_uri만 바꾼 로그인 링크를 만든다.</li>
+    <li><span class="fl-title">로그인 유도</span><br>피해자는 진짜 로그인 화면을 본다.</li>
+    <li><span class="fl-title">코드 받기</span><br>공격자 서버에 코드가 도착한다.</li>
+  </ol>
+</section>
+
+<section>
+  <h2>실제로 생기는 피해</h2>
+  <div class="callout warn">
+    <p>· <strong>계정 접근</strong>: 코드로 피해자 대신 로그인</p>
+    <p>· <strong>눈치채기 어려움</strong>: 로그인 화면은 진짜</p>
+  </div>
+</section>
+
+<section>
+  <h2>막는 법</h2>
+  <p>등록한 주소와 완전히 같은지 비교하고, PKCE와 state를 함께 씁니다.</p>
+  <div class="compare">
+    <div class="panel bad"><h3><span class="tag">취약</span></h3><pre>if redirect_uri.startswith("https://app.example"):
+    send_code(redirect_uri)</pre></div>
+    <div class="panel good"><h3><span class="tag">안전</span></h3><pre>if redirect_uri in REGISTERED_URIS:
+    send_code(redirect_uri)</pre></div>
+  </div>
+  <ul class="checklist">
+    <li>redirect_uri는 정확히 일치해야 한다</li>
+    <li>PKCE를 써서 코드만으로는 토큰을 못 받게 한다</li>
+    <li>state로 요청을 시작한 사람을 확인한다</li>
+  </ul>
+</section>
+
+<section>
+  <h2>여기서 바로 넣어 보기</h2>
+  <p>redirect_uri를 바꿔 두 버전을 비교해 보세요.</p>
+  {% if demo %}{% include "_deep_demo.html" %}{% endif %}
+</section>
+
+<section>
+  <h2>직접 해 보기</h2>
+  <a class="lab-cta" href="/vulnerable/oauth">OAuth 리다이렉트 우회 실습</a>
+  <a class="lab-cta ghost" href="{{ url_for('deep_topic', key='redirect') }}">오픈 리다이렉트 심화 →</a>
+</section>
+</div>
+{% endblock %}

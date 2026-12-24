@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('deep_index') }}">← 공격 심화 목록</a></p>
+
+<div class="deep-hero">
+  <p class="kicker">공격 심화</p>
+  <h1>{{ title }}</h1>
+  <p>{{ summary }}</p>
+  <div class="deep-chips">
+    <span class="chip sev {{ 'mid' if severity == '중간' else '' }}">심각도 {{ severity }}</span>
+    <span class="chip owasp">OWASP {{ owasp }}</span>
+  </div>
+</div>
+
+<section>
+  <h2>한눈에 보기</h2>
+  <p class="lead">Zip Slip은 <strong>압축 파일 안에 적힌 파일 이름</strong>을 믿을 때 생깁니다. 이름은 만든 사람이 마음대로 정할 수 있습니다.</p>
+</section>
+
+<section>
+  <h2>어떻게 동작하나</h2>
+  <p>푸는 위치를 <code>폴더 + 이름</code>으로 만들면 <code>../</code>가 폴더 밖으로 나갑니다.</p>
+  <code class="sqlbox">uploads/<span class="inj">../app.py</span> → app.py</code>
+</section>
+
+<section>
+  <h2>공격 유형</h2>
+  <div class="card-grid">
+    <div class="card"><h3>상위 폴더</h3><p><code>../</code>로 위로 올라갑니다.</p></div>
+    <div class="card"><h3>절대 경로</h3><p><code>/etc/...</code>처럼 처음부터 지정합니다.</p></div>
+    <div class="card"><h3>심볼릭 링크</h3><p>링크를 먼저 풀어 밖을 가리키게 합니다. (이 연습장은 흉내 내지 않습니다.)</p></div>
+    <div class="card"><h3>역슬래시</h3><p>윈도우에서는 <code>..\app.py</code>도 폴더 밖으로 나갑니다. <code>/</code>만 막으면 놓칩니다.</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>단계별로 따라가기</h2>
+  <ol class="flow">
+    <li><span class="fl-title">압축 만들기</span><br>이름에 경로를 넣는다.</li>
+    <li><span class="fl-title">올리기</span><br>압축 해제 기능에 올린다.</li>
+    <li><span class="fl-title">덮어쓰기</span><br>설정·코드 파일이 바뀐다.</li>
+  </ol>
+</section>
+
+<section>
+  <h2>실제로 생기는 피해</h2>
+  <div class="callout warn">
+    <p>· <strong>코드 실행</strong>: 실행되는 파일이 바뀌면 서버 장악</p>
+    <p>· <strong>설정 변조</strong>: 권한·접속 정보 조작</p>
+  </div>
+</section>
+
+<section>
+  <h2>막는 법</h2>
+  <p>각 항목의 최종 경로가 목적 폴더 안인지 확인한 뒤에만 씁니다.</p>
+  <div class="compare">
+    <div class="panel bad"><h3><span class="tag">취약</span></h3><pre>path = join(dest, entry.name)
+write(path)</pre></div>
+    <div class="panel good"><h3><span class="tag">안전</span></h3><pre>path = resolve(join(dest, entry.name))
+if not path.is_relative_to(dest):
+    reject()
+write(path)</pre></div>
+  </div>
+  <ul class="checklist">
+    <li>최종 경로가 대상 폴더 안인지 확인한다</li>
+    <li>링크 항목은 거절한다</li>
+    <li>압축 푼 크기와 개수를 제한한다</li>
+  </ul>
+</section>
+
+<section>
+  <h2>여기서 바로 넣어 보기</h2>
+  <p>파일 이름을 바꿔 풀리는 위치를 비교해 보세요.</p>
+  {% if demo %}{% include "_deep_demo.html" %}{% endif %}
+</section>
+
+<section>
+  <h2>직접 해 보기</h2>
+  <a class="lab-cta" href="/vulnerable/zipslip">Zip Slip 실습</a>
+  <a class="lab-cta ghost" href="{{ url_for('deep_topic', key='upload') }}">파일 업로드 심화 →</a>
+</section>
+</div>
+{% endblock %}

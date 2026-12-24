@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}지난 이벤트 주소{% endblock %}
+{% block content %}
+<h1>지난 이벤트 주소</h1>
+{% include "mission.html" %}
+<p>DNS 기록: <code>old-event.shop.example → shop-event.pages.example</code>. 호스팅 서비스에서 새 사이트 이름을 만들고 회사 주소에 들어가 봅니다.</p>
+<form method="get">
+  <label>호스팅에 만들 사이트 이름 <input name="name" value="{{ name }}" placeholder="my-site" autocomplete="off" spellcheck="false"></label>
+  <button>만들고 접속</button>
+</form>
+{% if result %}<p class="result">{{ result }}</p>{% endif %}
+{% include "lesson.html" %}
+{% endblock %}

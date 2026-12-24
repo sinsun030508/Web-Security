@@ -18,7 +18,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 from lab import (
     capture, deep, detect, learn, lessons, more_labs, more_labs2, more_labs3,
-    more_labs4, more_labs5, more_labs6, more_labs7, more_labs8, quiz, scan_page, tools,
+    more_labs4, more_labs5, more_labs6, more_labs7, more_labs8, more_labs9, more_labs10, more_labs11, more_labs12, more_labs13, quiz, scan_page, tools,
 )
 from lab.db import create_db
 from lab.missions import Missions
@@ -81,6 +81,19 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
         os.makedirs(app.instance_path, exist_ok=True)
     missions = Missions(progress_path)  # progress_path=None이면 저장하지 않는다(테스트)
     app.add_template_global(missions, "missions")
+
+    def next_unsolved(key):
+        """지금 실습 다음부터 한 바퀴 돌며, 아직 안 푼 첫 실습을 찾는다."""
+        # 첫 화면과 같은 순서(초급 → 중급 → 고급)로 권한다.
+        order = sorted(lessons.LABS, key=lambda lab: ("초급", "중급", "고급").index(lab.level))
+        keys = [lab.key for lab in order]
+        start = keys.index(key) + 1 if key in keys else 0
+        for lab in order[start:] + order[:start]:
+            if lab.key != key and lab.key not in missions.solved:
+                return lab
+        return None
+
+    app.add_template_global(next_unsolved, "next_unsolved")
     db = create_db()
     lock = Lock()
 
@@ -110,7 +123,13 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
         # 제목·설명·영문 이름·OWASP 번호 중 하나에 검색어가 있으면 보여 준다.
         shown = [lab for lab in lessons.LABS
                  if word in f"{lab.title} {lab.summary} {lab.key} {tags.get(lab.key, '')}".lower()]
-        return render_template("index.html", labs=shown, total=len(lessons.LABS), q=q, owasp_tags=tags)
+        todo = request.args.get("todo") == "1"
+        matched = len(shown)  # 안 푼 것만 거르기 전의 검색 결과 수
+        if todo:
+            shown = [lab for lab in shown if lab.key not in missions.solved]
+        return render_template("index.html", labs=shown, total=len(lessons.LABS), q=q, todo=todo,
+                               matched=matched,
+                               owasp_tags=tags)
 
     @app.post("/reset-progress")
     def reset_progress():
@@ -268,6 +287,11 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
     more_labs6.register(app, query, missions)
     more_labs7.register(app, query, missions)
     more_labs8.register(app, query, missions)
+    more_labs9.register(app, query, missions)
+    more_labs10.register(app, query, missions)
+    more_labs11.register(app, query, missions)
+    more_labs12.register(app, query, missions)
+    more_labs13.register(app, query, missions)
     scan_page.register(app)
     learn.register(app)
     detect.register(app)

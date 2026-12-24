@@ -9,6 +9,8 @@
 import posixpath
 import re
 import sqlite3
+import json
+
 from urllib.parse import parse_qsl
 
 from flask import abort, render_template, request
@@ -27,6 +29,11 @@ from .more_labs6 import (load_safe, load_unsafe, parse_object, session_after_log
                          session_after_login_unsafe)
 from .more_labs7 import find_item_safe, find_item_unsafe, strong_hash, weak_hash
 from .more_labs8 import cell_safe, cell_unsafe, csv_text, log_line_safe, log_line_unsafe
+from .more_labs9 import open_page_safe, open_page_unsafe, visit_safe, visit_unsafe
+from .more_labs11 import extract_target_safe, extract_target_unsafe, transfer_safe, transfer_unsafe
+from .more_labs12 import authorize_safe, authorize_unsafe, check_pin_safe, check_pin_unsafe
+from .more_labs13 import MAX_TEXT, TOO_LONG, describe, attempt_safe, attempt_unsafe, steps_safe, steps_unsafe
+from .more_labs10 import NAME_RE, graphql_safe, graphql_unsafe, visit_event_safe, visit_event_unsafe
 from .more_labs4 import NOSQL_UNSUPPORTED, has_unsupported_operator, nosql_login_safe, nosql_login_unsafe, parse_login, allowlist_cors, browser_allows_read, is_origin, reflect_cors, make_token, read_name_safely, read_payload, resolve_xxe, valid_signature
 
 # key -> (제목, 한 줄 설명, 심각도, OWASP, 템플릿). 첫 페이지 카드와 /deep 목록에 쓰인다.
@@ -89,6 +96,26 @@ TOPICS = {
              "중간", "A03", "deep_csvi.html"),
     "logforge": ("로그 위조 심화", "입력의 줄바꿈으로 가짜 기록을 끼워 넣는 공격.",
                  "중간", "A09", "deep_logforge.html"),
+    "twofa": ("2단계 인증 우회 심화", "인증번호 화면을 건너뛰어 계정에 들어가는 공격.",
+              "높음", "A07", "deep_twofa.html"),
+    "cachetrick": ("웹 캐시 속이기 심화", "개인 화면이 캐시에 저장돼 남이 받아 가는 공격.",
+                   "높음", "A05", "deep_cachetrick.html"),
+    "graphql": ("GraphQL 과다 노출 심화", "질의에 적기만 하면 감춰 둔 정보까지 나오는 문제.",
+                "높음", "A01", "deep_graphql.html"),
+    "takeover": ("서브도메인 탈취 심화", "버려진 DNS 기록으로 회사 주소를 차지하는 공격.",
+                 "높음", "A05", "deep_takeover.html"),
+    "hpp": ("파라미터 중복 심화", "같은 이름을 두 번 보내 검사를 비켜 가는 공격.",
+            "중간", "A04", "deep_hpp.html"),
+    "zipslip": ("Zip Slip 심화", "압축 파일 속 이름으로 폴더 밖에 파일을 쓰는 공격.",
+                "높음", "A01", "deep_zipslip.html"),
+    "oauth": ("OAuth 리다이렉트 우회 심화", "인증 코드를 남의 서버로 보내게 만드는 공격.",
+              "높음", "A07", "deep_oauth.html"),
+    "timing": ("타이밍 공격 심화", "응답 시간 차이로 비밀 값을 한 글자씩 알아내는 공격.",
+               "중간", "A02", "deep_timing.html"),
+    "xff": ("IP 위조 심화", "요청 헤더를 바꿔 시도 제한과 접근 제한을 속이는 공격.",
+            "중간", "A07", "deep_xff.html"),
+    "redos": ("ReDoS 심화", "짧은 입력으로 정규식을 멈추게 만드는 공격.",
+              "중간", "A04", "deep_redos.html"),
 }
 
 # 인라인 데모가 있는 편과, 입력칸 안내 문구.
@@ -149,6 +176,28 @@ DEMO_META = {
              "lab": "csvi", "lab_title": "CSV 수식 주입 실습"},
     "logforge": {"label": "로그인에 쓴 아이디", "placeholder": "x%0a10:00:01 LOGIN OK user=admin",
                  "example": "x%0a10:00:01 LOGIN OK user=admin", "lab": "logforge", "lab_title": "로그 위조 실습"},
+    "twofa": {"label": "인증번호를 모른 채 열어 볼 주소", "placeholder": "/mypage", "example": "/mypage",
+              "lab": "twofa", "lab_title": "2단계 인증 우회 실습"},
+    "cachetrick": {"label": "피해자가 여는 주소", "placeholder": "/account/photo.css",
+                   "example": "/account/photo.css", "lab": "cachetrick", "lab_title": "웹 캐시 속이기 실습"},
+    "graphql": {"label": "보낼 질의", "placeholder": "{ user(id: 2) { passwordHash } }",
+                "example": "{ user(id: 2) { passwordHash } }", "lab": "graphql",
+                "lab_title": "GraphQL 과다 노출 실습"},
+    "takeover": {"label": "호스팅에 만들 사이트 이름", "placeholder": "shop-event", "example": "shop-event",
+                 "lab": "takeover", "lab_title": "서브도메인 탈취 실습"},
+    "hpp": {"label": "보낼 요청 값", "placeholder": "to=alice-savings&to=mallory",
+            "example": "to=alice-savings&to=mallory", "lab": "hpp", "lab_title": "파라미터 중복 실습"},
+    "zipslip": {"label": "압축 안의 파일 이름", "placeholder": "../app.py", "example": "../app.py",
+                "lab": "zipslip", "lab_title": "Zip Slip 실습"},
+    "oauth": {"label": "redirect_uri", "placeholder": "https://app.example.evil.example/",
+              "example": "https://app.example.evil.example/", "lab": "oauth",
+              "lab_title": "OAuth 리다이렉트 우회 실습"},
+    "timing": {"label": "시도할 번호", "placeholder": "0000", "example": "0000", "lab": "timing",
+               "lab_title": "타이밍 공격 실습"},
+    "xff": {"label": "X-Forwarded-For 값", "placeholder": "198.51.100.7", "example": "198.51.100.7",
+            "lab": "xff", "lab_title": "IP 위조 실습"},
+    "redos": {"label": "검사할 글", "placeholder": "aaaaaaaaaaaaaaaaaaaaaaaa!",
+              "example": "aaaaaaaaaaaaaaaaaaaaaaaa!", "lab": "redos", "lab_title": "ReDoS 실습"},
 }
 
 
@@ -421,6 +470,75 @@ def register(app, query):
             name = payload[:200]
             return {"code_label": "입력한 아이디", "code": name,
                     "vuln": log_line_unsafe(name), "safe": log_line_safe(name)}
+
+        if key == "twofa":
+            path = payload.strip()[:100]
+            state = {"password_ok": True, "otp_ok": False}
+            return {"code_label": "비밀번호만 통과한 상태에서 요청", "code": f"GET {path}",
+                    "vuln": open_page_unsafe(path, state), "safe": open_page_safe(path, state)}
+
+        if key == "cachetrick":
+            path = payload.strip()[:100]
+            def show(result):
+                page, cached = result
+                got = page if cached else "로그인이 필요합니다."
+                return f"피해자 화면: {page}\n캐시에 저장: {'예' if cached else '아니요'}\n공격자가 받는 것: {got}"
+            return {"code_label": "피해자가 여는 주소", "code": path,
+                    "vuln": show(visit_unsafe(path)), "safe": show(visit_safe(path))}
+
+        if key == "graphql":
+            text = payload.strip()[:300]
+            def dump(data):
+                return json.dumps(data, ensure_ascii=False)
+            return {"code_label": "alice가 보낸 질의", "code": text,
+                    "vuln": dump(graphql_unsafe(text)), "safe": dump(graphql_safe(text))}
+
+        if key == "takeover":
+            name = payload.strip().lower()[:30]
+            if not NAME_RE.fullmatch(name):
+                notice = "이름에는 영문 소문자, 숫자, -만 쓸 수 있습니다."
+                return {"code_label": "호스팅에 만들 이름", "code": name, "vuln": notice, "safe": notice}
+            return {"code_label": "호스팅에 만든 사이트", "code": f"{name}.pages.example",
+                    "vuln": visit_event_unsafe(name), "safe": visit_event_safe(name)}
+
+        if key == "hpp":
+            raw = payload.strip()[:200]
+            return {"code_label": "서버가 받은 값", "code": raw,
+                    "vuln": transfer_unsafe(raw), "safe": transfer_safe(raw)}
+
+        if key == "zipslip":
+            name = payload.strip()[:100]
+            kept = extract_target_safe(name)
+            return {"code_label": "압축 안의 이름", "code": name,
+                    "vuln": f"풀리는 위치: {extract_target_unsafe(name)}",
+                    "safe": f"풀리는 위치: {kept}" if kept else "업로드 폴더 밖이라 풀지 않습니다."}
+
+        if key == "oauth":
+            uri = payload.strip()[:200]
+            return {"code_label": "요청한 redirect_uri", "code": uri,
+                    "vuln": authorize_unsafe(uri), "safe": authorize_safe(uri)}
+
+        if key == "timing":
+            guess = payload.strip()[:8]
+            def show(result):
+                ok, elapsed = result
+                return f"{'맞았습니다' if ok else '틀렸습니다'}. 응답 시간 {elapsed}ms"
+            return {"code_label": "시도한 번호", "code": guess,
+                    "vuln": show(check_pin_unsafe(guess)), "safe": show(check_pin_safe(guess))}
+
+        if key == "xff":
+            value = payload.strip()[:100]
+            def show(result):
+                return f"센 주소: {result[0]}. {result[1]}"
+            return {"code_label": "요청 헤더", "code": f"X-Forwarded-For: {value}",
+                    "vuln": show(attempt_unsafe(value)), "safe": show(attempt_safe(value))}
+
+        if key == "redos":
+            text = payload.strip()
+            if len(text) > MAX_TEXT:
+                return {"code_label": "검사한 글", "code": text[:MAX_TEXT], "vuln": TOO_LONG, "safe": TOO_LONG}
+            return {"code_label": "검사한 글", "code": text,
+                    "vuln": f"{describe(steps_unsafe(text))} 확인", "safe": f"{describe(steps_safe(text))} 확인"}
 
         return None
 

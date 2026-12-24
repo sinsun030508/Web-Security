@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('deep_index') }}">← 공격 심화 목록</a></p>
+
+<div class="deep-hero">
+  <p class="kicker">공격 심화</p>
+  <h1>{{ title }}</h1>
+  <p>{{ summary }}</p>
+  <div class="deep-chips">
+    <span class="chip sev {{ 'mid' if severity == '중간' else '' }}">심각도 {{ severity }}</span>
+    <span class="chip owasp">OWASP {{ owasp }}</span>
+  </div>
+</div>
+
+<section>
+  <h2>한눈에 보기</h2>
+  <p class="lead"><code>X-Forwarded-For</code>는 프록시가 원래 접속 주소를 적어 주는 헤더입니다. 하지만 <strong>보내는 쪽도 마음대로 적을 수 있습니다.</strong></p>
+</section>
+
+<section>
+  <h2>어떻게 동작하나</h2>
+  <p>서버가 그 값을 믿으면 요청마다 다른 사람 행세를 할 수 있습니다.</p>
+  <code class="sqlbox">X-Forwarded-For: <span class="inj">198.51.100.7</span></code>
+</section>
+
+<section>
+  <h2>공격 유형</h2>
+  <div class="card-grid">
+    <div class="card"><h3>제한 우회</h3><p>시도마다 주소를 바꿔 잠금을 피합니다.</p></div>
+    <div class="card"><h3>내부인 행세</h3><p><code>127.0.0.1</code>을 적어 관리자 화면을 엽니다.</p></div>
+    <div class="card"><h3>기록 조작</h3><p>로그에 가짜 주소를 남깁니다.</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>단계별로 따라가기</h2>
+  <ol class="flow">
+    <li><span class="fl-title">막히기</span><br>몇 번 틀려 제한에 걸린다.</li>
+    <li><span class="fl-title">헤더 넣기</span><br>다른 주소를 적어 다시 보낸다.</li>
+    <li><span class="fl-title">반복</span><br>주소를 바꿔 가며 계속한다.</li>
+  </ol>
+</section>
+
+<section>
+  <h2>실제로 생기는 피해</h2>
+  <div class="callout warn">
+    <p>· <strong>계정 탈취</strong>: 비밀번호 대입이 이어짐</p>
+    <p>· <strong>추적 방해</strong>: 로그의 주소를 믿을 수 없음</p>
+  </div>
+</section>
+
+<section>
+  <h2>막는 법</h2>
+  <p>실제 접속 주소를 쓰고, 프록시를 쓴다면 믿는 프록시가 붙인 값만 읽습니다.</p>
+  <div class="compare">
+    <div class="panel bad"><h3><span class="tag">취약</span></h3><pre>ip = request.headers.get("X-Forwarded-For")</pre></div>
+    <div class="panel good"><h3><span class="tag">안전</span></h3><pre>ip = request.remote_addr
+# 프록시 뒤라면 ProxyFix(app.wsgi_app, x_for=1)처럼 개수를 정해 읽는다</pre></div>
+  </div>
+  <ul class="checklist">
+    <li>헤더를 그대로 믿지 않는다</li>
+    <li>믿는 프록시의 개수·주소를 설정한다</li>
+    <li>주소뿐 아니라 계정별로도 제한한다</li>
+  </ul>
+</section>
+
+<section>
+  <h2>여기서 바로 넣어 보기</h2>
+  <p>헤더 값을 바꿔 두 버전을 비교해 보세요.</p>
+  {% if demo %}{% include "_deep_demo.html" %}{% endif %}
+</section>
+
+<section>
+  <h2>직접 해 보기</h2>
+  <a class="lab-cta" href="/vulnerable/xff">IP 위조 실습</a>
+  <a class="lab-cta ghost" href="{{ url_for('deep_topic', key='brute') }}">비밀번호 대입 심화 →</a>
+</section>
+</div>
+{% endblock %}

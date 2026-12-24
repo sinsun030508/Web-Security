@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}회원 정보 API{% endblock %}
+{% block content %}
+<h1>회원 정보 API</h1>
+{% include "mission.html" %}
+<p>화면은 내 이름만 보여 주지만, API에는 원하는 필드를 직접 적어 보낼 수 있습니다. 예: <code>{ user(id: 1) { name } }</code></p>
+<form method="get">
+  <label>질의 <input name="query" value="{{ query_text }}" placeholder="{ user(id: 1) { name } }" autocomplete="off" spellcheck="false"></label>
+  <button>보내기</button>
+</form>
+{% if result %}<pre class="result">{{ result }}</pre>{% endif %}
+{% include "lesson.html" %}
+{% endblock %}

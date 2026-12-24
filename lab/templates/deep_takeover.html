@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('deep_index') }}">← 공격 심화 목록</a></p>
+
+<div class="deep-hero">
+  <p class="kicker">공격 심화</p>
+  <h1>{{ title }}</h1>
+  <p>{{ summary }}</p>
+  <div class="deep-chips">
+    <span class="chip sev {{ 'mid' if severity == '중간' else '' }}">심각도 {{ severity }}</span>
+    <span class="chip owasp">OWASP {{ owasp }}</span>
+  </div>
+</div>
+
+<section>
+  <h2>한눈에 보기</h2>
+  <p class="lead">서브도메인 탈취는 <strong>지운 서비스를 아직 가리키는 DNS 기록</strong>을 노립니다. 회사 주소인데 내용은 공격자의 것이 됩니다.</p>
+</section>
+
+<section>
+  <h2>어떻게 동작하나</h2>
+  <p>DNS 기록은 남고 호스팅의 이름만 비면, 그 이름을 새로 만든 사람이 연결을 이어받습니다.</p>
+  <code class="sqlbox">old-event.shop.example → <span class="inj">shop-event</span>.pages.example (비어 있음)</code>
+</section>
+
+<section>
+  <h2>공격 유형</h2>
+  <div class="card-grid">
+    <div class="card"><h3>버려진 CNAME</h3><p>지운 호스팅·스토리지 이름을 가리킵니다.</p></div>
+    <div class="card"><h3>가짜 로그인</h3><p>믿는 주소에서 비밀번호를 받습니다.</p></div>
+    <div class="card"><h3>쿠키 노림</h3><p>상위 도메인에 걸린 쿠키가 전송될 수 있습니다.</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>단계별로 따라가기</h2>
+  <ol class="flow">
+    <li><span class="fl-title">주소 수집</span><br>회사의 서브도메인 목록을 모은다.</li>
+    <li><span class="fl-title">빈 곳 찾기</span><br>'그런 사이트 없음' 화면이 나오는 곳을 고른다.</li>
+    <li><span class="fl-title">이름 만들기</span><br>같은 호스팅에 그 이름을 등록한다.</li>
+  </ol>
+</section>
+
+<section>
+  <h2>실제로 생기는 피해</h2>
+  <div class="callout warn">
+    <p>· <strong>피싱</strong>: 진짜 회사 주소라 의심하기 어려움</p>
+    <p>· <strong>세션 탈취</strong>: 넓게 설정한 쿠키가 노출</p>
+  </div>
+</section>
+
+<section>
+  <h2>막는 법</h2>
+  <p>서비스를 없앨 때 DNS 기록을 함께 없애고, 남은 기록을 주기적으로 점검합니다.</p>
+  <div class="compare">
+    <div class="panel bad"><h3><span class="tag">취약</span></h3><pre># 호스팅 사이트만 삭제
+old-event  CNAME  shop-event.pages.example</pre></div>
+    <div class="panel good"><h3><span class="tag">안전</span></h3><pre># DNS 기록을 먼저 삭제한 뒤 호스팅 삭제</pre></div>
+  </div>
+  <ul class="checklist">
+    <li>서비스 삭제 절차에 DNS 삭제를 넣는다</li>
+    <li>도메인 소유 확인이 있는 호스팅을 쓴다</li>
+    <li>쿠키의 Domain을 넓게 잡지 않는다</li>
+  </ul>
+</section>
+
+<section>
+  <h2>여기서 바로 넣어 보기</h2>
+  <p>만들 이름을 바꿔 보세요. DNS와 호스팅은 흉내입니다.</p>
+  {% if demo %}{% include "_deep_demo.html" %}{% endif %}
+</section>
+
+<section>
+  <h2>직접 해 보기</h2>
+  <a class="lab-cta" href="/vulnerable/takeover">서브도메인 탈취 실습</a>
+  <a class="lab-cta ghost" href="{{ url_for('deep_topic', key='hostreset') }}">Host 헤더 심화 →</a>
+</section>
+</div>
+{% endblock %}

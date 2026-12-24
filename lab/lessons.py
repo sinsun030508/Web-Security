@@ -1203,3 +1203,310 @@ return f"10:00:00 LOGIN FAIL user={value}"''',
 )
 
 LABS += [CSVI, LOGFORGE]
+
+MORE9 = "lab/more_labs9.py"
+
+TWOFA = Lesson(
+    key="twofa",
+    title="2단계 인증 우회: 단계 건너뛰기",
+    level="중급",
+    mission="비밀번호만 알고 인증번호는 모릅니다. 계정 화면을 여세요.",
+    hint="인증번호 화면(`/otp`)을 건너뛰고 다른 주소로 바로 가 보세요.",
+    answer="`/mypage`",
+    summary="비밀번호만 통과해도 로그인한 것으로 보는 것이 문제입니다. 2단계 인증 화면은 보여 줄 뿐, 다음 화면에서 확인하지 않습니다.",
+    vulnerable=Snippet(
+        file=MORE9,
+        code='''if path == "/mypage" and session.get("password_ok"):
+    return ACCOUNT_PAGE''',
+        marks={1: "**문제가 있는 곳입니다.** 인증번호를 통과했는지는 보지 않습니다."},
+    ),
+    flow=[
+        "공격자가 유출된 비밀번호로 로그인합니다.",
+        "인증번호 화면이 나옵니다.",
+        "그 화면을 무시하고 계정 주소를 직접 엽니다.",
+        "서버가 비밀번호 통과만 확인해 계정을 보여 줍니다.",
+    ],
+    fixed=Snippet(
+        file=MORE9,
+        code='''if session.get("password_ok") and session.get("otp_ok"):
+    return ACCOUNT_PAGE''',
+        marks={1: "보호된 화면마다 인증번호까지 통과했는지 확인합니다. 인증 전에는 별도의 임시 상태만 줍니다."},
+    ),
+)
+
+CACHETRICK = Lesson(
+    key="cachetrick",
+    title="웹 캐시 속이기: 남의 화면이 저장되다",
+    level="고급",
+    mission="피해자가 여는 주소를 골라, 로그인하지 않은 공격자도 계정 화면을 받게 만드세요.",
+    hint="서버는 `/account/` 뒤의 글자를 무시하고, 캐시는 `.css` 같은 확장자를 저장합니다.",
+    answer="`/account/photo.css`",
+    summary="서버와 캐시가 주소를 다르게 해석하는 것이 문제입니다. 서버는 개인 화면을 주는데, 캐시는 정적 파일인 줄 알고 저장합니다.",
+    vulnerable=Snippet(
+        file=MORE9,
+        code='''def is_account_path(path: str) -> bool:
+    return path == "/account" or path.startswith("/account/")
+def visit_unsafe(path: str):
+    cached = posixpath.splitext(path)[1].lower() in CACHEABLE_EXTENSIONS
+    return ACCOUNT_PAGE, cached''',
+        marks={2: "`/account/` 뒤에 무엇이 붙어도 계정 주소로 봅니다.", 4: "**문제가 있는 곳입니다.** 확장자만 보고 저장합니다."},
+    ),
+    flow=[
+        "공격자가 `/account/photo.css` 링크를 피해자에게 보냅니다.",
+        "로그인한 피해자가 누르면 서버가 계정 화면을 줍니다.",
+        "캐시는 `.css`라고 보고 그 응답을 저장합니다.",
+        "공격자가 같은 주소를 열어 저장된 화면을 받습니다.",
+    ],
+    fixed=Snippet(
+        file=MORE9,
+        code='''if path != "/account":
+    return "없는 페이지입니다.", False
+response.headers["Cache-Control"] = "no-store"''',
+        marks={1: "정확한 주소만 받습니다.", 3: "개인 화면은 저장하지 말라고 알립니다. 캐시도 이 헤더를 따르게 설정해야 합니다."},
+    ),
+)
+
+LABS += [TWOFA, CACHETRICK]
+
+MORE10 = "lab/more_labs10.py"
+
+GRAPHQL = Lesson(
+    key="graphql",
+    title="GraphQL 과다 노출: 달라는 대로 주기",
+    level="중급",
+    mission="alice로 로그인한 상태에서 admin(id 2)의 `passwordHash`를 알아내세요.",
+    hint="`{ __schema }`로 어떤 필드가 있는지 먼저 물어보세요.",
+    answer="`{ user(id: 2) { passwordHash } }`",
+    summary="화면에 안 보이는 필드라도 질의에 적으면 주는 것이 문제입니다. 누구의 정보인지, 어떤 필드인지 확인하지 않습니다.",
+    vulnerable=Snippet(
+        file=MORE10,
+        code='''user = PEOPLE.get(user_id, {})
+return {field: user[field] for field in fields if field in user}''',
+        marks={1: "**문제가 있는 곳입니다.** 내 번호인지 보지 않습니다.", 2: "있는 필드면 무엇이든 담습니다."},
+    ),
+    flow=[
+        "공격자가 구조 조회로 필드 이름을 알아냅니다.",
+        "화면에서는 쓰지 않는 필드를 질의에 적습니다.",
+        "번호를 남의 것으로 바꿉니다.",
+        "서버가 그대로 돌려줍니다.",
+    ],
+    fixed=Snippet(
+        file=MORE10,
+        code='''if user_id != CURRENT_ID or any(field not in PUBLIC_FIELDS for field in fields):
+    return {"error": "볼 수 없는 정보입니다."}''',
+        marks={1: "객체(누구 것인지)와 필드(무엇인지)를 모두 확인합니다."},
+    ),
+)
+
+TAKEOVER = Lesson(
+    key="takeover",
+    title="서브도메인 탈취: 주인 없는 이름표",
+    level="고급",
+    mission="`old-event.shop.example`에 내 화면이 나오게 하세요.",
+    hint="DNS는 `shop-event.pages.example`을 가리키는데, 그 사이트는 지워졌습니다.",
+    answer="`shop-event`",
+    summary="호스팅은 지웠는데 DNS 기록을 남겨 둔 것이 문제입니다. 같은 이름을 만든 사람이 회사 주소를 차지합니다.",
+    vulnerable=Snippet(
+        file=MORE10,
+        code='''if claimed == DANGLING:
+    return "공격자의 화면이 old-event.shop.example 주소로 보입니다."''',
+        marks={1: "**문제가 있는 곳입니다.** DNS가 가리키는 이름을 누구나 새로 만들 수 있습니다."},
+    ),
+    flow=[
+        "회사가 이벤트 사이트를 외부 호스팅에 만들고 서브도메인을 연결합니다.",
+        "이벤트가 끝나 호스팅 사이트만 지웁니다.",
+        "공격자가 DNS 기록을 보고 같은 이름의 사이트를 만듭니다.",
+        "회사 주소에서 공격자의 화면이 나옵니다.",
+    ],
+    fixed=Snippet(
+        file=MORE10,
+        code='''return "old-event.shop.example: 그런 주소가 없습니다(DNS 기록 삭제됨)."''',
+        marks={1: "서비스를 지우기 전에 DNS 기록부터 지웁니다."},
+    ),
+)
+
+LABS += [GRAPHQL, TAKEOVER]
+
+MORE11 = "lab/more_labs11.py"
+
+HPP = Lesson(
+    key="hpp",
+    title="파라미터 중복: 검사한 값과 쓰는 값",
+    level="중급",
+    mission="등록 계좌(alice-savings)만 허용되는 송금으로, mallory에게 돈을 보내세요.",
+    hint="같은 이름 `to`를 두 번 적으면 어느 값이 쓰일까요?",
+    answer="`to=alice-savings&to=mallory`",
+    summary="같은 이름의 값이 여러 개일 때, 검사하는 곳과 실행하는 곳이 다른 값을 읽는 것이 문제입니다.",
+    vulnerable=Snippet(
+        file=MORE11,
+        code='''if not values or values[0] != ALLOWED_PAYEE:
+    return NOT_ALLOWED
+return f"{values[-1]} 계좌로 10,000원을 보냈습니다."''',
+        marks={1: "첫 번째 값을 검사합니다.", 3: "**문제가 있는 곳입니다.** 실행에는 마지막 값을 씁니다."},
+    ),
+    flow=[
+        "공격자가 `to`를 두 번 넣은 요청을 만듭니다.",
+        "검사하는 코드는 첫 번째 값(허용 계좌)을 봅니다.",
+        "실행하는 코드는 마지막 값을 씁니다.",
+        "돈이 공격자에게 갑니다.",
+    ],
+    fixed=Snippet(
+        file=MORE11,
+        code='''if len(values) != 1 or values[0] != ALLOWED_PAYEE:
+    return NOT_ALLOWED''',
+        marks={1: "값이 둘 이상이면 거절하고, 검사한 그 값만 씁니다."},
+    ),
+)
+
+ZIPSLIP = Lesson(
+    key="zipslip",
+    title="Zip Slip: 압축을 풀다 밖으로",
+    level="고급",
+    mission="압축 파일 안의 이름을 정해, 업로드 폴더 밖의 `app.py`를 덮어쓰세요.",
+    hint="`..`은 한 폴더 위를 뜻합니다.",
+    answer="`../app.py`",
+    summary="압축 파일 안에 적힌 이름을 믿고 경로를 만드는 것이 문제입니다. 이름에 `..`이 있으면 폴더 밖에 파일이 써집니다.",
+    vulnerable=Snippet(
+        file=MORE11,
+        code='''return posixpath.normpath(posixpath.join(UPLOAD_DIR, name))''',
+        marks={1: "**문제가 있는 곳입니다.** 결과가 업로드 폴더 안인지 보지 않습니다."},
+    ),
+    flow=[
+        "공격자가 이름에 `../`를 넣은 압축 파일을 만듭니다.",
+        "서버에 올립니다.",
+        "서버가 그 이름 그대로 파일을 풉니다.",
+        "업로드 폴더 밖의 파일이 덮어써집니다.",
+    ],
+    fixed=Snippet(
+        file=MORE11,
+        code=r'''if "\\" in name or ":" in name:  # 윈도우에서는 역슬래시와 드라이브 문자도 경로가 된다
+    return None
+target = posixpath.normpath(posixpath.join(UPLOAD_DIR, name))
+if not target.startswith(UPLOAD_DIR + "/"):
+    return None''',
+        marks={1: "윈도우 서버를 위해 역슬래시와 콜론이 든 이름은 거절합니다.", 4: "정리한 최종 경로가 업로드 폴더 안인지 확인합니다."},
+    ),
+)
+
+LABS += [HPP, ZIPSLIP]
+
+MORE12 = "lab/more_labs12.py"
+
+OAUTH = Lesson(
+    key="oauth",
+    title="OAuth 리다이렉트 우회: 코드가 새는 주소",
+    level="고급",
+    mission="`https://app.example`의 로그인 인증 코드가 다른 서버로 가게 하세요.",
+    hint="앞부분만 검사합니다. `https://app.example`로 시작하는 다른 도메인을 만들 수 있을까요?",
+    answer="`https://app.example.evil.example/`",
+    summary="인증 코드를 받을 주소를 앞부분만 비교하는 것이 문제입니다. 비슷하게 시작하는 남의 도메인도 통과합니다.",
+    vulnerable=Snippet(
+        file=MORE12,
+        code='''if not redirect_uri.startswith(APP_ORIGIN):
+    return REJECTED''',
+        marks={1: "**문제가 있는 곳입니다.** `app.example.evil.example`도 이 글자로 시작합니다."},
+    ),
+    flow=[
+        "공격자가 `redirect_uri`를 자기 도메인으로 바꾼 로그인 링크를 만듭니다.",
+        "피해자가 진짜 로그인 화면에서 로그인합니다.",
+        "인증 서버가 앞부분만 보고 코드를 보냅니다.",
+        "공격자가 코드를 받아 로그인을 시도합니다.",
+    ],
+    fixed=Snippet(
+        file=MORE12,
+        code='''if redirect_uri != REGISTERED_URI:
+    return REJECTED''',
+        marks={1: "미리 등록한 주소와 정확히 같을 때만 보냅니다. 실제로는 PKCE와 `state`도 함께 씁니다."},
+    ),
+)
+
+TIMING = Lesson(
+    key="timing",
+    title="타이밍 공격: 시간이 알려 주는 정답",
+    level="고급",
+    mission="응답 시간만 보고 4자리 비밀 번호를 알아내세요.",
+    hint="첫 자리를 0부터 9까지 바꿔 보고, 시간이 긴 숫자를 고르세요.",
+    answer="`7391`",
+    summary="비밀 값을 한 글자씩 비교하다 틀리면 바로 끝내는 것이 문제입니다. 많이 맞을수록 오래 걸립니다.",
+    vulnerable=Snippet(
+        file=MORE12,
+        code='''for mine, real in zip(guess, PIN):
+    if mine != real:
+        return False, elapsed
+    elapsed += 10''',
+        marks={3: "**문제가 있는 곳입니다.** 틀린 자리에서 바로 끝납니다.", 4: "맞은 글자만큼 시간이 늘어납니다."},
+    ),
+    flow=[
+        "첫 자리를 바꿔 가며 보내고 시간을 잽니다.",
+        "가장 오래 걸린 숫자를 고릅니다.",
+        "다음 자리를 같은 방법으로 찾습니다.",
+        "10,000번 대신 40번 안팎으로 알아냅니다.",
+    ],
+    fixed=Snippet(
+        file=MORE12,
+        code='''return hmac.compare_digest(guess.encode(), PIN.encode()), 50''',
+        marks={1: "내용이 어디서 달라도 시간이 달라지지 않는 비교를 씁니다. 시도 횟수 제한도 필요합니다."},
+    ),
+)
+
+LABS += [OAUTH, TIMING]
+
+MORE13 = "lab/more_labs13.py"
+
+XFF = Lesson(
+    key="xff",
+    title="IP 위조: 헤더를 믿는 시도 제한",
+    level="중급",
+    mission="이 주소는 이미 3번 틀려 막혔습니다. 한 번 더 시도할 기회를 만드세요.",
+    hint="서버는 `X-Forwarded-For`에 적힌 주소를 접속 주소라고 믿습니다. 이 값은 누가 적을까요?",
+    answer="`198.51.100.7`처럼 다른 주소",
+    summary="요청을 보낸 쪽이 마음대로 적는 헤더로 사용자를 구분하는 것이 문제입니다. 값을 바꿀 때마다 새 사람이 됩니다.",
+    vulnerable=Snippet(
+        file=MORE13,
+        code='''ip = forwarded_for.split(",")[0].strip() or CONNECTION_IP
+if FAILED.get(ip, 0) >= LIMIT:
+    return ip, BLOCKED''',
+        marks={1: "**문제가 있는 곳입니다.** 헤더의 첫 값을 그대로 믿습니다. 주소 형식조차 확인하지 않아 `abc`도 통과합니다."},
+    ),
+    flow=[
+        "공격자가 몇 번 틀려 주소가 막힙니다.",
+        "`X-Forwarded-For`에 다른 주소를 적어 보냅니다.",
+        "서버는 처음 보는 사용자로 셉니다.",
+        "값을 바꿔 가며 계속 대입합니다.",
+    ],
+    fixed=Snippet(
+        file=MORE13,
+        code='''ip = CONNECTION_IP
+if FAILED.get(ip, 0) >= LIMIT:''',
+        marks={1: "실제 접속 주소로 셉니다. 프록시 뒤라면 믿는 프록시가 덧붙인 값만 읽고, 계정별 제한도 함께 둡니다."},
+    ),
+)
+
+REDOS = Lesson(
+    key="redos",
+    title="ReDoS: 정규식이 서버를 멈춘다",
+    level="고급",
+    mission="짧은 입력 하나로 정규식이 100만 번 넘게 확인하게 만드세요.",
+    hint="`a`를 많이 적고, 마지막에 맞지 않는 글자를 하나 붙여 보세요.",
+    answer="`aaaaaaaaaaaaaaaaaaaaaaaa!`",
+    summary="`(a+)+`처럼 반복 안에 반복이 있으면, 맞지 않는 입력에서 나누는 경우의 수를 모두 해 봅니다.",
+    vulnerable=Snippet(
+        file=MORE13,
+        code='''return min(2 ** len(head), MAX_STEPS)''',
+        marks={1: "`^(a+)+$`의 확인 횟수를 흉내 냅니다. a가 하나 늘 때마다 **두 배**가 됩니다."},
+    ),
+    flow=[
+        "공격자가 거의 맞는 긴 입력을 보냅니다.",
+        "정규식 엔진이 가능한 나눔을 모두 다시 해 봅니다.",
+        "요청 하나가 CPU를 오래 붙잡습니다.",
+        "몇 개만 보내도 다른 사용자가 기다립니다.",
+    ],
+    fixed=Snippet(
+        file=MORE13,
+        code='''head = re.match(r"a*", text).group()
+return min(len(head) + 1, len(text))''',
+        marks={2: "`^a+$`처럼 겹치지 않는 모양은 글자를 한 번씩만 보고, 틀리면 바로 멈춥니다. 입력 길이 제한도 둡니다."},
+    ),
+)
+
+LABS += [XFF, REDOS]

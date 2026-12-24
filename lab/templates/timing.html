@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}비밀 번호 확인{% endblock %}
+{% block content %}
+<h1>비밀 번호 확인</h1>
+{% include "mission.html" %}
+<p>4자리 번호를 넣으면 맞았는지와 걸린 시간을 알려 줍니다. 시간은 흉내 낸 값입니다.</p>
+<form method="get">
+  <label>번호 <input name="pin" value="{{ guess }}" placeholder="0000" autocomplete="off" inputmode="numeric"></label>
+  <button>확인</button>
+</form>
+{% if result %}<p class="result">{{ result }}</p>{% endif %}
+{% include "lesson.html" %}
+{% endblock %}

@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('deep_index') }}">← 공격 심화 목록</a></p>
+
+<div class="deep-hero">
+  <p class="kicker">공격 심화</p>
+  <h1>{{ title }}</h1>
+  <p>{{ summary }}</p>
+  <div class="deep-chips">
+    <span class="chip sev {{ 'mid' if severity == '중간' else '' }}">심각도 {{ severity }}</span>
+    <span class="chip owasp">OWASP {{ owasp }}</span>
+  </div>
+</div>
+
+<section>
+  <h2>한눈에 보기</h2>
+  <p class="lead">웹 캐시 속이기는 <strong>서버와 캐시가 같은 주소를 다르게 읽는 틈</strong>을 노립니다. 서버에는 개인 화면 주소, 캐시에는 정적 파일 주소로 보입니다.</p>
+</section>
+
+<section>
+  <h2>어떻게 동작하나</h2>
+  <p>서버가 <code>/account/photo.css</code>를 <code>/account</code>처럼 처리하고, 캐시가 <code>.css</code>는 저장해도 된다고 판단하면 생깁니다.</p>
+  <code class="sqlbox">GET /account<span class="inj">/photo.css</span></code>
+</section>
+
+<section>
+  <h2>공격 유형</h2>
+  <div class="card-grid">
+    <div class="card"><h3>가짜 확장자</h3><p><code>.css</code>, <code>.js</code>를 덧붙입니다.</p></div>
+    <div class="card"><h3>구분 문자</h3><p><code>;</code>, <code>%00</code> 같은 글자로 해석 차이를 만듭니다. (이 연습장은 확장자만 흉내 냅니다.)</p></div>
+    <div class="card"><h3>링크 전달</h3><p>피해자가 누르게만 하면 됩니다.</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>단계별로 따라가기</h2>
+  <ol class="flow">
+    <li><span class="fl-title">개인 화면 찾기</span><br>로그인해야 보이는 주소를 고른다.</li>
+    <li><span class="fl-title">덧붙여 보기</span><br>뒤에 가짜 파일 이름을 붙여 같은 화면이 나오는지 본다.</li>
+    <li><span class="fl-title">링크 보내기</span><br>피해자가 열게 한다.</li>
+    <li><span class="fl-title">가져가기</span><br>같은 주소를 로그인 없이 연다.</li>
+  </ol>
+</section>
+
+<section>
+  <h2>실제로 생기는 피해</h2>
+  <div class="callout warn">
+    <p>· <strong>개인정보 유출</strong>: 계정 화면이 그대로 공개됨</p>
+    <p>· <strong>토큰 유출</strong>: 화면 안의 CSRF 토큰·API 키까지</p>
+  </div>
+</section>
+
+<section>
+  <h2>막는 법</h2>
+  <p>개인 화면은 캐시하지 않게 하고, 서버는 정확한 주소만 처리합니다.</p>
+  <div class="compare">
+    <div class="panel bad"><h3><span class="tag">취약</span></h3><pre># 확장자가 .css면 캐시</pre></div>
+    <div class="panel good"><h3><span class="tag">안전</span></h3><pre>Cache-Control: no-store
+# 모르는 주소는 404</pre></div>
+  </div>
+  <ul class="checklist">
+    <li>개인 화면에 <code>Cache-Control: no-store, private</code></li>
+    <li>캐시는 확장자가 아니라 응답 헤더와 Content-Type을 따른다</li>
+    <li>라우트가 뒤에 붙은 경로를 받아들이지 않게 한다</li>
+  </ul>
+</section>
+
+<section>
+  <h2>여기서 바로 넣어 보기</h2>
+  <p>피해자가 여는 주소를 바꿔 캐시에 저장되는지 비교해 보세요.</p>
+  {% if demo %}{% include "_deep_demo.html" %}{% endif %}
+</section>
+
+<section>
+  <h2>직접 해 보기</h2>
+  <a class="lab-cta" href="/vulnerable/cachetrick">웹 캐시 속이기 실습</a>
+  <a class="lab-cta ghost" href="{{ url_for('deep_topic', key='traversal') }}">경로 조작 심화 →</a>
+</section>
+</div>
+{% endblock %}

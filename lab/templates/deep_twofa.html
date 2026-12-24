@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('deep_index') }}">← 공격 심화 목록</a></p>
+
+<div class="deep-hero">
+  <p class="kicker">공격 심화</p>
+  <h1>{{ title }}</h1>
+  <p>{{ summary }}</p>
+  <div class="deep-chips">
+    <span class="chip sev {{ 'mid' if severity == '중간' else '' }}">심각도 {{ severity }}</span>
+    <span class="chip owasp">OWASP {{ owasp }}</span>
+  </div>
+</div>
+
+<section>
+  <h2>한눈에 보기</h2>
+  <p class="lead">2단계 인증은 비밀번호가 새도 계정을 지키는 장치입니다. 하지만 <strong>확인을 빠뜨린 화면</strong>이 하나라도 있으면 건너뛸 수 있습니다.</p>
+</section>
+
+<section>
+  <h2>어떻게 동작하나</h2>
+  <p>인증번호 화면으로 보내는 것만으로는 막히지 않습니다. 주소를 직접 입력하면 그 화면을 거치지 않습니다.</p>
+  <code class="sqlbox">로그인(비밀번호) → <span class="inj">/otp 건너뛰고</span> → /mypage</code>
+</section>
+
+<section>
+  <h2>공격 유형</h2>
+  <div class="card-grid">
+    <div class="card"><h3>단계 건너뛰기</h3><p>인증 화면을 무시하고 다음 주소를 엽니다.</p></div>
+    <div class="card"><h3>인증번호 대입</h3><p>시도 제한이 없으면 숫자를 모두 넣어 봅니다.</p></div>
+    <div class="card"><h3>응답 조작 의존</h3><p>화면 쪽에서만 성공 여부를 판단하면 바꿔치기할 수 있습니다.</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>단계별로 따라가기</h2>
+  <ol class="flow">
+    <li><span class="fl-title">로그인</span><br>알아낸 비밀번호로 1단계를 통과한다.</li>
+    <li><span class="fl-title">주소 알아내기</span><br>로그인 뒤 화면의 주소를 안다.</li>
+    <li><span class="fl-title">직접 열기</span><br>인증 화면 대신 그 주소를 연다.</li>
+  </ol>
+</section>
+
+<section>
+  <h2>실제로 생기는 피해</h2>
+  <div class="callout warn">
+    <p>· <strong>계정 탈취</strong>: 2단계 인증을 켠 계정도 뚫림</p>
+    <p>· <strong>믿음의 배신</strong>: 사용자는 안전하다고 생각함</p>
+  </div>
+</section>
+
+<section>
+  <h2>막는 법</h2>
+  <p>인증을 마치기 전에는 보호된 기능을 전혀 쓸 수 없게 서버에서 확인합니다.</p>
+  <div class="compare">
+    <div class="panel bad"><h3><span class="tag">취약</span></h3><pre>if session.get("user"):
+    show_account()</pre></div>
+    <div class="panel good"><h3><span class="tag">안전</span></h3><pre>if session.get("user") and session.get("mfa_passed"):
+    show_account()
+else:
+    redirect("/otp")</pre></div>
+  </div>
+  <ul class="checklist">
+    <li>모든 보호된 주소에서 2단계 통과를 확인한다(공통 검사)</li>
+    <li>인증번호 시도 횟수를 제한하고 짧게 만료시킨다</li>
+    <li>통과 뒤 세션 ID를 새로 발급한다</li>
+  </ul>
+</section>
+
+<section>
+  <h2>여기서 바로 넣어 보기</h2>
+  <p>비밀번호만 통과한 상태에서 열 주소를 바꿔 보세요.</p>
+  {% if demo %}{% include "_deep_demo.html" %}{% endif %}
+</section>
+
+<section>
+  <h2>직접 해 보기</h2>
+  <a class="lab-cta" href="/vulnerable/twofa">2단계 인증 우회 실습</a>
+  <a class="lab-cta ghost" href="{{ url_for('deep_topic', key='fixation') }}">세션 고정 심화 →</a>
+</section>
+</div>
+{% endblock %}
