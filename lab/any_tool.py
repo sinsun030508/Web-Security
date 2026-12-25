@@ -29,7 +29,7 @@ from lab.url_tool import find_addresses
 TOOLS = [
     ("url_tool", "주소", "링크를 열지 않고 진짜로 가는 곳을 봅니다. 받은 문자를 통째로 넣어도 됩니다."),
     ("mail_check", "의심스러운 메일", "보낸 사람을 속였는지, 링크와 첨부 파일이 위험한지 봅니다."),
-    ("dns_tool", "메일 도메인 설정", "남이 내 도메인 이름으로 메일을 보낼 수 있는지 SPF, DKIM, DMARC로 봅니다."),
+    ("dns_tool", "도메인 설정", "남이 내 이름으로 메일을 보내거나 버려진 하위 도메인을 차지할 수 있는지 DNS 레코드로 봅니다."),
     ("command_tool", "수상한 명령", "붙여 넣으라는 PowerShell이나 셸 명령을 실행하지 않고 풀어서 무엇을 하는지 봅니다."),
     ("startup_tool", "저절로 실행되는 것", "자동 실행, 예약 작업, 서비스, cron의 목록에서 악성코드가 숨은 자리를 찾습니다."),
     ("file_tool", "파일", "진짜 종류, 사진에 남은 위치 정보, 숨은 스크립트를 찾습니다."),
@@ -61,7 +61,7 @@ GROUPS = [
 CAPTURE = (b"\xd4\xc3\xb2\xa1", b"\xa1\xb2\xc3\xd4", b"\x4d\x3c\xb2\xa1", b"\xa1\xb2\x3c\x4d", b"\x0a\x0d\x0d\x0a")
 MAIL_HEAD = re.compile(r"^(?:from|to|subject|date|received|return-path|message-id|mime-version|dkim-signature|authentication-results|delivered-to|reply-to)[ \t]*:", re.I | re.M)
 REQUEST = re.compile(r"curl(?:\.exe)?\s|[A-Z]{3,10} \S{1,4000} HTTP/\d", re.I)
-DNS_RECORD = re.compile(r"""^[^\n<>{}()]{0,300}?\bv=(?:spf1\s|DMARC1\s*;|DKIM1\s*;)|\sIN\s+CAA\s+\d""", re.M)
+DNS_RECORD = re.compile(r"""^[^\n<>{}()]{0,300}?\bv=(?:spf1\s|DMARC1\s*;|DKIM1\s*;)|\sIN\s+CAA\s+\d|^[ \t]*[\w*.-]{3,250}[ \t]+(?:\d{1,10}[ \t]+)?(?:IN[ \t]+)?CNAME[ \t]+[\w-]{1,63}\.""", re.M)
 RESPONSE = re.compile(r"\A(?:HTTP/[\d.]{1,3} \d{3}\b|:?status:)|^(?:< )?(?:strict-transport-security|content-security-policy|x-content-type-options|x-frame-options|access-control-allow-origin)\s*:|^< HTTP/", re.I | re.M)
 TOKEN = re.compile(r"(?:(?:set-)?cookie|authorization)\s*:|bearer\s|eyJ[\w-]{5,}\.[\w-]*\.", re.I)
 COOKIES = re.compile(r"[\w.-]{1,80}=[^\s;=]{1,4000}={0,2}(?:;\s*[\w.-]{1,80}=[^\s;=]{1,4000}={0,2})*;?")

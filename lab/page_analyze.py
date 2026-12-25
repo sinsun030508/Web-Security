@@ -85,6 +85,9 @@ PRESS = re.compile(r"(?:\bwin(?:dows)?|윈도우)\s{0,3}(?:키|key|로고 키)?\
 
 # (심각도, 제목, 모양, 까닭, 막는 법, 고친 코드, 심화 편)
 CODE_CHECKS = [
+    ("높음", "쿠키를 다른 곳으로 보냄", re.compile(r"""["'`](?:https?:)?//[\w.:-]{3,100}[^;\n]{0,200}\bdocument\.cookie\b"""),
+     "이 페이지를 열면 스크립트가 읽을 수 있는 쿠키가 적힌 주소로 갑니다. 로그인 쿠키가 들어 있으면 그 사람으로 로그인할 수 있습니다. 직접 넣은 코드가 아니라면 XSS나 페이지가 바뀐 흔적입니다.",
+     "모르는 코드면 지우고 어떻게 들어왔는지 찾은 뒤, 로그인을 모두 끊으세요. 로그인 쿠키에는 `HttpOnly`를 붙입니다.", "Set-Cookie: session=...; HttpOnly; Secure; SameSite=Lax", "xss"),
     ("중간", "글자를 코드로 실행함", re.compile(r"""\beval\s*\(\s*(?!["'][^"']*["']\s*\))[^)\s]|\bnew\s+Function\s*\(|\bset(?:Timeout|Interval)\s*\(\s*["'`]"""),
      "글자에 사용자가 넣은 값이 섞이면 공격자의 코드가 그대로 실행됩니다.",
      "JSON은 `JSON.parse`로 읽고, 함수는 이름을 정해 직접 부르세요.", "const data = JSON.parse(text);", "xss"),

@@ -1,4 +1,4 @@
-"""메일 도메인 설정 살펴보기: SPF, DKIM, DMARC, CAA 레코드의 뜻과, 남이 내 이름으로 메일을 보낼 수 있는지 보여 준다.
+"""도메인 설정 살펴보기: SPF, DKIM, DMARC, CAA 레코드의 뜻과, 남이 내 이름으로 메일을 보내거나 버려진 이름을 차지할 수 있는지 보여 준다.
 
 붙여 넣은 글만 읽는다. DNS를 조회하지 않으므로 include로 이어진 다른 곳의 내용은 알 수 없다고 적는다.
 """
@@ -20,6 +20,11 @@ START = re.compile(r"v\s*=\s*(?:spf1|DMARC1|DKIM1)\b|[kp]\s*=\s*\S", re.I)
 NEW = re.compile(r'\s*"?\s*(?:v\s*=\s*(?:spf1|DMARC1|DKIM1)\b|(?!redirect=)[\w.-]{6,60}=[^=\s"])', re.I)  # 조각이 아니라 새 레코드의 시작
 HOST = re.compile(r"\s*((?:[\w-]{1,63}\.){0,10}[\w-]{1,63}\.?)[ \t]")
 CAA = re.compile(r'(?<!\d)(\d{1,3})\s+(issue|issuewild|issuemail|iodef)\s+(?:"([^"]*)"|(\S+))', re.I)
+CNAME = re.compile(r"(?:^|(?<=\n))[ \t]*((?:[\w*-]{1,63}\.){1,10}[\w-]{1,63})\.?[ \t]+(?:\d{1,10}[ \t]+)?(?:IN[ \t]+)?(?:CNAME[ \t]+|canonical name[ \t]*=[ \t]*)((?:[\w-]{1,63}\.){1,10}[\w-]{1,63})\.?(?=\s|$)", re.I)
+# 내가 지운 뒤에 다른 사람이 같은 이름으로 다시 만들 수 있다고 알려진 서비스 (github.com/EdOverflow/can-i-take-over-xyz, 2026-12-26에 확인)
+SHARED = {"github.io": "GitHub Pages", "amazonaws.com": "아마존 웹 서비스", "elasticbeanstalk.com": "AWS Elastic Beanstalk", "azurewebsites.net": "Azure 앱 서비스", "cloudapp.net": "Azure", "cloudapp.azure.com": "Azure",
+          "blob.core.windows.net": "Azure 저장소", "azureedge.net": "Azure CDN", "azurecontainer.io": "Azure 컨테이너", "azure-api.net": "Azure API", "bitbucket.io": "Bitbucket", "ghost.io": "Ghost", "surge.sh": "Surge", "ngrok.io": "ngrok",
+          "wordpress.com": "WordPress.com", "readme.io": "ReadMe", "helpscoutdocs.com": "Help Scout", "strikinglydns.com": "Strikingly"}
 TERM = re.compile(r"([+?~-]?)([a-z][a-z0-9_.-]*)(?:([:=/])(.*))?", re.I)
 LOOKUPS = {"include", "a", "mx", "ptr", "exists", "redirect"}
 SENDERS = {"_spf.google.com": "구글 워크스페이스", "spf.protection.outlook.com": "마이크로소프트 365", "amazonses.com": "아마존 SES", "sendgrid.net": "SendGrid", "mailgun.org": "Mailgun",
@@ -214,6 +219,18 @@ def look_caa(rows) -> list[Record]:
     return list(groups.values())
 
 
+def look_cname(text) -> list[Record]:
+    """남의 서비스를 가리키는 이름. 지금 누구 것인지는 접속해 봐야 알 수 있다."""
+    found = {}
+    for name, target in CNAME.findall(text[:MAX_TEXT])[:MAX_RECORDS]:
+        service = next((label for host, label in SHARED.items() if target.lower().endswith("." + host)), "")
+        r = found[name.lower()] = Record("CNAME", name, f"{name} CNAME {target}", [(target, f"{service}에 올린 곳을 가리킵니다." if service else "이 이름을 대신 찾아갑니다.")])
+        if service:
+            r.add("중간", "비어 있으면 남이 차지할 수 있는 이름", f"{service}에서 이 사이트를 지웠는데 이름만 남아 있으면, 다른 사람이 자기 사이트에 이 이름을 붙일 수 있습니다. 그러면 우리 도메인으로 가짜 페이지를 띄우고, "
+                  "모든 하위 도메인에 보내지는 쿠키도 읽습니다. 지금 우리 것인지는 이 글만으로는 알 수 없습니다.", r.text, f"쓰지 않으면 {name} 줄을 지운다. 쓰고 있으면 그 서비스에서 도메인을 인증해 둔다.")
+    return list(found.values())
+
+
 def look_dns(text: str) -> tuple[list[Record], list[tuple[str, str, str]]]:
     """(레코드, 도메인마다 내린 판정: (이름, 심각도, 설명))"""
     rows, records = read_records(text), []
@@ -229,6 +246,7 @@ def look_dns(text: str) -> tuple[list[Record], list[tuple[str, str, str]]]:
             same = [r for r in records if r.kind == kind and r.name == name]
             if name and len(same) > 1:
                 same[0].add("높음", f"{kind}가 {len(same)}개", "한 이름에 하나만 있어야 합니다. 둘 이상이면 받는 쪽이 모두 쓰지 않습니다.", "\n".join(r.text for r in same), "하나로 합칩니다." if kind == "DMARC" else "v=spf1 include:... include:... ~all처럼 한 줄에 모읍니다.")
+    records += look_cname(text)
     records += look_caa([(n, v) for n, v in rows if CAA.search(v)])
     for r in records:
         r.issues.sort(key=lambda i: SEVERITY_ORDER.index(i.severity))
@@ -237,7 +255,7 @@ def look_dns(text: str) -> tuple[list[Record], list[tuple[str, str, str]]]:
 
 def verdicts(records) -> list[tuple[str, str, str]]:
     out = []
-    mail = [r for r in records if r.kind != "CAA"]
+    mail = [r for r in records if r.kind in ("SPF", "DKIM", "DMARC")]
     domains = dict.fromkeys(re.sub(r"\A(?:_dmarc\.|[\w.-]*\._domainkey\.)", "", r.name) for r in mail)
     for domain in domains:
         mine = [r for r in mail if re.sub(r"\A(?:_dmarc\.|[\w.-]*\._domainkey\.)", "", r.name) == domain]
@@ -271,5 +289,5 @@ def register(app):
         if request.method == "POST":
             records, results = look_dns(text)
             if not records:
-                error = "SPF, DKIM, DMARC, CAA 레코드를 찾지 못했습니다. `v=spf1`이나 `v=DMARC1`로 시작하는 글을 붙여 넣어 주세요."
+                error = "SPF, DKIM, DMARC, CAA, CNAME 레코드를 찾지 못했습니다. `v=spf1`이나 `v=DMARC1`로 시작하는 글을 붙여 넣어 주세요."
         return render_template("dns_tool.html", records=records, results=results, error=error, samples=SAMPLES, given=text if sample else "")

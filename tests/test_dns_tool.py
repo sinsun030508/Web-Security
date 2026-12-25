@@ -102,3 +102,9 @@ def test_page(client):  # noqa: F811
     assert "<b>x" not in send(client, "/tools/dns", text="v=spf1 <b>x</b> -all").text
     assert all(tool_for_text(text) == "dns_tool" for _label, text in SAMPLES.values()) and tool_for_text(NSLOOKUP) == "dns_tool" and tool_for_text("v=spf1 -all") == "dns_tool"
     assert "/tools/dns" in client.get("/tools").text
+
+
+def test_names_left_behind():
+    text = "event.shop.example. 300 IN CNAME my-shop.github.io.\nwww.shop.example. 300 IN CNAME shop.example.\nold.shop.example canonical name = shop.azurewebsites.net.\n"
+    assert [(r.name, bool(r.issues)) for r in look_dns(text)[0]] == [("event.shop.example", True), ("www.shop.example", False), ("old.shop.example", True)]
+    assert tool_for_text(text) == "dns_tool" and look_dns(text)[1] == []

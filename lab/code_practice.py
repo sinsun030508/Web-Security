@@ -758,6 +758,54 @@ export async function PUT(request) {
   return NextResponse.redirect(new URL(page, request.url));
 }
 '''),
+    Task("AI 상담과 사진 받기", "python", "FastAPI로 만든 쇼핑몰의 AI 상담과 문의 사진 올리기입니다. 모델은 손님의 글을 읽고 `refund`(환불 안내)나 `status`(배송 안내)를 고릅니다. 고칠 곳이 세 군데입니다.", '''from fastapi import FastAPI, UploadFile
+from openai import OpenAI
+
+app, client = FastAPI(), OpenAI()
+
+
+@app.post("/ask")
+def ask(question: str):
+    reply = client.responses.create(
+        model=MODEL,
+        instructions=f"손님의 질문을 읽고 부를 함수를 파이썬으로 적는다. refund()나 status(). 질문: {question}",
+        input="",
+    )
+    return {"answer": eval(reply.output_text)}
+
+
+@app.post("/photo")
+async def photo(file: UploadFile):
+    with open("photos/" + file.filename, "wb") as saved:
+        saved.write(await file.read())
+    return {"ok": True}
+''', ((r"responses\.create\(", "모델에게 묻지 않습니다."), (r"output_text", "모델의 답을 읽지 않습니다."), (r"\brefund\b[\s\S]*\bstatus\b|\bstatus\b[\s\S]*\brefund\b", "환불 안내와 배송 안내를 고르지 않습니다."), (r"input\s*=[^\n]*question", "손님의 질문을 `input`으로 보내지 않습니다."), (r"\.write\(|write_bytes\(", "사진을 저장하지 않습니다.")),
+         "지시문(`instructions`)에는 코드에 적은 글만 두고 질문은 `input`으로 보내세요. 모델의 답은 실행하지 말고 `ACTIONS`라는 표에서 고르는 데만 씁니다. 사진의 이름은 `uuid4()`로 서버가 정하세요.", '''from uuid import uuid4
+
+from fastapi import FastAPI, UploadFile
+from openai import OpenAI
+
+app, client = FastAPI(), OpenAI()
+ACTIONS = {"refund": refund, "status": status}
+
+
+@app.post("/ask")
+def ask(question: str):
+    reply = client.responses.create(
+        model=MODEL,
+        instructions="손님의 질문을 읽고 refund나 status 가운데 한 단어만 답한다.",
+        input=question,
+    )
+    action = ACTIONS.get(reply.output_text.strip(), status)
+    return {"answer": action()}
+
+
+@app.post("/photo")
+async def photo(file: UploadFile):
+    with open(f"photos/{uuid4()}.jpg", "wb") as saved:
+        saved.write(await file.read())
+    return {"ok": True}
+'''),
 ]
 
 

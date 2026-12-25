@@ -8,7 +8,7 @@ import re
 import warnings
 from dataclasses import dataclass, field, replace
 
-from lab import code_django, code_fix, regex_check
+from lab import code_ai, code_django, code_fix, regex_check
 from lab.code_base import PASSWORD_WORD, RANDOM_NAME, Problems, is_secret
 from lab.code_owner import find_unowned
 from lab.pcap_base import SESSION_COOKIE
@@ -27,6 +27,7 @@ class Value:
     text: str = ""  # 값 안에서 코드에 적혀 있는 글자
     lead: str = ""  # 값의 맨 앞에 고정된 글자
     safe: frozenset = frozenset()  # 이미 처리해서 안전한 쓰임새
+    ai: bool = field(default=False, compare=False)  # AI 모델의 답이 섞임
     shape: str = field(default="", compare=False)  # 값의 종류: 이 파일의 요청 모델 이름, "file"(올린 파일), "http"(요청을 보내는 객체)
     parts: tuple = field(default=(), compare=False)  # 이어 붙인 조각들. 고친 코드를 만들 때 쓴다
 
@@ -64,6 +65,7 @@ REDIRECTS = {"flask.redirect", "redirect", "django.shortcuts.redirect", "django.
 RAW_HTML = {"markupsafe.Markup", "flask.Markup", "Markup", "django.utils.safestring.mark_safe", "mark_safe"}
 HTML_REPLIES = {"flask.make_response", "make_response", "django.http.HttpResponse", "HttpResponse", "fastapi.responses.HTMLResponse",
                 "HTMLResponse", "starlette.responses.HTMLResponse", "flask.Response"}
+AI_SINKS = {"sqli": "sql", "cmdi": "code", "code": "code", "xss": "html"}
 RANDOMS = re.compile(r"^random\.(?:random|randint|randrange|choice|choices|sample|getrandbits|uniform)$")
 ROUTES = {"route", "get", "post", "put", "patch", "delete", "websocket"}
 
@@ -75,7 +77,7 @@ def join(values, built=False) -> Value:
     safe = frozenset.intersection(*(v.safe for v in moving)) if moving else frozenset()
     text = " ".join(v.text for v in values if v.text)[:2000]
     return Value(max((v.level for v in values), default=FIXED), bool(moving) and (built or any(v.built for v in moving)), text,
-                 values[0].lead if values else "", safe)
+                 values[0].lead if values else "", safe, any(v.ai for v in moving))
 
 
 def names(node) -> str:
@@ -174,12 +176,14 @@ class Checker:
         name = self.name(node.func)
         if name in NUMBERS:
             return Value()
+        if code_ai.CALL.search(name):
+            return Value(UNKNOWN, ai=True)
         if name in CLIENTS and not any(k.arg == "base_url" for k in node.keywords):
             return Value(UNKNOWN, shape="http")
         args = [self.value(a, env) for a in node.args] + [self.value(k.value, env) for k in node.keywords]
         if name in CLEANERS:
             done = join(args)
-            return Value(done.level, done.built, done.text, done.lead, done.safe | {CLEANERS[name]})
+            return replace(done, safe=done.safe | {CLEANERS[name]})
         if REQUEST.search(name):
             return Value(INPUT)
         if name in PASSING:
@@ -463,6 +467,7 @@ class Checker:
         elif isinstance(node, ast.Call):
             self.call(node, env)
         elif isinstance(node, ast.Dict):
+            self.message(node, env)
             for key, value in zip(node.keys, node.values):
                 if isinstance(key, ast.Constant) and isinstance(key.value, str) and isinstance(value, ast.Constant):
                     self.setting(key.value, value)
@@ -478,10 +483,36 @@ class Checker:
         """사용자가 보낸 값이면 높음, 어디서 왔는지 모르면 중간."""
         if kind and kind in value.safe:
             return
+        if value.ai and value.level != INPUT and key in AI_SINKS:
+            sink = AI_SINKS[key]
+            self.out.add("aihtml" if sink == "html" else "aioutput", node.lineno, "중간" if sink == "html" else "높음", good=code_ai.GOOD[sink]["python"])
+            return
         if value.level == INPUT:
             self.out.add(key, node.lineno, "높음", good=good)
         elif value.level == UNKNOWN and not only_input:
             self.out.add(key, node.lineno, "중간", unsure=True, good=good)
+
+    def message(self, node, env):
+        """{"role": "system", "content": 사용자의 글}"""
+        rows = {k.value: v for k, v in zip(node.keys, node.values) if isinstance(k, ast.Constant)}
+        if getattr(rows.get("role"), "value", "") in ("system", "developer") and "content" in rows:
+            self.system(rows["content"], env)
+        if getattr(rows.get("require_approval"), "value", "") == "never":
+            self.out.add("aitool", rows["require_approval"].lineno, "낮음", good='"require_approval": "always"')
+
+    def system(self, node, env):
+        if self.value(node, env).level == INPUT:
+            self.out.add("prompt", node.lineno, "중간", good=code_ai.GOOD["prompt"]["python"])
+
+    def ai_call(self, node, name, last, options, flag, env):
+        """AI 라이브러리에 넘기는 지시문과 권한."""
+        if code_ai.CALL.search(name) or last in ("Agent", "GenerateContentConfig", "ClaudeAgentOptions", "ClaudeCodeOptions") or last.endswith("Agent"):
+            for word in code_ai.SYSTEM_WORDS & set(options):
+                self.system(options[word], env)
+        if last == "SystemMessage" and (node.args or "content" in options):
+            self.system(node.args[0] if node.args else options["content"], env)
+        if flag.get("allow_dangerous_code") is True or flag.get("permission_mode") == "bypassPermissions" or last in ("ShellTool", "PythonREPLTool") and name.startswith("langchain"):
+            self.out.add("aitool", node.lineno, "중간")
 
     def call(self, node, env):
         name, options = self.name(node.func), {k.arg: k.value for k in node.keywords if k.arg}
@@ -489,8 +520,9 @@ class Checker:
         first = self.value(node.args[0], env) if node.args else Value()
         flag = {k: v.value for k, v in options.items() if isinstance(v, ast.Constant)}
 
+        self.ai_call(node, name, last, options, flag, env)
         if last in ("execute", "executemany", "executescript", "query", "raw", "read_sql", "read_sql_query") or last == "text" and isinstance(node.func, (ast.Name, ast.Attribute)) and first.built:
-            if (first.built and SQL.search(first.text)) or (first.level == INPUT and last not in ("raw", "query")):
+            if first.ai or (first.built and SQL.search(first.text)) or (first.level == INPUT and last not in ("raw", "query")):
                 self.report("sqli", node, first, good=self.tailor("sqli", node, node.args[0], env))
         elif last == "RawSQL" and node.args:
             if first.built or first.level == INPUT:
@@ -503,7 +535,7 @@ class Checker:
             if first.built or first.level == INPUT:
                 self.report("xss", node, first, kind="html", good=code_django.GOOD["xss"])
         elif name in SHELL or name in RUNNERS and (flag.get("shell") is True or name.endswith("_shell")):
-            if first.level == UNKNOWN and not first.built:
+            if first.level == UNKNOWN and not first.built and not first.ai:
                 self.out.add("cmdi", node.lineno, "낮음", unsure=True)
             else:
                 self.report("cmdi", node, first, kind="cmd", good=self.tailor("cmdi", node, node.args[0], env) if node.args else "")
@@ -517,7 +549,7 @@ class Checker:
                 self.report("ssti", node, first, good=self.tailor("ssti", node, node.args[0], env))
         elif name in RAW_HTML:
             self.report("xss", node, first, only_input=not first.built, kind="html")
-        elif name in HTML_REPLIES and "<" in first.text:
+        elif name in HTML_REPLIES and ("<" in first.text or first.ai and last == "HTMLResponse"):
             self.report("xss", node, first, only_input=True, kind="html")
         elif name in FILES:
             self.report("traversal", node, first, only_input=True, kind="path")

@@ -247,6 +247,30 @@ export default function Done({ order }) {
 ''', "React가 알아서 이스케이프하는 곳은 어디까지일까요? 이름부터 위험하다고 알려 주는 속성을 찾아보세요.",
            "24행은 선물 메시지를 이스케이프하지 않고 HTML로 넣습니다. 메시지에 `<img src=x onerror=...>`를 적어 선물하면 받는 사람의 화면에서 실행됩니다. 22행과 23행은 `{ }` 안이라 React가 글자로 바꿉니다. "
            "13행은 보낸 곳을 확인하고, 25행은 주소에서 온 값을 표에서 고르는 데만 씁니다."),
+    Puzzle("주문 관리하기", "python", '''from django.contrib.auth.decorators import login_required
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils.html import format_html
+
+SORTS = {"new": "-created", "price": "price"}
+
+
+@login_required
+def orders(request):
+    word = request.GET.get("q", "")
+    rows = request.user.order_set.filter(memo__contains=word)
+    rows = rows.order_by(SORTS.get(request.GET.get("sort"), "-created"))
+    title = format_html("<b>{}</b> 검색 결과", word)
+    return render(request, "orders.html", {"orders": rows, "title": title})
+
+
+@login_required
+def cancel(request, order_id):
+    order = get_object_or_404(Order, pk=order_id)
+    order.cancel()
+    return redirect("orders")
+''', "`@login_required`가 확인하는 것과 확인하지 않는 것을 나눠 보세요.",
+           "19행은 번호만으로 주문을 찾습니다. `@login_required`는 로그인했는지만 보므로, 로그인한 사람이면 남의 주문 번호를 넣어 취소할 수 있습니다. 11행은 `request.user`의 주문에서만 찾고, 12행은 정렬 기준을 표에서 고르고, "
+           "13행의 `format_html`은 따로 넘긴 값을 이스케이프합니다."),
 ]
 
 

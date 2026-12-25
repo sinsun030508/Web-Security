@@ -7,6 +7,7 @@ zod 같은 검사 함수를 거친 값은 알리지 않는다. 다만 무엇을 
 import re
 from bisect import bisect_right
 
+from lab import code_ai
 from lab.code_base import Problems
 from lab.code_laravel import pairs
 from lab.code_other import FIXED_START, SOURCE, Checker, blank, drop_comments, split_args
@@ -374,9 +375,19 @@ class Server(Checker):
                 self.add("mass", m.start(), "중간")
 
 
+class Reader(Checker):
+    """문자열을 지우는 규칙만 빌려 쓴다."""
+
+    def __init__(self):
+        self.lang = "js"
+
+
 def add(text: str, out: Problems, name=""):
     out.rows = text.split("\n")
     if FRONT.search(text):
         Front(text, out, name)
+    if code_ai.looks_like_ai(text):
+        script = script_only(text) if name.lower().endswith((".vue", ".svelte")) or looks_like_vue(text) else text
+        code_ai.Script(drop_comments(script, "js"), out, split_args, Reader().live)
     if SERVER.search(text) and not name.lower().endswith((".vue", ".svelte")):
         Server(text, out)
