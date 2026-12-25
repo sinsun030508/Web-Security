@@ -6,11 +6,13 @@ from test_pcap_auto import client, send  # noqa: F401
 
 from lab.any_tool import tool_for_text
 from lab import case_study2 as second
+from lab import case_study3 as third
 from lab.case_study import CASES, CLUES, CODE, HEADERS, MAIL, QUESTIONS
 from lab.code_check import check_code
 from lab.header_tool import look_headers
 from lab.log_check import analyze_log
 from lab.mail_check import read_mail
+from lab.pcap_auto import analyze
 from lab.pcap_leak import site
 from lab.token_tool import read_tokens
 
@@ -42,14 +44,32 @@ def test_second_case_agrees_with_the_tools():
     assert f" {refused} " in asked[0] and at in asked[1] and " 200 " in asked[1] and len(asked) == 2
 
 
+def test_third_case_agrees_with_the_tools(client):  # noqa: F811
+    thief, path, words, victim, line, flag, stolen = [answers[0] for _q, answers, _h, _e in third.QUESTIONS]
+    report = analyze(client.get("/tools/case/case3.pcap").data, "a.pcap")
+    found = {f.title: f for f in report.findings}
+    xss, theft = found["XSS 시도 의심"], found["세션 탈취 의심"]
+    assert xss.actor == theft.actor == thief and xss.where.endswith(path) and words in xss.evidence[0] and "저장형" in xss.evidence[1]
+    assert victim in theft.evidence[0] and thief in theft.evidence[1]
+    assert [m.path for m in report.messages if m.client == thief][-1] == stolen
+    assert [str(i.line) for i in check_code(third.CODE).issues] == [line]
+    assert any(flag in i.why for i in look_headers(third.HEADERS).issues)
+    page = client.get("/tools/case/3").text
+    assert "case3.pcap" in page and 'name="case" value="3"' in page
+    moved = send(client, "/packets/auto", case="3")
+    assert moved.status_code == 302 and "세션 탈취 의심" in client.get(moved.headers["Location"]).text
+
+
 @pytest.mark.parametrize("number", range(1, len(CASES) + 1))
 def test_each_clue_opens_in_its_tool(client, number):  # noqa: F811
     page = client.get(f"/tools/case/{number}").text
     clues = CASES[number - 1].clues
     for _title, _about, text, tool in clues:
+        if not text:
+            continue
         assert tool_for_text(text) == tool
-    forms = re.findall(r'<form method="post" action="([^"]+)">.*?name="text" value="([^"]*)"', page, re.S)
-    assert len(forms) == len(clues)
+    forms = re.findall(r'<form method="post" action="([^"]+)">(?:(?!</form>).)*?name="text" value="([^"]*)"', page, re.S)
+    assert len(forms) == len([c for c in clues if c[2]])
     for path, text in forms:
         shown = send(client, path, text=html.unescape(text))
         assert shown.status_code == 200 and "sev-" in shown.text
@@ -64,4 +84,4 @@ def test_marking(client):  # noqa: F811
     assert "/tools/case" in client.get("/").text and "/tools/case" in client.get("/tools").text
     page = client.get("/tools/case/2", query_string={f"a{i}": q[1][-1] for i, q in enumerate(second.QUESTIONS)}).text
     assert "7개</strong> 맞혔습니다" in page and "사건의 흐름" in page and "정답:" not in page
-    assert client.get("/tools/case/3").status_code == client.get("/tools/case/0").status_code == 404
+    assert client.get("/tools/case/4").status_code == client.get("/tools/case/0").status_code == 404

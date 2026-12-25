@@ -10,6 +10,7 @@ from threading import Lock, Thread
 from flask import Response, abort, redirect, render_template, request, url_for
 
 from lab import live_capture
+from lab import case_study3
 from lab.deep import TOPICS
 from lab.page_analyze import analyze_page
 from lab.lessons import LABS
@@ -55,6 +56,8 @@ def register(app):
     def packets_auto_upload():
         if request.form.get("sample"):
             data, name = SAMPLE.read_bytes(), SAMPLE.name
+        elif request.form.get("case"):
+            data, name = case_study3.capture(), case_study3.FILE_NAME
         else:
             upload = request.files.get("file")
             if not upload or not upload.filename:

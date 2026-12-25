@@ -5,9 +5,9 @@
 
 from dataclasses import dataclass
 
-from flask import abort, render_template, request
+from flask import Response, abort, render_template, request
 
-from lab import case_study2
+from lab import case_study2, case_study3
 from lab.pcap_challenge import mark
 
 MAIL = """\
@@ -98,6 +98,8 @@ CASES = [
          CLUES, QUESTIONS, STORY, TODO),
     Case("남의 주문을 본 회원", "일주일 뒤인 12월 14일 오후, 같은 쇼핑몰의 주문과 회원 목록이 또 새어 나갔습니다. 이번에는 관리자의 비밀번호가 새지 않았습니다. 세 가지 단서를 보고 밝혀내세요.",
          case_study2.CLUES, case_study2.QUESTIONS, case_study2.STORY, case_study2.TODO),
+    Case("후기에 숨은 스크립트", "다시 일주일 뒤인 12월 21일 오전, 직원이 아닌 사람이 주문 관리 화면을 열었습니다. 비밀번호도 토큰의 키도 새지 않았습니다. 이번에는 패킷 파일이 있습니다.",
+         case_study3.CLUES, case_study3.QUESTIONS, case_study3.STORY, case_study3.TODO),
 ]
 
 
@@ -109,3 +111,8 @@ def register(app):
             abort(404)
         case = CASES[number - 1]
         return render_template("case_study.html", case=case, cases=CASES, number=number, **mark(case.questions, request.args))
+
+    @app.get("/tools/case/case3.pcap")
+    def case_capture():
+        return Response(case_study3.capture(), content_type="application/vnd.tcpdump.pcap", headers={
+            "Content-Disposition": f"attachment; filename={case_study3.FILE_NAME}"})
