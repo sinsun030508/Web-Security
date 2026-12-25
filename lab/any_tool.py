@@ -21,6 +21,7 @@ from lab.url_tool import find_addresses
 TOOLS = [
     ("url_tool", "주소", "링크를 열지 않고 진짜로 가는 곳을 봅니다. 받은 문자를 통째로 넣어도 됩니다."),
     ("mail_check", "의심스러운 메일", "보낸 사람을 속였는지, 링크와 첨부 파일이 위험한지 봅니다."),
+    ("dns_tool", "메일 도메인 설정", "남이 내 도메인 이름으로 메일을 보낼 수 있는지 SPF, DKIM, DMARC로 봅니다."),
     ("file_tool", "파일", "진짜 종류, 사진에 남은 위치 정보, 숨은 스크립트를 찾습니다."),
     ("token_tool", "쿠키와 JWT", "토큰을 풀어 내용과 약한 점을 보여 줍니다."),
     ("request_tool", "HTTP 요청", "요청이나 curl 명령에 담긴 비밀 값과 공격을 찾습니다."),
@@ -35,6 +36,7 @@ TOOLS = [
 CAPTURE = (b"\xd4\xc3\xb2\xa1", b"\xa1\xb2\xc3\xd4", b"\x4d\x3c\xb2\xa1", b"\xa1\xb2\x3c\x4d", b"\x0a\x0d\x0d\x0a")
 MAIL_HEAD = re.compile(r"^(?:from|to|subject|date|received|return-path|message-id|mime-version|dkim-signature|authentication-results|delivered-to|reply-to)[ \t]*:", re.I | re.M)
 REQUEST = re.compile(r"curl(?:\.exe)?\s|[A-Z]{3,10} \S{1,4000} HTTP/\d", re.I)
+DNS_RECORD = re.compile(r"""^[^\n<>{}()]{0,300}?\bv=(?:spf1\s|DMARC1\s*;|DKIM1\s*;)|\sIN\s+CAA\s+\d""", re.M)
 TOKEN = re.compile(r"(?:(?:set-)?cookie|authorization)\s*:|bearer\s|eyJ[\w-]{5,}\.[\w-]*\.", re.I)
 COOKIES = re.compile(r"[\w.-]{1,80}=[^\s;=]{1,4000}={0,2}(?:;\s*[\w.-]{1,80}=[^\s;=]{1,4000}={0,2})*;?")
 ADDRESS = re.compile(r"(?:[a-z][a-z0-9+.-]{1,20}|hxxps?)://|www\.|//|/\\|(?:javascript|data|vbscript|intent):|[\w-]{1,63}(?:\.[\w-]{1,63}){0,6}\.(?:com|net|org|kr|jp|cn|io|me|gg|app|dev|xyz|top|shop|site|info|biz|ly|test|example)(?:[/?#:]|\Z)", re.I)
@@ -58,6 +60,8 @@ def tool_for_text(text: str) -> str:
         return "cert_tool"
     if is_log(text):
         return "log_checker"
+    if DNS_RECORD.search(text[:20_000]):
+        return "dns_tool"
     if REQUEST.match(text):
         return "request_tool"
     if len(MAIL_HEAD.findall(text[:20_000])) >= 3 and MAIL_HEAD.match(text):
