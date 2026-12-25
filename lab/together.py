@@ -27,7 +27,7 @@ AT = re.compile(r"^(?:[A-Z][a-z]{2} [ \d]\d|\d{4}-\d\d-\d\d) \d\d:\d\d:\d\d ")  
 @dataclass
 class Step:
     ts: float
-    kind: str  # 웹, SSH, 패킷
+    kind: str  # 웹, SSH, 윈도우 로그인, 패킷
     text: str
     detail: str = ""
     severity: str = ""
@@ -71,17 +71,17 @@ def from_web(report):
 
 def from_logins(looked, shift):
     when = {e.no: e.ts for e in looked.events}
-    for ip, step in from_findings(looked.findings, when, "SSH", shift):
+    for ip, step in from_findings(looked.findings, when, looked.place, shift):
         step.detail = AT.sub("", step.detail)
         yield ip, step
     fails = defaultdict(list)
     for e in looked.events:
         if e.kind == "ok":
-            yield e.ip, Step(e.ts + shift, "SSH", f"{clean(e.who, 40)} 계정으로 로그인", "키" if e.text == "publickey" else "비밀번호" if e.text == "password" else clean(e.text, 30))
+            yield e.ip, Step(e.ts + shift, looked.place, f"{clean(e.who, 40)} 계정으로 로그인", "키" if e.text == "publickey" else "비밀번호" if e.text == "password" else clean(e.text, 30))
         elif e.kind == "fail":
             fails[e.ip].append(e)
     for ip, rows in fails.items():
-        yield ip, Step(rows[0].ts + shift, "SSH", f"로그인 {sum(e.count for e in rows)}번 틀림", "", "", rows[-1].ts - rows[0].ts)
+        yield ip, Step(rows[0].ts + shift, looked.place, f"로그인 {sum(e.count for e in rows)}번 틀림", "", "", rows[-1].ts - rows[0].ts)
 
 
 def year_shift(looked, zone_hours, others):
@@ -128,7 +128,7 @@ def look_together(files, zone_hours=9) -> Together:
             rows[ip].append(step)
     for name, looked in logins:
         shift = year_shift(looked, zone_hours, starts)
-        listed.append((name, "SSH", looked.events[0].ts + shift, looked.events[-1].ts + shift))
+        listed.append((name, looked.place, looked.events[0].ts + shift, looked.events[-1].ts + shift))
         if not looked.dated:
             notes.append(f"{name}에는 해와 시간대가 적혀 있지 않아 {datetime.fromtimestamp(looked.events[0].ts + shift, timezone(timedelta(hours=zone_hours))).year}년, UTC{zone_hours:+d}로 보고 맞췄습니다. 순서가 이상하면 서버의 시간대를 바꿔 보세요.")
         for ip, step in from_logins(looked, shift):

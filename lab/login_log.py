@@ -1,8 +1,10 @@
-"""서버 로그인 기록 살펴보기: 리눅스의 auth.log, secure, journalctl에서 SSH 로그인과 그 뒤에 한 일을 본다.
+"""서버 로그인 기록 살펴보기: 리눅스의 auth.log, secure, journalctl과 윈도우의 보안 이벤트에서 로그인과 그 뒤에 한 일을 본다.
 
 기록에 남는 아이디는 공격자가 마음대로 적을 수 있다. 줄 끝의 주소만 믿고, 비밀번호를 잘못 적은 듯한 아이디는 가린다.
 """
 
+import csv
+import io
 import ipaddress
 import re
 from collections import Counter, defaultdict, deque
@@ -15,7 +17,7 @@ from lab.deep import TOPICS
 from lab.log_check import MAX_LINES, MAX_LOG, line_list, unpack
 from lab.pcap_auto import hide
 from lab.pcap_base import Findings, burst, clean, mask
-from lab.pcap_block import nftables
+from lab.pcap_block import nftables, windows
 
 TRIES, SOON, MANY = 10, 600, 30  # 10분 안에 10번, 또는 모두 30번 넘게 틀리면 대입으로 본다
 GUESSED = 5  # 이만큼 틀린 뒤 성공하면 맞힌 것으로 의심한다
@@ -31,7 +33,7 @@ NEW_USER = re.compile(r"new user: name=([^,]{1,64}), UID=(\d{1,10}), ")
 JOINED = re.compile(r"add '([^']{1,64})' to group '([^']{1,64})'|user (\S{1,64}) added by \S{1,64} to group (\S{1,64})")
 CHANGED = re.compile(r".{0,60}password changed for (\S{1,64})")
 SWITCHED = re.compile(r"\(to (\S{1,64})\) (\S{1,64}) on \S{1,60}|Successful su for (\S{1,64}) by (\S{1,64})")
-POWER = {"sudo", "wheel", "admin", "root", "docker", "lxd", "shadow", "disk"}
+POWER = {"Administrators", "sudo", "wheel", "admin", "root", "docker", "lxd", "shadow", "disk"}
 RISKY = [
     (re.compile(r"(?:curl|wget)\b.{0,400}\|\s*(?:sudo\s+)?(?:ba|da|z)?sh\b"), "인터넷에서 받은 스크립트를 바로 실행함"),
     (re.compile(r"/etc/(?:shadow|sudoers)"), "비밀번호 해시나 관리자 목록에 손댐"),
@@ -56,6 +58,31 @@ maxretry = 5
 findtime = 10m
 bantime = 1h
 """
+LOCKOUT = """\
+# 관리자 PowerShell. 15분 안에 10번 틀리면 15분 동안 잠급니다.
+net accounts /lockoutthreshold:10 /lockoutwindow:15 /lockoutduration:15
+"""
+REMOTE_OFF = """\
+# 원격 데스크톱을 쓰지 않으면 끕니다. 써야 한다면 공유기에서 3389 포트를 열지 말고 VPN 안에서만 씁니다.
+Set-ItemProperty 'HKLM:\\System\\CurrentControlSet\\Control\\Terminal Server' fDenyTSConnections 1
+"""
+# 이벤트의 글은 윈도우의 언어마다 달라서, 이름이 정해진 칸만 뽑는다.
+COMMAND = """\
+Get-WinEvent -MaxEvents 20000 -FilterHashtable @{LogName='Security'; Id=4624,4625,4720,4724,4732,1102} | ForEach-Object {
+  $e = $_; $x = [xml]$e.ToXml(); $d = @{}
+  foreach ($v in $x.Event.EventData.Data) { if ($v.Name) { $d[$v.Name] = $v.'#text' } }
+  $by = if ($e.Id -eq 1102) { $x.Event.UserData.LogFileCleared.SubjectUserName } else { $d['SubjectUserName'] }
+  [pscustomobject]@{ Time = $e.TimeCreated.ToString('o'); Id = $e.Id; User = $d['TargetUserName']; By = $by; Ip = $d['IpAddress']
+    Type = $d['LogonType']; Status = $d['SubStatus']; Member = $d['MemberSid']; Sid = $d['TargetSid'] }
+} | Export-Csv (Join-Path ([Environment]::GetFolderPath('Desktop')) login.csv) -NoTypeInformation -Encoding UTF8
+"""
+COLUMNS = ["Time", "Id", "User", "By", "Ip", "Type", "Status", "Member", "Sid"]
+HEAD = re.compile(r'\ufeff?"?Time"?,"?Id"?,"?User"?,"?By"?,"?Ip"?,')
+TYPES = {"2": "화면 앞", "3": "네트워크", "7": "잠금 풀기", "8": "네트워크(암호화 없음)", "10": "원격 데스크톱", "11": "화면 앞"}
+BUILT_IN = re.compile(r".*\$|SYSTEM|ANONYMOUS LOGON|LOCAL SERVICE|NETWORK SERVICE|(?:DWM|UMFD)-\d+|-?", re.I)
+ADMINS = "S-1-5-32-544"  # Administrators 그룹의 번호는 어느 윈도우에서나 같다
+LINUX_FIX = "비밀번호 로그인을 끄고 키로만 들어오게 합니다. 그 전까지는 fail2ban으로 막습니다."
+WINDOWS_FIX = "원격 데스크톱을 인터넷에 열지 말고 VPN 안에서만 씁니다. 그 전까지는 여러 번 틀리면 계정이 잠기게 합니다."
 
 
 @dataclass
@@ -69,6 +96,7 @@ class Event:
     text: str = ""  # 로그인 방법, 명령, 그룹처럼 종류마다 다른 내용
     count: int = 1
     known: bool = True  # 서버에 있는 아이디인지
+    by: str = ""  # 한 사람. 리눅스의 기록에는 없다
 
 
 @dataclass
@@ -86,6 +114,7 @@ class Looked:
     counts: list = field(default_factory=list)
     events: list = field(default_factory=list, repr=False)
     dated: bool = False  # 해와 시간대가 적힌 기록인지
+    place: str = "SSH"
 
 
 def name_of(e) -> str:
@@ -165,7 +194,57 @@ class Reader:
         return e
 
 
-def find_guessing(events, out):
+def read_windows(text):
+    """PowerShell로 뽑은 CSV. (일어난 일들, 건너뛴 줄 수)"""
+    events, skipped, names = [], 0, {}
+    try:
+        for no, row in enumerate(csv.DictReader(io.StringIO(text.lstrip("\ufeff").replace("\0", ""))), 2):
+            if no > MAX_LINES:
+                break
+            cell = {key: (row.get(key) or "").strip()[:200] for key in COLUMNS}
+            try:
+                e = windows_event(no, cell, names)
+            except ValueError:
+                skipped += 1
+                continue
+            if e:
+                events.append(e)
+    except csv.Error as exc:
+        raise ValueError("CSV로 읽지 못했습니다. 만들어진 파일을 고치지 말고 그대로 올려 주세요.") from exc
+    for e in events:  # 그룹에 넣은 기록에는 이름 대신 번호만 있다
+        if e.kind == "group":
+            e.who = names.get(e.who, e.who)
+    return sorted(events, key=lambda e: e.ts), skipped
+
+
+def windows_event(no, cell, names):
+    if not re.match(r"\d{4}-\d\d-\d\dT", cell["Time"]) or not cell["Id"].isascii() or not cell["Id"].isdigit():
+        raise ValueError
+    e = Event(no, Reader().time(cell["Time"]), cell["Time"][:19].replace("T", " "), "", cell["User"], by=cell["By"])
+    code = cell["Id"]
+    if code in ("4624", "4625"):
+        if BUILT_IN.fullmatch(e.who) or cell["Type"] not in TYPES:
+            return None
+        if cell["Ip"] in ("", "-"):  # 이 컴퓨터 앞에서 한 로그인
+            return None
+        e.ip, e.by, e.text = str(ipaddress.ip_address(cell["Ip"].partition("%")[0])), "", TYPES[cell["Type"]]
+        if ipaddress.ip_address(e.ip).is_loopback:
+            return None
+        e.kind, e.known = "ok" if code == "4624" else "fail", cell["Status"].lower() != "0xc0000064"
+    elif code == "4720":
+        e.kind, names[cell["Sid"]] = "user", e.who
+    elif code == "4732":
+        e.kind, e.who, e.text = "group", cell["Member"], "Administrators" if cell["Sid"] == ADMINS else e.who
+    elif code == "4724":
+        e.kind = "passwd"
+    elif code == "1102":
+        e.kind, e.who = "cleared", e.by
+    else:
+        return None
+    return e
+
+
+def find_guessing(events, out, place, advice):
     """비밀번호 대입과, 그 끝에 들어온 로그인. 뚫린 것으로 보이는 로그인들을 돌려준다."""
     fails, broken = defaultdict(list), []
     for e in events:
@@ -177,19 +256,19 @@ def find_guessing(events, out):
         rows = fails[ip]
         names = Counter(name_of(e) for e in rows)
         top = ", ".join(name for name, _n in names.most_common(5))
-        why = f"{sum(e.count for e in rows)}번 틀렸고, 아이디 {len(names)}개를 썼습니다. 인터넷에 열린 SSH에는 날마다 오는 일이라, 맞혔는지가 더 중요합니다."
+        why = f"{sum(e.count for e in rows)}번 틀렸고, 아이디 {len(names)}개를 썼습니다. 인터넷에 열린 {place}에는 날마다 오는 일이라, 맞혔는지가 더 중요합니다."
         for e in rows:
-            out.add(("guess", ip), e.no, None, severity="중간", title="비밀번호 대입", where="SSH", actor=ip,
+            out.add(("guess", ip), e.no, None, severity="중간", title="비밀번호 대입", where=place, actor=ip,
                     why=why,
-                    fix="비밀번호 로그인을 끄고 키로만 들어오게 합니다. 그 전까지는 fail2ban으로 막습니다.", filter="", deep="brute")
+                    fix=advice, filter="", deep="brute")
         out.items["guess", ip].evidence.append(f"많이 쓴 아이디: {top}")
     quiet = [e for ip, rows in fails.items() if ip not in loud for e in rows]
     sources = len({e.ip for e in quiet})
     if sources >= 10 and len(quiet) >= MANY and burst([(e.ts, e.no) for e in quiet], MANY, 3600):
         for e in quiet:
-            out.add(("spread",), e.no, f"{e.ip}: {name_of(e)}", severity="중간", title="여러 주소가 나눠서 하는 비밀번호 대입", where="SSH",
+            out.add(("spread",), e.no, f"{e.ip}: {name_of(e)}", severity="중간", title="여러 주소가 나눠서 하는 비밀번호 대입", where=place,
                     why=f"주소 {sources}개가 한 번에 몇 번씩만 틀렸습니다. 주소마다 횟수를 세는 방법으로는 막히지 않습니다.",
-                    fix="비밀번호 로그인을 끄는 것이 가장 확실합니다.", filter="", deep="brute")
+                    fix=advice, filter="", deep="brute")
     keyed = defaultdict(list)  # 키로 로그인한 아이디 → 그때의 주소
     before, soon, recent = Counter(), Counter(), defaultdict(deque)  # 주소마다 지금까지 틀린 수, 최근에 틀린 것
     for e in events:
@@ -209,12 +288,12 @@ def find_guessing(events, out):
         if e.ip in loud and missed >= TRIES or same >= GUESSED:
             broken.append(e)
             out.add(("broken", e.ip, e.who), e.no, f"{e.at} {name_of(e)} 로그인 성공, 그 전에 {missed}번 틀림", severity="높음", title="비밀번호를 맞힌 것으로 보임",
-                    where=f"SSH, 아이디 {name_of(e)}", actor=e.ip, why="같은 주소가 여러 번 틀린 끝에 들어왔습니다. 비밀번호를 잊은 본인일 수도 있으니 주소를 확인하세요.",
-                    fix="그 계정의 접속을 끊고 비밀번호를 바꿉니다. '들어온 뒤에 한 일'을 보고, 남겨 둔 계정과 열쇠를 찾습니다. root까지 갔다면 서버를 새로 만드는 것이 안전합니다.",
+                    where=f"{place}, 아이디 {name_of(e)}", actor=e.ip, why="같은 주소가 여러 번 틀린 끝에 들어왔습니다. 비밀번호를 잊은 본인일 수도 있으니 주소를 확인하세요.",
+                    fix="그 계정의 접속을 끊고 비밀번호를 바꿉니다. '들어온 뒤에 한 일'을 보고, 남겨 둔 계정과 열쇠를 찾습니다. 관리자 권한까지 갔다면 서버를 새로 만드는 것이 안전합니다.",
                     filter="", deep="brute")
         elif len(keyed[e.who]) >= 3 and e.ip not in keyed[e.who]:
             broken.append(e)
-            out.add(("odd", e.ip, e.who), e.no, f"{e.at} {name_of(e)} 로그인 성공, 그 전에 {missed}번 틀림", severity="중간", title="평소와 다른 로그인", where=f"SSH, 아이디 {name_of(e)}", actor=e.ip,
+            out.add(("odd", e.ip, e.who), e.no, f"{e.at} {name_of(e)} 로그인 성공, 그 전에 {missed}번 틀림", severity="중간", title="평소와 다른 로그인", where=f"{place}, 아이디 {name_of(e)}", actor=e.ip,
                     why=f"그 전에는 키로 {len(keyed[e.who])}번 들어왔는데, 처음 보는 주소에서 비밀번호로 들어왔습니다. 다른 곳에서 새어 나간 비밀번호를 쓰면 거의 틀리지 않아 대입으로 보이지 않습니다.",
                     fix="본인에게 확인합니다. 아니라면 접속을 끊고, '들어온 뒤에 한 일'을 확인합니다. 키를 쓰고 있다면 비밀번호 로그인을 끕니다.", filter="", deep="brute")
     return broken
@@ -228,24 +307,28 @@ def find_changes(events, broken, out):
         door = last if last and 0 <= e.ts - last.ts <= AFTER else None
         if e.no in doors:
             last = e
-        if door and e.kind in ("user", "group", "passwd"):
+        if door and e.kind in ("user", "group", "passwd") and (not e.by or e.by in taken):
             taken.add(e.who)  # 누가 했는지는 이 줄에 없어, 뚫린 뒤라면 공격자의 일로 본다
         elif e.who not in taken and not (door and e.ip == door.ip):
+            door = None
+        if e.by and e.by not in taken:  # 한 사람이 적혀 있으면 그 사람을 본다
             door = None
         late = " 의심스러운 로그인 뒤에 한 일입니다." if door else ""
         extra = {"where": f"아이디 {clean(e.who, 40)}", "filter": "", "actor": door.ip if door else "", "deep": "access"}
         if e.kind == "user":
             root = e.text == "0"
-            out.add(("user", e.who), e.no, f"{e.at} 새 계정 {clean(e.who, 40)}, UID {e.text}", severity="높음" if root or door else "낮음",
+            who = f", 만든 사람 {clean(e.by, 40)}" if e.by else f", UID {e.text}"
+            out.add(("user", e.who), e.no, f"{e.at} 새 계정 {clean(e.who, 40)}{who}", severity="높음" if root or door else "낮음",
                     title="root와 같은 권한의 새 계정" if root else "새 계정이 생김",
                     why=("UID가 0이면 이름이 무엇이든 root입니다. 정상적으로 만들 일이 거의 없습니다." if root else "직접 만든 계정인지 확인하세요. 프로그램을 설치할 때 생기기도 합니다.") + late,
-                    fix="모르는 계정이면 `usermod -L`로 잠그고, 그 계정의 프로세스와 `authorized_keys`를 확인한 다음 지웁니다.", **extra)
+                    fix="모르는 계정이면 `Disable-LocalUser`로 끄고, 그 계정의 프로그램과 예약된 작업을 확인한 다음 지웁니다." if e.by else
+                    "모르는 계정이면 `usermod -L`로 잠그고, 그 계정의 프로세스와 `authorized_keys`를 확인한 다음 지웁니다.", **extra)
             what = f"새 계정을 만듦: {clean(e.who, 40)}"
         elif e.kind == "group":
             if e.text in POWER:
                 out.add(("group", e.who, e.text), e.no, f"{e.at} {clean(e.who, 40)} 계정을 {clean(e.text, 40)} 그룹에 넣음", severity="높음" if door else "중간",
-                        title="관리자 권한을 줌", why=f"`{clean(e.text, 40)}` 그룹에 들면 root의 일을 할 수 있습니다." + late,
-                        fix="준 사람과 까닭을 확인하고, 모르는 일이면 그룹에서 뺍니다(`gpasswd -d 아이디 그룹`).", **extra)
+                        title="관리자 권한을 줌", why=f"`{clean(e.text, 40)}` 그룹에 들면 관리자의 일을 모두 할 수 있습니다." + late,
+                        fix="준 사람과 까닭을 확인하고, 모르는 일이면 그룹에서 뺍니다(" + ("`Remove-LocalGroupMember`" if e.by else "`gpasswd -d 아이디 그룹`") + ").", **extra)
             what = f"{clean(e.who, 40)} 계정을 {clean(e.text, 40)} 그룹에 넣음"
         elif e.kind in ("sudo", "denied"):
             shown = command_of(e.text)
@@ -259,6 +342,10 @@ def find_changes(events, broken, out):
                                 why="관리자가 하기도 하는 일이지만, 공격자가 자리를 잡을 때도 꼭 합니다." + late, fix="누가 왜 했는지 확인하고, 바뀐 파일을 되돌립니다.", **extra)
                         break
             what = f"{clean(e.who, 40)} 계정의 sudo{'(거절됨)' if e.kind == 'denied' else ''}: {shown}"
+        elif e.kind == "cleared":
+            out.add(("cleared",), e.no, f"{e.at} 지운 사람 {clean(e.who, 40)}", severity="높음", title="보안 기록을 지움",
+                    why="평소에 지울 일이 거의 없는 기록입니다. 이보다 앞의 일은 여기에 남아 있지 않습니다." + late, fix="지운 사람에게 확인합니다. 기록은 다른 컴퓨터에도 함께 남기는 것이 좋습니다.", **extra)
+            what = f"{clean(e.who, 40)} 계정이 보안 기록을 지움"
         elif e.kind == "passwd":
             what = f"{clean(e.who, 40)} 계정의 비밀번호를 바꿈"
         elif e.kind == "su":
@@ -272,13 +359,11 @@ def find_changes(events, broken, out):
     return after[:100]
 
 
-def look_logins(text: str, name="붙여 넣은 기록") -> Looked:
-    reader, events, skipped, total = Reader(), [], 0, 0
-    rows = text[:MAX_LOG].splitlines()
+def read_linux(rows):
+    reader, events, skipped = Reader(), [], 0
     for no, row in enumerate(rows[:MAX_LINES], 1):
         if not row.strip():
             continue
-        total += 1
         try:
             event = reader.read(no, row)
         except ValueError:
@@ -286,13 +371,27 @@ def look_logins(text: str, name="붙여 넣은 기록") -> Looked:
             continue
         if event:
             events.append(event)
-    if not events:
-        raise ValueError("서버 로그인 기록을 찾지 못했습니다. `sshd`나 `sudo`가 적힌 줄을 넣어 주세요.")
+    return events, skipped
+
+
+def look_logins(text: str, name="붙여 넣은 기록") -> Looked:
+    on_windows = bool(HEAD.match(text))
+    rows = text[:MAX_LOG].splitlines()
+    if on_windows:
+        events, skipped = read_windows(text[:MAX_LOG])
+        if not events:
+            raise ValueError("다른 컴퓨터에서 온 로그인이나 계정을 바꾼 일이 없습니다. 이 컴퓨터 앞에서 한 로그인은 보지 않습니다.")
+    else:
+        events, skipped = read_linux(rows)
+        if not events:
+            raise ValueError("서버 로그인 기록을 찾지 못했습니다. `sshd`나 `sudo`가 적힌 줄이나, 아래 명령으로 만든 CSV를 넣어 주세요.")
+    total = sum(1 for row in rows if row.strip()) - on_windows
+    place = "윈도우 로그인" if on_windows else "SSH"
     out = Findings()
-    broken = find_guessing(events, out)
+    broken = find_guessing(events, out, place, WINDOWS_FIX if on_windows else LINUX_FIX)
     after = find_changes(events, broken, out)
     for e in events:
-        if e.kind == "ok" and e.who == "root" and e.text != "publickey":
+        if not on_windows and e.kind == "ok" and e.who == "root" and e.text != "publickey":
             out.add(("root",), e.no, f"{e.at} {e.ip}", severity="중간", title="root가 비밀번호로 로그인함", where="SSH, 아이디 root",
                     why="root는 어느 서버에나 있는 아이디라 비밀번호만 맞히면 됩니다. 누가 들어왔는지도 남지 않습니다.",
                     fix="사람마다 계정을 만들고 `sudo`를 씁니다. `PermitRootLogin no`를 넣습니다.", filter="", deep="brute")
@@ -304,16 +403,22 @@ def look_logins(text: str, name="붙여 넣은 기록") -> Looked:
     attackers = sorted(((ip, sum(e.count for e in r), len({e.who for e in r}), r[0].at, r[-1].at) for ip, r in fails.items()), key=lambda r: -r[1])
     logins = Counter((name_of(e), e.ip, clean(e.text, 30)) for e in events if e.kind == "ok")
     actors = list(dict.fromkeys(f.actor for f in findings if f.actor and f.severity != "낮음" and not ipaddress.ip_address(f.actor).is_loopback))[:50]
-    rules = [("비밀번호 로그인 끄기", SETTINGS), ("fail2ban", FAIL2BAN)] if fails else []
-    if actors:
+    rules = []
+    if fails:
+        rules = [("여러 번 틀리면 잠그기", LOCKOUT), ("원격 데스크톱 끄기", REMOTE_OFF)] if on_windows else [("비밀번호 로그인 끄기", SETTINGS), ("fail2ban", FAIL2BAN)]
+    if actors and on_windows:
+        rules.append(("윈도우 방화벽 (관리자 PowerShell)", "\n".join(windows(actors))))
+    elif actors:
         rules.append(("리눅스 nftables", "\n".join(nftables(actors))))
     return Looked(name, total, f"{events[0].at} ~ {events[-1].at}", findings, attackers[:30], logins.most_common(30), after, rules, skipped,
                   len(text) > MAX_LOG or len(rows) > MAX_LINES,
                   [("틀린 로그인", sum(e.count for e in events if e.kind == "fail")), ("성공한 로그인", sum(e.kind == "ok" for e in events))],
-                  events, events[0].at[0].isdigit())
+                  events, events[0].at[0].isdigit(), place)
 
 
 def is_login_log(text: str) -> bool:
+    if HEAD.match(text):
+        return True
     rows = [row for row in text[:20_000].splitlines() if row.strip()][:20]
     return bool(rows) and sum(bool(ROW.match(row)) for row in rows) * 3 >= len(rows)
 
@@ -353,6 +458,24 @@ def sample_login_log() -> str:
     return "\n".join(rows) + "\n"
 
 
+def sample_windows_log() -> str:
+    """연습용 가짜 이벤트."""
+    rows, new, me = [], "S-1-5-21-1111111111-2222222222-3333333333-1004", "S-1-5-21-1111111111-2222222222-3333333333-1001"
+
+    def add(at, code, user="", by="", ip="", kind="", status="", member="", sid=""):
+        rows.append(",".join(f'"{v}"' for v in (f"2026-12-28T{at}.1234567+09:00", code, user, by, ip, kind, status, member, sid)))
+
+    add("08:50:12", 4624, "mina", "SYSTEM", "192.168.0.15", 10, sid=me)
+    for i, user in enumerate(["administrator", "admin", "user", "test", "mina"] * 5):
+        add(f"09:{10 + i // 12:02d}:{i % 12 * 5:02d}", 4625, user, "-", "203.0.113.60", 3, "0xc000006a" if user in ("administrator", "mina") else "0xc0000064")
+    add("09:12:30", 4624, "mina", "-", "203.0.113.60", 3, sid=me)
+    add("09:12:31", 4624, "mina", "SYSTEM", "203.0.113.60", 10, sid=me)
+    add("09:14:05", 4720, "helper", "mina", sid=new)
+    add("09:14:22", 4732, "Administrators", "mina", member=new, sid=ADMINS)
+    add("09:20:40", 1102, by="mina")
+    return ",".join(f'"{c}"' for c in COLUMNS) + "\n" + "\n".join(reversed(rows)) + "\n"  # 윈도우는 최근 것부터 적는다
+
+
 def register(app):
     @app.route("/logs/login", methods=["GET", "POST"])
     def login_log():
@@ -361,7 +484,7 @@ def register(app):
             upload = request.files.get("file")
             try:
                 if request.form.get("sample"):
-                    looked = look_logins(sample_login_log(), "연습용 기록")
+                    looked = look_logins(sample_windows_log() if request.form["sample"] == "windows" else sample_login_log(), "연습용 기록")
                 elif upload and upload.filename:
                     looked = look_logins(unpack(upload.read()), clean(upload.filename, 100))
                 elif request.form.get("text", "").strip():
@@ -372,7 +495,7 @@ def register(app):
                 error = str(exc)
         if looked and request.form.get("format") == "txt":
             return Response(as_text(looked), content_type="text/plain; charset=utf-8", headers={"Content-Disposition": "attachment; filename=login-report.txt"})
-        return render_template("login_log.html", looked=looked, error=error, topics=TOPICS, line_list=line_list)
+        return render_template("login_log.html", looked=looked, error=error, topics=TOPICS, line_list=line_list, command=COMMAND)
 
     @app.get("/logs/sample-auth.log")
     def sample_auth_log():

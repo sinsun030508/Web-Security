@@ -15,7 +15,7 @@ CASES = {
     "/tools/dns": ([s[1] for s in dns_tool.SAMPLES.values()], ""),
     "/tools/headers": ([s[1] for s in header_tool.SAMPLES.values()], f"\nSet-Cookie: session={SECRET}; Path=/"),
     "/tools/ports": ([s[1] for s in port_tool.SAMPLES.values()], ""),
-    "/logs/login": ([login_log.sample_login_log(), case_study4.CLUES[1][2]],
+    "/logs/login": ([login_log.sample_login_log(), login_log.sample_windows_log(), case_study4.CLUES[1][2]],
                     f"\nDec 28 09:20:00 web1 sudo:   kim : TTY=pts/0 ; PWD=/ ; USER=root ; COMMAND=/usr/bin/mysql -p{SECRET} > /etc/shadow"),
     "/logs/file": ([log_check.sample_log()], f'\n203.0.113.90 - - [02/Mar/2026:09:01:00 +0900] "GET /x?token={SECRET}&q=<script> HTTP/1.1" 200 1 "-" "x"'),
     "/code": ([case_study2.CODE, case_study4.CONF], f'\nSECRET_KEY = "{SECRET}"\n'),

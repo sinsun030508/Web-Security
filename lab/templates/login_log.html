@@ -11,7 +11,7 @@
   <div class="deep-chips">{% for name, n in looked.counts %}<span class="chip">{{ name }} {{ n }}번</span>{% endfor %}</div>
   {% else %}
   <h1>서버 로그인 기록</h1>
-  <p>리눅스 서버의 SSH 기록에서 비밀번호를 맞히고 들어온 사람과, 들어온 뒤에 한 일을 찾습니다.</p>
+  <p>리눅스 서버의 SSH 기록이나 윈도우의 보안 기록에서 비밀번호를 맞히고 들어온 사람과, 들어온 뒤에 한 일을 찾습니다.</p>
   {% endif %}
 </div>
 {% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
@@ -21,7 +21,7 @@
 {% if looked.after %}
 <section>
   <h2>들어온 뒤에 한 일</h2>
-  <p class="card-note">의심스러운 로그인 뒤 하루 동안의 기록입니다. 계정과 그룹을 바꾼 줄에는 누가 했는지 나오지 않아, 다른 사람이 한 일이 섞였을 수 있습니다.</p>
+  <p class="card-note">의심스러운 로그인 뒤 하루 동안의 기록입니다.{% if looked.place == 'SSH' %} 계정과 그룹을 바꾼 줄에는 누가 했는지 나오지 않아, 다른 사람이 한 일이 섞였을 수 있습니다.{% endif %}</p>
   <div class="pkt-table" tabindex="0" role="region" aria-label="들어온 뒤에 한 일"><table>
     <tr><th>시각</th><th>한 일</th></tr>
     {% for at, what in looked.after %}<tr><td>{{ at }}</td><td class="page-why">{{ what }}</td></tr>{% endfor %}
@@ -63,7 +63,7 @@
 {% if looked.rules %}
 <section>
   <h2>막는 설정</h2>
-  <p class="lead">보여 주기만 하고 적용하지 않습니다. 비밀번호 로그인을 끄기 전에, 지금 창은 닫지 말고 다른 창에서 키로 들어와지는지 먼저 확인하세요.</p>
+  <p class="lead">보여 주기만 하고 적용하지 않습니다. 비밀번호 로그인을 끄기 전에, 지금 창은 닫지 말고 다른 창에서 키로 들어와지는지 먼저 확인하세요. 원격 데스크톱도 끄면 멀리서 다시 켤 수 없습니다.</p>
   {% for title, rule in looked.rules %}<p class="demo-code-label">{{ title }}</p><code class="sqlbox">{{ rule }}</code>{% endfor %}
 </section>
 {% endif %}
@@ -72,12 +72,16 @@
   <h2>{{ '다른 기록 보기' if looked else '기록 넣기' }}</h2>
   <form method="post" enctype="multipart/form-data">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <p class="auto-form"><input type="file" name="file" accept=".log,.txt,.gz,.1" aria-label="로그인 기록 파일"></p>
+    <p class="auto-form"><input type="file" name="file" accept=".log,.txt,.csv,.gz,.1" aria-label="로그인 기록 파일"></p>
     <details><summary>파일 대신 붙여 넣기</summary>
       <textarea name="text" rows="6" aria-label="로그인 기록" spellcheck="false" placeholder="Dec 28 09:10:00 web1 sshd[1000]: Failed password for root from 203.0.113.50 port 41000 ssh2"></textarea>
     </details>
-    <p class="auto-form"><button>분석하기</button> <button class="ghost" name="format" value="txt">결과를 텍스트로 받기</button> <button class="ghost" name="sample" value="1">예제 분석하기</button> <a class="tolab" href="{{ url_for('sample_auth_log') }}">예제 파일 내려받기</a></p>
+    <p class="auto-form"><button>분석하기</button> <button class="ghost" name="format" value="txt">결과를 텍스트로 받기</button> <button class="ghost" name="sample" value="1">예제 분석하기</button> <button class="ghost" name="sample" value="windows">예제: 윈도우</button> <a class="tolab" href="{{ url_for('sample_auth_log') }}">예제 파일 내려받기</a></p>
   </form>
+  <details><summary>윈도우의 기록을 뽑는 명령</summary>
+    <p>관리자 PowerShell에 붙여 넣으면 바탕 화면에 <code>login.csv</code>가 생깁니다. 이 컴퓨터의 기록을 읽어 파일로 적기만 하고, 아무것도 바꾸거나 보내지 않습니다.</p>
+    <pre tabindex="0" role="region" aria-label="윈도우의 기록을 뽑는 명령">{{ command }}</pre>
+  </details>
   <p class="card-note">Ubuntu와 Debian은 <code>/var/log/auth.log</code>, Red Hat 계열은 <code>/var/log/secure</code>에 있습니다. 파일이 없으면 <code>journalctl -t sshd -t sshd-session -t sudo -t useradd -t usermod</code>의 결과를 넣으세요. 20MB까지 되며 <code>.gz</code>도 읽습니다. 저장하지 않습니다. 웹 접속 기록도 있으면 <a href="{{ url_for('together') }}">함께 보세요</a>.</p>
 </section>
 </div>
