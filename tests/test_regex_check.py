@@ -100,7 +100,7 @@ def test_our_own_patterns_do_not_explode():
     """이 사이트의 정규식을 이 사이트의 도구로 본다."""
     slow = []
     for path in Path(lab.__file__).parent.glob("[a-z]*.py"):
-        for name, value in vars(importlib.import_module(f"lab.{path.stem}")).items():
+        for name, value in list(vars(importlib.import_module(f"lab.{path.stem}")).items()):  # 도는 동안 경고 기록이 생길 수 있어 베껴 둔다
             if isinstance(value, re.Pattern):
                 raw = isinstance(value.pattern, bytes)
                 risk = judge(value.pattern.decode("latin1") if raw else value.pattern, value.flags if raw else value.flags & ~re.U, search=False)
