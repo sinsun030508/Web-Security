@@ -1831,3 +1831,63 @@ if action == "DELETE":''',
 )
 
 LABS += [SSRFIP, METHOD]
+
+MORE17 = "lab/more_labs17.py"
+
+PREDICTID = Lesson(
+    key="predictid",
+    title="예측 가능한 세션 번호",
+    level="초급",
+    mission="내 세션 번호를 보고 admin의 세션을 알아내세요.",
+    hint="관리자는 나보다 바로 먼저 로그인했습니다. 번호가 어떻게 매겨질까요?",
+    answer="`sess-1041`",
+    summary="로그인할 때마다 번호를 1씩 늘리는 것이 문제입니다. 내 번호를 보면 남의 번호를 알 수 있습니다.",
+    vulnerable=Snippet(
+        file=MORE17,
+        code='''ADMIN_SESSION_UNSAFE = f"sess-{MY_NUMBER - 1}"  # 관리자가 나보다 바로 먼저 로그인했다''',
+        marks={1: "**문제가 있는 곳입니다.** 앞뒤 번호가 곧 남의 세션입니다."},
+    ),
+    flow=[
+        "공격자가 로그인해 자기 세션 번호를 봅니다.",
+        "번호가 순서대로 늘어나는 것을 알아챕니다.",
+        "하나 작은 번호를 쿠키에 넣습니다.",
+        "서버는 그 번호의 주인으로 믿습니다.",
+    ],
+    fixed=Snippet(
+        file=MORE17,
+        code='''ADMIN_SESSION_SAFE = f"sess-{secrets.token_urlsafe(24)}"''',
+        marks={1: "암호용 난수로 만듭니다. 만료 시간도 두고, 로그인할 때 새로 발급합니다."},
+    ),
+)
+
+PATHBYPASS = Lesson(
+    key="pathbypass",
+    title="경로 우회: 앞단과 앱이 주소를 다르게 읽다",
+    level="중급",
+    mission="앞단 서버가 `/admin`을 막고 있습니다. 관리자 화면을 여세요.",
+    hint="앞단은 글자 그대로 비교합니다. 앱은 `//`나 대문자를 어떻게 읽을까요?",
+    answer="`/Admin` 또는 `//admin`",
+    summary="검사는 적힌 글자로 하고, 처리는 정리한 주소로 하는 것이 문제입니다.",
+    vulnerable=Snippet(
+        file=MORE17,
+        code='''if path.startswith("/admin"):
+    return FRONT_BLOCKED
+return serve(normalize(path))''',
+        marks={1: "정리하기 전의 글자를 검사합니다.", 3: "**문제가 있는 곳입니다.** 검사한 것과 다른 주소를 처리합니다."},
+    ),
+    flow=[
+        "공격자가 `/admin`을 열면 앞단이 막습니다.",
+        "같은 곳을 가리키는 다른 글자로 적습니다.",
+        "앞단은 `/admin`이 아니라고 보고 통과시킵니다.",
+        "앱은 주소를 정리해 관리자 화면을 보여 줍니다.",
+    ],
+    fixed=Snippet(
+        file=MORE17,
+        code='''clean = normalize(path)
+if clean == "/admin" or clean.startswith("/admin/"):
+    return FRONT_BLOCKED''',
+        marks={1: "먼저 정리하고, 그 값으로 검사합니다. 관리자 화면은 앱에서도 로그인 권한을 확인해야 합니다."},
+    ),
+)
+
+LABS += [PREDICTID, PATHBYPASS]
