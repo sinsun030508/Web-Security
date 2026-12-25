@@ -209,6 +209,16 @@ for _key, _good in {
     "debug": 'config.consider_all_requests_local = false',
 }.items():
     HELP[_key][4]["ruby"] = _good
+# PHP의 고친 예. 라라벨 함수로 고친 예는 code_laravel.py에 있다.
+for _key, _good in {
+    "redirect": "$pages = ['home' => '/', 'orders' => '/orders'];\nheader('Location: ' . ($pages[$_GET['next'] ?? ''] ?? '/'));\nexit;",
+    "ssrf": "$ch = curl_init(ALLOWED[$name]);\ncurl_setopt($ch, CURLOPT_FOLLOWLOCATION, false);",
+    "mass": "$name = $_POST['name'] ?? '';\n$email = $_POST['email'] ?? '';",
+    "ssti": "echo $twig->render('hello.html.twig', ['name' => $name]);",
+    "errors": "error_log($e);\nhttp_response_code(500);\necho '처리하지 못했습니다.';",
+    "cookie": "session_set_cookie_params(['httponly' => true, 'secure' => true, 'samesite' => 'Lax']);\nsession_start();",
+}.items():
+    HELP[_key][4]["php"] = _good
 UNSURE = " 이 값이 바깥에서 오는지는 코드만으로 알 수 없으니 확인하세요."
 
 

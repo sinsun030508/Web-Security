@@ -22,13 +22,13 @@ from pathlib import Path, PurePosixPath
 
 from flask import Response, render_template, request
 
-from lab import code_conf, code_csharp, code_deploy, code_deps, code_go, code_other, code_python, code_ruby, code_template
+from lab import code_conf, code_csharp, code_deploy, code_deps, code_go, code_laravel, code_other, code_python, code_ruby, code_template
 from lab.code_base import Problem
 from lab.deep import TOPICS
 from lab.page_analyze import marked_source
 from lab.pcap_base import SEVERITY_ORDER, clean
 
-LANGS = {"python": "파이썬", "js": "자바스크립트(Node)", "php": "PHP", "java": "자바", "go": "Go", "cs": "C#", "ruby": "루비(Rails)", "html": "HTML 템플릿", "conf": "서버 설정(nginx, Apache)",
+LANGS = {"python": "파이썬", "js": "자바스크립트(Node)", "php": "PHP(라라벨)", "java": "자바", "go": "Go", "cs": "C#", "ruby": "루비(Rails)", "html": "HTML 템플릿", "conf": "서버 설정(nginx, Apache)",
          "deploy": "배포 파일(Docker, GitHub Actions, 쿠버네티스, Terraform, AWS 정책)",
          "deps": "라이브러리 목록(requirements.txt, package.json, Gemfile 등)"}
 SUFFIXES = {".py": "python", ".js": "js", ".mjs": "js", ".cjs": "js", ".ts": "js", ".jsx": "js", ".tsx": "js",
@@ -276,6 +276,22 @@ echo "<p>안녕하세요, " . $_GET["who"] . "</p>";
 echo htmlspecialchars($name); // 안전
 include "pages/" . $_GET["page"] . ".php";
 move_uploaded_file($_FILES["photo"]["tmp_name"], "uploads/" . $_FILES["photo"]["name"]);
+
+class OrderController extends Controller
+{
+    public function index(Request $request)
+    {
+        $orders = Order::whereRaw("status = '{$request->status}'")->get();
+        $same = Order::whereRaw("status = ?", [$request->status])->get(); // 안전: 값을 따로 넘긴다
+        $request->user()->update($request->all());
+        return redirect()->away($request->next);
+    }
+
+    public function show($id)
+    {
+        return view("orders.show", ["order" => Order::findOrFail($id)]);
+    }
+}
 ''',
 }
 
@@ -319,6 +335,8 @@ def guess_lang(text: str) -> str:
         return "cs"
     if code_ruby.looks_like_ruby(text):
         return "ruby"
+    if code_laravel.looks_like_blade(text):
+        return "php"
     if re.match(r"\s*(?:<!|<[a-zA-Z]|\{%|\{#)", text):
         return "html"
     if re.search(r"<\?(?:php|=)|\$_(?:GET|POST|REQUEST|COOKIE)\b", text):
@@ -364,8 +382,12 @@ def check_code(text: str, name: str = "붙여 넣은 코드", lang: str = "") ->
                 code_template.add_found(found, code_template.find_js_in(text))
         elif lang == "html":
             found = code_template.check(text)
+        elif lang == "php" and (name.lower().endswith(".blade.php") or code_laravel.looks_like_blade(text)):
+            found = code_laravel.check_blade(text)
         else:
             found = code_other.check(text, lang)
+            if lang == "php":
+                code_laravel.add(text, found)
             if lang == "js":
                 code_template.add_found(found, code_template.find_js(text))
     except SyntaxError as exc:

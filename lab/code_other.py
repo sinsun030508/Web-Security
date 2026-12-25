@@ -4,7 +4,7 @@
 """
 
 import re
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
 
 from lab.code_base import PASSWORD_WORD, Problems, is_secret
 from lab.code_owner import find_unowned_js
@@ -100,7 +100,7 @@ SHAPES = {
         ("debug", "중간", r"display_errors[\"']?\s*,\s*[\"']?(?:1|on|true)\b"),
         ("tls", "중간", r"CURLOPT_SSL_VERIFY(?:PEER|HOST)\s*(?:,|=>)\s*(?:0|false)\b"),
         ("token", "중간", r"(?i:token|secret|session|otp|nonce|password)\w{0,20}\s*=[^;\n]{0,80}\b(?:rand|mt_rand|uniqid)\s*\("),
-        ("mass", "중간", r"\bextract\s*\(\s*\$_(?:GET|POST|REQUEST|COOKIE)|(?:::|->)(?:create|update|fill)\s*\(\s*\$request->all\s*\("),
+        ("mass", "중간", r"\bextract\s*\(\s*\$_(?:GET|POST|REQUEST|COOKIE)"),
     ],
     "java": [
         ("deserialize", "중간", r"\bnew\s+ObjectInputStream\s*\("),
@@ -114,6 +114,8 @@ HASHES = re.compile(r"\b(?:md5|sha1|hash|crc32)\s*\(|createHash\s*\(|MessageDige
 FAST_HASH = re.compile(r"\b(?:md5|sha-?1|sha-?256|sha-?512)\b", re.I)
 SECRET_LINE = re.compile(r"""([\w$-]{1,60})["']?\]?\s{0,9}(?::|=>|=)\s{0,9}["']([^"'\n]{6,300})["']|"""
                          r"""\bdefine\s*\(\s*["'](\w{1,60})["']\s*,\s*["']([^"'\n]{6,300})["']""")
+# 'password' => 'required|min:8'처럼 라라벨의 검증 규칙이나 형 변환을 적은 것
+RULE_WORD = re.compile(r"(?:required\w*|nullable|sometimes|filled|present|bail|confirmed|string|current_password|hashed|encrypted|min|max|same|different|exclude\w*)(?:[|:,]|$)")
 FIXED_START = re.compile(r"""^\s*["'`](?:/[^/\\"'`$]|https?://[^/"'`$]+/|Location:\s*(?:/[^/\\"'$]|https?://[^/"'$]+/))""", re.I)
 
 
@@ -143,12 +145,57 @@ def split_args(text, start):
     return [p for p in [*pieces, text[begin:pos]] if p.strip()]
 
 
+def blank(text) -> str:
+    return re.sub(r"[^\n]", " ", text)
+
+
+def drop_comments(text, lang) -> str:
+    """주석을 같은 길이의 빈칸으로 바꿔 줄 번호를 지킨다."""
+    return PIECES[lang].sub(lambda m: m.group() if m.group()[0] in "\"'`" else blank(m.group()), text)
+
+
+HEREDOC = re.compile(r"<<<[ \t]*([\"']?)([A-Za-z_]\w*)\1[ \t]*\n")
+
+
+def clean_php(text) -> str:
+    """길이를 바꾸지 않고 PHP 코드만 남긴다. `<?php ?>` 바깥의 HTML과 주석은 지우고, 여러 줄 글자(heredoc)는 따옴표로 감싼 글자로 바꾼다."""
+    if re.search(r"<\?(?:php|=)", text):
+        out, at = [], 0
+        for m in re.finditer(r"<\?(?:php|=)?", text):
+            if m.start() < at:
+                continue
+            end = text.find("?>", m.end())
+            end = end if end >= 0 else len(text)
+            out += [blank(text[at:m.start()]), text[m.start():end]]
+            at = end
+        text = "".join([*out, blank(text[at:]) if text[at:at + 2] != "?>" else "?>" + blank(text[at + 2:])])
+    if "<<<" in text:
+        ends = {}
+        for m in re.finditer(r"^[ \t]*([A-Za-z_]\w*)\b", text, re.M):
+            ends.setdefault(m[1], []).append(m)
+        out, at = [], 0
+        for m in HEREDOC.finditer(text):
+            rows = ends.get(m[2], [])
+            place = bisect_left(rows, m.end(), key=lambda row: row.start())
+            if m.start() < at or place == len(rows):
+                continue
+            quote, end = "'" if m[1] == "'" else '"', rows[place]
+            inside = re.sub(r"[\"'\\]", " " if quote == "'" else "'", text[m.end():end.start()])
+            out += [text[at:m.start()], quote + blank(m[0][1:]), inside, end[0][:-1].replace(end[1][:-1], " " * (len(end[1]) - 1)) + quote]
+            at = end.end()
+        text = "".join([*out, text[at:]])
+    return drop_comments(text, "php")
+
+
+# 배열에서 고르는 데 쓴 값은 결과에 섞이지 않는다: $pages[$_GET['next']]
+PICK = re.compile(r"(\$(?!_)\w+|\])\[[^\[\]]{0,200}(?:\[[^\[\]]{0,100}\][^\[\]]{0,100}){0,3}\]")
+
+
 class Checker:
     def __init__(self, text, lang):
         self.lang, self.out = lang, Problems(text, lang)
-        # 주석은 같은 길이의 빈칸으로 바꿔 줄 번호를 지킨다.
-        self.text = PIECES[lang].sub(
-            lambda m: m.group() if m.group()[0] in "\"'`" else re.sub(r"[^\n]", " ", m.group()), text)
+        self.text = clean_php(text) if lang == "php" else drop_comments(text, lang)
+        self.source = SOURCE[lang]
         self.starts = [0] + [m.end() for m in re.finditer("\n", self.text)]
         self.name = re.compile(r"(?<![\w$.>])" + NAME[lang])
         # 바깥에서 온 변수 → 이미 처리한 쓰임새, SQL 문장을 담은 변수, 숫자만 담는 변수
@@ -181,7 +228,9 @@ class Checker:
             for match in reversed(list(CLEAN[kind].finditer(text))):
                 size = sum(len(a) + 1 for a in split_args(text, match.end()))
                 text = text[:match.start()] + "0" + text[match.end() + size:]
-        source = SOURCE[self.lang].search(text)
+        if self.lang == "php":
+            text = PICK.sub(r"\1[0]", text)
+        source = self.source.search(text)
         live = self.live(text)
         if source and (self.lang != "js" or SOURCE["js"].search(live)):
             return 2
@@ -222,7 +271,8 @@ class Checker:
         for row, after in zip(rows, [*rows[1:], ""]):
             bare = PIECES[self.lang].sub("''", row)
             if ";" in bare:
-                out.append(row[:row.rfind(";")])
+                same = PIECES[self.lang].sub(lambda m: "x" * len(m.group()), row)
+                out.append(row[:same.index(";")])
                 break
             out.append(row)
             goes_on = re.search(r"[+(\[{,.?:&|=]\s*$", bare) or re.match(r"\s*[+.?:&|]", after)
@@ -248,7 +298,11 @@ class Checker:
                     continue
                 if key in ("redirect", "ssrf") and FIXED_START.match(value):
                     continue
+                if key == "deserialize" and len(args) > 1 and re.search(r"allowed_classes[\"']\s*=>\s*false\b", args[1]):
+                    continue
                 level = self.level(value, kind)
+                if match.group().startswith("assert") and re.search(r"\binstanceof\b|[!=]=|[<>]|\bis_\w+\(|^\s*!", value):
+                    continue
                 if key == "sqli" and not SQL.search(value) and value.strip() not in self.sql:
                     continue
                 if key == "cmdi" and self.lang == "java" and match.group().startswith("new") and level < 2:
@@ -293,7 +347,7 @@ class Checker:
                 self.out.add("xxe", self.line(match.start()), "중간")
         for match in SECRET_LINE.finditer(self.text):
             name, value = match.group(1) or match.group(3), match.group(2) or match.group(4)
-            if is_secret(name.lstrip("$"), value):
+            if is_secret(name.lstrip("$"), value) and not (self.lang == "php" and RULE_WORD.match(value)):
                 self.out.add("secret", self.line(match.start()), "높음")
 
 

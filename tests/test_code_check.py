@@ -122,7 +122,8 @@ def test_javascript():
 
 
 def test_php_and_java():
-    assert found(SAMPLES["php"], "php") == {("sqli", "높음"), ("xss", "높음"), ("traversal", "높음"), ("upload", "높음")}
+    assert found(SAMPLES["php"], "php") == {("sqli", "높음"), ("xss", "높음"), ("traversal", "높음"), ("upload", "높음"),
+                                            ("redirect", "높음"), ("mass", "중간"), ("owner", "중간")}
     for code in ('$s = $db->prepare("SELECT * FROM t WHERE a = ?"); $s->execute([$_GET["a"]]);', '$n = (int)$_GET["n"]; $db->query("SELECT * FROM t LIMIT $n");',
                  'system("ping " . escapeshellarg($_GET["h"]));', 'include "pages/home.php";', 'header("Location: /home");',
                  "# $db->query(\"SELECT * FROM t WHERE a = $_GET[a]\");"):

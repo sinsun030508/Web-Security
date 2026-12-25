@@ -164,3 +164,36 @@ def find_unowned_sharp(part, before, given):
         others = re.sub(r"\"[^\"\n]*\"|\bRequireAuthorization\(\s*\)|\bApplicationUser\b", " ", body[:call.start()] + " " + body[call.end():])
         if not says_who(others, {made[1]} if made else set()):
             yield shift + call.start(1)
+
+
+LARAVEL_GUARD = re.compile(r"\bnamespace\s+[\w\\]*(?:Admin|Staff|Backoffice)|\bclass\s+\w*(?:Admin|Staff|Backoffice)|\bextends\s+\w*(?:Admin|Staff|Backoffice)|\bauthorizeResource\b", re.I)
+LARAVEL_MIDDLEWARE = re.compile(r"(?:\bmiddleware\s*\(|\bnew\s+Middleware\s*\(|#\[(?:Middleware|Authorize|Can)\b)[^;]{0,200}?(?:admin|role|can:|perm|staff|owner|scope|Authorize)|->can\s*\(", re.I)
+LARAVEL_LOOKUP = re.compile(r"(?<![\w$>])\\?([A-Z]\w*)::(?:(?:with|query|withTrashed|withCount)\((?:[^()]|\([^()]*\)){0,200}\)\s*->\s*){0,3}"
+                            r"(?:(?:find|findOrFail|destroy)\(\s*([^,()\n]{1,80}(?:\([^()\n]{0,60}\))?)\s*\)|where\(\s*[\"'](?:id|number|uuid)[\"']\s*,\s*([^,()\n]{1,80}(?:\([^()\n]{0,60}\))?)\s*\)\s*->\s*(?:first|firstOrFail|get|delete|update|sole)\()")
+
+
+def find_unowned_laravel(before, whole, inputs, body, from_url):
+    """라라벨 컨트롤러의 함수 하나에서 찾아 그 위치를 돌려준다. 주소의 번호로 모델을 바로 받는 함수는 -1. whole은 글자를 지운 파일 전체."""
+    if any(kind.rsplit("\\", 1)[-1] not in ("Request",) and kind.endswith("Request") for kind, _ in inputs):
+        return  # FormRequest의 authorize()에서 확인할 수 있다
+    if LARAVEL_GUARD.search(whole) or LARAVEL_MIDDLEWARE.search(before):
+        return
+    given = {name for kind, name in inputs if kind.lstrip("?") in ("", "int", "string")}
+    text = re.sub(r"\"[^\"\n]*\"|'[^'\n]*'", " ", body)
+    for kind, name in inputs:
+        model = kind.lstrip("?").rsplit("\\", 1)[-1]
+        if model and MODEL.fullmatch(model) and re.search(rf"\b{name[1:]}\b", body) and not asks_laravel(text, {name[1:], model}):
+            yield -1
+            return
+    for call in LARAVEL_LOOKUP.finditer(body):
+        value = (call[2] or call[3]).strip()
+        if not MODEL.fullmatch(call[1]) or value not in given and not from_url(value):
+            continue
+        made = re.search(r"\$(\w+)\s*=\s*$", body[:call.start()])
+        others = re.sub(r"\"[^\"\n]*\"|'[^'\n]*'", " ", body[:call.start()] + " " + body[call.end():])
+        if not asks_laravel(others, {made[1]} if made else set()):
+            yield call.start(1)
+
+
+def asks_laravel(text, skip) -> bool:
+    return bool(re.search(r"\b(?:Gate|Policy|abort_unless|abort_if)\b", text)) or says_who(re.sub(r"\bnew\s+\w+|\b[A-Z]\w*Resource\b|\b(?:validate|validated)\b", " ", text), skip)
