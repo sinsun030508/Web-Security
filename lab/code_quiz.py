@@ -303,6 +303,37 @@ func back(c *gin.Context) {
 ''', "받은 값이 SQL, 화면, 파일, 주소 가운데 어디에 어떻게 들어가는지 하나씩 따라가 보세요.",
            "24행은 받은 이름을 폴더 뒤에 그대로 붙여 파일을 보냅니다. `..%2Fconfig.yaml`처럼 적으면 폴더 밖의 파일이 나갈 수 있습니다. `filepath.IsLocal`로 확인하거나 `filepath.Base`로 이름만 남깁니다. 17행은 `?`로 값을 따로 넘기고 정렬은 표에서 고릅니다. "
            "18행의 템플릿은 값을 이스케이프하고, 28행은 `/points`로 시작이 정해져 다른 사이트로 가지 않습니다."),
+    Puzzle("알림에서 연 화면", "kotlin", '''package com.example.shop
+
+import android.content.Intent
+import android.os.Bundle
+import android.util.Log
+import androidx.appcompat.app.AppCompatActivity
+
+class NoticeActivity : AppCompatActivity() {
+    override fun onCreate(state: Bundle?) {
+        super.onCreate(state)
+        Log.d("notice", "로그인함: ${session.accessToken != null}")
+        val word = intent.getStringExtra("word").orEmpty()
+        val rows = db.rawQuery("SELECT title FROM notice WHERE title LIKE ?", arrayOf("%$word%"))
+        list.show(rows)
+        openGuide()
+        openEvent()
+    }
+
+    private fun openGuide() {
+        val page = intent.data ?: return
+        if (page.scheme == "https" && page.host == "shop.example") guide.loadUrl(page.toString())
+    }
+
+    private fun openEvent() {
+        val event = intent.getStringExtra("event") ?: return
+        banner.loadUrl(event)
+    }
+}
+''', "이 화면은 다른 앱도 열 수 있습니다. 다른 앱이 정한 값이 어디까지 가는지 보세요.",
+           "26행은 다른 앱이 준 주소를 확인 없이 앱 안에서 엽니다. 주소 칸이 없는 화면이라 가짜 로그인 화면이 떠도 알아보기 어렵습니다. 21행처럼 `https`인지, 우리 사이트의 이름과 똑같은지 본 뒤에 엽니다. "
+           "13행은 `?`로 값을 따로 넘기고, 11행은 토큰이 있는지만 적습니다."),
 ]
 
 

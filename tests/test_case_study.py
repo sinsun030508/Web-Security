@@ -8,6 +8,7 @@ from test_pcap_auto import client, send  # noqa: F401
 from lab.any_tool import tool_for_text
 from lab import case_study10 as tenth
 from lab import case_study11 as eleventh
+from lab import case_study12 as twelfth
 from lab import case_study2 as second
 from lab import case_study3 as third
 from lab import case_study4 as fourth
@@ -189,6 +190,20 @@ def test_eleventh_case_agrees_with_the_tools():
     assert any(f.actor == thief and loot in f.evidence[0] for f in analyze_log(eleventh.ACCESS, "a").findings)
 
 
+def test_twelfth_case_agrees_with_the_tools():
+    scheme, coupon, missing, thief, count, gift, line = [answers[0] for _q, answers, _h, _e in twelfth.QUESTIONS]
+    for text in (twelfth.SHOP, twelfth.OTHER):
+        opened, = [i for i in check_code(text).issues if i.key == "deeplink"]
+        assert scheme in opened.source
+    assert f'package="{coupon}"' in twelfth.OTHER and missing not in twelfth.CODE
+    logged, = check_code(twelfth.CODE).issues
+    assert logged.key == "applog" and str(logged.line) == line
+    rows = [r for r in twelfth.ACCESS.split("\n") if r]
+    asked = {r.split()[0] for r in rows if "/oauth/authorize" in r}
+    taken = [r for r in rows if "/oauth/token" in r and r.split()[0] not in asked]
+    assert {r.split()[0] for r in taken} == {thief} and str(len(taken)) == count == str(sum(gift in r and r.startswith(thief) for r in rows))
+
+
 @pytest.mark.parametrize("number", range(1, len(CASES) + 1))
 def test_each_clue_opens_in_its_tool(client, number):  # noqa: F811
     page = client.get(f"/tools/case/{number}").text
@@ -213,7 +228,7 @@ def test_marking(client):  # noqa: F811
     assert "/tools/case" in client.get("/").text and "/tools/case" in client.get("/tools").text
     page = client.get("/tools/case/2", query_string={f"a{i}": q[1][-1] for i, q in enumerate(second.QUESTIONS)}).text
     assert "7개</strong> 맞혔습니다" in page and "사건의 흐름" in page and "정답:" not in page
-    assert client.get("/tools/case/12").status_code == client.get("/tools/case/0").status_code == 404
+    assert client.get("/tools/case/13").status_code == client.get("/tools/case/0").status_code == 404
 
 
 def test_example_addresses_are_not_called_internal():

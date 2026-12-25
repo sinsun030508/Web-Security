@@ -116,7 +116,7 @@ SECRET_LINE = re.compile(r"""([\w$-]{1,60})["']?\]?\s{0,9}(?::|=>|=)\s{0,9}["'](
 # 'password' => 'required|min:8'처럼 라라벨의 검증 규칙이나 형 변환을 적은 것
 RULE_WORD = re.compile(r"(?:required\w*|nullable|sometimes|filled|present|bail|confirmed|string|current_password|hashed|encrypted|min|max|same|different|exclude\w*)(?:[|:,]|$)")
 # 비밀 값이 아니라 그 값을 담는 곳의 이름을 적은 상수: ENV_API_KEY = "SHOP_API_KEY"
-NAME_OF = re.compile(r"(?:ENV|KEY|ACTION|HEADER|PARAM|FIELD|PROP|PROPERTY|CLAIM|COLUMN)_")
+NAME_OF = re.compile(r"(?:ENV|KEY|ACTION|HEADER|PARAM|FIELD|PROP|PROPERTY|CLAIM|COLUMN|EXTRA|ARG|PREF|METHOD|GET|REQUEST|BUNDLE)_")
 FIXED_START = re.compile(r"""^\s*["'`](?:/[^/\\"'`$]|https?://[^/"'`$]+/|Location:\s*(?:/[^/\\"'$]|https?://[^/"'$]+/))""", re.I)
 
 

@@ -22,20 +22,20 @@ from pathlib import Path, PurePosixPath
 
 from flask import Response, render_template, request
 
-from lab import code_app, code_conf, code_csharp, code_deploy, code_deps, code_front, code_go, code_laravel, code_other, code_python, code_ruby, code_spring, code_template
+from lab import code_app, code_conf, code_csharp, code_deploy, code_deps, code_front, code_go, code_kotlin, code_laravel, code_other, code_python, code_ruby, code_spring, code_template
 from lab.code_base import KNOWN_KEY, Problem
 from lab.deep import TOPICS
 from lab.page_analyze import marked_source
 from lab.pcap_base import SEVERITY_ORDER, clean
 
-LANGS = {"python": "파이썬", "js": "자바스크립트(Node, React, Vue)", "php": "PHP(라라벨)", "java": "자바(스프링)", "go": "Go", "cs": "C#", "ruby": "루비(Rails)", "html": "HTML 템플릿", "conf": "서버 설정(nginx, Apache)",
+LANGS = {"python": "파이썬", "js": "자바스크립트(Node, React, Vue)", "php": "PHP(라라벨)", "java": "자바(스프링, 안드로이드)", "kotlin": "코틀린(안드로이드, 스프링, Ktor)", "go": "Go", "cs": "C#", "ruby": "루비(Rails)", "html": "HTML 템플릿", "conf": "서버 설정(nginx, Apache)",
          "deploy": "배포 파일(Docker, GitHub Actions, 쿠버네티스, Terraform, AWS 정책)",
          "deps": "라이브러리 목록(requirements.txt, package.json, Gemfile 등)", "app": "모바일 앱 설정(안드로이드, iOS)"}
 SUFFIXES = {"AndroidManifest.xml": "app", "network_security_config.xml": "app", ".plist": "app", ".py": "python", ".js": "js", ".mjs": "js", ".cjs": "js", ".ts": "js", ".jsx": "js", ".tsx": "js", ".vue": "js", ".svelte": "js", ".mts": "js", ".cts": "js",
-            ".php": "php", ".java": "java", ".mapper.xml": "java", ".properties": "java", ".application.yml": "java", ".go": "go", ".cs": "cs", ".cshtml": "cs", ".razor": "cs", ".rb": "ruby", ".erb": "ruby", ".rake": "ruby", ".ru": "ruby",
+            ".php": "php", ".java": "java", ".kt": "kotlin", ".kts": "kotlin", ".mapper.xml": "java", ".properties": "java", ".application.yml": "java", ".go": "go", ".cs": "cs", ".cshtml": "cs", ".razor": "cs", ".rb": "ruby", ".erb": "ruby", ".rake": "ruby", ".ru": "ruby",
             ".requirements": "deps", ".npmrc": "deps", "package.json": "deps", "go.mod": "deps", "composer.json": "deps", "Gemfile": "deps", "Gemfile.lock": "deps", "pom.xml": "deps", "settings.xml": "deps", ".gradle": "deps", ".versions.toml": "deps",
             ".html": "html", ".htm": "html", ".jinja": "html", ".jinja2": "html", ".j2": "html", ".conf": "conf", ".htaccess": "conf", ".yml": "deploy", ".yaml": "deploy", ".dockerfile": "deploy", ".tf": "deploy", ".tfvars": "deploy", ".policy.json": "deploy"}
-TEST_FILE = re.compile(r"(?:^|[/\\])(?:tests?|__tests__|spec|testdata|fixtures)[/\\]|(?:^|[/\\])(?:test_[^/\\]*|conftest)\.py$|(?:_test\.(?:go|py)|_spec\.rb|\.(?:test|spec)\.[jt]sx?|Tests?\.(?:java|php|cs))$")
+TEST_FILE = re.compile(r"(?:^|[/\\])(?:tests?|__tests__|spec|testdata|fixtures)[/\\]|(?:^|[/\\])(?:test_[^/\\]*|conftest)\.py$|(?:_test\.(?:go|py)|_spec\.rb|\.(?:test|spec)\.[jt]sx?|Tests?\.(?:java|kt|php|cs))$")
 SKIP_FOLDERS = {"node_modules", "venv", "env", "vendor", "dist", "build", "target", "__pycache__", "site-packages", "bower_components"}
 MAX_CODE, MAX_FILES, MAX_UPLOADS = 400_000, 3000, 50
 MAX_ZIP_FILES, MAX_ZIP_TOTAL = 1000, 10_000_000  # 압축 하나에서 읽는 파일 수와 모두 푼 크기
@@ -198,6 +198,40 @@ reqeusts==2.32.4
 gunicorn
 shop-tools @ git+https://github.com/example/shop-tools@main
 Pillow>=13.0.0,<14   # 안전: 고친 버전부터, 다음 큰 버전 전까지
+''',
+    "kotlin": '''package com.example.shop
+
+import android.content.Intent
+import android.net.http.SslError
+import android.os.Bundle
+import android.util.Log
+import android.webkit.SslErrorHandler
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.appcompat.app.AppCompatActivity
+
+class EventActivity : AppCompatActivity() {
+    override fun onCreate(state: Bundle?) {
+        super.onCreate(state)
+        val page = intent.getStringExtra("page") ?: "https://shop.example/event"
+        webView.settings.javaScriptEnabled = true
+        webView.addJavascriptInterface(ShopBridge(this), "Shop")
+        webView.webViewClient = object : WebViewClient() {
+            override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
+                handler.proceed()
+            }
+        }
+        webView.loadUrl(page)
+    }
+
+    fun saveLogin(accessToken: String) {
+        Log.d("login", "accessToken=$accessToken")
+        prefs.edit().putString("access_token", accessToken).apply()
+    }
+
+    fun findOrders(word: String) =
+        db.rawQuery("SELECT * FROM orders WHERE title = '$word'", null)
+}
 ''',
     "java": '''package com.shop;
 
@@ -422,6 +456,8 @@ def guess_lang(text: str) -> str:
         return "ruby"
     if code_laravel.looks_like_blade(text):
         return "php"
+    if code_kotlin.looks_like_kotlin(text):
+        return "kotlin"
     if code_front.looks_like_vue(text):
         return "js"
     if re.match(r"\s*(?:<!|<[a-zA-Z]|\{%|\{#)", text):
@@ -461,6 +497,8 @@ def check_code(text: str, name: str = "붙여 넣은 코드", lang: str = "") ->
             found = code_app.check(text, name)
         elif lang == "deps":
             found = code_deps.check(text)
+        elif lang == "kotlin":
+            found = code_kotlin.check(text)
         elif lang == "go":
             found = code_go.check(text)
         elif lang == "cs":
@@ -484,6 +522,7 @@ def check_code(text: str, name: str = "붙여 넣은 코드", lang: str = "") ->
             found = code_other.check(text, lang)
             if lang == "java":
                 code_spring.add(text, found)
+                code_kotlin.add_android(text, found)
             if lang == "php":
                 code_laravel.add(text, found)
             if lang == "js":
@@ -630,7 +669,7 @@ def register(app):
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="python -m lab.code_check", description="서버 코드 검사")
-    parser.add_argument("path", help="검사할 코드 파일이나 폴더(.py .js .ts .tsx .vue .php .java .go .rb .erb .html .conf .yml, Dockerfile)")
+    parser.add_argument("path", help="검사할 코드 파일이나 폴더(.py .js .ts .tsx .vue .php .java .kt .go .rb .erb .html .conf .yml, Dockerfile)")
     parser.add_argument("--out", help="보고서를 저장할 텍스트 파일")
     args = parser.parse_args(argv)
     root = Path(args.path)
@@ -650,7 +689,7 @@ def main(argv=None) -> int:
             continue
         results.append(check_code(text, str(path if root.is_file() else path.relative_to(root))))
     if not results:
-        print("검사할 코드 파일이 없습니다(.py .js .ts .tsx .vue .php .java .go .rb .erb .html .conf .yml, Dockerfile).", file=sys.stderr)
+        print("검사할 코드 파일이 없습니다(.py .js .ts .tsx .vue .php .java .kt .go .rb .erb .html .conf .yml, Dockerfile).", file=sys.stderr)
         return 1
     if args.out:
         Path(args.out).write_text(as_text(results), encoding="utf-8")

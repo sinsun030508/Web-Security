@@ -860,6 +860,60 @@ async def photo(file: UploadFile):
   </application>
 </manifest>
 '''),
+    Task("앱 서버의 사진과 회원", "kotlin", "휴대전화 앱이 부르는 Ktor 서버입니다. 고칠 곳이 세 군데입니다.", '''import io.ktor.http.*
+import io.ktor.server.application.*
+import io.ktor.server.response.*
+import io.ktor.server.routing.*
+import java.io.File
+
+val photos = File("photos")
+
+fun Application.shop() {
+    routing {
+        get("/members") {
+            val name = call.request.queryParameters["name"].orEmpty()
+            val rows = db.query("SELECT id, name FROM members WHERE name = '$name'")
+            call.respond(rows)
+        }
+        get("/photo") {
+            val name = call.request.queryParameters["name"].orEmpty()
+            call.respondFile(File(photos, name))
+        }
+        get("/hello") {
+            val name = call.request.queryParameters["name"].orEmpty()
+            call.respondText("<h1>${name}님, 어서 오세요</h1>", ContentType.Text.Html)
+        }
+    }
+}
+''', ((r"get\(\"/members\"\)[\s\S]*query\(", "회원을 찾는 기능이 없습니다."), (r"get\(\"/photo\"\)[\s\S]*respondFile\(", "사진을 보내는 기능이 없습니다."), (r"get\(\"/hello\"\)[\s\S]*어서 오세요", "인사하는 기능이 없습니다.")),
+         "SQL은 `?` 자리에 값을 따로 넘기고, 사진은 `File(name).name`으로 이름만 남깁니다. 화면에 넣는 이름은 `escapeHTML()`로 바꿉니다.", '''import io.ktor.http.*
+import io.ktor.server.application.*
+import io.ktor.server.response.*
+import io.ktor.server.routing.*
+import io.ktor.server.util.*
+import io.ktor.util.*
+import java.io.File
+
+val photos = File("photos")
+
+fun Application.shop() {
+    routing {
+        get("/members") {
+            val name = call.request.queryParameters["name"].orEmpty()
+            val rows = db.query("SELECT id, name FROM members WHERE name = ?", name)
+            call.respond(rows)
+        }
+        get("/photo") {
+            val name = File(call.request.queryParameters["name"].orEmpty()).name
+            call.respondFile(File(photos, name))
+        }
+        get("/hello") {
+            val name = call.request.queryParameters["name"].orEmpty()
+            call.respondText("<h1>${name.escapeHTML()}님, 어서 오세요</h1>", ContentType.Text.Html)
+        }
+    }
+}
+'''),
 ]
 
 
@@ -872,7 +926,7 @@ def without_comments(code, lang):
         return ast.unparse(ast.parse(textwrap.dedent(code)))
     if lang in ("deps", "app"):
         return blank(code, "<!--", "-->")
-    return PIECES.get(lang, HASH_NOTE).sub(lambda m: m.group() if m.group()[0] in "\"'`" else " ", code)
+    return PIECES.get("java" if lang == "kotlin" else lang, HASH_NOTE).sub(lambda m: m.group() if m.group()[0] in "\"'`" else " ", code)
 
 
 def grade(task, code):
