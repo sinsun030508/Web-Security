@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}주소 살펴보기{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>주소 살펴보기</h1>
+<p class="lead">링크를 누르기 전에 진짜로 가는 곳과 속이는 모양을 보여 줍니다. 주소를 열거나 조회하지 않습니다.</p>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error }}</p></div>{% endif %}
+<form method="post">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>주소 또는 받은 문자 <textarea name="text" rows="5" spellcheck="false" autocomplete="off" placeholder="https://example.com/login">{{ given }}</textarea></label>
+  <p class="auto-form"><button>살펴보기</button>{% for key, (label, _) in samples.items() %} <button class="ghost" name="sample" value="{{ key }}">{{ label }}</button>{% endfor %}</p>
+</form>
+<p class="card-note">글 속의 주소를 한 번에 10개까지 찾아 봅니다. 붙여 넣은 글은 저장하지 않고, 비밀 값은 가려서 보여 줍니다.</p>
+{% for a in looked %}
+<section>
+  <h2>{{ a.parts[0][1] if a.host else a.scheme ~ ':' }}</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="{{ loop.index }}번째 주소를 나눈 표"><table>
+    <tr><th>부분</th><th>값</th><th>뜻</th></tr>
+    {% for name, value, why in a.parts %}<tr><th>{{ name }}</th><td class="pkt-info"><code>{{ value }}</code></td><td>{{ why|note }}</td></tr>{% endfor %}
+  </table></div>
+  <h3>조심할 곳 {{ a.issues|length }}가지</h3>
+  {% for i in a.issues %}
+  <article class="finding">
+    <h4><span class="sev sev-{{ i.severity }}">{{ i.severity }}</span> {{ i.title }}</h4>
+    <code class="sqlbox">{{ i.evidence }}</code>
+    <p>{{ i.why|note }}</p>
+    <p><strong>막는 법</strong> {{ i.fix|note }}</p>
+    {% if i.deep %}<p><a class="back" href="{{ url_for('deep_topic', key=i.deep) }}">{{ topics[i.deep][0] }} 읽기</a></p>{% endif %}
+  </article>
+  {% else %}<p>속이는 모양은 찾지 못했습니다. 안전한 사이트라는 보증은 아니니, 모르는 사람이 보낸 주소는 조심하세요.</p>{% endfor %}
+</section>
+{% endfor %}
+{% if more %}<p>주소가 {{ more }}개 더 있지만 앞의 10개만 살펴봤습니다.</p>{% endif %}
+<section>
+  <h2>내 사이트에서 주소를 받을 때</h2>
+  <div class="compare">
+    <div class="panel bad"><h3><span class="tag">취약</span></h3><pre>if url.startswith("https://shop.example"):  # shop.example.evil.example도 통과한다
+    return redirect(url)</pre></div>
+    <div class="panel good"><h3><span class="tag">안전</span></h3><pre>{{ code }}</pre></div>
+  </div>
+</section>
+</div>
+{% endblock %}

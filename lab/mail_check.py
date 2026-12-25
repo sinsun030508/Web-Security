@@ -29,15 +29,17 @@ MACRO = re.compile(r"\.(docm|xlsm|pptm|dotm|xlsb|xll)$", re.I)
 HURRY = re.compile(r"(24|48|72)\s*시간|즉시|긴급|정지(됩|될|되)|차단(됩|될|되)|만료|미납|압수|출석|urgent|immediately|suspend|verify your|expire", re.I)
 # 자주 사칭되는 곳: (부르는 이름, 진짜 주소)
 BRANDS = [
-    (r"네이버|naver", ("naver.com", "navercorp.com")), (r"카카오|kakao", ("kakao.com", "kakaocorp.com", "kakaobank.com", "kakaopay.com")),
+    (r"네이버|naver", ("naver.com", "navercorp.com", "naver.me", "naver.net")), (r"카카오|kakao", ("kakao.com", "kakaocorp.com", "kakaobank.com", "kakaopay.com")),
     (r"구글|google|gmail", ("google.com", "youtube.com")), (r"애플|apple|icloud", ("apple.com", "icloud.com")),
     (r"마이크로소프트|microsoft|office ?365|outlook", ("microsoft.com", "microsoftonline.com", "outlook.com", "live.com", "office.com")),
     (r"쿠팡|coupang", ("coupang.com",)), (r"토스|toss", ("toss.im", "tossbank.com")),
     (r"국세청|홈택스|hometax", ("hometax.go.kr", "nts.go.kr")), (r"정부24", ("gov.kr",)), (r"경찰청", ("police.go.kr",)),
-    (r"페이팔|paypal", ("paypal.com",)), (r"아마존|amazon", ("amazon.com", "amazonaws.com")),
+    (r"페이팔|paypal", ("paypal.com", "paypal.me")), (r"아마존|amazon", ("amazon.com", "amazonaws.com")),
     (r"넷플릭스|netflix", ("netflix.com",)), (r"우체국", ("epost.go.kr", "epost.kr", "koreapost.go.kr")),
 ]
 BRANDS = [(re.compile(name, re.I), real) for name, real in BRANDS]
+COUNTRY = re.compile(r"(?:\A|\.)(google|amazon)\.(?:co\.|com\.)?[a-z]{2}\Z", re.I)  # google.co.kr, amazon.de처럼 회사가 가진 나라별 주소
+OWN_NAME = re.compile(r"\.google\Z|\A[a-z]+\.github\.io\Z", re.I)  # 구글만 쓰는 끝 이름과, 계정 이름이 곧 주소인 GitHub 페이지
 SAME_LOOK = str.maketrans("0135@", "olesa")
 
 
@@ -110,18 +112,20 @@ def safe_link(url) -> str:
 
 
 def is_real(host, real) -> bool:
+    if COUNTRY.search(host) and any(r.split(".")[0] == COUNTRY.search(host)[1].lower() for r in real):
+        return True
     return any(host == r or host.endswith("." + r) for r in real)
 
 
 def fake_brand(host) -> str:
     """naver-login.com이나 paypa1.com처럼 유명한 곳을 흉내 낸 주소면 진짜 주소."""
-    if not host or any(is_real(host, real) for _n, real in BRANDS):
+    if OWN_NAME.search(host) or not host or any(is_real(host, real) for _n, real in BRANDS):
         return ""
     plain = host.lower().translate(SAME_LOOK).replace("rn", "m").replace("vv", "w")
     for _name, real in BRANDS:
         for name in real:
             word = name.split(".")[0]
-            if len(word) >= 5 and re.search(rf"(^|[.-]){word}([.-]|$)", plain):
+            if len(word) >= 5 and word != "office" and re.search(rf"(^|[.-]){word}([.-]|$)", plain):
                 return name
     return ""
 
