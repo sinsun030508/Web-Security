@@ -7,7 +7,7 @@
   <p class="kicker">웹 보안 실습</p>
   <h1>공격하고, 막아 보기</h1>
   <p>취약한 버전에서 공격을 성공시킨 뒤, 안전한 버전에서는 왜 막히는지 코드로 확인해 보세요.
-     처음이라면 <strong>초급</strong>부터 하나씩 해 보시길 권합니다.</p>
+     처음이라면 <a href="{{ url_for('learn_path') }}">학습 순서</a>를 따라가 보세요.</p>
   <div class="deep-chips">
     <span class="chip">도전 과제 {{ total }}개</span>
     <span class="chip owasp">{{ missions.solved|length }}개 해결</span>
@@ -122,7 +122,7 @@
   <div class="card-grid">
     <div class="card">
       <h3>기초 다지기</h3>
-      <p><a href="{{ url_for('http_basics') }}">HTTP 기초</a> · <a href="{{ url_for('glossary') }}">용어 사전</a> · <a href="{{ url_for('owasp') }}">OWASP Top 10</a></p>
+      <p><a href="{{ url_for('learn_path') }}">학습 순서</a> · <a href="{{ url_for('http_basics') }}">HTTP 기초</a> · <a href="{{ url_for('glossary') }}">용어 사전</a> · <a href="{{ url_for('owasp') }}">OWASP Top 10</a></p>
     </div>
     <div class="card">
       <h3>치트시트와 퀴즈</h3>

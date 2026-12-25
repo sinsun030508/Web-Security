@@ -83,7 +83,7 @@ td a { white-space: nowrap; }
              background: linear-gradient(135deg, #1e293b 0%, #334155 100%); }
 .deep-hero .kicker { font-size: .8rem; letter-spacing: .08em; text-transform: uppercase; opacity: .8; margin: 0; }
 .deep-hero h1 { margin: .3rem 0 .5rem; font-size: 1.9rem; line-height: 1.2; }
-.deep-hero p { margin: 0; opacity: .92; }
+.deep-hero p { margin: 0; opacity: .92; } .deep-hero p a { color: #fff; }
 .deep-chips { margin-top: .9rem; display: flex; gap: .5rem; flex-wrap: wrap; }
 .chip { display: inline-block; padding: .2rem .6rem; border-radius: 999px; font-size: .78rem; font-weight: 600;
         background: rgba(255,255,255,.15); color: #fff; }

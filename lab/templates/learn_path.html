@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}학습 순서{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('index') }}">← 처음으로</a></p>
+
+<div class="deep-hero">
+  <p class="kicker">학습 자료</p>
+  <h1>학습 순서</h1>
+  <p>실습 {{ total }}개를 주제별로 묶었습니다. 위에서부터 차례로 하면 앞에서 배운 것이 뒤에 쓰입니다.</p>
+  <div class="deep-chips"><span class="chip">{{ total }}개 중 {{ done }}개 해결</span></div>
+</div>
+
+{% if after %}<p><a class="lab-cta" href="/vulnerable/{{ after.key }}">{{ '이어서 하기' if done else '시작하기' }}: {{ after.title }}</a></p>
+{% else %}<div class="callout"><p>모든 실습을 해결했습니다. 마지막 단계의 도구로 내 코드와 서버를 점검해 보세요.</p></div>{% endif %}
+
+{% for title, why, labs, more, solved in steps %}
+<section>
+  <h2>{{ loop.index }}. {{ title }}{% if labs %} <span class="level">{{ solved }}/{{ labs|length }}</span>{% endif %}</h2>
+  <p class="lead">{{ why }}</p>
+  {% if labs %}<ul class="plain-list">
+    {% for lab in labs %}<li><a href="/vulnerable/{{ lab.key }}">{{ lab.title }}</a> <span class="level">{{ lab.level }}</span>{% if lab.key in missions.solved %} <span class="badge safe">해결</span>{% endif %}</li>{% endfor %}
+  </ul>{% endif %}
+  {% if more %}<p>{% if labs %}이어서 {% endif %}{% for name, link in more %}<a class="chip-link" href="{{ link }}">{{ name }}</a> {% endfor %}</p>{% endif %}
+</section>
+{% endfor %}
+</div>
+{% endblock %}

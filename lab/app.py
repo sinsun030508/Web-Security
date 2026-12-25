@@ -28,6 +28,7 @@ from lab import (
 )
 from lab.auto_page import register as register_auto_page
 from lab.code_check import register as register_code_check
+from lab.code_practice import register as register_code_practice
 from lab.code_quiz import register as register_code_quiz
 from lab.db import create_db
 from lab.filter_helper import register as register_filter_helper
@@ -38,6 +39,7 @@ from lab.file_tool import register as register_file_tool
 from lab.trick_quiz import register as register_trick_quiz
 from lab.url_tool import register as register_url_tool
 from lab.harden import register as register_harden
+from lab.learn_path import register as register_learn_path
 from lab.log_check import register as register_log_check
 from lab.missions import Missions
 from lab.token_tool import register as register_token_tool
@@ -358,6 +360,8 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
     register_trick_quiz(app)
     register_code_check(app)
     register_code_quiz(app)
+    register_code_practice(app)
+    register_learn_path(app, missions)
     register_log_check(app)
     register_harden(app)
 

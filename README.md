@@ -99,6 +99,9 @@ macOS와 Linux에서는 `py` 대신 `python3`, `.venv\Scripts\python` 대신 `.v
   .venv\Scripts\python -m lab.code_check C:\내프로젝트 --out 보고서.txt
   ```
 
+- **직접 고쳐 보기(/code/practice/1):** 취약한 코드 10개를 고쳐서 내면 서버 코드 검사로 채점합니다. 낸 코드는 실행하지 않습니다.
+- **Git 기록 검사:** 지금은 지웠어도 예전 커밋에 남아 있는 비밀번호와 키를 찾습니다. 저장소를 읽기만 하고 값은 가려서 보여 줍니다. `.venv\Scripts\python -m lab.code_history C:\내프로젝트`
+- **학습 순서(/path):** 모든 실습을 주제별 단계로 묶고, 어디까지 했는지와 다음에 할 실습을 보여 줍니다.
 - **접속 기록 분석(/logs/file):** nginx, Apache, IIS, 파이썬 개발 서버의 접속 기록(`.gz` 포함)에서 공격 문자열, 비밀번호 대입, 숨은 페이지 찾기, 새어 나간 `.env`·백업 파일, 올린 폴더에서 실행된 스크립트를 찾고, 공격한 주소를 막는 설정을 보여 줍니다. 명령으로는 `.venv\Scripts\python -m lab.log_check access.log`입니다.
 - **보안 설정 만들기(/harden):** nginx, Apache, Caddy, Flask, Django, Express 가운데 쓰는 서버를 고르면 보안 헤더, 쿠키, 접속 제한 설정을 만들어 줍니다. 보여 주기만 하고 적용하지 않습니다.
 - **공격 심화(/deep):** 한 공격을 원리부터 방어까지 자세히 설명하는 디자인된 페이지입니다. 동작 원리, 공격 유형, 단계별 예시, 실제 피해, 막는 법(취약/안전 코드 비교)을 담고 관련 실습으로 연결합니다. 현재 SQL 인젝션·XSS 두 편이 있으며 계속 추가됩니다.
