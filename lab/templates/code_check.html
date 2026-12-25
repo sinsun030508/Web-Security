@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}파이썬 코드 살펴보기{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>파이썬 코드 살펴보기</h1>
+<p class="lead">Flask 같은 웹 코드를 넣으면 위험한 줄과 까닭, 고친 코드를 보여 줍니다. 코드를 실행하지 않고 읽기만 합니다.</p>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error }}</p></div>{% endif %}
+{% if report %}
+<section>
+  <h2>{% if report.issues %}고칠 곳 {{ report.issues|length }}군데{% else %}눈에 띄는 문제 없음{% endif %}</h2>
+  {% for i in report.issues %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ i.severity }}">{{ i.severity }}</span> {{ i.title }} <small>{{ i.line }}번째 줄</small></h3>
+    <p>{{ i.why|note }}{% if i.flow %} {{ i.flow }}{% endif %}</p>
+    <div class="compare">
+      <div class="panel bad"><h4><span class="tag">문제</span></h4><pre>{{ i.code }}</pre></div>
+      <div class="panel good"><h4><span class="tag">고친 코드</span></h4><pre>{{ i.good }}</pre></div>
+    </div>
+    {% if i.deep in topics %}<p><a href="{{ url_for('deep_topic', key=i.deep) }}">{{ topics[i.deep][0] }} →</a></p>{% endif %}
+  </article>
+  {% else %}
+  <p>{{ report.lines }}줄에서 정해 둔 위험한 모양을 찾지 못했습니다.</p>
+  {% endfor %}
+  <div class="callout"><p>다른 함수나 파일을 거친 값, HTML 템플릿 속 문제, 로그인과 주인 확인이 빠진 곳은 찾지 못합니다. 고친 코드는 예시이니 이름과 폴더를 내 코드에 맞게 바꾸세요.</p></div>
+</section>
+{% if report.source %}
+<section>
+  <h2>코드에서 보기</h2>
+  <div class="source" tabindex="0" role="region" aria-label="문제 줄을 표시한 코드"><table>
+    {% for no, text, marks in report.source %}
+    {% if not no %}<tr class="gap"><td></td><td>⋯</td></tr>
+    {% else %}<tr{% if marks %} class="mark"{% endif %}><td>{{ no }}</td><td><code>{{ text }}</code>{% for i in marks %}<br><span class="sev sev-{{ i.severity }}">{{ i.severity }}</span> <strong>{{ i.title }}</strong>{% endfor %}</td></tr>{% endif %}
+    {% endfor %}
+  </table></div>
+</section>
+{% endif %}
+{% endif %}
+<section>
+  <h2>{{ '다른 코드 살펴보기' if report else '코드 넣기' }}</h2>
+  <form method="post" enctype="multipart/form-data">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label>코드 붙여 넣기 <textarea name="code" rows="12" spellcheck="false" autocomplete="off"></textarea></label>
+    <label>또는 파이썬 파일(.py) <input type="file" name="file" accept=".py,text/x-python"></label>
+    <p class="auto-form"><button>살펴보기</button> <button name="sample" value="1">취약한 예시로 해 보기</button></p>
+  </form>
+  <p class="card-note">넣은 코드는 이 컴퓨터 안에서만 읽고 저장하지 않습니다. 코드에 적힌 비밀번호와 키는 가려서 보여 줍니다.</p>
+</section>
+</div>
+{% endblock %}
