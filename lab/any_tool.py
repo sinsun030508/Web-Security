@@ -16,6 +16,7 @@ from lab.password_tool import check_hash
 from lab.pcap_files import sniff
 from lab.tools import transform
 from lab.login_log import is_login_log
+from lab.port_tool import is_port_list
 from lab.url_tool import find_addresses
 
 # (화면 이름, 제목, 설명)
@@ -33,6 +34,7 @@ TOOLS = [
     ("code_checker", "서버 코드와 설정", "코드, 서버 설정, 라이브러리 목록에서 위험한 줄을 찾습니다."),
     ("page_analyzer", "웹 페이지 소스", "HTML에 드러난 비밀 값과 위험한 스크립트를 찾습니다."),
     ("log_checker", "접속 기록", "서버 기록에서 공격한 주소를 찾습니다."),
+    ("port_tool", "열린 포트", "ss, netstat, docker ps의 결과에서 바깥에 열린 위험한 포트를 찾습니다."),
     ("login_log", "서버 로그인 기록", "SSH 기록에서 비밀번호를 맞히고 들어온 사람과 그 뒤에 한 일을 찾습니다."),
     ("together", "여러 기록 함께", "접속 기록, 로그인 기록, 패킷을 합쳐 같은 주소가 한 일을 시간표로 봅니다."),
     ("packets_auto", "패킷 캡처", "Wireshark 캡처나 브라우저 기록(HAR)을 분석합니다."),
@@ -67,6 +69,8 @@ def tool_for_text(text: str) -> str:
         return "login_log"
     if is_log(text):
         return "log_checker"
+    if is_port_list(text):
+        return "port_tool"
     if DNS_RECORD.search(text[:20_000]):
         return "dns_tool"
     if RESPONSE.search(text[:20_000]):

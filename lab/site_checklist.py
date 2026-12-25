@@ -23,7 +23,7 @@ class Check:
 TOOL_NAMES = {
     "header_tool": "응답 헤더 살펴보기", "cert_tool": "인증서 살펴보기", "page_analyzer": "페이지 분석", "code_checker": "서버 코드 검사",
     "log_checker": "접속 기록 살펴보기", "token_tool": "쿠키와 JWT 살펴보기", "password_tool": "비밀번호와 해시 살펴보기",
-    "url_tool": "주소 살펴보기", "file_tool": "파일 살펴보기", "dns_tool": "메일 도메인 설정 살펴보기", "regex_tool": "정규식 살펴보기",
+    "url_tool": "주소 살펴보기", "file_tool": "파일 살펴보기", "dns_tool": "메일 도메인 설정 살펴보기", "regex_tool": "정규식 살펴보기", "port_tool": "열린 포트 살펴보기",
 }
 # (키, 이름, 확인할 것들). 첫 줄은 어떤 사이트든 확인하는 것이라 고르지 않아도 나온다.
 FEATURES = [
@@ -33,6 +33,7 @@ FEATURES = [
         Check("headers", False, "응답에 보안 헤더가 있나요?", "개발자 도구의 네트워크 탭에서 응답 헤더를 복사해 봅니다. CSP, `nosniff`, 다른 사이트의 iframe 막기를 봅니다.", ("clickjack",), "header_tool"),
         Check("update", True, "라이브러리에 알려진 취약점이 없나요?", "`pip-audit`이나 `npm audit`를 돌립니다. 버전을 적은 파일을 코드 검사에 넣어도 됩니다.", (), "code_checker"),
         Check("secret", True, "비밀번호와 키가 코드나 저장소 기록에 없나요?", "코드를 검사합니다. 한 번이라도 올린 값은 지우는 것으로 끝나지 않으니 새로 발급받습니다.", (), "code_checker"),
+        Check("ports", True, "데이터베이스와 관리 화면이 바깥에 열려 있지 않나요?", "서버에서 `sudo ss -tulpn`과 `docker ps`를 실행해 결과를 붙여 넣습니다.", (), "port_tool"),
         Check("error", False, "오류 화면에 코드나 파일 경로가 나오지 않나요?", "없는 주소를 열고, 숫자 자리에 글자를 넣어 봅니다. 디버그 모드도 끕니다.", ("errors",)),
         Check("hidden", True, "백업, `.git`, `.env`가 웹에서 열리지 않나요?", "`/.git/HEAD`, `/.env`, `/backup.zip`을 열어 404나 403이 나오는지 봅니다."),
         Check("log", False, "공격이 있었는지 나중에 알 수 있나요?", "접속 기록이 남는지, 며칠 동안 보관하는지 보고 살펴보기에 한 번 넣어 봅니다. 비밀번호와 토큰은 남기지 않아야 합니다.", ("logforge",), "log_checker"),
