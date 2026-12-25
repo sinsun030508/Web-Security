@@ -605,7 +605,7 @@ def register(app):
         url, page, error, note = request.args.get("url", "").strip(), None, None, ""
         if request.method == "POST":
             url = ""
-            source = request.form.get("html", "")
+            source = request.form.get("html") or request.form.get("text", "")
             if re.search(r"<[a-zA-Z!]", source):
                 page = analyze_page(source, headers=parse_headers(request.form.get("headers", "")) or None)
             elif re.search(r"[;{}()=]", source):

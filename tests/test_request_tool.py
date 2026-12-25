@@ -104,7 +104,7 @@ def test_page(client):  # noqa: F811
     page = send(client, "/tools/request", text="curl http://a.test -b 'session=HIDEMEPLEASE'").text
     assert "HIDEMEPLEASE" not in page and "로그인 쿠키가 암호화 없이 전송됨" in page
     assert "첫 줄이" in send(client, "/tools/request", text="hello").text and "붙여 넣어 주세요" in send(client, "/tools/request").text
-    assert "/tools/request" in client.get("/tools").text and "/tools/request" in client.get("/").text
+    assert "/tools/request" in client.get("/tools").text and "/tools/request" in client.get("/tools/any").text
 
 
 def test_api_key_header_is_hidden_in_a_capture_too():

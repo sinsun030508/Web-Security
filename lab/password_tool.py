@@ -205,7 +205,7 @@ def register(app):
     def password_tool():
         strength = found = error = None
         if request.method == "POST":
-            password, text = request.form.get("password", ""), request.form.get("hash", "").strip()
+            password, text = request.form.get("password", ""), (request.form.get("hash") or request.form.get("text", "")).strip()
             if password:
                 if len(password) > MAX_PASSWORD:
                     error = f"{MAX_PASSWORD}글자까지 볼 수 있습니다."

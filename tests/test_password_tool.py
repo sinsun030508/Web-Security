@@ -90,7 +90,7 @@ def test_page_errors_and_links(client):
     assert "아는 해시 모양이 아닙니다" in post(client, hash="hello").get_data(as_text=True)
     assert client.post("/tools/password", data={"password": "a"}).status_code in (400, 403)
     assert "/tools/password" in client.get("/tools").get_data(as_text=True)
-    assert "/tools/password" in client.get("/").get_data(as_text=True)
+    assert "/tools/password" in client.get("/tools/any").get_data(as_text=True)
 
 
 def test_hashes_made_by_werkzeug_are_known():

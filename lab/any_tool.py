@@ -1,0 +1,126 @@
+"""무엇이든 살펴보기: 붙여 넣은 글이나 파일의 종류를 알아보고 맞는 도구로 넘긴다.
+
+분석은 하지 않는다. 브라우저가 같은 내용을 그 도구에 다시 보내게 해서(307), 내용이 주소나 서버에 남지 않는다.
+"""
+
+import io
+import re
+import zipfile
+
+from flask import redirect, render_template, request, url_for
+
+from lab.access_log import LINE, PYTHON_LINE
+from lab.cert_tool import BLOCK
+from lab.code_check import SUFFIXES, guess_lang, is_code, suffix
+from lab.password_tool import check_hash
+from lab.pcap_files import sniff
+from lab.tools import transform
+from lab.url_tool import find_addresses
+
+# (화면 이름, 제목, 설명)
+TOOLS = [
+    ("url_tool", "주소", "링크를 열지 않고 진짜로 가는 곳을 봅니다. 받은 문자를 통째로 넣어도 됩니다."),
+    ("mail_check", "의심스러운 메일", "보낸 사람을 속였는지, 링크와 첨부 파일이 위험한지 봅니다."),
+    ("file_tool", "파일", "진짜 종류, 사진에 남은 위치 정보, 숨은 스크립트를 찾습니다."),
+    ("token_tool", "쿠키와 JWT", "토큰을 풀어 내용과 약한 점을 보여 줍니다."),
+    ("request_tool", "HTTP 요청", "요청이나 curl 명령에 담긴 비밀 값과 공격을 찾습니다."),
+    ("password_tool", "비밀번호와 해시", "얼마나 버티는지, 해시가 안전한 방식인지 봅니다."),
+    ("cert_tool", "인증서", "HTTPS 인증서의 기간, 이름, 키의 세기를 봅니다."),
+    ("regex_tool", "정규식", "짧은 글로 서버를 멈추게 할 수 있는지 봅니다."),
+    ("code_checker", "서버 코드와 설정", "코드, 서버 설정, 라이브러리 목록에서 위험한 줄을 찾습니다."),
+    ("page_analyzer", "웹 페이지 소스", "HTML에 드러난 비밀 값과 위험한 스크립트를 찾습니다."),
+    ("log_checker", "접속 기록", "서버 기록에서 공격한 주소를 찾습니다."),
+    ("packets_auto", "패킷 캡처", "Wireshark 캡처나 브라우저 기록(HAR)을 분석합니다."),
+]
+CAPTURE = (b"\xd4\xc3\xb2\xa1", b"\xa1\xb2\xc3\xd4", b"\x4d\x3c\xb2\xa1", b"\xa1\xb2\x3c\x4d", b"\x0a\x0d\x0d\x0a")
+MAIL_HEAD = re.compile(r"^(?:from|to|subject|date|received|return-path|message-id|mime-version|dkim-signature|authentication-results|delivered-to|reply-to)[ \t]*:", re.I | re.M)
+REQUEST = re.compile(r"curl(?:\.exe)?\s|[A-Z]{3,10} \S{1,4000} HTTP/\d", re.I)
+TOKEN = re.compile(r"(?:(?:set-)?cookie|authorization)\s*:|bearer\s|eyJ[\w-]{5,}\.[\w-]*\.", re.I)
+COOKIES = re.compile(r"[\w.-]{1,80}=[^\s;=]{1,4000}={0,2}(?:;\s*[\w.-]{1,80}=[^\s;=]{1,4000}={0,2})*;?")
+ADDRESS = re.compile(r"(?:[a-z][a-z0-9+.-]{1,20}|hxxps?)://|www\.|//|/\\|(?:javascript|data|vbscript|intent):|[\w-]{1,63}(?:\.[\w-]{1,63}){0,6}\.(?:com|net|org|kr|jp|cn|io|me|gg|app|dev|xyz|top|shop|site|info|biz|ly|test|example)(?:[/?#:]|\Z)", re.I)
+MARKUP = re.compile(r"<(?:!doctype|html|head|body|form|script|div|a|img|input|iframe|meta|link|svg)\b", re.I)
+TEMPLATE = re.compile(r"\{%|\{\{|<\?php|<\?=|<%")
+CODE = re.compile(r"^\s*(?:import\s+\w|from\s+[\w.]+\s+import\b|def\s+\w+\s*\(|class\s+\w+|function\b|(?:const|let|var)\s+\w|if\s*\(|return\b|@app\.|public\s+\w)|\w\([^)\n]{0,300}\)\s*;?\s*$|[;{}]\s*$", re.M)
+REGEX = re.compile(r"\\[wdsbWDSB]|\(\?[:=!<P]|\[[^\]\s]{1,80}\][+*{?]|\A\^|[)\]][+*]\$?\Z")
+ENCODED = re.compile(r"%[0-9a-f]{2}|&(?:#\d{1,7}|#x[0-9a-f]{1,6}|[a-z]{2,8});", re.I)
+
+
+def is_log(text: str) -> bool:
+    rows = [row for row in text[:20_000].split("\n") if row.strip()][:5]
+    return bool(rows) and sum(bool(LINE.match(row) or PYTHON_LINE.match(row) or row.startswith("#Fields:")) for row in rows) * 2 >= len(rows)
+
+
+def tool_for_text(text: str) -> str:
+    """붙여 넣은 글에 맞는 도구. 모르면 빈 글."""
+    text = text.strip()
+    single = "\n" not in text
+    if BLOCK.search(text[:200_000].encode("utf-8", "replace")) or text.startswith("-----BEGIN "):
+        return "cert_tool"
+    if is_log(text):
+        return "log_checker"
+    if REQUEST.match(text):
+        return "request_tool"
+    if len(MAIL_HEAD.findall(text[:20_000])) >= 3 and MAIL_HEAD.match(text):
+        return "mail_check"
+    if TOKEN.match(text) or single and "://" not in text and COOKIES.fullmatch(text) and not text.endswith("("):
+        return "token_tool"
+    if single and check_hash(text[:2000]):
+        return "password_tool"
+    if all(ADDRESS.match(row.strip()) for row in text.split("\n")[:20] if row.strip()) and text:
+        return "url_tool"
+    if MARKUP.search(text[:5000]) and re.match(r"\s*<", text) and not TEMPLATE.search(text):
+        return "page_analyzer"
+    if single and REGEX.search(text) and not CODE.search(text):
+        return "regex_tool"
+    if CODE.search(text) or TEMPLATE.search(text) or guess_lang(text) != "python":
+        return "code_checker"
+    return "url_tool" if find_addresses(text) and not single or re.search(r"(?:https?|hxxps?)://|www\.", text, re.I) else ""
+
+
+def tool_for_file(name: str, data: bytes) -> str:
+    """올린 파일에 맞는 도구. 어느 것에도 맞지 않으면 파일 살펴보기가 받는다."""
+    end = name.lower().rpartition(".")[2]
+    if data.startswith(CAPTURE) or end == "har" or re.match(rb'\s*\{\s*"log"\s*:\s*\{', data):
+        return "packets_auto"
+    if end in ("crt", "cer", "der", "p7b", "pem", "csr", "key") or BLOCK.search(data[:200_000]):
+        return "cert_tool"
+    if data.startswith(b"PK\x03\x04"):
+        try:
+            with zipfile.ZipFile(io.BytesIO(data)) as box:
+                names = box.namelist()[:3000]
+        except (zipfile.BadZipFile, ValueError, OSError, NotImplementedError):
+            names = []
+        return "code_checker" if any(is_code(n) for n in names) and "[Content_Types].xml" not in names else "file_tool"
+    if suffix(name) in SUFFIXES and b"\0" not in data[:5000]:
+        return "code_checker"
+    if data.startswith(b"\x1f\x8b") and re.search(r"log", name, re.I):
+        return "log_checker"
+    if sniff(data) or b"\0" in data[:5000] or end in ("svg", "pdf"):
+        return "file_tool"
+    head = data[:20_000].decode("utf-8", "replace")
+    if is_log(head):
+        return "log_checker"
+    if end == "eml" or len(MAIL_HEAD.findall(head)) >= 3 and MAIL_HEAD.match(head):
+        return "mail_check"
+    return "file_tool"
+
+
+def register(app):
+    app.add_template_global(TOOLS, "all_tools")
+
+    @app.route("/tools/any", methods=["GET", "POST"])
+    def any_tool():
+        rows, error = [], None
+        if request.method == "POST":
+            sent, text = request.files.get("file"), request.form.get("text", "")
+            if sent and sent.filename:
+                return redirect(url_for(tool_for_file(sent.filename, sent.read())), 307)
+            if not text.strip():
+                error = "살펴볼 글을 붙여 넣거나 파일을 골라 주세요."
+            elif tool := tool_for_text(text):
+                return redirect(url_for(tool), 307)
+            elif ENCODED.search(text) and len(text) <= 5000:
+                rows = [r for r in transform(text.strip()) if "디코딩" in r[0] and not r[1].startswith("(") and r[1] != text.strip()]
+            if not error and not rows:
+                error = "어떤 종류인지 알아보지 못했습니다. 아래에서 맞는 도구를 골라 주세요. 비밀번호라면 비밀번호 도구에만 넣으세요."
+        return render_template("any_tool.html", rows=rows, error=error)

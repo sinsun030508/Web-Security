@@ -93,7 +93,7 @@ def test_page(client):  # noqa: F811
     assert "짧은 글로 멈추게 할 수 있음" in page and "(?:\\s\\w+)*" in page
     assert "읽지 못했습니다" in send(client, "/tools/regex", text="(").text and "넣어 주세요" in send(client, "/tools/regex").text
     assert "느려지는 모양을 찾지 못했습니다" in send(client, "/tools/regex", text="/^a+$/").text
-    assert "/tools/regex" in client.get("/tools").text and "/tools/regex" in client.get("/").text
+    assert "/tools/regex" in client.get("/tools").text and "/tools/regex" in client.get("/tools/any").text
 
 
 def test_our_own_patterns_do_not_explode():
