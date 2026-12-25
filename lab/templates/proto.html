@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}화면 설정 저장{% endblock %}
+{% block content %}
+<h1>화면 설정 저장</h1>
+{% include "mission.html" %}
+<p>보낸 JSON을 서버의 설정 객체에 합칩니다. 그 뒤 설정과 관계없는 새 손님 객체를 하나 만들어 권한을 확인합니다. Node.js 서버의 자바스크립트 객체를 파이썬으로 흉내 냅니다.</p>
+<form method="get">
+  <label>설정(JSON) <input name="settings" value="{{ settings }}" placeholder='{"theme": "dark"}' maxlength="500" autocomplete="off" spellcheck="false"></label>
+  <button>저장</button>
+</form>
+{% if result %}<p class="result">{{ result }}</p>{% endif %}
+{% include "lesson.html" %}
+{% endblock %}

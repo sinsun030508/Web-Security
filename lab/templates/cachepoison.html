@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}쇼핑몰 첫 화면{% endblock %}
+{% block content %}
+<h1>쇼핑몰 첫 화면</h1>
+{% include "mission.html" %}
+<p>공격자가 헤더를 하나 붙여 첫 화면을 요청합니다. 그 응답이 캐시에 저장되고, 잠시 뒤 피해자가 평범하게 첫 화면을 엽니다. 캐시는 흉내입니다.</p>
+<form method="get">
+  <label>X-Forwarded-Host <input name="host" value="{{ host }}" placeholder="shop.example" autocomplete="off" spellcheck="false"></label>
+  <button>요청 보내기</button>
+</form>
+{% if error %}<p class="result">{{ error }}</p>{% endif %}
+{% if page %}<p>피해자가 캐시에서 받은 페이지</p>
+<pre class="victim">{{ page }}</pre>{% endif %}
+{% include "lesson.html" %}
+{% endblock %}

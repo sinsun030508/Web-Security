@@ -64,6 +64,14 @@ macOS와 Linux에서는 `py` 대신 `python3`, `.venv\Scripts\python` 대신 `.v
 | 서브도메인 탈취 | 고급 | 이름 `shop-event` |
 | 파라미터 중복 | 중급 | `to=alice-savings&to=mallory` |
 | Zip Slip | 고급 | 이름 `../app.py` |
+| 계정 존재 확인 | 초급 | 답이 다른 아이디 찾기 |
+| 탭내빙 | 초급 | `window.opener.location = "https://..."` |
+| LDAP 인젝션 | 중급 | 비밀번호에 `*` |
+| 프롬프트 인젝션 | 중급 | 리뷰에 AI에게 하는 지시 넣기 |
+| 2차 SQL 인젝션 | 고급 | `admin' --`로 가입 |
+| 웹 캐시 오염 | 고급 | `X-Forwarded-Host: evil.example` |
+| HTTP 요청 밀수 | 고급 | chunked 본문 끝 뒤에 `GET /admin` |
+| 프로토타입 오염 | 고급 | `{"__proto__": {"isAdmin": true}}` |
 | OAuth 리다이렉트 우회 | 고급 | `https://app.example.evil.example/` |
 | 타이밍 공격 | 고급 | 시간이 긴 숫자를 자리마다 찾기 |
 | IP 위조로 시도 제한 우회 | 중급 | `X-Forwarded-For`에 다른 주소 |

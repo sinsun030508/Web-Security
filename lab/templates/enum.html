@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}비밀번호 찾기{% endblock %}
+{% block content %}
+<h1>비밀번호 찾기</h1>
+{% include "mission.html" %}
+<p>아이디를 적으면 재설정 메일을 보냅니다(흉내). 내 아이디는 <code>alice</code>입니다. 시험해 볼 이름: <code>hana</code>, <code>jiwoo</code>, <code>minsu</code>, <code>taeho</code></p>
+<form method="get">
+  <label>아이디 <input name="name" value="{{ name }}" placeholder="alice" autocomplete="off" spellcheck="false"></label>
+  <button>메일 받기</button>
+</form>
+{% if result %}<p class="result">{{ result }}</p>{% endif %}
+{% include "lesson.html" %}
+{% endblock %}

@@ -16,6 +16,8 @@ from flask import (
 from markupsafe import Markup, escape
 from werkzeug.security import check_password_hash, generate_password_hash
 
+from lab.more_labs15 import register as register_more_labs15
+from lab.more_labs16 import register as register_more_labs16
 from lab import (
     capture, deep, detect, learn, lessons, more_labs, more_labs2, more_labs3,
     more_labs4, more_labs5, more_labs6, more_labs7, more_labs8, more_labs9, more_labs10, more_labs11, more_labs12, more_labs13, quiz, scan_page, tools,
@@ -297,6 +299,8 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
     more_labs7.register(app, query, missions)
     more_labs8.register(app, query, missions)
     more_labs9.register(app, query, missions)
+    register_more_labs15(app, query, missions)
+    register_more_labs16(app, query, missions)
     more_labs10.register(app, query, missions)
     more_labs11.register(app, query, missions)
     more_labs12.register(app, query, missions)

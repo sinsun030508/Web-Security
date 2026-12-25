@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}상품 검색 요청{% endblock %}
+{% block content %}
+<h1>상품 검색 요청</h1>
+{% include "mission.html" %}
+<p>앞쪽 서버는 <code>/admin</code> 요청을 막고, 나머지는 <code>Content-Length</code>만큼 읽어 뒤쪽 서버로 넘깁니다. 뒤쪽 서버는 <code>Transfer-Encoding: chunked</code>를 따릅니다. 본문만 직접 적어 보세요. 서버 두 대는 흉내입니다.</p>
+<form method="get">
+  <label>본문 <textarea name="body" rows="6" maxlength="500" autocomplete="off" spellcheck="false" placeholder="3&#10;abc&#10;0&#10;&#10;">
+{{ body }}</textarea></label>
+  <button>보내기</button>
+</form>
+{% if result %}<p>앞쪽 서버가 넘긴 요청</p>
+<pre>POST /search HTTP/1.1
+Host: shop.example
+Content-Length: {{ length }}
+Transfer-Encoding: chunked
+
+{{ body }}</pre>
+<p class="result">{{ result }}</p>{% endif %}
+{% include "lesson.html" %}
+{% endblock %}

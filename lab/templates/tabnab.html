@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}게시판의 외부 링크{% endblock %}
+{% block content %}
+<h1>게시판의 외부 링크</h1>
+{% include "mission.html" %}
+<p>피해자가 게시판에서 공격자 사이트 링크를 눌러 새 탭으로 열었습니다. 그 사이트에서 실행할 자바스크립트 한 줄을 적어 보세요. 글자만 읽어 결과를 흉내 내고, 실제로 실행하지는 않습니다.</p>
+<pre>&lt;a href="https://evil.example/" target="_blank" rel="{{ rel }}"&gt;이벤트 보기&lt;/a&gt;</pre>
+<form method="get">
+  <label>공격자 사이트의 스크립트 <input name="script" value="{{ script }}" placeholder="document.title = &quot;이벤트&quot;" autocomplete="off" spellcheck="false"></label>
+  <button>새 탭으로 열기</button>
+</form>
+{% if tab %}<p class="result">원래 탭에 떠 있는 주소: <code>{{ tab }}</code>{% if tab != shop %}<br>피해자가 돌아오면 게시판 대신 이 주소가 보입니다.{% endif %}</p>{% endif %}
+{% include "lesson.html" %}
+{% endblock %}

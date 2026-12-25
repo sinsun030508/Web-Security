@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{# lab/deep_more.py의 PAGES 내용으로 그리는 공용 심화 페이지 #}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('deep_index') }}">← 공격 심화 목록</a></p>
+
+<div class="deep-hero">
+  <p class="kicker">공격 심화</p>
+  <h1>{{ title }}</h1>
+  <p>{{ summary }}</p>
+  <div class="deep-chips">
+    <span class="chip sev {{ 'mid' if severity == '중간' else '' }}">심각도 {{ severity }}</span>
+    <span class="chip owasp">OWASP {{ owasp }}</span>
+  </div>
+</div>
+
+<section>
+  <h2>한눈에 보기</h2>
+  <p class="lead">{{ page.lead|note }}</p>
+</section>
+
+<section>
+  <h2>어떻게 동작하나</h2>
+  <p>{{ page.how|note }}</p>
+  <code class="sqlbox">{{ page.example[0] }}<span class="inj">{{ page.example[1] }}</span>{{ page.example[2] }}</code>
+</section>
+
+<section>
+  <h2>공격 유형</h2>
+  <div class="card-grid">
+    {% for name, text in page.types %}<div class="card"><h3>{{ name }}</h3><p>{{ text|note }}</p></div>
+    {% endfor %}
+  </div>
+</section>
+
+<section>
+  <h2>단계별로 따라가기</h2>
+  <ol class="flow">
+    {% for name, text in page.steps %}<li><span class="fl-title">{{ name }}</span><br>{{ text|note }}</li>
+    {% endfor %}
+  </ol>
+</section>
+
+<section>
+  <h2>실제로 생기는 피해</h2>
+  <div class="callout warn">
+    {% for name, text in page.harms %}<p>· <strong>{{ name }}</strong>: {{ text|note }}</p>
+    {% endfor %}
+  </div>
+</section>
+
+<section>
+  <h2>막는 법</h2>
+  <p>{{ page.fix|note }}</p>
+  <div class="compare">
+    <div class="panel bad"><h3><span class="tag">취약</span></h3><pre>{{ page.bad }}</pre></div>
+    <div class="panel good"><h3><span class="tag">안전</span></h3><pre>{{ page.good }}</pre></div>
+  </div>
+  <ul class="checklist">
+    {% for item in page.checks %}<li>{{ item|note }}</li>
+    {% endfor %}
+  </ul>
+</section>
+
+<section>
+  <h2>여기서 바로 넣어 보기</h2>
+  <p>{{ page.demo_note|note }}</p>
+  {% include "_deep_demo.html" %}
+</section>
+
+<section>
+  <h2>직접 해 보기</h2>
+  <a class="lab-cta" href="/vulnerable/{{ key }}">{{ demo.lab_title }}</a>
+  <a class="lab-cta ghost" href="{{ url_for('deep_topic', key=page.next[0]) }}">{{ page.next[1] }} 심화 →</a>
+</section>
+</div>
+{% endblock %}

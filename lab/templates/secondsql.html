@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}가입하고 비밀번호 바꾸기{% endblock %}
+{% block content %}
+<h1>가입하고 비밀번호 바꾸기</h1>
+{% include "mission.html" %}
+<p>적은 이름으로 가입한 뒤, 곧바로 '내 비밀번호 바꾸기'를 누른 결과를 보여 줍니다. 이미 있는 계정은 <code>admin</code>과 <code>minsu</code>입니다. 요청마다 새 연습용 DB를 씁니다.</p>
+<form method="get">
+  <label>가입할 이름 <input name="name" value="{{ name }}" placeholder="hana" maxlength="40" autocomplete="off" spellcheck="false"></label>
+  <button>가입하고 비밀번호 바꾸기</button>
+</form>
+{% if sql %}<p>비밀번호를 바꿀 때 실행한 SQL</p>
+<pre>{{ sql }}</pre>{% endif %}
+{% if error %}<p class="result">{{ error }}</p>
+{% elif name %}<p class="result">비밀번호가 바뀐 계정: {{ changed|join(", ") or "없음" }}</p>{% endif %}
+{% include "lesson.html" %}
+{% endblock %}
