@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}문의하기{% endblock %}
+{% block content %}
+<h1>문의하기</h1>
+{% include "mission.html" %}
+<p>적은 제목으로 <code>help@shop.example</code>에 메일을 보냅니다(흉내). 줄바꿈은 <code>%0d%0a</code>로 적을 수 있습니다.</p>
+<form method="get">
+  <label>제목 <input name="subject" value="{{ subject }}" placeholder="배송 문의" autocomplete="off" spellcheck="false"></label>
+  <button>보내기</button>
+</form>
+{% if subject %}{% if mail %}<pre class="result">{{ mail }}</pre>
+<p class="result">받는 사람: {{ to|join(", ") }}</p>{% else %}<p class="result">줄바꿈이 있어 보내지 않았습니다.</p>{% endif %}{% endif %}
+{% include "lesson.html" %}
+{% endblock %}

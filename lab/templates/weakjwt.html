@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}토큰 비밀키{% endblock %}
+{% block content %}
+<h1>토큰 비밀키</h1>
+{% include "mission.html" %}
+<p>내 토큰(role은 user)입니다. 흔히 쓰이는 키: {% for w in words %}<code>{{ w }}</code> {% endfor %}<br><code class="sqlbox">{{ mine }}</code></p>
+<form method="get">
+  <label>비밀키 <input name="key" value="{{ key }}" autocomplete="off" spellcheck="false"></label>
+  <label>role <select name="role">{% for r in ["user", "admin"] %}<option{% if r == role %} selected{% endif %}>{{ r }}</option>{% endfor %}</select></label>
+  <button>서명해서 보내기</button>
+</form>
+{% if result %}<pre class="result">{{ token }}</pre>
+<p class="result">{{ result }}</p>{% endif %}
+{% include "lesson.html" %}
+{% endblock %}

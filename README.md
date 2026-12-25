@@ -70,6 +70,10 @@ macOS와 Linux에서는 `py` 대신 `python3`, `.venv\Scripts\python` 대신 `.v
 | 프롬프트 인젝션 | 중급 | 리뷰에 AI에게 하는 지시 넣기 |
 | 예측 가능한 세션 번호 | 초급 | `sess-1041` |
 | 경로 우회 | 중급 | `/Admin` 또는 `//admin` |
+| JWT 약한 비밀키 | 고급 | 키 `changeme`, role `admin` |
+| 유니코드 우회 | 중급 | 전각 글자 `ａｄｍｉｎ` |
+| 메일 헤더 주입 | 중급 | `hi%0d%0aBcc: me@evil.example` |
+| 웹소켓 가로채기 | 고급 | Origin `https://evil.example` |
 | 2차 SQL 인젝션 | 고급 | `admin' --`로 가입 |
 | 웹 캐시 오염 | 고급 | `X-Forwarded-Host: evil.example` |
 | HTTP 요청 밀수 | 고급 | chunked 본문 끝 뒤에 `GET /admin` |

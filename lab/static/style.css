@@ -219,3 +219,4 @@ td a { white-space: nowrap; }
 .source td { border: 0; padding: .15rem .6rem; vertical-align: top; } .source td:first-child { color: #4b5563; text-align: right; user-select: none; width: 1%; }
 .source code { white-space: pre-wrap; overflow-wrap: anywhere; background: none; padding: 0; } .source tr.mark { background: #fff4e5; } .source tr.gap td { color: #4b5563; }
 .auto-form button.ghost { background: #fff; color: var(--accent); border: 1px solid var(--accent); }
+pre.result { white-space: pre-wrap; overflow-wrap: anywhere; }
