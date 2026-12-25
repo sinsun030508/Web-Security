@@ -3,8 +3,11 @@
 이름과 주소는 모두 가짜이고, 정답은 테스트가 살펴보기 도구의 결과와 맞춰 본다.
 """
 
-from flask import render_template, request
+from dataclasses import dataclass
 
+from flask import abort, render_template, request
+
+from lab import case_study2
 from lab.pcap_challenge import mark
 
 MAIL = """\
@@ -80,7 +83,29 @@ TODO = ["관리자 계정의 로그인을 모두 끊고 비밀번호를 바꿉�
         "올린 파일의 이름과 종류를 확인하고 `uploads`에서 코드가 실행되지 않게 합니다.", "백업을 웹 폴더 밖으로 옮깁니다. 관리자 로그인에 2단계 인증을 켜고 DMARC를 `reject`로 올립니다.", "개인정보가 새어 나갔으면 법에서 정한 기한 안에 신고하고, 피해자에게 알립니다."]
 
 
+@dataclass(frozen=True)
+class Case:
+    title: str
+    lead: str
+    clues: list
+    questions: list
+    story: list
+    todo: list
+
+
+CASES = [
+    Case("관리자에게 온 메일", "12월 7일 오전, 가상의 쇼핑몰에서 고객 정보가 새어 나갔습니다. 네 가지 단서를 보고 공격자가 어떻게 들어와 무엇을 가져갔는지 밝혀내세요.",
+         CLUES, QUESTIONS, STORY, TODO),
+    Case("남의 주문을 본 회원", "일주일 뒤인 12월 14일 오후, 같은 쇼핑몰의 주문과 회원 목록이 또 새어 나갔습니다. 이번에는 관리자의 비밀번호가 새지 않았습니다. 세 가지 단서를 보고 밝혀내세요.",
+         case_study2.CLUES, case_study2.QUESTIONS, case_study2.STORY, case_study2.TODO),
+]
+
+
 def register(app):
     @app.get("/tools/case")
-    def case_study():
-        return render_template("case_study.html", clues=CLUES, story=STORY, todo=TODO, **mark(QUESTIONS, request.args))
+    @app.get("/tools/case/<int:number>")
+    def case_study(number=1):
+        if not 1 <= number <= len(CASES):
+            abort(404)
+        case = CASES[number - 1]
+        return render_template("case_study.html", case=case, cases=CASES, number=number, **mark(case.questions, request.args))

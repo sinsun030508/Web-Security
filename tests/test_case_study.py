@@ -1,15 +1,18 @@
 import html
 import re
 
+import pytest
 from test_pcap_auto import client, send  # noqa: F401
 
 from lab.any_tool import tool_for_text
-from lab.case_study import CLUES, CODE, HEADERS, MAIL, QUESTIONS
+from lab import case_study2 as second
+from lab.case_study import CASES, CLUES, CODE, HEADERS, MAIL, QUESTIONS
 from lab.code_check import check_code
 from lab.header_tool import look_headers
 from lab.log_check import analyze_log
 from lab.mail_check import read_mail
 from lab.pcap_leak import site
+from lab.token_tool import read_tokens
 
 ANSWER = [answers[0] for _q, answers, _h, _e in QUESTIONS]
 
@@ -27,12 +30,26 @@ def test_answers_agree_with_the_tools():
     assert "HttpOnly" in issue.why and "httponly" not in HEADERS.lower()
 
 
-def test_each_clue_opens_in_its_tool(client):  # noqa: F811
-    page = client.get("/tools/case").text
-    for _title, _about, text, tool in CLUES:
+def test_second_case_agrees_with_the_tools():
+    who, count, line, refused, key, role, at = [answers[0] for _q, answers, _h, _e in second.QUESTIONS]
+    walk, = [f for f in analyze_log(second.CLUES[0][2], "a").findings if "번호를 바꿔" in f.title]
+    assert walk.actor == who and f"번호 {count}개" in walk.why
+    issues = {i.key: i.line for i in reversed(check_code(second.CODE).issues)}
+    assert str(issues["owner"]) == line and "weakkey" in issues and f'"{key}"' in second.CODE.split("\n")[0]
+    token, = read_tokens(second.FORGED)
+    assert f"`{key}`" in token.issues[0][1] and f'"role": "{role}"' in token.parts[1][1]
+    asked = [r for r in second.CLUES[0][2].split("\n") if r.startswith(who) and "/api/admin/members" in r]
+    assert f" {refused} " in asked[0] and at in asked[1] and " 200 " in asked[1] and len(asked) == 2
+
+
+@pytest.mark.parametrize("number", range(1, len(CASES) + 1))
+def test_each_clue_opens_in_its_tool(client, number):  # noqa: F811
+    page = client.get(f"/tools/case/{number}").text
+    clues = CASES[number - 1].clues
+    for _title, _about, text, tool in clues:
         assert tool_for_text(text) == tool
     forms = re.findall(r'<form method="post" action="([^"]+)">.*?name="text" value="([^"]*)"', page, re.S)
-    assert len(forms) == len(CLUES)
+    assert len(forms) == len(clues)
     for path, text in forms:
         shown = send(client, path, text=html.unescape(text))
         assert shown.status_code == 200 and "sev-" in shown.text
@@ -45,3 +62,6 @@ def test_marking(client):  # noqa: F811
     assert "9개</strong> 맞혔습니다" in page and "사건의 흐름" in page
     assert "정답: 203.0.113.77" in client.get("/tools/case?show=1").text and "아직 아닙니다" in client.get("/tools/case?a0=naver.com").text
     assert "/tools/case" in client.get("/").text and "/tools/case" in client.get("/tools").text
+    page = client.get("/tools/case/2", query_string={f"a{i}": q[1][-1] for i, q in enumerate(second.QUESTIONS)}).text
+    assert "7개</strong> 맞혔습니다" in page and "사건의 흐름" in page and "정답:" not in page
+    assert client.get("/tools/case/3").status_code == client.get("/tools/case/0").status_code == 404

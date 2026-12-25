@@ -3,10 +3,11 @@
 {% block content %}
 <div class="deep">
 <p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
-<h1>사고 조사 연습</h1>
-<p class="lead">12월 7일 오전, 가상의 쇼핑몰에서 고객 정보가 새어 나갔습니다. 네 가지 단서를 보고 공격자가 어떻게 들어와 무엇을 가져갔는지 밝혀내세요.</p>
+<h1>사고 조사 연습: {{ case.title }}</h1>
+<nav class="jump" aria-label="사건 고르기">{% for c in cases %}<a href="{{ url_for('case_study', number=loop.index) }}"{% if loop.index == number %} aria-current="page"{% endif %}>사건 {{ loop.index }}. {{ c.title }}</a>{% endfor %}</nav>
+<p class="lead">{{ case.lead }}</p>
 {% if tried or show %}<p class="result" role="status">{{ items|length }}문제 중 <strong>{{ score }}개</strong> 맞혔습니다.</p>{% endif %}
-{% for title, about, text, tool in clues %}
+{% for title, about, text, tool in case.clues %}
 <section>
   <h2>{{ title }}</h2>
   <p>{{ about }}</p>
@@ -37,10 +38,11 @@
 <section>
   <h2>사건의 흐름</h2>
   <div class="pkt-table"><table><tr><th>시각</th><th>일어난 일</th></tr>
-  {% for at, what in story %}<tr><td>{{ at }}</td><td class="page-why">{{ what }}</td></tr>{% endfor %}</table></div>
+  {% for at, what in case.story %}<tr><td>{{ at }}</td><td class="page-why">{{ what }}</td></tr>{% endfor %}</table></div>
   <h3>이제 할 일</h3>
-  <ol>{% for t in todo %}<li>{{ t|note }}</li>{% endfor %}</ol>
+  <ol>{% for t in case.todo %}<li>{{ t|note }}</li>{% endfor %}</ol>
 </section>
+{% if number < cases|length %}<p><a href="{{ url_for('case_study', number=number + 1) }}">다음 사건: {{ cases[number].title }}</a></p>{% endif %}
 {% endif %}
 </div>
 {% endblock %}

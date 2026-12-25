@@ -148,6 +148,7 @@ td a { white-space: nowrap; }
 .jump { display: flex; gap: .5rem; flex-wrap: wrap; margin: 0 0 .6rem; }
 .jump a { padding: .3rem .8rem; border-radius: 999px; border: 1px solid var(--line);
   color: var(--accent); text-decoration: none; font-size: .85rem; font-weight: 600; }
+.jump a[aria-current] { background: var(--accent-bg); font-weight: 600; }
 .jump a:hover { background: var(--accent-bg); }
 .deep .lab-actions { margin-top: .7rem; }
 .reset-zone { margin-top: 2.5rem; border-top: 1px solid var(--line); padding-top: 1rem; }

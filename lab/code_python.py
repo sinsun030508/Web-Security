@@ -9,6 +9,7 @@ from dataclasses import dataclass, field, replace
 
 from lab import code_fix, regex_check
 from lab.code_base import PASSWORD_WORD, RANDOM_NAME, Problems, is_secret
+from lab.code_owner import find_unowned
 from lab.pcap_base import SESSION_COOKIE
 
 MAX_PARTS = 200  # 고친 코드를 만들 때 따라가는 조각 수
@@ -442,7 +443,10 @@ class Checker:
                 self.out.add("token", node.lineno, "중간")
         elif last == "run" and flag.get("debug") is True:
             self.out.add("debug", node.lineno, "높음")
-        elif name == "jwt.decode":
+        elif name in ("jwt.decode", "jwt.encode"):
+            key = self.value(node.args[1] if len(node.args) > 1 else options.get("key"), env)
+            if key.level == FIXED and not key.built and 0 < len(key.text) < 32 and "none" not in ast.unparse(node).lower():
+                self.out.add("weakkey", node.lineno, "높음")
             text = " ".join(ast.unparse(v) for v in options.values())
             if flag.get("verify") is False or re.search(r"['\"]verify_signature['\"]:\s*False|['\"]none['\"]", text, re.I):
                 self.out.add("jwt", node.lineno, "높음")
@@ -503,4 +507,5 @@ def check(text: str) -> Problems:
     tree = ast.parse(text)
     out = Checker(tree, text).out
     find_slow_regex(tree, out)
+    find_unowned(tree, out)
     return out

@@ -83,6 +83,7 @@ CALLS = {lang: [(key, re.compile(rf"(?:{pattern})\s*\("), *rest) for key, patter
 SHAPES = {
     "js": [
         ("tls", "중간", r"(?<!\.)rejectUnauthorized\s*:\s*false\b|\brejectUnauthorized\s*=\s*false\b|NODE_TLS_REJECT_UNAUTHORIZED[\"'\]]{0,2}\s*=\s*[\"']?0"),
+        ("weakkey", "높음", r"\bjwt\.(?:sign|verify)\([^,\n]{1,200},\s{0,9}([\"'])[^\"'\n]{1,31}\1"),
         ("jwt", "높음", r"algorithms?\s*:\s*\[?\s*[\"']none[\"']"),
         ("cors", "중간", r"\bcors\s*\(\s*\{(?=[^}]{0,300}credentials\s*:\s*true)(?=[^}]{0,300}origin\s*:\s*(?:true|[\"']\*[\"']))"),
         ("cookie", "중간", r"httpOnly\s*:\s*false"),

@@ -330,7 +330,7 @@ def as_text(results: list[Checked]) -> str:
             lines.append("")
     if not count:
         lines.append("알려진 모양의 문제는 찾지 못했습니다.")
-    lines.append("권한 확인을 빠뜨린 것처럼 코드의 뜻을 알아야 하는 문제는 찾지 못합니다. 안전하다는 보증은 아닙니다.")
+    lines.append("권한 확인을 빠뜨린 것처럼 코드의 뜻을 알아야 하는 문제는 거의 찾지 못합니다. 안전하다는 보증은 아닙니다.")
     return "\n".join(lines) + "\n"
 
 
