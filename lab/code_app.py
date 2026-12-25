@@ -94,7 +94,7 @@ class App:
         for tag in root.inside:
             {"manifest": self.manifest, "network-security-config": self.network, "paths": self.paths, "plist": self.plist}.get(tag.name, lambda _t: None)(tag)
 
-    def add(self, key, tag, severity, word="", unsure=False, good=""):
+    def add(self, key, tag, severity, word="", good=""):
         """word가 적힌 줄. 속성은 태그를 여는 줄보다 아래에 있을 수 있다."""
         line = tag.line + self.skip
         for number in range(line, min(line + 40, len(self.out.rows) + 1)):
@@ -104,7 +104,7 @@ class App:
                 break
             if ">" in row and "->" not in row:
                 break
-        self.out.add(key, line, severity, unsure, GOOD[good or key])
+        self.out.add(key, line, severity, False, GOOD[good or key])
 
     def manifest(self, tag):
         for app in tag.all("application"):
@@ -126,7 +126,7 @@ class App:
             schemes = {d.get("scheme") for d in each.all("data") if d.get("scheme")}
             where = " ".join(d.get("scheme") + " " + d.get("host") + " " + d.get("path") + d.get("pathPrefix") for d in each.all("data"))
             if "BROWSABLE" in {c.get("name").rsplit(".", 1)[-1] for c in each.all("category")} and schemes and not schemes & {"http", "https"} and LOGIN.search(where + " " + part.get("name")):
-                self.add("deeplink", next(d for d in each.all("data") if d.get("scheme")), "낮음", "android:scheme", True)
+                self.add("deeplink", next(d for d in each.all("data") if d.get("scheme")), "낮음", "android:scheme")
         guard = part.get("permission") or app.get("permission") or part.name == "provider" and part.get("readPermission") and part.get("writePermission")
         if part.get("exported") != "true" or guard or part.get("name").startswith(("androidx.", "com.google.", "com.facebook.", "com.squareup.", "org.unifiedpush.")):
             return
@@ -134,9 +134,9 @@ class App:
             self.add("exported", part, "중간", "android:exported")
         elif part.name in ("service", "receiver"):
             if not actions or not all(SYSTEM.match(a) for a in actions):
-                self.add("exported", part, "낮음", "android:exported", True)
+                self.add("exported", part, "낮음", "android:exported")
         elif not filters and not kinds:
-            self.add("exported", part, "낮음", "android:exported", True)
+            self.add("exported", part, "낮음", "android:exported")
 
     def network(self, tag):
         for each in tag.walk():
