@@ -96,3 +96,10 @@ def test_any_tool_and_large_input():
     for said in ("Failed password for " + "a from " * 600, "  a : " + " ; " * 1000, "Accepted " + " for " * 700):
         look_logins("\n".join([fails(1)[0], *[row(said, app=app) for app in ("sshd[1]", "sudo") for _ in range(50)]]))
     assert time.perf_counter() - began < 15
+
+
+def test_odd_login():
+    keys = [row(f"Accepted publickey for kim from 192.0.2.15 port {i} ssh2", f"Dec 2{i} 09:00:00") for i in range(3)]
+    typed = "Accepted password for kim from {} port 9 ssh2"
+    assert set(titles([*keys, row(typed.format("203.0.113.9"))])) == {"평소와 다른 로그인"}
+    assert not titles([*keys, row(typed.format("192.0.2.15"))]) and not titles([*keys[:2], row(typed.format("203.0.113.9"))])

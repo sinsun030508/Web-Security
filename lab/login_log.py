@@ -188,13 +188,17 @@ def find_guessing(events, out):
             out.add(("spread",), e.no, f"{e.ip}: {name_of(e)}", severity="중간", title="여러 주소가 나눠서 하는 비밀번호 대입", where="SSH",
                     why=f"주소 {sources}개가 한 번에 몇 번씩만 틀렸습니다. 주소마다 횟수를 세는 방법으로는 막히지 않습니다.",
                     fix="비밀번호 로그인을 끄는 것이 가장 확실합니다.", filter="", deep="brute")
+    keyed = defaultdict(list)  # 키로 로그인한 아이디 → 그때의 주소
     before, soon, recent = Counter(), Counter(), defaultdict(deque)  # 주소마다 지금까지 틀린 수, 최근에 틀린 것
     for e in events:
         if e.kind == "fail":
             before[e.ip] += e.count
             soon[e.ip, e.who] += e.count
             recent[e.ip].append(e)
-        if e.kind != "ok" or e.text == "publickey":
+        if e.kind != "ok":
+            continue
+        if e.text == "publickey":
+            keyed[e.who].append(e.ip)
             continue
         while recent[e.ip] and e.ts - recent[e.ip][0].ts > SOON:
             old = recent[e.ip].popleft()
@@ -206,6 +210,11 @@ def find_guessing(events, out):
                     where=f"SSH, 아이디 {name_of(e)}", actor=e.ip, why="같은 주소가 여러 번 틀린 끝에 들어왔습니다. 비밀번호를 잊은 본인일 수도 있으니 주소를 확인하세요.",
                     fix="그 계정의 접속을 끊고 비밀번호를 바꿉니다. '들어온 뒤에 한 일'을 보고, 남겨 둔 계정과 열쇠를 찾습니다. root까지 갔다면 서버를 새로 만드는 것이 안전합니다.",
                     filter="", deep="brute")
+        elif len(keyed[e.who]) >= 3 and e.ip not in keyed[e.who]:
+            broken.append(e)
+            out.add(("odd", e.ip, e.who), e.no, f"{e.at} {name_of(e)} 로그인 성공, 그 전에 {missed}번 틀림", severity="중간", title="평소와 다른 로그인", where=f"SSH, 아이디 {name_of(e)}", actor=e.ip,
+                    why=f"그 전에는 키로 {len(keyed[e.who])}번 들어왔는데, 처음 보는 주소에서 비밀번호로 들어왔습니다. 다른 곳에서 새어 나간 비밀번호를 쓰면 거의 틀리지 않아 대입으로 보이지 않습니다.",
+                    fix="본인에게 확인합니다. 아니라면 접속을 끊고, '들어온 뒤에 한 일'을 확인합니다. 키를 쓰고 있다면 비밀번호 로그인을 끕니다.", filter="", deep="brute")
     return broken
 
 
@@ -221,7 +230,7 @@ def find_changes(events, broken, out):
             taken.add(e.who)  # 누가 했는지는 이 줄에 없어, 뚫린 뒤라면 공격자의 일로 본다
         elif e.who not in taken and not (door and e.ip == door.ip):
             door = None
-        late = " 비밀번호를 맞힌 것으로 보이는 로그인 뒤에 한 일입니다." if door else ""
+        late = " 의심스러운 로그인 뒤에 한 일입니다." if door else ""
         extra = {"where": f"아이디 {clean(e.who, 40)}", "filter": "", "actor": door.ip if door else "", "deep": "access"}
         if e.kind == "user":
             root = e.text == "0"

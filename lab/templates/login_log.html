@@ -21,7 +21,7 @@
 {% if looked.after %}
 <section>
   <h2>들어온 뒤에 한 일</h2>
-  <p class="card-note">비밀번호를 맞힌 것으로 보이는 로그인 뒤 하루 동안의 기록입니다. 계정과 그룹을 바꾼 줄에는 누가 했는지 나오지 않아, 다른 사람이 한 일이 섞였을 수 있습니다.</p>
+  <p class="card-note">의심스러운 로그인 뒤 하루 동안의 기록입니다. 계정과 그룹을 바꾼 줄에는 누가 했는지 나오지 않아, 다른 사람이 한 일이 섞였을 수 있습니다.</p>
   <div class="pkt-table" tabindex="0" role="region" aria-label="들어온 뒤에 한 일"><table>
     <tr><th>시각</th><th>한 일</th></tr>
     {% for at, what in looked.after %}<tr><td>{{ at }}</td><td class="page-why">{{ what }}</td></tr>{% endfor %}

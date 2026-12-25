@@ -39,7 +39,7 @@
 <section>
   <h2>사건의 흐름</h2>
   <div class="pkt-table"><table><tr><th>시각</th><th>일어난 일</th></tr>
-  {% for at, what in case.story %}<tr><td>{{ at }}</td><td class="page-why">{{ what }}</td></tr>{% endfor %}</table></div>
+  {% for at, what in case.story %}<tr><td>{{ at }}</td><td class="page-why">{{ what|note }}</td></tr>{% endfor %}</table></div>
   <h3>이제 할 일</h3>
   <ol>{% for t in case.todo %}<li>{{ t|note }}</li>{% endfor %}</ol>
 </section>

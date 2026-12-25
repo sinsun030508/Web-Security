@@ -7,10 +7,12 @@ from test_pcap_auto import client, send  # noqa: F401
 from lab.any_tool import tool_for_text
 from lab import case_study2 as second
 from lab import case_study3 as third
+from lab import case_study4 as fourth
 from lab.case_study import CASES, CLUES, CODE, HEADERS, MAIL, QUESTIONS
 from lab.code_check import check_code
 from lab.header_tool import look_headers
 from lab.log_check import analyze_log
+from lab.login_log import look_logins
 from lab.mail_check import read_mail
 from lab.pcap_auto import analyze, as_text, place
 from lab.pcap_leak import site
@@ -61,6 +63,19 @@ def test_third_case_agrees_with_the_tools(client):  # noqa: F811
     assert moved.status_code == 302 and "세션 탈취 의심" in client.get(moved.headers["Location"]).text
 
 
+def test_fourth_case_agrees_with_the_tools():
+    who, leaked, missed, user, way, made, planted, folder = [answers[0] for _q, answers, _h, _e in fourth.QUESTIONS]
+    opened = {f.title: f for f in analyze_log(fourth.CLUES[0][2], "a").findings}["숨겨야 할 파일이 열림"]
+    assert opened.actor == who and leaked in opened.evidence[0]
+    looked = look_logins(fourth.CLUES[1][2])
+    found = {f.title: f for f in looked.findings}
+    odd = found["평소와 다른 로그인"]
+    assert odd.actor == who and user in odd.where and f"{missed}번 틀림" in odd.evidence[0] and (user, fourth.STAFF, way) in dict(looked.logins)
+    assert made in found["새 계정이 생김"].where and planted in found["저절로 다시 실행되게 만드는 곳에 손댐"].evidence[0]
+    assert any(f"{made} 로그인 ({who}" in what for _at, what in looked.after)
+    assert "숨은 파일을 막지 않음" in [i.title for i in check_code(fourth.CONF).issues] and f"root {folder};" in fourth.CONF
+
+
 @pytest.mark.parametrize("number", range(1, len(CASES) + 1))
 def test_each_clue_opens_in_its_tool(client, number):  # noqa: F811
     page = client.get(f"/tools/case/{number}").text
@@ -85,7 +100,7 @@ def test_marking(client):  # noqa: F811
     assert "/tools/case" in client.get("/").text and "/tools/case" in client.get("/tools").text
     page = client.get("/tools/case/2", query_string={f"a{i}": q[1][-1] for i, q in enumerate(second.QUESTIONS)}).text
     assert "7개</strong> 맞혔습니다" in page and "사건의 흐름" in page and "정답:" not in page
-    assert client.get("/tools/case/4").status_code == client.get("/tools/case/0").status_code == 404
+    assert client.get("/tools/case/5").status_code == client.get("/tools/case/0").status_code == 404
 
 
 def test_example_addresses_are_not_called_internal():
