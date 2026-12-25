@@ -14,6 +14,7 @@ from lab.cert_tool import BLOCK
 from lab.code_policy import is_policy
 from lab.command_tool import is_command
 from lab.cloud_log import is_cloud_log
+from lab.code_app import looks_like_app
 from lab.code_check import SUFFIXES, guess_lang, is_code, suffix
 from lab.password_tool import check_hash
 from lab.pcap_files import sniff
@@ -92,6 +93,8 @@ def tool_for_text(text: str) -> str:
         return "perm_tool"
     if is_startup_list(text):
         return "startup_tool"
+    if looks_like_app(text):
+        return "code_checker"
     if is_login_log(text):
         return "login_log"
     if is_log(text):

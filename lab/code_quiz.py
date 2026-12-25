@@ -271,6 +271,38 @@ def cancel(request, order_id):
 ''', "`@login_required`가 확인하는 것과 확인하지 않는 것을 나눠 보세요.",
            "19행은 번호만으로 주문을 찾습니다. `@login_required`는 로그인했는지만 보므로, 로그인한 사람이면 남의 주문 번호를 넣어 취소할 수 있습니다. 11행은 `request.user`의 주문에서만 찾고, 12행은 정렬 기준을 표에서 고르고, "
            "13행의 `format_html`은 따로 넘긴 값을 이스케이프합니다."),
+    Puzzle("적립금 내역", "go", '''package main
+
+import (
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+)
+
+var sorts = map[string]string{"new": "created_at DESC", "big": "amount DESC"}
+
+func points(c *gin.Context) {
+	order, ok := sorts[c.Query("sort")]
+	if !ok {
+		order = "created_at DESC"
+	}
+	var rows []Point
+	db.Where("user_id = ? AND memo LIKE ?", c.GetInt("userID"), "%"+c.Query("q")+"%").Order(order).Find(&rows)
+	c.HTML(http.StatusOK, "points.html", gin.H{"rows": rows, "word": c.Query("q")})
+}
+
+func export(c *gin.Context) {
+	name := c.Param("name")
+	c.Header("Content-Disposition", "attachment")
+	c.File("exports/" + name)
+}
+
+func back(c *gin.Context) {
+	c.Redirect(http.StatusFound, "/points?page="+c.Query("page"))
+}
+''', "받은 값이 SQL, 화면, 파일, 주소 가운데 어디에 어떻게 들어가는지 하나씩 따라가 보세요.",
+           "24행은 받은 이름을 폴더 뒤에 그대로 붙여 파일을 보냅니다. `..%2Fconfig.yaml`처럼 적으면 폴더 밖의 파일이 나갈 수 있습니다. `filepath.IsLocal`로 확인하거나 `filepath.Base`로 이름만 남깁니다. 17행은 `?`로 값을 따로 넘기고 정렬은 표에서 고릅니다. "
+           "18행의 템플릿은 값을 이스케이프하고, 28행은 `/points`로 시작이 정해져 다른 사이트로 가지 않습니다."),
 ]
 
 

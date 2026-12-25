@@ -22,19 +22,20 @@ from pathlib import Path, PurePosixPath
 
 from flask import Response, render_template, request
 
-from lab import code_conf, code_csharp, code_deploy, code_deps, code_front, code_go, code_laravel, code_other, code_python, code_ruby, code_spring, code_template
-from lab.code_base import Problem
+from lab import code_app, code_conf, code_csharp, code_deploy, code_deps, code_front, code_go, code_laravel, code_other, code_python, code_ruby, code_spring, code_template
+from lab.code_base import KNOWN_KEY, Problem
 from lab.deep import TOPICS
 from lab.page_analyze import marked_source
 from lab.pcap_base import SEVERITY_ORDER, clean
 
 LANGS = {"python": "파이썬", "js": "자바스크립트(Node, React, Vue)", "php": "PHP(라라벨)", "java": "자바(스프링)", "go": "Go", "cs": "C#", "ruby": "루비(Rails)", "html": "HTML 템플릿", "conf": "서버 설정(nginx, Apache)",
          "deploy": "배포 파일(Docker, GitHub Actions, 쿠버네티스, Terraform, AWS 정책)",
-         "deps": "라이브러리 목록(requirements.txt, package.json, Gemfile 등)"}
-SUFFIXES = {".py": "python", ".js": "js", ".mjs": "js", ".cjs": "js", ".ts": "js", ".jsx": "js", ".tsx": "js", ".vue": "js", ".svelte": "js", ".mts": "js", ".cts": "js",
+         "deps": "라이브러리 목록(requirements.txt, package.json, Gemfile 등)", "app": "모바일 앱 설정(안드로이드, iOS)"}
+SUFFIXES = {"AndroidManifest.xml": "app", "network_security_config.xml": "app", ".plist": "app", ".py": "python", ".js": "js", ".mjs": "js", ".cjs": "js", ".ts": "js", ".jsx": "js", ".tsx": "js", ".vue": "js", ".svelte": "js", ".mts": "js", ".cts": "js",
             ".php": "php", ".java": "java", ".mapper.xml": "java", ".properties": "java", ".application.yml": "java", ".go": "go", ".cs": "cs", ".cshtml": "cs", ".razor": "cs", ".rb": "ruby", ".erb": "ruby", ".rake": "ruby", ".ru": "ruby",
             ".requirements": "deps", ".npmrc": "deps", "package.json": "deps", "go.mod": "deps", "composer.json": "deps", "Gemfile": "deps", "Gemfile.lock": "deps", "pom.xml": "deps", "settings.xml": "deps", ".gradle": "deps", ".versions.toml": "deps",
             ".html": "html", ".htm": "html", ".jinja": "html", ".jinja2": "html", ".j2": "html", ".conf": "conf", ".htaccess": "conf", ".yml": "deploy", ".yaml": "deploy", ".dockerfile": "deploy", ".tf": "deploy", ".tfvars": "deploy", ".policy.json": "deploy"}
+TEST_FILE = re.compile(r"(?:^|[/\\])(?:tests?|__tests__|spec|testdata|fixtures)[/\\]|(?:^|[/\\])(?:test_[^/\\]*|conftest)\.py$|(?:_test\.(?:go|py)|_spec\.rb|\.(?:test|spec)\.[jt]sx?|Tests?\.(?:java|php|cs))$")
 SKIP_FOLDERS = {"node_modules", "venv", "env", "vendor", "dist", "build", "target", "__pycache__", "site-packages", "bower_components"}
 MAX_CODE, MAX_FILES, MAX_UPLOADS = 400_000, 3000, 50
 MAX_ZIP_FILES, MAX_ZIP_TOTAL = 1000, 10_000_000  # 압축 하나에서 읽는 파일 수와 모두 푼 크기
@@ -158,6 +159,34 @@ server {
       - POSTGRES_HOST_AUTH_METHOD=trust
     ports:
       - "5432:5432"
+''',
+    "app": '''<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.example.shop">
+  <uses-permission android:name="android.permission.INTERNET" />
+  <application
+      android:label="쇼핑몰"
+      android:allowBackup="true"
+      android:debuggable="true"
+      android:usesCleartextTraffic="true">
+    <activity android:name=".MainActivity" android:exported="true"> <!-- 안전: 아이콘을 눌러 여는 화면 -->
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity>
+    <activity android:name=".LoginResultActivity" android:exported="true">
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <category android:name="android.intent.category.BROWSABLE" />
+        <data android:scheme="exampleshop" android:host="oauth" />
+      </intent-filter>
+    </activity>
+    <provider
+        android:name=".OrderProvider"
+        android:authorities="com.example.shop.orders"
+        android:exported="true" />
+  </application>
+</manifest>
 ''',
     "deps": '''# 쇼핑몰 서버
 --index-url http://pypi.company.example/simple
@@ -357,12 +386,14 @@ def suffix(name: str) -> str:
     """파일 종류를 정하는 이름의 끝. 확장자가 없는 이름도 있다."""
     if re.match(r"(?:docker|container)file(?:\.|$)", Path(name).name, re.I):
         return ".dockerfile"
-    if Path(name).name in ("package.json", ".npmrc", "go.mod", "composer.json", "Gemfile", "Gemfile.lock", "pom.xml", "settings.xml"):
+    if Path(name).name in ("package.json", ".npmrc", "go.mod", "composer.json", "Gemfile", "Gemfile.lock", "pom.xml", "settings.xml", "AndroidManifest.xml"):
         return Path(name).name
     if m := re.search(r"(\.gradle)(?:\.kts)?$|(\.versions\.toml)$", name):
         return m[1] or m[2]
     if name.lower().endswith(".txt") and re.search(r"(?:\A|[-_.])(?:requirements|constraints)[-_.]", Path(name).name, re.I) or re.search(r"(?:^|[/\\])requirements[/\\][^/\\]+\.txt$", name, re.I):
         return ".requirements"
+    if re.search(r"(?:^|[/\\])(?:network[_-]?security[_-]?config\w*|\w*(?:file|provider)_?(?:provider_?)?paths)\.xml$", name, re.I):
+        return "network_security_config.xml"
     if re.search(r"(?:mapper|dao)\.xml$", name, re.I):
         return ".mapper.xml"
     if m := re.match(r"(?:application|bootstrap)(?:-[\w-]+)?\.(?:properties|(ya?ml))$", Path(name).name):
@@ -375,6 +406,8 @@ def suffix(name: str) -> str:
 
 
 def guess_lang(text: str) -> str:
+    if code_app.looks_like_app(text):
+        return "app"
     if code_deps.looks_like_deps(text):
         return "deps"
     if code_spring.looks_like_settings(text) or re.search(r"<mapper\s+namespace=", text):
@@ -424,6 +457,8 @@ def check_code(text: str, name: str = "붙여 넣은 코드", lang: str = "") ->
             found = code_conf.check(text)
         elif lang == "deploy":
             found = code_deploy.check(text, name.endswith((".tf", ".tfvars")))
+        elif lang == "app":
+            found = code_app.check(text, name)
         elif lang == "deps":
             found = code_deps.check(text)
         elif lang == "go":
@@ -462,6 +497,10 @@ def check_code(text: str, name: str = "붙여 넣은 코드", lang: str = "") ->
         result.error = "코드가 너무 복잡하거나 읽을 수 없는 글자가 있습니다."
         return result
     found.add_secrets()
+    if TEST_FILE.search(name):
+        for issue in found.found.values():
+            if issue.key == "secret" and not KNOWN_KEY.search(found.rows[issue.line - 1][:5000]):
+                issue.severity, issue.why = "낮음", issue.why + " 시험 파일이라 지어낸 값일 수 있습니다."
     result.issues = sorted(found.found.values(), key=lambda p: (SEVERITY_ORDER.index(p.severity), p.line))
     if found.secrets:
         for issue in result.issues:

@@ -8,6 +8,7 @@ from bisect import bisect_right
 
 from lab.code_base import PASSWORD_WORD, Problems, is_secret
 from lab.code_other import FAST_HASH, MAX_ARGS, PIECES, split_args
+from lab.code_owner import CHECKS, GUARD, MODEL
 from lab.code_python import SQL
 from lab.pcap_base import SESSION_COOKIE
 
@@ -15,9 +16,9 @@ REQUEST = r"\b(?:r|req|request|c\.Request|ctx\.Request)\."
 SOURCE = re.compile(
     REQUEST + r"(?:(?:FormValue|PostFormValue|PathValue|Cookie|FormFile)\s*\(|URL\.(?:Query\s*\(|Path\b|RawQuery\b|RawPath\b)|(?:Form|PostForm|MultipartForm|Header|Body|RequestURI)\b)"
     r"|\bmux\.Vars\s*\(|\bchi\.URLParam\s*\("
-    r"|\b(?:c|ctx)\.(?:Query|DefaultQuery|QueryArray|Param|PostForm|DefaultPostForm|GetHeader|GetRawData|FormValue|QueryParam|Params|Cookie|Cookies|BodyRaw|Body)\s*\(")
+    r"|\b(?:c|ctx)\.(?:Query|DefaultQuery|QueryArray|Param|PostForm|DefaultPostForm|GetHeader|GetRawData|FormValue|QueryParam|QueryParams|QueryString|Queries|Params|Cookie|Cookies|BodyRaw|Body|OriginalURL)\s*\(")
 ASSIGN = re.compile(r"^[ \t]*(?:\}[ \t]*else[ \t]+)?(?:(?:if|for|switch|var|const)[ \t]+)?(?:_\s*,\s*)?([A-Za-z]\w*)(?:\s*,\s*\w+){0,3}(?:[ \t]+(?:string|\[\]byte|any))?[ \t]*(?::=|\+?=(?!=))[ \t]*", re.M)
-FILLED = re.compile(r"NewDecoder\(\s*\w+(?:\.Request)?\.Body\s*\)\.Decode\(\s*&(\w+)|\b(?:c|ctx)\.(?:ShouldBind\w*|Bind\w*|BodyParser)\(\s*&(\w+)")
+FILLED = re.compile(r"NewDecoder\(\s*\w+(?:\.Request)?\.Body\s*\)\.Decode\(\s*&(\w+)|\b(?:c|ctx)\.(?:ShouldBind\w*|Bind\w*|BodyParser|QueryParser|ParamsParser)\(\s*&(\w+)|\b(?:c|ctx)\.Bind\(\)\.\w+\(\s*&(\w+)|\b(?:render\.(?:DecodeJSON|Decode|Bind))\(\s*\w+(?:\.Body)?\s*,\s*&(\w+)")
 UNPACKED = re.compile(r"\bjson\.Unmarshal\(\s*(\w+)\s*,\s*&(\w+)")
 MARKS = re.compile(r"[()\[\]{};\n]")
 NAME = re.compile(r"(?<![\w.])[A-Za-z_]\w*")
@@ -42,11 +43,15 @@ RUN = re.compile(r"\bexec\.Command(Context)?\s*\(")
 SHELL = re.compile(r"""^\s*["`](?:/bin/|/usr/bin/)?(?:ba|z|da)?sh["`]|^\s*["`](?:cmd|powershell|pwsh)(?:\.exe)?["`]""", re.I)
 WRITER = r"(?:w|rw|writer|resp|c\.Writer|ctx\.Writer)"
 PRINTS = re.compile(rf"\bfmt\.(Fprintf|Fprint|Fprintln)\s*\(\s*{WRITER}\s*,|\bio\.(WriteString)\s*\(\s*{WRITER}\s*,|(?<![\w.]){WRITER}\.(Write|WriteString)\s*\(|\b(template)\.(?:HTML|JS|URL|HTMLAttr)\s*\(")
+ANSWERS = re.compile(r"\b(?:c|ctx)(?:\.Type\([^()\n]{1,60}\))?\.(HTML|Data|Blob|SendString)\s*\(")
+OWN_LOOKUP = re.compile(r"\.(First|Take|Find|Delete)\s*\(")
+OPEN_CORS = re.compile(r"\bcors\.Config\s*\{|\bmiddleware\.CORSConfig\s*\{")
 KIND = re.compile(r"""["`]Content-Type["`]\s*,\s*["`]([^"`\n]{1,100})""", re.I)
 # (문제, 함수, 몇 번째 값, 쓰임새)
 CALLS = [(key, re.compile(rf"(?:{pattern})\s*\("), index, kind) for key, pattern, index, kind in [
     ("redirect", r"\bhttp\.Redirect", 2, "url"),
-    ("redirect", r"\b(?:c|ctx)\.Redirect", -1, "url"),
+    ("redirect", r"\b(?:c|ctx)\.Redirect(?!\s*\(\s*\))", -1, "url"),
+    ("redirect", r"\b(?:c|ctx)\.Redirect\(\)(?:\.Status\([\w.]{1,60}\))?\.To", 0, "url"),
     ("traversal", r"\bhttp\.ServeFile", 2, "path"),
     ("traversal", r"\b(?:os|ioutil)\.(?:Open|OpenFile|ReadFile|WriteFile|Create|Remove|RemoveAll|ReadDir)", 0, "path"),
     ("traversal", r"\b(?:c|ctx)\.(?:File|FileAttachment|SendFile|Attachment)", 0, "path"),
@@ -141,6 +146,7 @@ class GoChecker:
                 self.part = self.text[self.begin:self.end]
                 self.follow()
                 self.calls()
+                self.unowned()
                 self.shapes()
         self.whole_file()
 
@@ -197,7 +203,7 @@ class GoChecker:
         self.numbers = {name for name, right in rows if NUMBER.search(right)} - {name for name, right in rows if not NUMBER.search(right)}
         self.sql = {name for name, right in rows if SQL.search(right)}
         self.guards()
-        self.hot = {a or b: self.guard.get(a or b, frozenset()) for a, b in FILLED.findall(self.part)}
+        self.hot = {name: self.guard.get(name, frozenset()) for row in FILLED.findall(self.part) for name in row if name}
         for _ in range(4):  # 변수에서 변수로 옮겨 가는 것을 몇 번 따라간다
             before = dict(self.hot)
             for name, right in rows:
@@ -244,7 +250,7 @@ class GoChecker:
     def calls(self):
         for match in self.find(QUERIES):
             for value in split_args(self.text, match.end())[:3]:
-                if SQL.search(value) or value.strip() in self.sql:
+                if not re.match(r"\s*func\b", value) and (SQL.search(value) or value.strip() in self.sql):
                     self.report("sqli", match.start(), self.level(value, "sql"), True)
                     break
         for match in self.find(GORM):
@@ -263,6 +269,14 @@ class GoChecker:
             kinds = KIND.findall(self.text, self.begin, match.start())
             if args and not (kinds and "html" not in kinds[-1].lower() and "svg" not in kinds[-1].lower()):
                 self.report("xss", match.start(), self.level(fill_format(args) if match.group(1) == "Fprintf" else " + ".join(args), "html"))
+        for match in self.find(ANSWERS):  # Gin과 Echo의 HTML 답. 템플릿 이름을 넘기는 Gin의 c.HTML은 값이 셋이다
+            args = split_args(self.text, match.end())
+            if match.group(1) == "HTML" and len(args) == 2:
+                self.report("xss", match.start(), self.level(args[1], "html"))
+            elif match.group(1) in ("Data", "Blob") and len(args) == 3 and "text/html" in args[1]:
+                self.report("xss", match.start(), self.level(args[2], "html"))
+            elif match.group(1) == "SendString" and args and re.search(r"MIMETextHTML|text/html|\.Type\(\s*\"html", self.text[self.begin:match.start()]):
+                self.report("xss", match.start(), self.level(args[0], "html"))
         saved = set(self.saved_names())
         for match in self.find(SAVES):
             args = split_args(self.text, match.end())
@@ -285,6 +299,22 @@ class GoChecker:
             if FILENAME.search(drop_calls(right, re.compile(r"\bfilepath\.Ext\s*\(|\b\w+\.\w+\(\s*filepath\.Ext\s*\("))):
                 yield name
 
+    def unowned(self):
+        """`db.First(&order, c.Param("id"))`처럼 주소의 번호만으로 주인이 있는 자료를 찾는 것."""
+        for match in self.find(OWN_LOOKUP):
+            args = split_args(self.text, match.end())
+            name = re.fullmatch(r"\s*&(\w+)(?:\{\})?\s*", args[0]) if args else None
+            if not name or not MODEL.fullmatch(name[1]):
+                continue
+            row = self.text[max(self.begin, self.text.rfind("\n", 0, match.start())):match.start()]
+            by = args[1:] if len(args) == 2 or len(args) == 3 and re.fullmatch(r"\s*\"(?:\w+\.)?id\s*=\s*\?\"\s*", args[1]) else []
+            where = re.search(r"\.Where\(\s*\"(?:\w+\.)?id\s*=\s*\?\"\s*,([^()]{1,80}(?:\([^()]{0,80}\))?)\)\s*$", row)
+            value = by[-1] if by else where[1] if where and len(args) == 1 else ""
+            known = value and (SOURCE.search(value) or {n for n in NAME.findall(value)} & {n for n, right in self.rows if SOURCE.search(right)})
+            others = re.sub(rf"\b{re.escape(name[1])}\b(?!\.)", " ", SOURCE.sub(" ", self.part.partition("{")[2]))
+            if known and not any(CHECKS.search(w) for w in re.findall(r"[A-Za-z_]\w*", others)) and not GUARD.search(self.function):
+                self.add("owner", match.start(), "중간")
+
     # ---- 모양만으로 알 수 있는 것 ----
 
     def shapes(self):
@@ -295,6 +325,10 @@ class GoChecker:
             for match in self.find(ECHO_ORIGIN):
                 if "origin" not in self.guard:
                     self.add("cors", match.start(), "중간")
+        for match in self.find(OPEN_CORS):
+            inside = ",".join(split_args(self.text, match.end()))
+            if re.search(r"AllowCredentials\s*:\s*true", inside) and re.search(r"AllowOrigins\s*:\s*(?:\[\]string\{\s*)?\"\*\"|AllowOriginFunc\s*:\s*func\([^)]*\)\s*bool\s*\{\s*return true", inside):
+                self.add("cors", match.start(), "중간")
         for match in self.find(HASH):
             line = self.text[match.start():self.text.find("\n", match.start()) % (len(self.text) + 1)][:300]
             later = re.search(r"\.Write\(([^\n]{1,200})", self.text[match.end():self.end]) if ".New" in match.group() else None

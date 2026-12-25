@@ -806,6 +806,60 @@ async def photo(file: UploadFile):
         saved.write(await file.read())
     return {"ok": True}
 '''),
+    Task("쇼핑몰 앱의 설정", "app", "안드로이드 앱의 `AndroidManifest.xml`입니다. 서버는 HTTPS를 쓰고, 주문 자료는 우리 앱만 읽습니다. 고칠 곳이 네 군데입니다.", '''<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.example.shop">
+  <uses-permission android:name="android.permission.INTERNET" />
+  <application
+      android:label="쇼핑몰"
+      android:allowBackup="true"
+      android:usesCleartextTraffic="true">
+    <activity android:name=".MainActivity" android:exported="true">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity>
+    <activity android:name=".LoginResultActivity" android:exported="true">
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <category android:name="android.intent.category.BROWSABLE" />
+        <data android:scheme="exampleshop" android:host="oauth" />
+      </intent-filter>
+    </activity>
+    <provider
+        android:name=".OrderProvider"
+        android:authorities="com.example.shop.orders"
+        android:exported="true" />
+  </application>
+</manifest>
+''', ((r"MainActivity[\s\S]*LAUNCHER", "앱을 여는 화면이 없습니다."), (r"LoginResultActivity[\s\S]*BROWSABLE", "로그인한 뒤에 앱으로 돌아오지 못합니다."), (r"OrderProvider", "주문 자료를 읽는 부분이 없습니다."), (r"permission\.INTERNET", "인터넷에 접속하지 못합니다.")),
+         "백업과 암호화하지 않은 통신을 끄고, 주문 자료(`OrderProvider`)는 다른 앱에 닫으세요. 로그인 결과는 `exampleshop://` 대신 `https` 주소로 받고 `android:autoVerify=\"true\"`를 붙입니다. 첫 화면은 아이콘으로 열어야 하니 그대로 열어 둡니다.", '''<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.example.shop">
+  <uses-permission android:name="android.permission.INTERNET" />
+  <application
+      android:label="쇼핑몰"
+      android:allowBackup="false"
+      android:usesCleartextTraffic="false">
+    <activity android:name=".MainActivity" android:exported="true">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity>
+    <activity android:name=".LoginResultActivity" android:exported="true">
+      <intent-filter android:autoVerify="true">
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <category android:name="android.intent.category.BROWSABLE" />
+        <data android:scheme="https" android:host="shop.example" android:path="/login/callback" />
+      </intent-filter>
+    </activity>
+    <provider
+        android:name=".OrderProvider"
+        android:authorities="com.example.shop.orders"
+        android:exported="false" />
+  </application>
+</manifest>
+'''),
 ]
 
 
@@ -816,7 +870,7 @@ def without_comments(code, lang):
     """주석에 적어 둔 것은 기능으로 치지 않는다."""
     if lang == "python":
         return ast.unparse(ast.parse(textwrap.dedent(code)))
-    if lang == "deps":
+    if lang in ("deps", "app"):
         return blank(code, "<!--", "-->")
     return PIECES.get(lang, HASH_NOTE).sub(lambda m: m.group() if m.group()[0] in "\"'`" else " ", code)
 
