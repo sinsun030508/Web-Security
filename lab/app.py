@@ -25,8 +25,12 @@ from lab import (
     more_labs4, more_labs5, more_labs6, more_labs7, more_labs8, more_labs9, more_labs10, more_labs11, more_labs12, more_labs13, more_labs14, quiz, scan_page, tools,
 )
 from lab.auto_page import register as register_auto_page
+from lab.code_check import register as register_code_check
+from lab.code_quiz import register as register_code_quiz
 from lab.db import create_db
 from lab.filter_helper import register as register_filter_helper
+from lab.harden import register as register_harden
+from lab.log_check import register as register_log_check
 from lab.missions import Missions
 from lab.token_tool import register as register_token_tool
 from lab.page_analyze import register as register_page_analyzer
@@ -83,9 +87,9 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
     @app.before_request
     def allow_larger_uploads():
         # 본문을 읽기 전(CSRF 확인보다 먼저)에 정해야 적용된다.
-        if request.path.endswith("/upload"):
+        if request.path.endswith("/upload") or request.path == "/code":
             request.max_content_length = MAX_UPLOAD
-        elif request.path == "/packets/auto":
+        elif request.path in ("/packets/auto", "/logs/file"):
             request.max_content_length = MAX_CAPTURE
     app.add_template_filter(format_note, "note")
     app.add_template_global(csrf_token)
@@ -328,6 +332,10 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
     register_packet_challenge(app)
     register_filter_helper(app)
     register_token_tool(app)
+    register_code_check(app)
+    register_code_quiz(app)
+    register_log_check(app)
+    register_harden(app)
 
     @app.after_request
     def security_headers(response):

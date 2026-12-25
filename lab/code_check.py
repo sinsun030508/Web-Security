@@ -1,0 +1,249 @@
+"""서버 코드 검사: 소스 코드를 읽어 취약한 줄과 고친 코드를 보여 준다. 코드를 실행하지 않는다.
+
+페이지 분석(/page)은 브라우저가 받는 HTML을, 여기서는 서버에서 도는 코드를 본다.
+
+실행: python -m lab.code_check 파일이나폴더
+      python -m lab.code_check 폴더 --out 보고서.txt
+"""
+
+import argparse
+import ast
+import os
+import re
+import sys
+import textwrap
+from collections import Counter
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from flask import Response, render_template, request
+
+from lab import code_other, code_python
+from lab.code_base import Problem, cover
+from lab.deep import TOPICS
+from lab.page_analyze import marked_source
+from lab.pcap_base import SEVERITY_ORDER, clean
+
+LANGS = {"python": "파이썬", "js": "자바스크립트(Node)", "php": "PHP", "java": "자바"}
+SUFFIXES = {".py": "python", ".js": "js", ".mjs": "js", ".cjs": "js", ".ts": "js", ".jsx": "js", ".tsx": "js",
+            ".php": "php", ".java": "java"}
+SKIP_FOLDERS = {"node_modules", "venv", "env", "vendor", "dist", "build", "target", "__pycache__", "site-packages", "bower_components"}
+MAX_CODE, MAX_FILES, MAX_UPLOADS = 400_000, 3000, 50
+SAMPLES = {
+    "python": '''from flask import Flask, request, redirect, render_template_string
+import hashlib, os, random, sqlite3
+
+app = Flask(__name__)
+app.config["SECRET_KEY"] = "my-shop-2024"
+db = sqlite3.connect("shop.db")
+
+@app.post("/login")
+def login():
+    name = request.form["name"]
+    hashed = hashlib.md5(request.form["password"].encode()).hexdigest()
+    sql = f"SELECT * FROM users WHERE name = '{name}' AND pw = '{hashed}'"
+    user = db.execute(sql).fetchone()
+    token = str(random.randint(100000, 999999))
+    return redirect(request.args.get("next", "/"))
+
+@app.get("/ping")
+def ping():
+    return os.popen("ping -c 1 " + request.args["host"]).read()
+
+@app.get("/hello")
+def hello():
+    return render_template_string("<h1>안녕 " + request.args["name"] + "</h1>")
+
+@app.get("/order")
+def order():
+    # 안전: 값은 ? 자리로 따로 넘긴다
+    return dict(db.execute("SELECT * FROM orders WHERE id = ?", (request.args["id"],)).fetchone())
+
+app.run(debug=True)
+''',
+    "js": '''const express = require("express");
+const { exec } = require("child_process");
+const app = express();
+const jwtSecret = "shop-secret-1";
+
+app.post("/login", async (req, res) => {
+  const { id, pw } = req.body;
+  const user = await User.findOne({ id: id, pw: pw });
+  res.cookie("session", user.token);
+  res.redirect(req.query.next);
+});
+
+app.get("/search", (req, res) => {
+  const q = req.query.q;
+  db.query(`SELECT * FROM products WHERE name = '${q}'`);
+  db.query("SELECT * FROM products WHERE name = ?", [q]); // 안전
+  res.send("<p>" + q + "</p>");
+});
+
+app.get("/ping", (req, res) => exec("ping " + req.query.host));
+''',
+    "php": '''<?php
+$db = new mysqli("localhost", "shop", "pw", "shop");
+$name = $_POST["name"];
+$result = $db->query("SELECT * FROM users WHERE name = '$name'");
+echo "<p>안녕하세요, " . $_GET["who"] . "</p>";
+echo htmlspecialchars($name); // 안전
+include "pages/" . $_GET["page"] . ".php";
+move_uploaded_file($_FILES["photo"]["tmp_name"], "uploads/" . $_FILES["photo"]["name"]);
+''',
+}
+
+
+@dataclass
+class Checked:
+    name: str
+    lang: str
+    issues: list[Problem] = field(default_factory=list)
+    source: list = field(default_factory=list)
+    error: str = ""
+
+    @property
+    def lang_name(self):
+        return LANGS.get(self.lang, "")
+
+
+def guess_lang(text: str) -> str:
+    if re.search(r"<\?(?:php|=)|\$_(?:GET|POST|REQUEST|COOKIE)\b", text):
+        return "php"
+    if re.search(r"^\s*(?:import\s+[\w.]+(?:\.\*)?;|package\s+[\w.]+;)|\b(?:public|private|protected)\s+(?:static\s+|final\s+)*[\w<>\[\]]+\s+\w+\s*[({=]"
+                 r"|@(?:RequestParam|GetMapping|PostMapping)\b|^\s*String\s+\w+\s*=", text, re.M):
+        return "java"
+    if re.search(r"\b(?:const|let|var)\s+[\w${\[]|=>|\brequire\s*\(|\bfunction\b\s*\w*\s*\(|\breq\.(?:body|query|params)\b|;\s*$", text, re.M):
+        # 파이썬에도 `;`를 쓸 수 있으므로, 파이썬으로 읽히면 파이썬이다.
+        try:
+            ast.parse(textwrap.dedent(text))
+        except (SyntaxError, ValueError, RecursionError, MemoryError):
+            return "js"
+    return "python"
+
+
+def check_code(text: str, name: str = "붙여 넣은 코드", lang: str = "") -> Checked:
+    text = text.replace("\r\n", "\n").replace("\r", "\n").lstrip("\ufeff")
+    lang = lang if lang in LANGS else SUFFIXES.get(Path(name).suffix.lower()) or guess_lang(text)
+    result = Checked(clean(name, 200), lang)
+    if len(text) > MAX_CODE:
+        result.error = f"파일이 너무 큽니다({MAX_CODE // 1000}KB까지)."
+        return result
+    try:
+        if lang == "python":
+            text = textwrap.dedent(text)
+            found = code_python.check(text)
+        else:
+            found = code_other.check(text, lang)
+    except SyntaxError as exc:
+        result.error = f"{exc.lineno or 1}행을 파이썬 문법으로 읽지 못했습니다. 코드가 잘리지 않았는지, 언어가 맞는지 확인해 주세요."
+        return result
+    except (ValueError, RecursionError, MemoryError):
+        result.error = "코드가 너무 복잡하거나 읽을 수 없는 글자가 있습니다."
+        return result
+    found.add_secrets()
+    result.issues = sorted(found.found.values(), key=lambda p: (SEVERITY_ORDER.index(p.severity), p.line))
+    result.source = marked_source(text, result.issues, (), cover=cover)
+    return result
+
+
+def find_files(root: Path):
+    """폴더에서 코드 파일을 찾는다. 설치한 라이브러리와 숨은 폴더, 압축된 파일은 건너뛴다."""
+    if root.is_file():
+        yield root
+        return
+    for folder, folders, files in os.walk(root):
+        folders[:] = sorted(f for f in folders if not f.startswith(".") and f.lower() not in SKIP_FOLDERS)
+        for name in sorted(files):
+            if Path(name).suffix.lower() in SUFFIXES and not name.endswith((".min.js", ".d.ts")):
+                yield Path(folder, name)
+
+
+def as_text(results: list[Checked]) -> str:
+    count = Counter(i.severity for r in results for i in r.issues)
+    lines = ["서버 코드 검사 보고서", f"파일 {len(results)}개, " + ", ".join(f"{s} {count[s]}" for s in SEVERITY_ORDER), ""]
+    for r in results:
+        if not r.issues and not r.error:
+            continue
+        lines += [f"== {r.name} ({r.lang_name})", *([f"   {r.error}"] if r.error else []), ""]
+        for number, i in enumerate(r.issues, 1):
+            lines += [f"{number}. [{i.severity}] {i.title}", f"   위치: {r.name}:{i.line}", f"   코드: {i.source}",
+                      f"   이유: {i.why}", f"   고치는 법: {i.fix}"]
+            lines += ["   고친 코드: " + i.good.replace("\n", "\n              ")] if i.good else []
+            lines.append("")
+    if not count:
+        lines.append("알려진 모양의 문제는 찾지 못했습니다.")
+    lines.append("권한 확인을 빠뜨린 것처럼 코드의 뜻을 알아야 하는 문제는 찾지 못합니다. 안전하다는 보증은 아닙니다.")
+    return "\n".join(lines) + "\n"
+
+
+def read_uploads(files, lang) -> list[Checked]:
+    return [check_code(f.read(MAX_CODE * 4).decode("utf-8", "replace"), f.filename, lang) for f in files[:MAX_UPLOADS]]
+
+
+def register(app):
+    @app.route("/code", methods=["GET", "POST"])
+    def code_checker():
+        text, lang = request.form.get("code", ""), request.form.get("lang", "")
+        sample = request.form.get("sample", "")
+        results, error = [], None
+        if request.method == "POST":
+            files = [f for f in request.files.getlist("files") if f.filename]
+            if sample in SAMPLES:
+                results = [check_code(SAMPLES[sample], "예제", sample)]
+            elif files:
+                results = read_uploads(files, lang)
+            elif text.strip():
+                results = [check_code(text, lang=lang)]
+            else:
+                error = "검사할 코드를 붙여 넣거나 파일을 골라 주세요."
+        if results and request.form.get("format") == "txt":
+            return Response(as_text(results), content_type="text/plain; charset=utf-8", headers={
+                "Content-Disposition": "attachment; filename=code-report.txt"})
+        if results and request.form.get("format") == "html":
+            items = [{"severity": i.severity, "title": i.title, "why": i.why, "fix": i.fix, "good": i.good,
+                      "place": f"{r.name} {i.line}행", "source": i.source} for r in results for i in r.issues]
+            return Response(render_template(
+                "report_print.html", heading="서버 코드 검사 보고서", items=items,
+                notes=[f"{r.name}: {r.error}" for r in results if r.error], about=f"파일 {len(results)}개"),
+                headers={"Content-Disposition": "attachment; filename=code-report.html"})
+        count = Counter(i.severity for r in results for i in r.issues)
+        return render_template("code_check.html", results=results, error=error, langs=LANGS, samples=SAMPLES, topics=TOPICS,
+                               counts=[(s, count[s]) for s in SEVERITY_ORDER], total=sum(count.values()))
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(prog="python -m lab.code_check", description="서버 코드 검사")
+    parser.add_argument("path", help="검사할 코드 파일이나 폴더(.py .js .ts .php .java)")
+    parser.add_argument("--out", help="보고서를 저장할 텍스트 파일")
+    args = parser.parse_args(argv)
+    root = Path(args.path)
+    if not root.exists():
+        print(f"파일이나 폴더가 없습니다: {root}", file=sys.stderr)
+        return 1
+    results = []
+    for path in find_files(root):
+        if len(results) >= MAX_FILES:
+            print(f"파일이 많아 {MAX_FILES}개까지만 검사했습니다.", file=sys.stderr)
+            break
+        try:
+            with open(path, "rb") as file:
+                text = file.read(MAX_CODE * 4).decode("utf-8", "replace")
+        except OSError as exc:
+            print(f"{path}: 읽지 못했습니다. {exc}", file=sys.stderr)
+            continue
+        results.append(check_code(text, str(path if root.is_file() else path.relative_to(root))))
+    if not results:
+        print("검사할 코드 파일이 없습니다(.py .js .ts .php .java).", file=sys.stderr)
+        return 1
+    if args.out:
+        Path(args.out).write_text(as_text(results), encoding="utf-8")
+        print(f"보고서를 저장했습니다: {args.out}")
+    else:
+        sys.stdout.reconfigure(errors="replace")  # 한글 Windows 콘솔에 없는 글자 대비
+        print(as_text(results))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

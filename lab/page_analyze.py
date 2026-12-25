@@ -542,8 +542,8 @@ def analyze_page(html: str, url: str = "", headers=None, secrets=()) -> Page:
     return page
 
 
-def marked_source(html, issues, secrets, around=2):
-    """문제가 있는 줄과 앞뒤 두 줄. 비밀 값은 가린다. 줄 사이를 건너뛰면 번호 0인 줄을 넣는다."""
+def marked_source(html, issues, secrets, around=2, cover=None):
+    """문제가 있는 줄과 앞뒤 두 줄. 비밀 값은 가린다(cover로 가리는 법을 바꾼다). 줄 사이를 건너뛰면 번호 0인 줄을 넣는다."""
     rows = html[:MAX_HTML].split("\n")
     marks = {}
     for issue in issues:
@@ -555,7 +555,7 @@ def marked_source(html, issues, secrets, around=2):
         if n != last + 1:
             shown.append((0, "", []))
         text = rows[n - 1][:2000].expandtabs(2).rstrip()
-        text = LONG_VALUE.sub(r"\1…", hide(hide_keys(text), secrets))
+        text = cover(text) if cover else LONG_VALUE.sub(r"\1…", hide(hide_keys(text), secrets))
         shown.append((n, clean(text, 200), marks.get(n, [])))
         last = n
     return shown

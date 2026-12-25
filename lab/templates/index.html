@@ -75,6 +75,21 @@
       <a class="tolab" href="{{ url_for('page_analyzer') }}">→ 분석하기</a>
     </div>
     <div class="card">
+      <h3>서버 코드 검사</h3>
+      <p>파이썬·자바스크립트·PHP·자바 코드에서 취약한 줄과 고친 코드를 보여 줍니다.</p>
+      <a class="tolab" href="{{ url_for('code_checker') }}">→ 코드 검사</a>
+    </div>
+    <div class="card">
+      <h3>접속 기록 분석</h3>
+      <p>nginx·Apache 접속 기록에서 공격한 주소와 새어 나간 파일을 찾습니다.</p>
+      <a class="tolab" href="{{ url_for('log_checker') }}">→ 기록 분석</a>
+    </div>
+    <div class="card">
+      <h3>보안 설정 만들기</h3>
+      <p>내 서버에 맞는 보안 헤더와 접속 제한 설정을 만들어 줍니다.</p>
+      <a class="tolab" href="{{ url_for('harden') }}">→ 설정 만들기</a>
+    </div>
+    <div class="card">
       <h3>페이로드 도구</h3>
       <p>URL·Base64·HTML 엔티티·해시로 바꾸고, <a href="{{ url_for('token_tool') }}">쿠키와 JWT</a>를 풀어 봅니다.</p>
       <a class="tolab" href="{{ url_for('tools') }}">→ 도구 열기</a>

@@ -1,0 +1,172 @@
+"""소스 코드 검사에서 함께 쓰는 것: 문제의 모양, 문제별 설명과 고친 코드, 비밀 값 가리기."""
+
+import re
+from dataclasses import dataclass
+
+from lab.pcap_base import clean
+
+SECRET_NAME = re.compile(
+    r"(?:^|_)(?:password|passwd|pwd|secret|secret_?key|api_?key|access_?token|auth_?token|private_?key|jwt_?secret)$", re.I)
+RANDOM_NAME = re.compile(r"token|secret|session|otp|password|passwd|nonce|csrf|api_?key|reset|verif|인증", re.I)
+PASSWORD_WORD = re.compile(r"pass(?:word|wd)?\b|\bpwd|_pw\b|\bpw\b|비밀번호", re.I)
+# 실제 비밀이 아니라 자리만 표시한 값
+PLACEHOLDER = re.compile(r"^(?:<.*>|\$\{.*\}|%\(?.*|x+|\*+|\.+|your[-_ ].*|example.*|placeholder.*|none|null|true|false|.*\s.*)$", re.I)
+URL_PASSWORD = re.compile(r"(\b[a-z][a-z0-9+]{1,20}://[^:/\s\"'@{}$\[<]{0,60}:)([^@/\s\"'{}$]{3,100})(@)", re.I)
+QUOTED_SECRET = re.compile(
+    r"""((?:password|passwd|pwd|secret|secret_?key|api_?key|(?:access|auth)_?token|private_?key)["'\]]{0,3}\s{0,9}(?::|=>|=|,)\s{0,9})"""
+    r"""(["'`])([^"'`\n]{3,300})\2""", re.I)
+KNOWN_KEY = re.compile(r"\bAKIA[0-9A-Z]{16}\b|\bgh[pousr]_[A-Za-z0-9]{30,}\b|\bxox[abprs]-[A-Za-z0-9-]{10,}|"
+                       r"\bsk_live_[A-Za-z0-9]{16,}|\bAIza[\w-]{35}\b")
+
+# 문제 → (제목, 까닭, 막는 법, 심화 편, {언어: 고친 코드})
+HELP = {
+    "sqli": ("SQL 문장에 값을 이어 붙임",
+             "값에 따옴표를 넣으면 SQL 명령이 바뀝니다. 로그인을 뚫거나 다른 표의 데이터를 빼낼 수 있습니다.",
+             "값은 SQL 문장과 따로 넘깁니다. 표나 열 이름처럼 따로 넘길 수 없는 것은 허용 목록에서만 고릅니다.", "sqli",
+             {"python": 'db.execute("SELECT * FROM users WHERE name = ?", (name,))',
+              "js": 'db.query("SELECT * FROM users WHERE name = ?", [name]);',
+              "php": '$stmt = $pdo->prepare("SELECT * FROM users WHERE name = ?");\n$stmt->execute([$name]);',
+              "java": 'PreparedStatement s = conn.prepareStatement("SELECT * FROM users WHERE name = ?");\ns.setString(1, name);'}),
+    "cmdi": ("서버 명령에 값을 이어 붙임",
+             "값에 `;`나 `&&`를 넣으면 공격자의 명령이 서버에서 실행됩니다.",
+             "셸을 거치지 않고 인자를 목록으로 넘기며, 형식을 먼저 확인합니다.", "cmdi",
+             {"python": 'subprocess.run(["ping", "-c", "1", host])', "js": 'execFile("ping", ["-c", "1", host], done);',
+              "php": 'if (filter_var($host, FILTER_VALIDATE_IP)) {\n    system("ping -c 1 " . escapeshellarg($host));\n}',
+              "java": 'new ProcessBuilder("ping", "-c", "1", host).start();'}),
+    "code": ("글자를 코드로 실행함", "글자에 사용자가 넣은 값이 섞이면 서버에서 아무 코드나 실행됩니다.",
+             "`eval`을 쓰지 말고, 값은 JSON처럼 정해진 형식으로 읽습니다.", "ssti",
+             {"python": "data = json.loads(text)  # 파이썬 값이면 ast.literal_eval(text)", "js": "const data = JSON.parse(text);",
+              "php": "$data = json_decode($text, true);"}),
+    "deserialize": ("믿을 수 없는 객체를 되살림",
+                    "객체를 되살리는 동안 공격자가 넣은 코드가 실행될 수 있습니다.",
+                    "바깥에서 온 값은 JSON으로 주고받고, 꼭 필요하면 서명을 먼저 확인합니다.", "deserialize",
+                    {"python": "data = json.loads(text)  # YAML은 yaml.safe_load(text)", "js": "const data = JSON.parse(text);",
+                     "php": "$data = json_decode($text, true);", "java": "Order order = objectMapper.readValue(json, Order.class);"}),
+    "ssti": ("템플릿 문장에 값을 섞음", "값에 `{{ }}`를 넣으면 서버가 템플릿 코드로 실행합니다.",
+             "템플릿 문장은 고정하고 값은 변수로 넘깁니다.", "ssti",
+             {"python": 'render_template_string("안녕 {{ name }}", name=name)'}),
+    "xss": ("이스케이프하지 않은 값을 화면에 내보냄", "값에 `<script>`를 넣으면 보는 사람의 브라우저에서 실행됩니다.",
+            "템플릿의 자동 이스케이프를 쓰고, 직접 HTML을 만들 때는 이스케이프합니다.", "xss",
+            {"python": 'return render_template("search.html", q=q)', "js": 'res.render("search", { q: req.query.q });',
+             "php": "echo htmlspecialchars($name, ENT_QUOTES, 'UTF-8');", "java": "out.println(Encode.forHtml(name));  // OWASP Java Encoder"}),
+    "traversal": ("입력값으로 파일을 고름", "값에 `../`를 넣으면 정해진 폴더 밖의 파일에 닿을 수 있습니다.",
+                  "파일 이름만 남기거나, 완성된 경로가 정해진 폴더 안인지 확인합니다.", "traversal",
+                  {"python": 'return send_from_directory("files", name)', "js": 'res.sendFile(path.basename(name), { root: "files" });',
+                   "php": '$path = "files/" . basename($name);',
+                   "java": 'Path p = base.resolve(name).normalize();\nif (!p.startsWith(base)) throw new SecurityException();'}),
+    "upload": ("올린 파일의 이름을 그대로 씀", "이름에 `../`나 `.php`를 넣어 다른 곳에 쓰거나 실행되는 파일을 올릴 수 있습니다.",
+               "서버가 새 이름을 만들고, 허용한 확장자와 내용만 받으며, 웹에서 실행되지 않는 폴더에 둡니다.", "upload",
+               {"python": 'file.save(UPLOADS / f"{uuid.uuid4().hex}.png")  # 확장자와 내용을 확인한 뒤',
+                "php": "move_uploaded_file($_FILES['f']['tmp_name'], $dir . '/' . bin2hex(random_bytes(16)) . '.png');"}),
+    "redirect": ("입력값이 가리키는 곳으로 이동시킴", "우리 사이트 주소로 시작하는 링크가 가짜 사이트로 이어져 피싱에 쓰입니다.",
+                 "이동할 곳은 허용 목록에서 고르거나 사이트 안의 경로인지 확인합니다.", "redirect",
+                 {"python": 'PAGES = {"home": "/", "orders": "/orders"}\nreturn redirect(PAGES.get(request.args.get("next"), "/"))',
+                  "js": 'const pages = { home: "/", orders: "/orders" };\nres.redirect(Object.hasOwn(pages, next) ? pages[next] : "/");'}),
+    "ssrf": ("입력값이 가리키는 주소로 서버가 접속함", "서버만 닿을 수 있는 내부 주소를 대신 읽게 만들 수 있습니다.",
+             "접속할 주소를 허용 목록에서만 고르고, 리다이렉트를 따라가지 않습니다.", "ssrf",
+             {"python": 'requests.get(ALLOWED[name], timeout=5, allow_redirects=False)',
+              "js": 'await fetch(ALLOWED[name], { redirect: "error" });'}),
+    "nosql": ("검색 조건에 객체가 그대로 들어감", '`{"$ne": ""}` 같은 객체를 보내면 조건이 늘 참이 됩니다.',
+              "글자인지 확인하고, 글자로 바꾼 값만 조건에 넣습니다.", "nosql",
+              {"js": "User.findOne({ id: String(req.body.id) });"}),
+    "mass": ("요청의 모든 항목을 그대로 저장함", "`role=admin`처럼 화면에 없던 항목을 끼워 넣을 수 있습니다.",
+             "바꿔도 되는 항목만 골라 저장합니다.", "mass",
+             {"python": 'user.email = request.form["email"]', "js": "const { email, name } = req.body;\nawait user.update({ email, name });"}),
+    "proto": ("입력 객체를 깊게 합침", "`__proto__`를 넣으면 다른 모든 객체의 값까지 바꿀 수 있습니다.",
+              "필요한 항목만 골라 담고, 라이브러리를 최신으로 유지합니다.", "proto",
+              {"js": "const { theme } = req.body;\nsettings.theme = theme;"}),
+    "storage": ("비밀번호에 빠른 해시를 씀", "해시가 새면 흔한 비밀번호를 초당 수십억 번 맞춰 볼 수 있습니다.",
+                "비밀번호 전용의 느린 해시(Argon2, bcrypt, scrypt)를 씁니다.", "storage",
+                {"python": "from werkzeug.security import generate_password_hash\nhashed = generate_password_hash(password)",
+                 "js": "const hashed = await bcrypt.hash(password, 12);", "php": "$hashed = password_hash($password, PASSWORD_DEFAULT);",
+                 "java": "String hashed = new BCryptPasswordEncoder().encode(password);"}),
+    "token": ("추측할 수 있는 난수로 비밀 값을 만듦", "보통 난수는 앞의 값을 보고 다음 값을 계산할 수 있습니다.",
+              "비밀 값에는 보안용 난수를 씁니다.", "token",
+              {"python": "token = secrets.token_urlsafe(32)", "js": 'const token = crypto.randomBytes(32).toString("hex");',
+               "php": "$token = bin2hex(random_bytes(32));", "java": "new SecureRandom().nextBytes(bytes);"}),
+    "secret": ("비밀 값을 코드에 적음", "저장소를 볼 수 있는 사람은 모두 읽을 수 있고, 지워도 기록에 남습니다.",
+               "환경 변수나 비밀 관리 도구에서 읽고, 이미 올린 값은 새로 발급받습니다.", "",
+               {"python": 'SECRET_KEY = os.environ["SECRET_KEY"]', "js": "const secret = process.env.JWT_SECRET;",
+                "php": "$password = getenv('DB_PASSWORD');", "java": 'String password = System.getenv("DB_PASSWORD");'}),
+    "debug": ("디버그 모드를 켬", "오류 화면에 코드와 설정이 보이고, Flask에서는 코드 실행까지 이어질 수 있습니다.",
+              "실제 서비스에서는 끄고, 켤 때는 환경 변수로만 켭니다.", "errors",
+              {"python": "app.run()  # 개발할 때만: flask --app app run --debug", "php": "ini_set('display_errors', '0');"}),
+    "tls": ("HTTPS 인증서를 확인하지 않음", "중간에서 가짜 서버가 끼어들어 내용을 읽고 바꿔도 알 수 없습니다.",
+            "확인을 끄지 말고, 사설 인증서라면 그 인증서를 믿는 목록에 넣습니다.", "",
+            {"python": 'requests.get(url, verify="company-ca.pem")', "js": 'new https.Agent({ ca: fs.readFileSync("company-ca.pem") });',
+             "php": "curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);"}),
+    "jwt": ("토큰의 서명을 확인하지 않음", "내용을 관리자로 바꾼 토큰도 그대로 받아들입니다.",
+            "키와 허용할 서명 방식을 정해 검증합니다.", "jwt",
+            {"python": 'jwt.decode(token, KEY, algorithms=["HS256"])', "js": 'jwt.verify(token, KEY, { algorithms: ["HS256"] });'}),
+    "cors": ("로그인한 응답을 아무 사이트에나 보여 줌", "사용자가 공격자의 사이트를 열면 그 사이트가 개인 정보를 읽을 수 있습니다.",
+             "믿는 사이트의 주소만 정확히 적습니다.", "cors",
+             {"python": 'CORS(app, origins=["https://my.site"], supports_credentials=True)',
+              "js": 'app.use(cors({ origin: "https://my.site", credentials: true }));'}),
+    "cookie": ("로그인 쿠키의 보호 속성 빠짐", "`HttpOnly`가 없으면 XSS로 쿠키를 훔칠 수 있습니다.",
+               "`HttpOnly`, `Secure`, `SameSite`를 함께 붙입니다.", "xss",
+               {"python": 'resp.set_cookie("session", value, httponly=True, secure=True, samesite="Lax")',
+                "js": 'res.cookie("session", value, { httpOnly: true, secure: true, sameSite: "lax" });'}),
+    "csrf": ("CSRF 확인을 끔", "다른 사이트가 사용자 몰래 이 기능을 부를 수 있습니다.",
+             "확인을 켜 두고, 토큰이나 서명으로 확인하는 API만 따로 뺍니다.", "csrf", {}),
+    "xxe": ("XML 외부 개체를 읽을 수 있음", "XML에 적힌 주소로 서버의 파일을 읽거나 내부에 접속할 수 있습니다.",
+            "외부 개체와 DOCTYPE을 끕니다.", "xxe",
+            {"python": "from defusedxml.ElementTree import fromstring",
+             "java": 'factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);'}),
+    "zipslip": ("압축을 이름 확인 없이 풂", "압축 안의 `../` 이름으로 폴더 밖의 파일을 덮어쓸 수 있습니다.",
+                "안전한 것만 푸는 필터를 씁니다.", "zipslip", {"python": 'tar.extractall(folder, filter="data")'}),
+    "errors": ("오류 내용을 사용자에게 보여 줌", "파일 경로와 코드 구조가 드러나 다음 공격의 단서가 됩니다.",
+               "자세한 내용은 서버 기록에만 남기고, 사용자에게는 짧은 안내만 보냅니다.", "errors",
+               {"python": 'app.logger.exception("주문 실패")\nreturn "처리하지 못했습니다.", 500'}),
+}
+UNSURE = " 이 값이 바깥에서 오는지는 코드만으로 알 수 없으니 확인하세요."
+
+
+@dataclass
+class Problem:
+    severity: str
+    title: str
+    line: int
+    source: str
+    why: str
+    fix: str
+    good: str = ""
+    deep: str = ""
+    key: str = ""
+
+
+def cover(text: str) -> str:
+    """코드에 적힌 비밀 값을 가린다."""
+    text = URL_PASSWORD.sub(r"\1****\3", text)
+    text = QUOTED_SECRET.sub(r"\1\2****\2", text)
+    return KNOWN_KEY.sub("****", text)
+
+
+def is_secret(name: str, value: str) -> bool:
+    return bool(SECRET_NAME.search(re.sub(r"(?<=[a-z])(?=[A-Z])", "_", name))
+                and len(value) >= 6 and not PLACEHOLDER.match(value) and value.lower() != name.lower())
+
+
+class Problems:
+    def __init__(self, text: str, lang: str):
+        self.rows, self.lang, self.found = text.split("\n"), lang, {}
+
+    def add(self, key, line, severity, unsure=False):
+        """같은 줄의 같은 문제는 한 번만, 더 심각한 쪽으로 남긴다."""
+        title, why, fix, deep, good = HELP[key]
+        old = self.found.get((key, line))
+        if old and old.severity != "낮음" and severity != "높음":
+            return
+        source = clean(cover(self.rows[line - 1].strip()[:2000]), 200) if 0 < line <= len(self.rows) else ""
+        self.found[key, line] = Problem(severity, title, line, source, why + (UNSURE if unsure else ""), fix,
+                                        good.get(self.lang, ""), deep, key)
+
+    def add_secrets(self):
+        """어느 언어에서나 모양이 같은 비밀 값."""
+        for number, row in enumerate(self.rows, 1):
+            row = row[:5000]
+            link = URL_PASSWORD.search(row)
+            # 머리글만 적은 코드(열쇠를 읽는 프로그램)와 구별하려고 바로 뒤에 내용이 있는지 본다.
+            block = "\n".join(self.rows[number - 1:number + 1])[:5000] if "PRIVATE KEY" in row else ""
+            if KNOWN_KEY.search(row) or re.search(r"-----BEGIN [A-Z ]{0,20}PRIVATE KEY-----[\s\"'+\\nr]{0,20}[A-Za-z0-9+/=]{40}", block) or (
+                    link and not PLACEHOLDER.match(link.group(2)) and link.group(2).lower() not in ("password", "pass", "pwd")):
+                self.add("secret", number, "높음")
