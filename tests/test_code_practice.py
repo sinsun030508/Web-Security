@@ -71,5 +71,8 @@ def test_other_right_answers_in_new_tasks():
     assert grade(cart, '@app.get("/cart")\ndef cart():\n    items = session.get("cart", [])\n    return render_template("cart.html", items=items)')[0]
     assert grade(upload, upload.solution.replace("uuid.uuid4().hex", "secrets.token_hex(16)"))[0]
     assert grade(profile, profile.solution.replace("{ name: String(name), intro: String(intro) }", "{ $set: { name, intro } }"))[0]
+    go = task("상품 찾기")
+    assert grade(go, go.solution.replace('fmt.Fprintf(w, "<h1>%s: %d개</h1>", html.EscapeString(word), count)', 'page.Execute(w, map[string]any{"Word": word, "Count": count})'))[0]
+    assert not grade(go, go.solution.replace("html.EscapeString(word)", "word"))[0]
     folder = task("그림 폴더 열어 주기")
     assert grade(folder, folder.solution.replace("alias /srv/shop/static/;", "root /srv/shop;"))[0]

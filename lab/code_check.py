@@ -22,17 +22,17 @@ from pathlib import Path, PurePosixPath
 
 from flask import Response, render_template, request
 
-from lab import code_conf, code_deploy, code_deps, code_other, code_python, code_template
+from lab import code_conf, code_deploy, code_deps, code_go, code_other, code_python, code_template
 from lab.code_base import Problem
 from lab.deep import TOPICS
 from lab.page_analyze import marked_source
 from lab.pcap_base import SEVERITY_ORDER, clean
 
-LANGS = {"python": "파이썬", "js": "자바스크립트(Node)", "php": "PHP", "java": "자바", "html": "HTML 템플릿", "conf": "서버 설정(nginx, Apache)",
+LANGS = {"python": "파이썬", "js": "자바스크립트(Node)", "php": "PHP", "java": "자바", "go": "Go", "html": "HTML 템플릿", "conf": "서버 설정(nginx, Apache)",
          "deploy": "배포 파일(Docker, GitHub Actions)",
          "deps": "라이브러리 목록(requirements.txt, package.json)"}
 SUFFIXES = {".py": "python", ".js": "js", ".mjs": "js", ".cjs": "js", ".ts": "js", ".jsx": "js", ".tsx": "js",
-            ".php": "php", ".java": "java",
+            ".php": "php", ".java": "java", ".go": "go",
             ".requirements": "deps", ".npmrc": "deps", "package.json": "deps",
             ".html": "html", ".htm": "html", ".jinja": "html", ".jinja2": "html", ".j2": "html", ".conf": "conf", ".htaccess": "conf", ".yml": "deploy", ".yaml": "deploy", ".dockerfile": "deploy"}
 SKIP_FOLDERS = {"node_modules", "venv", "env", "vendor", "dist", "build", "target", "__pycache__", "site-packages", "bower_components"}
@@ -164,6 +164,41 @@ gunicorn
 shop-tools @ git+https://github.com/example/shop-tools@main
 Pillow>=13.0.0,<14   # 안전: 고친 버전부터, 다음 큰 버전 전까지
 ''',
+    "go": '''package main
+
+import (
+	"database/sql"
+	"fmt"
+	"math/rand"
+	"net/http"
+	"os/exec"
+)
+
+var db *sql.DB
+
+func search(w http.ResponseWriter, r *http.Request) {
+	name := r.URL.Query().Get("name")
+	query := fmt.Sprintf("SELECT id FROM users WHERE name = '%s'", name)
+	rows, err := db.Query(query)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer rows.Close()
+	fmt.Fprintf(w, "<h1>%s 검색 결과</h1>", name)
+}
+
+func ping(w http.ResponseWriter, r *http.Request) {
+	host := r.FormValue("host")
+	exec.Command("sh", "-c", "ping -c 1 "+host).Run()
+	exec.Command("ping", "-c", "1", host).Run() // 안전: 셸을 거치지 않는다
+	http.Redirect(w, r, r.FormValue("next"), http.StatusFound)
+}
+
+func newToken() string {
+	return fmt.Sprint(rand.Int63())
+}
+''',
     "php": '''<?php
 $db = new mysqli("localhost", "shop", "pw", "shop");
 $name = $_POST["name"];
@@ -211,6 +246,8 @@ def guess_lang(text: str) -> str:
         return "html"
     if re.search(r"<\?(?:php|=)|\$_(?:GET|POST|REQUEST|COOKIE)\b", text):
         return "php"
+    if re.search(r"^\s*(?:package[ \t]+\w+[ \t]*$|func[ \t]*(?:\([^()\n]{1,100}\)[ \t]*)?\w*\(|[A-Za-z_]\w{0,60}(?:[ \t]*,[ \t]*\w{1,60}){0,3}[ \t]*:=[ \t]*\S)", text, re.M):
+        return "go"
     if re.search(r"^\s*(?:import\s+[\w.]+(?:\.\*)?;|package\s+[\w.]+;)|\b(?:public|private|protected)\s+(?:static\s+|final\s+)*[\w<>\[\]]+\s+\w+\s*[({=]"
                  r"|@(?:RequestParam|GetMapping|PostMapping)\b|^\s*String\s+\w+\s*=", text, re.M):
         return "java"
@@ -240,6 +277,8 @@ def check_code(text: str, name: str = "붙여 넣은 코드", lang: str = "") ->
             found = code_deploy.check(text)
         elif lang == "deps":
             found = code_deps.check(text)
+        elif lang == "go":
+            found = code_go.check(text)
         elif lang == "html":
             found = code_template.check(text)
         else:
@@ -382,7 +421,7 @@ def register(app):
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="python -m lab.code_check", description="서버 코드 검사")
-    parser.add_argument("path", help="검사할 코드 파일이나 폴더(.py .js .ts .php .java .html .conf .yml, Dockerfile)")
+    parser.add_argument("path", help="검사할 코드 파일이나 폴더(.py .js .ts .php .java .go .html .conf .yml, Dockerfile)")
     parser.add_argument("--out", help="보고서를 저장할 텍스트 파일")
     args = parser.parse_args(argv)
     root = Path(args.path)
@@ -402,7 +441,7 @@ def main(argv=None) -> int:
             continue
         results.append(check_code(text, str(path if root.is_file() else path.relative_to(root))))
     if not results:
-        print("검사할 코드 파일이 없습니다(.py .js .ts .php .java .html .conf .yml, Dockerfile).", file=sys.stderr)
+        print("검사할 코드 파일이 없습니다(.py .js .ts .php .java .go .html .conf .yml, Dockerfile).", file=sys.stderr)
         return 1
     if args.out:
         Path(args.out).write_text(as_text(results), encoding="utf-8")

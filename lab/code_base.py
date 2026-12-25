@@ -130,6 +130,28 @@ HELP = {
                "자세한 내용은 서버 기록에만 남기고, 사용자에게는 짧은 안내만 보냅니다.", "errors",
                {"python": 'app.logger.exception("주문 실패")\nreturn "처리하지 못했습니다.", 500'}),
 }
+# Go의 고친 예
+for _key, _good in {
+    "sqli": 'rows, err := db.Query("SELECT * FROM users WHERE name = ?", name)  // PostgreSQL은 $1',
+    "cmdi": 'out, err := exec.Command("ping", "-c", "1", host).Output()',
+    "ssti": 'page := template.Must(template.New("hello").Parse(`안녕 {{ .Name }}`))\npage.Execute(w, data)',
+    "xss": '// import "html/template" (text/template은 이스케이프하지 않는다)\npage.Execute(w, map[string]string{"Name": name})',
+    "traversal": 'root, err := os.OpenRoot("files")  // Go 1.24부터. 폴더 밖으로 나가는 이름은 오류가 난다\nfile, err := root.Open(name)',
+    "upload": 'name := rand.Text() + ".png"  // crypto/rand. 확장자와 내용을 확인한 뒤\nout, err := os.Create(filepath.Join("uploads", name))',
+    "redirect": 'pages := map[string]string{"home": "/", "orders": "/orders"}\ntarget, ok := pages[r.FormValue("next")]\nif !ok {\n    target = "/"\n}\nhttp.Redirect(w, r, target, http.StatusFound)',
+    "ssrf": 'client := &http.Client{Timeout: 5 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}\nresp, err := client.Get(allowed[name])',
+    "storage": 'hashed, err := bcrypt.GenerateFromPassword([]byte(password), 12)',
+    "token": 'token := rand.Text()  // crypto/rand, Go 1.24부터',
+    "secret": 'password := os.Getenv("DB_PASSWORD")',
+    "tls": 'pool := x509.NewCertPool()\npool.AppendCertsFromPEM(companyCA)\nconfig := &tls.Config{RootCAs: pool}',
+    "jwt": 'token, err := jwt.Parse(text, func(*jwt.Token) (any, error) { return key, nil }, jwt.WithValidMethods([]string{"HS256"}))',
+    "weakkey": 'signed, err := token.SignedString([]byte(os.Getenv("JWT_KEY")))',
+    "cors": 'w.Header().Set("Access-Control-Allow-Origin", "https://my.site")\nw.Header().Set("Access-Control-Allow-Credentials", "true")',
+    "cookie": 'http.SetCookie(w, &http.Cookie{Name: "session", Value: value, Path: "/", HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode})',
+    "zipslip": 'if !filepath.IsLocal(file.Name) {\n    return errors.New("폴더 밖을 가리키는 이름")\n}\ntarget := filepath.Join(folder, file.Name)',
+    "errors": 'log.Printf("주문 실패: %v", err)\nhttp.Error(w, "처리하지 못했습니다.", http.StatusInternalServerError)',
+}.items():
+    HELP[_key][4]["go"] = _good
 UNSURE = " 이 값이 바깥에서 오는지는 코드만으로 알 수 없으니 확인하세요."
 
 

@@ -323,6 +323,29 @@ jobs:
         env:
           TITLE: ${{ github.event.pull_request.title }}
 '''),
+    Task("상품 찾기", "go", "이름에 검색어가 든 상품의 수를 세어 화면에 보여 줍니다. 고칠 곳이 두 군데입니다.", '''func search(w http.ResponseWriter, r *http.Request) {
+	word := r.URL.Query().Get("word")
+	query := fmt.Sprintf("SELECT COUNT(*) FROM products WHERE name LIKE '%%%s%%'", word)
+	var count int
+	if err := db.QueryRow(query).Scan(&count); err != nil {
+		http.Error(w, "찾지 못했습니다.", http.StatusInternalServerError)
+		return
+	}
+	fmt.Fprintf(w, "<h1>%s: %d개</h1>", word, count)
+}
+''', ((r"\.(?:QueryRow|Query)(?:Context)?\(", "DB에서 찾는 코드가 없습니다."), (r"LIKE", "이름의 일부로 찾는 조건이 없습니다."), (r"r\.(?:URL\.Query|FormValue)", "검색어를 읽지 않습니다."),
+      (r"(?:Fprint\w*|\.Write|WriteString|\.Execute\w*)\s*\([^\n]*\bword\b", "검색어를 화면에 보여 주지 않습니다."), (r"(?:Fprint\w*|\.Write|WriteString|\.Execute\w*)\s*\([^\n]*\bcount\b", "상품의 수를 보여 주지 않습니다.")),
+         "`LIKE ?`로 두고 `\"%\" + word + \"%\"`를 두 번째 값으로 넘깁니다. 화면에는 `html.EscapeString(word)`를 내보냅니다.", '''func search(w http.ResponseWriter, r *http.Request) {
+	word := r.URL.Query().Get("word")
+	var count int
+	err := db.QueryRow("SELECT COUNT(*) FROM products WHERE name LIKE ?", "%"+word+"%").Scan(&count)
+	if err != nil {
+		http.Error(w, "찾지 못했습니다.", http.StatusInternalServerError)
+		return
+	}
+	fmt.Fprintf(w, "<h1>%s: %d개</h1>", html.EscapeString(word), count)
+}
+'''),
 ]
 
 
