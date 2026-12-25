@@ -2,13 +2,17 @@
 {% block title %}패킷 분석 도전{% endblock %}
 {% block content %}
 <div class="deep">
-<p><a class="back" href="{{ url_for('packets_auto') }}">← 패킷 자동 분석</a></p>
+{% if key %}<p><a class="back" href="{{ url_for('packets_report', key=key) }}">← 보고서로</a></p>
+{% else %}<p><a class="back" href="{{ url_for('packets_auto') }}">← 패킷 자동 분석</a></p>{% endif %}
 <div class="deep-hero">
   <p class="kicker">Wireshark 실습</p>
-  <h1>패킷 분석 도전</h1>
-  <p>공격이 담긴 캡처를 Wireshark로 열어, 무슨 일이 있었는지 직접 찾아보세요.</p>
+  {% if key %}<h1>내 캡처로 푸는 문제</h1>
+  <p>{{ name }}을(를) Wireshark로 열어 답을 찾아보세요. 보고서를 바탕으로 자동으로 만든 문제입니다.</p>
+  {% else %}<h1>패킷 분석 도전</h1>
+  <p>공격이 담긴 캡처를 Wireshark로 열어, 무슨 일이 있었는지 직접 찾아보세요.</p>{% endif %}
 </div>
-<p><a class="lab-cta" href="{{ url_for('attack_capture') }}">캡처 파일 내려받기</a></p>
+{% if not key %}<p><a class="lab-cta" href="{{ url_for('attack_capture') }}">캡처 파일 내려받기</a></p>
+{% elif not items %}<p>이 캡처에는 문제로 만들 만한 통신이 없습니다.</p>{% endif %}
 {% if tried or show %}<p class="result">{{ items|length }}문제 중 <strong>{{ score }}개</strong> 맞혔습니다.</p>{% endif %}
 <form method="get">
   {% for i in items %}
@@ -21,7 +25,7 @@
     {% if not i.right %}<details><summary>힌트</summary><p>{{ i.hint|note }}</p></details>{% endif %}
   </fieldset>
   {% endfor %}
-  <p class="auto-form"><button>채점하기</button> <button name="show" value="1" class="plain">정답 모두 보기</button></p>
+  {% if items %}<p class="auto-form"><button>채점하기</button> <button name="show" value="1" class="plain">정답 모두 보기</button></p>{% endif %}
 </form>
 </div>
 {% endblock %}

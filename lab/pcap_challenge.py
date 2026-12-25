@@ -39,14 +39,19 @@ def normal(text: str) -> str:
     return "".join(text.lower().split())
 
 
+def mark(questions, form):
+    """적은 답을 채점해 화면에 보일 모양으로 돌려준다."""
+    items = []
+    for i, (question, answers, hint, explain) in enumerate(questions):
+        typed = form.get(f"a{i}", "").strip()[:100]
+        right = bool(typed) and normal(typed) in map(normal, answers)
+        items.append({"question": question, "typed": typed, "right": right, "hint": hint,
+                      "explain": explain, "answer": answers[0].replace(",", ", ").replace("'--", "' --")})
+    return {"items": items, "show": form.get("show") == "1", "tried": any(i["typed"] for i in items),
+            "score": sum(i["right"] for i in items)}
+
+
 def register(app):
     @app.get("/packets/challenge")
     def packets_challenge():
-        items = []
-        for i, (question, answers, hint, explain) in enumerate(QUESTIONS):
-            typed = request.args.get(f"a{i}", "").strip()[:100]
-            right = normal(typed) in map(normal, answers)
-            items.append({"question": question, "typed": typed, "right": right, "hint": hint,
-                          "explain": explain, "answer": answers[0].replace(",", ", ").replace("'--", "' --")})
-        return render_template("packets_challenge.html", items=items, show=request.args.get("show") == "1",
-                               tried=any(i["typed"] for i in items), score=sum(i["right"] for i in items))
+        return render_template("packets_challenge.html", **mark(QUESTIONS, request.args))

@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}막는 규칙 만들기{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('packets_report', key=key) }}">← 보고서로</a></p>
+<h1>막는 규칙 만들기</h1>
+<p class="lead">보고서에서 찾은 공격에 맞춘 규칙입니다. 보여 주기만 하고 이 컴퓨터에 적용하지는 않습니다.</p>
+
+<section>
+  <h2>공격자 주소 막기</h2>
+  {% if attackers %}
+  <p><strong>Windows</strong> (관리자 PowerShell)</p>
+  <code class="sqlbox">{{ windows|join('\n') }}</code>
+  <p><strong>리눅스</strong> (nftables)</p>
+  <code class="sqlbox">{{ nft|join('\n') }}</code>
+  <p class="card-note">공격자는 주소를 바꾸거나 속일 수 있고, 회사나 학교에서는 여러 사람이 주소 하나를 함께 쓰기도 합니다. 급한 불을 끄는 용도로만 쓰고, 취약한 코드를 고치세요. 되돌리려면 Windows는 <code>Remove-NetFirewallRule -DisplayName "Block 주소"</code>, 리눅스는 <code>nft delete table inet lab</code>을 실행합니다.</p>
+  {% else %}<p>막을 바깥 주소가 없습니다. 내 컴퓨터 안에서만 오간 통신이거나, 주소를 막아서 해결할 문제가 아닙니다.</p>{% endif %}
+</section>
+
+<section>
+  <h2>다시 오면 알리기 (Suricata)</h2>
+  {% if rules %}
+  <p>Suricata는 네트워크를 지켜보다가 규칙에 맞는 패킷이 오면 알려 주는 무료 프로그램입니다.</p>
+  <p><a class="lab-cta" href="{{ url_for('packets_rules', key=key, format='rules') }}">lab.rules 내려받기</a></p>
+  <code class="sqlbox">{{ rules|join('\n\n') }}</code>
+  <p>저장한 캡처로 먼저 시험해 보세요. 결과는 <code>fast.log</code>에 적힙니다.</p>
+  <code class="sqlbox">suricata -S lab.rules -r 캡처.pcap -k none -l .</code>
+  <p class="card-note">공격 문자열을 보고 찾는 규칙이라, 모양을 바꾼 공격은 놓치고 정상 요청을 잘못 알릴 수도 있습니다. HTTPS 안의 내용은 볼 수 없습니다.</p>
+  {% else %}<p>찾은 문제에 맞는 규칙이 없습니다.</p>{% endif %}
+</section>
+</div>
+{% endblock %}

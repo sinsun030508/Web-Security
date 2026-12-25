@@ -86,7 +86,7 @@ macOS와 Linux에서는 `py` 대신 `python3`, `.venv\Scripts\python` 대신 `.v
   .venv\Scripts\python -m lab.pcap_auto --watch C:\캡처폴더
   ```
 
-  `--watch`는 폴더를 지켜보다가 새 캡처 파일이 생기면 옆에 `이름.report.txt`를 만듭니다. 보고서는 공격자별 시간 순서와, 응답까지 보고 공격이 통했는지에 대한 판정도 보여 줍니다. 두 보고서를 비교해 고치기 전과 후를 볼 수 있고, 패킷 분석 도전(/packets/challenge)에서는 Wireshark로 직접 답을 찾습니다. 필터 만들기(/packets/filters)는 조건을 골라 Wireshark 필터를 만들어 줍니다. 내 브라우저가 남긴 TLS 키 기록(`SSLKEYLOGFILE`)을 함께 넣으면(`--keys 파일`) HTTPS 통신도 풀어서 분석합니다(HTTP/1.1과 HTTP/2). 웹소켓 대화와 캡처에 담긴 파일의 실제 종류, SHA-256도 보여 줍니다.
+  `--watch`는 폴더를 지켜보다가 새 캡처 파일이 생기면 옆에 `이름.report.txt`를 만듭니다. 보고서는 공격자별 시간 순서와, 응답까지 보고 공격이 통했는지에 대한 판정도 보여 줍니다. 두 보고서를 비교해 고치기 전과 후를 볼 수 있고, 패킷 분석 도전(/packets/challenge)에서는 Wireshark로 직접 답을 찾습니다. 필터 만들기(/packets/filters)는 조건을 골라 Wireshark 필터를 만들어 줍니다. 내 브라우저가 남긴 TLS 키 기록(`SSLKEYLOGFILE`)을 함께 넣으면(`--keys 파일`) HTTPS 통신도 풀어서 분석합니다(HTTP/1.1과 HTTP/2). 웹소켓 대화와 캡처에 담긴 파일의 실제 종류, SHA-256도 보여 줍니다. 보고서에서 막는 규칙(방화벽, Suricata)과 연습 문제를 만들 수 있습니다.
 
 연습용 캡처 파일은 [`tools/make_sample_capture.py`](tools/make_sample_capture.py)로 다시 만들 수 있습니다(자동 분석용 `sample-attack.pcap`은 [`tools/make_attack_capture.py`](tools/make_attack_capture.py), 실제 네트워크를 건드리지 않고 가짜 패킷을 조립). 두 스크립트는 `scapy`가 필요하며, [`requirements-dev.txt`](requirements-dev.txt)에 들어 있습니다.
 

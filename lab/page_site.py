@@ -72,6 +72,20 @@ def register(app):
         return render_template("page_site.html", rows=shown, left=left, base=base(), names=TOPICS,
                                topics=topics.most_common())
 
+    @app.route("/page/diff", methods=["GET", "POST"])
+    def page_diff():
+        """고치기 전과 후의 소스를 붙여 넣어 비교한다."""
+        before, after = (request.form.get(name, "") for name in ("before", "after"))
+        result = None
+        if before and after:
+            old, new = analyze_page(before).issues, analyze_page(after).issues
+            was, now = (Counter(i.title for i in found) for found in (old, new))
+            changed = html_diff(before, after)
+            result = {"fixed": list((was - now).items()), "added": list((now - was).items()),
+                      "same": list((was & now).items()), "severity": {i.title: i.severity for i in old + new},
+                      "diff": changed[:MAX_DIFF], "more": max(0, len(changed) - MAX_DIFF)}
+        return render_template("page_diff.html", result=result, tried=request.method == "POST")
+
     @app.get("/page/compare")
     def page_compare():
         lab = next((x for x in lessons.LABS if x.key == request.args.get("key")), None)

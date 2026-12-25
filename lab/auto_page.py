@@ -13,6 +13,9 @@ from lab import live_capture
 from lab.deep import TOPICS
 from lab.page_analyze import analyze_page
 from lab.pcap_auto import LOCAL_NOTE, VERDICTS, Bodies, analyze, compare, as_text, frame_list, secret_values, talk
+from lab.pcap_block import attackers, nftables, suricata, windows
+from lab.pcap_challenge import mark
+from lab.pcap_quiz import make_quiz
 from lab.pcap_reader import CaptureError
 
 SAMPLE = Path(__file__).parent / "captures" / "sample-attack.pcap"
@@ -70,6 +73,26 @@ def register(app):
         return render_template("packets_report.html", report=report, key=key, frame_list=frame_list,
                                local_note=LOCAL_NOTE, verdicts=VERDICTS,
                                talks={m.no for m in report.messages})
+
+    def need(key):
+        return reports.get(key) or abort(404, "보고서가 없습니다. 캡처를 다시 분석해 주세요.")
+
+    @app.get("/packets/auto/report/<key>/quiz")
+    def packets_quiz(key):
+        report = need(key)
+        return render_template("packets_challenge.html", key=key, name=report.name,
+                               **mark(make_quiz(report), request.args))
+
+    @app.get("/packets/auto/report/<key>/rules")
+    def packets_rules(key):
+        report = need(key)
+        rules = suricata(report)
+        if request.args.get("format") == "rules":
+            return Response("\n".join(rules) + "\n", content_type="text/plain; charset=utf-8", headers={
+                "Content-Disposition": "attachment; filename=lab.rules"})
+        found = attackers(report)
+        return render_template("packets_rules.html", key=key, rules=rules, attackers=found,
+                               windows=windows(found), nft=nftables(found))
 
     @app.get("/packets/auto/compare")
     def packets_compare():

@@ -63,6 +63,7 @@ class Message:
     reply_headers: list[tuple[str, str]] = field(default_factory=list)
     reply_body: bytes = b""
     encrypted: bool = False  # TLS로 암호화된 것을 키로 풀어 본 대화
+    http2: bool = False
 
     @property
     def url(self):
@@ -287,7 +288,7 @@ def read_http2(stream, chunks) -> list[Message]:
             packet.no, packet.ts, stream.client[0], "%s:%d" % stream.server, clean(fields.get(":method", "?"), 20),
             clean(fields.get(":authority") or fields.get("host") or stream.server[0]), urllib.parse.unquote(path),
             query + body_params(fields.get("content-type", ""), body),
-            _plain_headers(asked.headers), query, body=body)
+            _plain_headers(asked.headers), query, body=body, http2=True)
         answer = answers.get(number)
         if answer and re.fullmatch(r"[2-9][0-9]{2}", answer.fields.get(":status", "")):
             message.status = int(answer.fields[":status"])
