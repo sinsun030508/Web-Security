@@ -21,7 +21,8 @@
   <a class="tolab" href="{{ url_for('packets_report', key=key, format='html') }}">인쇄용 HTML로 내려받기</a>
 </p>
 <p>{% if not report.from_browser %}<a class="lab-cta ghost" href="{{ url_for('packets_quiz', key=key) }}">이 캡처로 문제 풀기</a>{% endif %}
-   {% if report.findings %}<a class="lab-cta ghost" href="{{ url_for('packets_rules', key=key) }}">막는 규칙 만들기</a>{% endif %}</p>
+   {% if report.findings %}<a class="lab-cta ghost" href="{{ url_for('packets_rules', key=key) }}">막는 규칙 만들기</a>{% endif %}
+   {% if has_pages %}<a class="lab-cta ghost" href="{{ url_for('packets_pages', key=key) }}">담긴 페이지 모두 분석</a>{% endif %}</p>
 
 {% if report.timeline %}
 {% set ns = namespace(peak=1) %}{% for at, normal, bad in report.timeline %}{% if normal + bad > ns.peak %}{% set ns.peak = normal + bad %}{% endif %}{% endfor %}

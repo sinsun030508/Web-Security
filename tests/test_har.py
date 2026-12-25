@@ -116,3 +116,17 @@ def test_pages(client):  # noqa: F811
     assert "Wireshark" not in client.get(resp.location + "/talk/1").text
     assert "CSRF 토큰이 없는 폼" in client.get(resp.location + "/page/1").text
     assert client.get(resp.location + "?format=html").status_code == 200
+
+
+def test_all_pages_at_once(client):  # noqa: F811
+    form = "<title>{}</title><form method=post action=/x><input name=a></form>"
+    data = har(entry("https://a.test/one", 1, body=form.format("옛것")), entry("https://a.test/one", 2, body=form.format("새것")),
+               entry("https://a.test/two", 3, body=form.format("둘")), entry("https://a.test/lost", 4),
+               entry("https://a.test/a.js", 5, body="<form method=post>", mime="text/javascript"))
+    resp = client.post("/packets/auto", data={"csrf_token": client.token, "file": (io.BytesIO(data), "a.har")})
+    assert "담긴 페이지 모두 분석" in client.get(resp.location).text
+    page = client.get(resp.location + "/pages").text
+    assert "페이지 2개에서" in page and page.count("CSRF 토큰이 없는 폼") == 1 and "새것" in page and "옛것" not in page
+    assert "1개는 내용이 기록에 없거나" in page
+    assert client.get(resp.location + "/page/2").status_code == 200
+    assert client.get("/packets/auto/report/none/pages").status_code == 404
