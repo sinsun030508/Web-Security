@@ -78,6 +78,8 @@ macOS와 Linux에서는 `py` 대신 `python3`, `.venv\Scripts\python` 대신 `.v
 | postMessage 검증 누락 | 고급 | `https://pay.example.evil.example` |
 | 로그아웃 후 세션 | 초급 | 복사해 둔 쿠키 다시 보내기 |
 | Referer 유출 | 중급 | 이미지 `https://evil.example/pixel.png` |
+| 음수 송금 | 초급 | 금액 `-30000` |
+| robots.txt 정보 노출 | 초급 | `/robots.txt`를 연 뒤 `/backup-7d1f` |
 | 2차 SQL 인젝션 | 고급 | `admin' --`로 가입 |
 | 웹 캐시 오염 | 고급 | `X-Forwarded-Host: evil.example` |
 | HTTP 요청 밀수 | 고급 | chunked 본문 끝 뒤에 `GET /admin` |

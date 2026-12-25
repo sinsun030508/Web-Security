@@ -2125,3 +2125,62 @@ REFLEAK = Lesson(
 )
 
 LABS += [OLDCOOKIE, REFLEAK]
+
+MORE21 = "lab/more_labs21.py"
+
+NEGATIVE = Lesson(
+    key="negative",
+    title="음수 송금: 보내는데 늘어나는 잔액",
+    level="초급",
+    mission="송금 기능으로 내 잔액을 늘리세요.",
+    hint="금액에 음수를 넣으면 빼기가 어떻게 될까요?",
+    answer="`-30000`",
+    summary="보낼 금액이 0보다 큰지 확인하지 않는 것이 문제입니다. 방향이 뒤집힙니다.",
+    vulnerable=Snippet(
+        file=MORE21,
+        code='''if amount > START:
+    return TOO_MUCH, START, OTHER_START
+return f"{amount:,}원을 보냈습니다.", START - amount, OTHER_START + amount''',
+        marks={1: "**문제가 있는 곳입니다.** 큰 값만 막고 음수는 그대로 통과합니다."},
+    ),
+    flow=[
+        "공격자가 송금 요청의 금액을 음수로 바꿉니다.",
+        "잔액보다 크지 않으니 검사를 통과합니다.",
+        "내 잔액에서 음수를 빼 늘어납니다.",
+        "상대 잔액은 그만큼 줄어듭니다.",
+    ],
+    fixed=Snippet(
+        file=MORE21,
+        code='''if amount <= 0:
+    return NOT_POSITIVE, START, OTHER_START''',
+        marks={1: "0 이하의 금액을 먼저 거절합니다."},
+    ),
+)
+
+ROBOTS_LAB = Lesson(
+    key="robots",
+    title="robots.txt: 숨긴 곳의 안내판",
+    level="초급",
+    mission="관리자가 숨겨 둔 화면을 찾아 여세요.",
+    hint="검색 로봇에게 알려 주는 파일을 먼저 열어 보세요.",
+    answer="`/robots.txt`를 연 뒤 `/backup-7d1f`",
+    summary="검색 로봇용 파일에 비밀 주소를 적어 두고, 그 화면을 따로 잠그지 않은 것이 문제입니다.",
+    vulnerable=Snippet(
+        file=MORE21,
+        code='''return BACKUP_PAGE if path == SECRET_PATH else NOT_FOUND''',
+        marks={1: "**문제가 있는 곳입니다.** 주소만 알면 로그인 없이 열립니다."},
+    ),
+    flow=[
+        "공격자가 `/robots.txt`를 읽습니다.",
+        "`Disallow`에 적힌 낯선 주소를 봅니다.",
+        "그 주소를 직접 엽니다.",
+        "백업 목록이 그대로 보입니다.",
+    ],
+    fixed=Snippet(
+        file=MORE21,
+        code='''return NEED_LOGIN if path == SECRET_PATH else NOT_FOUND''',
+        marks={1: "주소를 알아도 로그인해야 열립니다. robots.txt에도 적지 않습니다."},
+    ),
+)
+
+LABS += [NEGATIVE, ROBOTS_LAB]

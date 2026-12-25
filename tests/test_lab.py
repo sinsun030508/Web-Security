@@ -1698,3 +1698,44 @@ def test_batch20_review_fixes(client):
         assert outside_host(bad) is None and what_server_got(bad, "") == NOT_URL, bad
     r = client.get("/vulnerable/oldcookie", query_string={"session": "session=k9f3-demo-session"}).text
     assert "계정 화면입니다" in r
+
+
+BATCH21 = {
+    "negative": ({"amount": "-30000"}, "내 잔액 40,000원", "1원 이상"),
+    "robots": ({"path": "/backup-7d1f"}, "백업 파일 목록", "관리자 로그인"),
+}
+
+
+@pytest.mark.parametrize("key", BATCH21)
+def test_batch21_labs(client, key):
+    def solved():
+        page = client.get(f"/vulnerable/{key}").text
+        return '<span class="badge safe">해결</span>' in page.split("도전 과제")[1].split("어디가 문제")[0]
+
+    args, bad, good = BATCH21[key]
+    safe = client.get(f"/safe/{key}", query_string=args).text
+    assert good in safe.split('class="result">')[1].split("</p")[0]
+    assert not solved()
+    page = client.get(f"/vulnerable/{key}", query_string=args).text
+    assert bad in page.split('class="result">')[1].split("</p")[0]
+    assert solved()
+
+
+def test_batch21_harmless_inputs(client):
+    for amount in ("1000", "0", "-0", "999999", "abc", "1.5", "+5", "-" * 20, "１０"):
+        for version in ("vulnerable", "safe"):
+            assert client.get(f"/{version}/negative", query_string={"amount": amount}).status_code == 200
+    for path in ("/robots.txt", "/cart", "backup-7d1f", "<b>"):
+        assert client.get("/vulnerable/robots", query_string={"path": path}).status_code == 200
+    assert "0개 해결" in client.get("/").text
+
+
+@pytest.mark.parametrize("key,payload,bad,good", [
+    ("negative", "-30000", "40,000원", "1원 이상"),
+    ("robots", "/robots.txt", "/backup-7d1f", "Disallow: /cart"),
+])
+def test_deep_demo_batch21(client, key, payload, bad, good):
+    assert client.get(f"/deep/{key}").status_code == 200
+    r = client.post(f"/deep/{key}", data={"payload": payload, "csrf_token": _csrf(client)}).text
+    assert bad in r.split("취약</span> 결과")[1].split("</pre>")[0]
+    assert good in r.split("안전</span> 결과")[1].split("</pre>")[0]
