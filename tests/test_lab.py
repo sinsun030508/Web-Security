@@ -1492,3 +1492,40 @@ def test_batch14_review_fixes(client):
     assert "서버 자신" in fetch_unsafe("0") and fetch_safe("0.0.0.0") == DENIED
     arg = {"method": "GET", "_method": "DELETE"}
     assert '<p class="result">공지를 보여' in client.get("/vulnerable/method", query_string=arg).text
+
+
+def test_predictid_lab(client):
+    arg = {"sid": "sess-1041"}
+    assert '<p class="result">접속 결과: admin' in client.get("/vulnerable/predictid", query_string=arg).text
+    assert '<p class="result">접속 결과: 없는' in client.get("/safe/predictid", query_string=arg).text
+
+
+def test_pathbypass_lab(client):
+    from lab.more_labs17 import ADMIN_PAGE, FRONT_BLOCKED, open_safe, open_unsafe
+    for same in ("/Admin", "//admin", "/x/../admin", "/./ADMIN/"):
+        assert open_unsafe(same) == ADMIN_PAGE and open_safe(same) == FRONT_BLOCKED, same
+    assert open_unsafe("/admin") == FRONT_BLOCKED == open_safe("/admin")
+    for other in ("admin", "../admin", "/", "..", "/administrator2", "admin\\", "<b>"):
+        assert open_safe(other) != ADMIN_PAGE
+        assert client.get("/vulnerable/pathbypass", query_string={"path": other}).status_code == 200
+
+
+@pytest.mark.parametrize("key,payload,bad,good", [
+    ("predictid", "sess-1041", "admin", "없는 세션"),
+    ("pathbypass", "/Admin", "관리자 화면", "막았습니다"),
+])
+def test_deep_demo_batch17(client, key, payload, bad, good):
+    assert client.get(f"/deep/{key}").status_code == 200
+    r = client.post(f"/deep/{key}", data={"payload": payload, "csrf_token": _csrf(client)}).text
+    assert bad in r.split("취약</span> 결과")[1].split("</pre>")[0]
+    assert good in r.split("안전</span> 결과")[1].split("</pre>")[0]
+
+
+def test_batch17_review_fixes(client):
+    from lab.more_labs17 import ADMIN_SESSION_SAFE, MY_SESSION_SAFE, NEEDS_SLASH, open_unsafe
+    page = client.get("/safe/predictid").text
+    assert MY_SESSION_SAFE in page and ADMIN_SESSION_SAFE[:12] not in page
+    mine = client.get("/safe/predictid", query_string={"sid": MY_SESSION_SAFE}).text
+    assert '<p class="result">접속 결과: alice' in mine
+    for bare in ("admin", "../admin"):
+        assert open_unsafe(bare) == NEEDS_SLASH

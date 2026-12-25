@@ -68,6 +68,8 @@ macOS와 Linux에서는 `py` 대신 `python3`, `.venv\Scripts\python` 대신 `.v
 | 탭내빙 | 초급 | `window.opener.location = "https://..."` |
 | LDAP 인젝션 | 중급 | 비밀번호에 `*` |
 | 프롬프트 인젝션 | 중급 | 리뷰에 AI에게 하는 지시 넣기 |
+| 예측 가능한 세션 번호 | 초급 | `sess-1041` |
+| 경로 우회 | 중급 | `/Admin` 또는 `//admin` |
 | 2차 SQL 인젝션 | 고급 | `admin' --`로 가입 |
 | 웹 캐시 오염 | 고급 | `X-Forwarded-Host: evil.example` |
 | HTTP 요청 밀수 | 고급 | chunked 본문 끝 뒤에 `GET /admin` |

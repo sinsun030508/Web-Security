@@ -17,7 +17,7 @@ from flask import abort, render_template, request
 from markupsafe import escape
 from werkzeug.security import check_password_hash
 
-from . import deep_more, learn
+from . import deep_more, deep_more17, learn
 from .more_labs import CURRENT_USER, is_internal_path
 from .more_labs2 import (fake_ping, fake_shell, fetch_internal, is_public_http_url,
                          is_valid_host)
@@ -216,6 +216,10 @@ MAX_PAYLOAD = 2000
 # 공용 템플릿(deep_page.html)으로 그리는 편들
 TOPICS.update(deep_more.TOPICS)
 DEMO_META.update(deep_more.DEMO_META)
+TOPICS.update(deep_more17.TOPICS)
+DEMO_META.update(deep_more17.DEMO_META)
+MORE_PAGES = {**deep_more.PAGES, **deep_more17.PAGES}
+MORE_DEMOS = {**deep_more.DEMOS, **deep_more17.DEMOS}
 
 
 def register(app, query):
@@ -225,8 +229,8 @@ def register(app, query):
         데모는 아이디(또는 호스트·주소)만 받고 비밀번호는 빈 값으로 둔다."""
         if not payload.strip():
             return {"empty": True}
-        if key in deep_more.DEMOS:
-            return deep_more.DEMOS[key](payload)
+        if key in MORE_DEMOS:
+            return MORE_DEMOS[key](payload)
 
         if key == "sqli":
             # 취약: 입력을 SQL에 그대로 이어 붙인다(비밀번호는 빈 값).
@@ -592,4 +596,4 @@ def register(app, query):
                 demo["result"] = run_demo(key, payload)
         return render_template(template, title=title, summary=summary,
                                severity=severity, owasp=owasp, key=key, demo=demo,
-                               page=deep_more.PAGES.get(key))
+                               page=MORE_PAGES.get(key))

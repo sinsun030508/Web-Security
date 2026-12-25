@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}세션 번호{% endblock %}
+{% block content %}
+<h1>세션 번호</h1>
+{% include "mission.html" %}
+<p>지금 나는 alice이고, 내 세션 번호는 <code>{{ mine }}</code>입니다. 쿠키에 넣을 세션 번호를 적어 보세요(흉내).</p>
+<form method="get">
+  <label>세션 번호 <input name="sid" value="{{ sid }}" placeholder="sess-0000" autocomplete="off" spellcheck="false"></label>
+  <button>접속</button>
+</form>
+{% if result %}<p class="result">접속 결과: {{ result }}</p>{% endif %}
+{% include "lesson.html" %}
+{% endblock %}
