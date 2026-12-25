@@ -69,6 +69,10 @@ def test_page_diff(client):  # noqa: F811
     assert client.get("/page/diff").status_code == 200
 
 
+# 값만 봐서는 평소 요청과 다르지 않아 자동으로 찾지 못하는 실습
+UNSEEN = {"order", "errors", "hpp", "logforge", "csvi"}
+
+
 @pytest.mark.parametrize("key", CASES)
 def test_lab_captures(key):
     before = len(detect.EVENTS)
@@ -80,7 +84,11 @@ def test_lab_captures(key):
     verdicts = {(f.title, "안" if "/safe/" in f.where else "취"): f.verdict for f in report.findings if f.actor}
     if key in ("search", "blacklist", "board"):
         assert verdicts == {("XSS 시도 의심", "취"): "통했을 가능성 큼", ("XSS 시도 의심", "안"): "막힌 것으로 보임"}
-    elif key != "order":  # 번호 하나를 바꾼 것만으로는 공격인지 알 수 없다
+    elif key == "role":
+        assert "권한이 쿠키에 그대로 적혀 있음" in {f.title for f in report.findings}
+    elif key in UNSEEN:
+        assert not verdicts
+    else:
         assert verdicts
     assert ("통했을 가능성 큼" in [v for (_t, side), v in verdicts.items() if side == "안"]) is False
 

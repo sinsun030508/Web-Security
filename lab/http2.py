@@ -54,7 +54,7 @@ def read_side(data, client) -> dict[int, Half]:
     """{스트림 번호: 보낸 것}. 읽을 수 없는 곳을 만나면 거기까지만 돌려준다."""
     decoder = Decoder()
     decoder.max_allowed_table_size = 1 << 20  # 상대가 허락한 크기를 따지지 않고 읽기만 한다
-    found, block, owner, left = {}, b"", 0, MAX_HEADERS
+    found, block, owner, left = {}, bytearray(), 0, MAX_HEADERS
     for kind, flags, number, raw, end in frames(data, len(PREFACE) if client else 0):
         body = _unpad(kind, flags, raw)
         if kind == DATA and number in found:
@@ -65,14 +65,14 @@ def read_side(data, client) -> dict[int, Half]:
                 block += body
             else:
                 # 서버가 미리 보내겠다는 요청(PUSH_PROMISE)도 압축표를 바꾸므로 읽고 버린다.
-                block, owner = (body, number) if kind == HEADERS else (body[4:], 0)
+                block, owner = (bytearray(body), number) if kind == HEADERS else (bytearray(body[4:]), 0)
             if not flags & END_HEADERS:
                 continue
             try:
-                headers = decoder.decode(block, raw=True)
+                headers = decoder.decode(bytes(block), raw=True)
             except (HPACKError, IndexError, ValueError):
                 break
-            block = b""
+            block = bytearray()
             left -= sum(len(n) + len(v) for n, v in headers)
             if left < 0:
                 break

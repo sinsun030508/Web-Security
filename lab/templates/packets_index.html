@@ -6,17 +6,32 @@
 
 <div class="deep-hero">
   <p class="kicker">네트워크</p>
-  <h1>사이트 안 패킷 분석</h1>
-  <p>Wireshark를 따로 열지 않고, 미리 만들어 둔 연습용 통신 기록을 목록·상세·필터로 살펴봅니다.
-     로그인(HTTP·HTTPS)·XSS·SQL 인젝션 네 가지 흐름을 담았습니다. 모두 가짜 데이터입니다.</p>
+  <h1>패킷 분석</h1>
+  <p>오가는 통신에서 무엇이 보이고 어떤 흔적이 남는지 살펴봅니다.</p>
 </div>
 
-<div class="card-grid">
-  <div class="card">
-    <h3>자동 분석</h3>
-    <p>내 캡처 파일이나 지금 오가는 통신에서 위험한 패킷을 자동으로 찾습니다.</p>
-    <a class="tolab" href="{{ url_for('packets_auto') }}">→ 자동 분석하기</a>
+<section>
+  <h2>분석하기</h2>
+  <div class="card-grid">
+    <div class="card"><h3>자동 분석</h3>
+      <p>내 캡처 파일이나 지금 오가는 통신에서 위험한 패킷을 찾고, 막는 법과 규칙까지 정리합니다.</p>
+      <a class="tolab" href="{{ url_for('packets_auto') }}">→ 자동 분석하기</a></div>
+    <div class="card"><h3>실습을 패킷으로 보기</h3>
+      <p>실습의 공격을 캡처로 만들어, 취약한 버전과 안전한 버전의 응답을 비교합니다.</p>
+      <a class="tolab" href="{{ url_for('packets_labs') }}">→ 실습 고르기</a></div>
+    <div class="card"><h3>패킷 분석 도전</h3>
+      <p>공격이 담긴 캡처를 Wireshark로 열어 열 문제를 풉니다.</p>
+      <a class="tolab" href="{{ url_for('packets_challenge') }}">→ 도전하기</a></div>
+    <div class="card"><h3>Wireshark 필터 만들기</h3>
+      <p>조건을 고르면 Wireshark에 붙여 넣을 필터를 만들어 줍니다.</p>
+      <a class="tolab" href="{{ url_for('packets_filters') }}">→ 필터 만들기</a></div>
   </div>
+</section>
+
+<section>
+  <h2>연습용 통신 기록 보기</h2>
+  <p class="lead">Wireshark 없이 목록과 상세 내용을 볼 수 있는 가짜 기록입니다.</p>
+  <div class="card-grid">
   {% for name, title, desc in caps %}
   <div class="card">
     <h3>{{ title }}</h3>
@@ -24,15 +39,13 @@
     <a class="tolab" href="{{ url_for('packets_view', name=name) }}">→ 패킷 열기</a>
   </div>
   {% endfor %}
-</div>
+  </div>
+</section>
 
 <section>
-  <h2>더 깊이</h2>
-  <p><a class="lab-cta" href="{{ url_for('packets_challenge') }}">패킷 분석 도전</a>
-     <a class="lab-cta ghost" href="{{ url_for('packets_labs') }}">실습을 패킷으로 보기</a>
-     <a class="lab-cta ghost" href="{{ url_for('packets_filters') }}">Wireshark 필터 만들기</a></p>
-  <p class="lead">실제 Wireshark로 직접 캡처해 따라 하려면 <a href="{{ url_for('wireshark') }}">Wireshark 튜토리얼</a>을,
-     연습용 파일은 <a href="{{ url_for('sample_capture') }}">sample-login.pcap</a>을 보세요.</p>
+  <h2>처음이라면</h2>
+  <p>Wireshark로 직접 캡처해 보는 <a href="{{ url_for('wireshark') }}">튜토리얼</a>부터 시작하세요.
+     연습용 파일은 <a href="{{ url_for('sample_capture') }}">sample-login.pcap</a>입니다.</p>
 </section>
 </div>
 {% endblock %}

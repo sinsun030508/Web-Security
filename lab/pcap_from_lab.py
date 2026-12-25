@@ -23,7 +23,7 @@ XML = "<contact><name>bob</name></contact>"
 XML_BAD = ('<!DOCTYPE c [<!ENTITY xxe SYSTEM "file:///app/secret/config.txt">]>'
            "<contact><name>&xxe;</name></contact>")
 
-# 실습 → (메서드, 평소 값, 공격 값). 두 요청을 취약한 버전과 안전한 버전에 각각 보낸다.
+# COOKIE는 값을 쿠키로 싣는 GET 요청이다. 실습 → (메서드, 평소 값, 공격 값). 두 요청을 취약한 버전과 안전한 버전에 각각 보낸다.
 CASES = {
     "login": ("POST", {"username": "alice", "password": "wrong"}, {"username": "admin' --", "password": "x"}),
     "union": ("GET", {"q": "사과"}, {"q": "' UNION SELECT username, password FROM users_plain --"}),
@@ -41,6 +41,17 @@ CASES = {
     "order": ("GET", {"id": "1001"}, {"id": "1002"}),
     "upload": ("POST", {"file": ("cat.png", PIXEL, "image/png")},
                {"file": ("page.html", b"<script>alert(1)</script>", "text/html")}),
+    "role": ("COOKIE", {"role": "user"}, {"role": "admin"}),
+    "mass": ("POST", {"name": "alice"}, {"name": "alice", "role": "admin"}),
+    "price": ("GET", {"item": "노트북", "price": "1200000", "quantity": "1"},
+              {"item": "노트북", "price": "1", "quantity": "1"}),
+    "nosql": ("POST", {"body": '{"id": "admin", "pw": "wrong"}'}, {"body": '{"id": "admin", "pw": {"$ne": ""}}'}),
+    "crlf": ("GET", {"lang": "ko"}, {"lang": "ko%0d%0aSet-Cookie: admin=1"}),
+    "errors": ("GET", {"id": "1"}, {"id": "abc"}),
+    "hpp": ("GET", {"params": "to=alice-savings"}, {"params": "to=alice-savings&to=mallory"}),
+    "zipslip": ("GET", {"name": "photo.png"}, {"name": "../app.py"}),
+    "logforge": ("GET", {"name": "alice"}, {"name": "x%0a10:00:01 LOGIN OK user=admin"}),
+    "csvi": ("GET", {"name": "alice"}, {"name": "=1+1"}),
 }
 
 
@@ -98,6 +109,10 @@ class Tape:
 
 def send(client, method, path, values):
     """요청 하나를 처리하게 하고 (보낸 바이트, 받은 바이트)를 돌려준다."""
+    if method == "COOKIE":
+        for name, value in values.items():
+            client.set_cookie(name, value, domain="127.0.0.1")
+        method, values = "GET", {}
     values = {k: (io.BytesIO(v[1]), v[0], v[2]) if isinstance(v, tuple) else v for k, v in values.items()}
     where = {"query_string": values} if method == "GET" else {"data": values}
     builder = EnvironBuilder(path, method=method, base_url=f"http://{HOST}/",

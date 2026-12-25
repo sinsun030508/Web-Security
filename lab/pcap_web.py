@@ -19,6 +19,10 @@ JNDI_HOST = re.compile(r"(?:ldaps?|rmi|dns)://([^/:}\s]{1,200})", re.I)
 JWT = re.compile(r"\b(eyJ[\w-]{5,2000})\.eyJ[\w-]{0,5000}\.")
 ENTITY = re.compile(rb"<!ENTITY\s[^>]{0,500}\b(SYSTEM|PUBLIC)\b", re.I)
 OPERATOR = re.compile(r"(\[|\.|^)\$(ne|gt|gte|lt|lte|regex|where|in|nin|exists)\b\]?", re.I)
+OPERATOR_VALUE = re.compile(r"""["']\$(ne|gt|gte|lt|lte|regex|where|in|nin|exists)["']\s*:""", re.I)
+ROLE_COOKIE = re.compile(r"(?:^|;\s*)((?:user_?)?role|user_?(?:level|grade)|(?:is_?)?admin)=([\w-]{1,12})(?=;|$)", re.I)
+ROLE_NAME = re.compile(r"(?:user_?)?(?:role|is_?admin|is_?staff|is_?superuser)", re.I)
+PRICE_NAME = re.compile(r"(?:unit_?|total_?)?(?:price|amount)\Z", re.I)
 HEADER_LINE = re.compile(r"[\r\n]+\s*([A-Za-z][\w-]{1,40}):\s*(\S[^\r\n]*)")
 TRACE = re.compile(r"Traceback \(most recent call last\)|\bat [\w$.]+\([\w$]+\.java:\d+\)|"
                    r"(?:Fatal error|Warning|Parse error)(?:</b>)?:.{1,300} on line (?:<b>)?\d+|Stack trace:|"
@@ -48,6 +52,26 @@ def _host(text):
         return "", ""
 
 
+def _price_changes(messages, out):
+    """같은 상품을 사는데 요청에 적힌 가격만 다르면, 가격을 고쳐 보낸 것일 수 있다."""
+    seen = {}
+    for m in messages:
+        prices = [(k, v) for k, v in m.params if PRICE_NAME.match(k) and v.strip()]
+        rest = tuple(sorted((k, v[:100]) for k, v in m.params if not PRICE_NAME.match(k) and "csrf" not in k.lower()))
+        if len(prices) != 1 or not rest:
+            continue
+        name, price = prices[0]
+        key = (m.server, m.method, m.path.partition("?")[0], name, rest)
+        first = seen.setdefault(key, price)
+        if first != price:
+            out.add(("price", m.client, *key[:3]), m.no, f"{clean(name)}: {clean(first[:30])} → {clean(price[:30])}",
+                    severity="중간", title="같은 상품의 가격이 요청마다 다름", where=_where(m), actor=m.client,
+                    why="가격을 브라우저가 보낸 값으로 정하면, 값을 고쳐 싸게 살 수 있습니다. 할인처럼 정상인 경우도 있으니 확인하세요.",
+                    fix="브라우저에서는 상품 번호와 수량만 받고, 가격은 서버의 DB에서 찾습니다.", deep="price",
+                    filter=f"frame.number == {m.no}", verdict=_verdict(m),
+                    bad='total = int(request.args["price"]) * quantity', good="total = PRICES[item] * quantity")
+
+
 def find_web_attacks(messages, packets, out, bodies):
     calls = {(p.src, p.dst) for p in packets if p.proto == "TCP" and p.flags & SYN and not p.flags & ACK}
     for m in messages:
@@ -60,8 +84,11 @@ def find_web_attacks(messages, packets, out, bodies):
         _redirect(m, out, common)
         _header_injection(m, out, common)
         _operators(m, out, common)
+        _role_cookie(m, out, common)
+        _role_input(m, out, common)
         _cors(m, out)
         _leaks(m, bodies, out, common)
+    _price_changes(messages, out)
 
 
 def find_id_sweep(messages, out):
@@ -193,7 +220,7 @@ def _redirect(m, out, common):
 
 def _header_injection(m, out, common):
     for name, value in m.query:
-        hit = HEADER_LINE.search(value[:2000])
+        hit = HEADER_LINE.search(urllib.parse.unquote(value[:2000]))
         if not hit:
             continue
         planted = any(n == hit.group(1).lower() and v.startswith(hit.group(2).strip()[:50]) for n, v in m.reply_headers)
@@ -206,7 +233,7 @@ def _header_injection(m, out, common):
 
 
 def _operators(m, out, common):
-    hit = next((k for k, _v in m.params if OPERATOR.search(k)), None)
+    hit = next((k for k, v in m.params if OPERATOR.search(k) or OPERATOR_VALUE.search(v[:5000])), None)
     if hit:
         out.add(("nosql", m.client, m.server, m.path), m.no, f"입력 이름: {clean(hit)}",
                 severity="높음", title="NoSQL 인젝션 시도 의심",
@@ -224,6 +251,28 @@ def _operators(m, out, common):
                 why="XML의 외부 개체로 서버의 파일을 읽으려는 요청입니다.",
                 fix="XML 해석기에서 DTD와 외부 개체를 끕니다.", deep="xxe",
                 verdict=VERDICTS[0] if leaked else _verdict(m), **common)
+
+
+def _role_input(m, out, common):
+    hit = next(((k, v) for k, v in m.params if ROLE_NAME.fullmatch(k)
+                and v.strip().lower() in ("admin", "administrator", "root", "true", "1", "yes", "staff")), None)
+    if hit:
+        out.add(("roleinput", m.client, m.server, m.path), m.no, f"{clean(hit[0])} = {clean(hit[1])}",
+                severity="중간", title="권한을 정하는 값을 입력으로 보냄",
+                why="서버가 받은 값을 통째로 저장하면 사용자가 스스로 관리자가 될 수 있습니다. 관리자 화면에서 보낸 정상 요청일 수도 있습니다.",
+                fix="사용자가 바꿀 수 있는 항목만 골라 저장합니다.", deep="mass", verdict=_verdict(m),
+                bad="profile.update(request.form)", good='profile["name"] = request.form["name"]', **common)
+
+
+def _role_cookie(m, out, common):
+    hit = ROLE_COOKIE.search(dict(m.headers).get("cookie", ""))
+    if hit:
+        out.add(("role", m.server, m.host, hit.group(1).lower()), m.no, f"{clean(hit.group(1))} = {clean(hit.group(2))}",
+                severity="중간", title="권한이 쿠키에 그대로 적혀 있음",
+                why="쿠키는 사용자가 개발자 도구로 바꿀 수 있습니다. 서버가 이 값을 믿으면 누구나 관리자가 됩니다.",
+                fix="권한은 로그인한 사용자를 보고 서버의 DB에서 확인합니다.", deep="access",
+                bad='is_admin = request.cookies.get("role") == "admin"', good="is_admin = ROLES[session_user] == \"admin\"",
+                **{**common, "actor": ""})
 
 
 def _cors(m, out):

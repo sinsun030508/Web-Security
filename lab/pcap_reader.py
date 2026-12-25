@@ -156,16 +156,20 @@ class Fragments:
         """다 모였으면 이어 붙인 내용, 아니면 None."""
         if key not in self.waiting and len(self.waiting) >= MAX_FRAGMENTED:
             self.waiting.pop(next(iter(self.waiting)))
-        got = self.waiting.setdefault(key, {"parts": {}, "size": None})
-        got["parts"].setdefault(start, data)
+        got = self.waiting.setdefault(key, {"parts": {}, "size": None, "count": 0})
+        if start not in got["parts"]:
+            got["parts"][start] = data
+            got["count"] += len(data)
         if not more:
             got["size"] = start + len(data)
+        if got["size"] is None or got["count"] < got["size"]:
+            return None
         whole = b""
         for at, part in sorted(got["parts"].items()):
             if at > len(whole):
                 return None  # 아직 빠진 조각이 있다
             whole += part[len(whole) - at:]
-        if got["size"] is None or not len(whole) == got["size"] <= 65535:
+        if not len(whole) == got["size"] <= 65535:
             return None
         del self.waiting[key]
         return whole
