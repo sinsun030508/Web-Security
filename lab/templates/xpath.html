@@ -3,7 +3,7 @@
 {% block content %}
 <h1>XML 회원 로그인</h1>
 {% include "mission.html" %}
-<p>회원 정보가 XML에 있습니다. 연습 계정은 <code>alice / alice123</code>입니다.</p>
+<p>회원 정보가 XML에 있습니다. 연습 계정은 <code>alice / alice123</code>입니다. 검색식은 흉내라서 <code>name</code>, <code>password</code>, <code>'값'='값'</code> 조건을 <code>and</code>·<code>or</code>로 이은 것만 계산합니다(<code>true()</code> 같은 함수는 안 됩니다). 여러 명이 골라지면 마지막 사람으로 로그인합니다.</p>
 <form method="get">
   <label>이름 <input name="name" value="{{ name }}" autocomplete="off" spellcheck="false"></label>
   <label>비밀번호 <input name="password" value="{{ password }}" autocomplete="off" spellcheck="false"></label>

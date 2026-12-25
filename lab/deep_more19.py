@@ -30,7 +30,7 @@ PAGES = {
         "good": 'root.xpath("//user[name=$n and password=$p]", n=name, p=pw)  # lxml',
         "checks": ["입력을 검색식 글자에 이어 붙이지 않는다", "비밀번호는 해시로 저장해 코드에서 비교한다",
                    "오류 내용을 화면에 보이지 않는다"],
-        "demo_note": "이 연습장은 `or '값'='값'` 모양만 계산합니다. 실제 XML 파서는 쓰지 않습니다.",
+        "demo_note": "이 연습장은 이름·비밀번호·`'값'='값'` 조건만 계산합니다. 조건이 참이면 모든 사용자가 골라지고, 마지막 사용자(admin)로 로그인합니다.",
         "next": ("ldap", "LDAP 인젝션"),
     },
     "postmessage": {

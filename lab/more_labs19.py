@@ -4,6 +4,7 @@ XML은 앱 안에 적어 둔 것만 읽고, 검색식은 앱이 만든 모양 �
 """
 
 import re
+from urllib.parse import urlsplit
 
 from flask import render_template, request
 
@@ -13,22 +14,39 @@ from lab import lessons
 
 USERS = [{"name": "alice", "password": "alice123"}, {"name": "admin", "password": "S3cret-xml!"}]
 DENIED = "로그인 실패"
-QUERY_RE = re.compile(r"name='([^']*)' and password='([^']*)'((?: or '([^']*)'='([^']*)')*)")
+TERM = r"(?:(name|password)|'([^']*)')='([^']*)'"  # name='..', password='..', '값'='값'
+TERM_RE = re.compile(TERM)
+QUERY_RE = re.compile(f"{TERM}(?: (?:and|or) {TERM})*")
 
 
 def build_query(name: str, password: str) -> str:
     return f"//user[name='{name}' and password='{password}']"
 
 
+def holds(user: dict, term) -> bool:
+    field, literal, value = term.groups()
+    return (user[field] if field else literal) == value
+
+
 def run_query(query: str):
-    """`name='..' and password='..'` 뒤에 `or 'a'='b'`가 붙은 모양만 계산한다. 찾은 이름 목록."""
-    found = QUERY_RE.fullmatch(query[len("//user["):-1])
-    if not found:
+    """정해진 모양의 조건만 계산한다. 찾은 이름 목록. XPath처럼 and가 or보다 먼저 묶인다."""
+    body = query[len("//user["):-1]
+    if not QUERY_RE.fullmatch(body):
         return []
-    name, password, tail = found.group(1), found.group(2), found.group(3)
-    # XPath에서 and가 or보다 먼저 묶인다
-    always = any(a == b for a, b in re.findall(r"or '([^']*)'='([^']*)'", tail))
-    return [u["name"] for u in USERS if always or (u["name"] == name and u["password"] == password)]
+    groups = [[]]  # or로 나뉜 묶음마다 and 조건들
+    position = 0
+    while True:
+        term = TERM_RE.match(body, position)
+        groups[-1].append(term)
+        position = term.end()
+        if position == len(body):
+            break
+        if body.startswith(" or ", position):
+            groups.append([])
+            position += 4
+        else:
+            position += 5  # " and "
+    return [u["name"] for u in USERS if any(all(holds(u, t) for t in group) for group in groups)]
 
 
 def login_unsafe(name: str, password: str) -> str:
@@ -66,6 +84,16 @@ def receive_safe(origin: str, data: str) -> str:
     return PAID
 
 
+def is_other_site(origin: str) -> bool:
+    """호스트가 있고 결제 사이트와 다른 http(s) 주소인가."""
+    try:
+        parts = urlsplit(origin)
+        host = (parts.hostname or "").rstrip(".")
+    except ValueError:
+        return False
+    return parts.scheme in ("http", "https") and bool(host) and host != urlsplit(PAY_ORIGIN).hostname
+
+
 def register(app, query, missions):
     def xpath(safe):
         name = request.args.get("name", "")[:60]
@@ -83,8 +111,7 @@ def register(app, query, missions):
         result = None
         if origin:
             result = (receive_safe if safe else receive_unsafe)(origin, "paid")
-            if not safe and result == PAID and origin.startswith(("http://", "https://")) \
-                    and origin.rstrip("/").lower() not in (PAY_ORIGIN, PAY_ORIGIN + ":443"):
+            if not safe and result == PAID and is_other_site(origin):
                 missions.solve("postmessage")
         return render_template("postmessage.html", safe=safe, origin=origin, result=result,
                                lesson=lessons.POSTMESSAGE)

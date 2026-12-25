@@ -1637,3 +1637,14 @@ def test_deep_demo_batch19(client, key, payload, bad, good):
     r = client.post(f"/deep/{key}", data={"payload": payload, "csrf_token": _csrf(client)}).text
     assert bad in r.split("취약</span> 결과")[1].split("</pre>")[0]
     assert good in r.split("안전</span> 결과")[1].split("</pre>")[0]
+
+
+def test_batch19_review_fixes(client):
+    from lab.more_labs19 import DENIED, is_other_site, login_unsafe
+    assert login_unsafe("admin' or '1'='1", "x").startswith("admin")
+    assert login_unsafe("alice", "' or name='admin").startswith("admin")
+    assert login_unsafe("x' or '1'='2", "x") == DENIED
+    for same in ("https://pay.example/x", "https://pay.example?x", "https://pay.example.",
+                 "https://[pay.example", "pay.example"):
+        assert not is_other_site(same), same
+    assert is_other_site("HTTPS://pay.example.evil.example")
