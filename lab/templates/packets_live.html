@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}캡처 중{% endblock %}
+{% block content %}
+<div class="deep">
+<div class="deep-hero">
+  <p class="kicker">패킷 자동 분석</p>
+  {% if left %}
+  <h1>캡처 중입니다. 약 {{ left }}초 남았습니다</h1>
+  <p>이 탭은 그대로 두세요. 끝나면 보고서가 저절로 열립니다.</p>
+  {% else %}
+  <h1>분석하고 있습니다</h1>
+  <p>곧 보고서가 열립니다.</p>
+  {% endif %}
+</div>
+<h2>지금 해 볼 것</h2>
+<ul class="checklist">
+  <li><a href="{{ url_for('safe_login') }}" target="_blank" rel="noopener">로그인</a>에서 <code>alice</code> / <code>alice-pass</code>로 로그인하기</li>
+  <li><a href="{{ url_for('vulnerable_login') }}" target="_blank" rel="noopener">취약한 로그인</a> 아이디에 <code>admin' --</code> 넣기</li>
+</ul>
+<p><a class="back" href="{{ url_for('packets_live') }}">지금 확인하기</a></p>
+</div>
+{% endblock %}
