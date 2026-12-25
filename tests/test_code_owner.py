@@ -51,3 +51,39 @@ def test_short_signing_key():
     assert not found('KEY = os.environ["KEY"]\njwt.encode(body, KEY)') and not found(f'jwt.encode(body, "{"a1" * 20}")')
     assert not found('def f(key):\n    return jwt.decode(t, key, algorithms=["HS256"])')
     assert found('const t = jwt.sign({ id: 1 }, "shop");', "js") and not found("jwt.sign({ id: 1 }, process.env.KEY);", "js")
+
+
+def js(body, route='app.get("/orders/:id", login, async (req, res) => {'):
+    return [i.key for i in check_code(f"{route}\n{body}\n}});", lang="js").issues if i.key == "owner"]
+
+
+@pytest.mark.parametrize("body", [
+    "res.json(await Order.findById(req.params.id));",
+    "const id = Number(req.params.id);\nres.json(await Order.findByPk(id));",
+    "const { id } = req.params;\nres.json(await prisma.order.findUnique({ where: { id } }));",
+    "res.json(await Message.findOne({ _id: String(req.params.id) }));",
+    'const rows = await db.query("SELECT * FROM orders WHERE id = $1", [req.params.id]);\nres.json(rows[0]);',
+    "const me = jwt.verify(token(req), KEY);\nres.json(await Order.findById(req.params.id));",
+])
+def test_express_lookup_without_owner(body):
+    assert js(body) == ["owner"]
+
+
+@pytest.mark.parametrize("body", [
+    "res.json(await Order.findOne({ _id: String(req.params.id), userId: req.user.id }));",
+    "const o = await Order.findById(req.params.id);\nif (o.buyer !== req.session.id) return res.sendStatus(404);\nres.json(o);",
+    "res.json(await Product.findById(req.params.id));",
+    "res.json(await Order.findById(req.user.lastOrder));",
+    'const rows = await db.query("SELECT * FROM orders WHERE id = $1 AND user_id = $2", [req.params.id, me]);\nres.json(rows);',
+    "const o = await Order.findById(req.params.id);\nif (!canView(o, req)) return res.sendStatus(404);\nres.json(o);",
+])
+def test_express_quiet_when_checked_or_public(body):
+    assert not js(body)
+
+
+def test_express_guard_and_position():
+    body = "res.json(await Order.findById(req.params.id));"
+    assert not js(body, 'router.get("/orders/:id", requireAdmin, async (req, res) => {')
+    issue, = check_code('// 주문\napp.get("/a", f);\napp.get("/orders/:id", login, async (req, res) => {\n  ' + body + "\n});", lang="js").issues
+    assert issue.line == 4 and "userId" in issue.good
+    assert not [i for i in check_code("app.get(" * 3000 + "Order.findById(" * 3000, lang="js").issues if i.key == "owner"]

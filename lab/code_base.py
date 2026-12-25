@@ -105,7 +105,8 @@ HELP = {
     "owner": ("누구의 자료인지 확인하지 않고 찾아 줌", "주소의 번호를 바꾸면 남의 자료가 보일 수 있습니다. 이 함수에는 로그인한 사용자를 확인하는 곳이 보이지 않습니다. "
               "다른 곳에서 확인하거나 모두에게 공개된 자료라면 괜찮습니다.",
               "찾는 조건에 로그인한 사용자의 번호를 함께 넣고, 없으면 404로 답합니다.", "access",
-              {"python": 'row = db.execute("SELECT * FROM orders WHERE id = ? AND user_id = ?", (number, session["user_id"])).fetchone()\nif row is None:\n    abort(404)'}),
+              {"python": 'row = db.execute("SELECT * FROM orders WHERE id = ? AND user_id = ?", (number, session["user_id"])).fetchone()\nif row is None:\n    abort(404)',
+               "js": "const order = await Order.findOne({ _id: String(req.params.id), userId: req.user.id });\nif (!order) return res.sendStatus(404);"}),
     "cors": ("로그인한 응답을 아무 사이트에나 보여 줌", "사용자가 공격자의 사이트를 열면 그 사이트가 개인 정보를 읽을 수 있습니다.",
              "믿는 사이트의 주소만 정확히 적습니다.", "cors",
              {"python": 'CORS(app, origins=["https://my.site"], supports_credentials=True)',

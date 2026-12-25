@@ -74,3 +74,40 @@ def find_unowned(tree, out):
         for call, skip in lookups(body, given):
             if not asks_who(body, given, skip):
                 out.add("owner", call.lineno, "중간")
+
+
+JS_ROUTE = re.compile(r"\b(?:app|api|server|\w{0,30}[rR]outer)\.(?:get|post|put|patch|delete)\s*\(")
+JS_LOOKUP = re.compile(r"\b(\w{1,40})\.(?:findById\w{0,20}|findByPk|findOne\w{0,20}|findUnique\w{0,20}|findFirst\w{0,20}|deleteOne|updateOne|destroy)\s*\(|"
+                       r"\.(?:query|execute|get|run|prepare)\s*\((?=\s*[\"'`]\s*(?:select|delete|update)\b)", re.I)
+JS_INPUT = r"req\.(?:params|query|body)\b"
+JS_GIVEN = re.compile(rf"\b(?:const|let|var)\s+(?:([\w$]+)|\{{([^{{}}]{{0,300}})\}})\s*=[^;\n]{{0,200}}?\b{JS_INPUT}")
+ONE_KEY = re.compile(r"\s*\{\s*(?:where\s*:\s*\{\s*)?\w{0,40}id\s*(?::[^,{}]{1,200})?,?\s*\}\s*,?\s*\}?\s*", re.I)
+
+
+def find_unowned_js(text, split_args, live):
+    """Express 주소 함수에서 같은 모양을 찾아 그 위치를 돌려준다. 글자의 짝을 맞추는 일은 부르는 쪽의 함수를 쓴다."""
+    for route in JS_ROUTE.finditer(text):
+        args = split_args(text, route.end())
+        if len(args) < 2 or any(GUARD.search(a) for a in args[1:-1]):
+            continue
+        handler = args[-1]
+        start = route.end() + sum(len(a) + 1 for a in args[:-1])
+        given = {name.split(":")[-1].split("=")[0].strip() for one, many in JS_GIVEN.findall(handler) for name in (one or many).split(",")} - {""}
+        from_url = re.compile("|".join([JS_INPUT, *(rf"(?<![\w$.]){re.escape(name)}(?![\w$])" for name in sorted(given))]))
+        for call in JS_LOOKUP.finditer(handler):
+            inside = split_args(handler, call.end())
+            if not inside:
+                continue
+            if call.group(1):
+                by_one = "findBy" in call.group() or ONE_KEY.fullmatch(inside[0])
+                if not MODEL.fullmatch(call.group(1)) or not by_one or not from_url.search(live(inside[0])):
+                    continue
+            else:
+                rest = handler[call.end():call.end() + 500]
+                if not BY_NUMBER.fullmatch(inside[0].strip()[1:-1][:2000]) or not from_url.search(live(rest.split(";", 1)[0])):
+                    continue
+            # 찾는 호출의 이름과 주소에서 받은 값은 사용자를 확인한 것으로 세지 않는다.
+            others = from_url.sub(" ", live(handler[:call.start()] + " (" + handler[call.end():]))
+            others = re.sub(rf"\bjwt\.verify\b|{JS_INPUT}(?:\.\w+)?", " ", others)
+            if not any(CHECKS.search(word) or re.match(r"can[A-Z]", word) for word in re.findall(r"[\w$]+", others)):
+                yield start + call.start()

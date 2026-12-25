@@ -7,6 +7,7 @@ import re
 from bisect import bisect_right
 
 from lab.code_base import PASSWORD_WORD, Problems, is_secret
+from lab.code_owner import find_unowned_js
 from lab.code_python import SQL
 from lab.pcap_base import SESSION_COOKIE
 
@@ -278,6 +279,8 @@ class Checker:
             if FAST_HASH.search(line) and PASSWORD_WORD.search(re.sub(r"\$|_", " ", line)):
                 self.out.add("storage", self.line(match.start()), "중간")
         if self.lang == "js":
+            for position in find_unowned_js(self.text, split_args, self.live):
+                self.out.add("owner", self.line(position), "중간")
             for match in re.finditer(r"\bres\.cookie\s*\(", self.text):
                 args = split_args(self.text, match.end())
                 if args and SESSION_COOKIE.search(args[0]) and len(args) in (2, 3) and "httpOnly" not in args[-1]:

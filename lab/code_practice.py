@@ -153,6 +153,35 @@ PreparedStatement s = conn.prepareStatement("SELECT * FROM orders WHERE name = ?
 s.setString(1, name);
 ResultSet rows = s.executeQuery();
 '''),
+    Task("내 주문 보기", "python", "로그인한 회원에게 주문 하나를 보여 줍니다. 주소의 번호를 바꾸면 남의 주문도 보입니다. 로그인한 회원의 번호는 `session[\"user_id\"]`에 있습니다.", '''@app.get("/orders/<int:number>")
+@login_required
+def show_order(number):
+    row = db.execute("SELECT * FROM orders WHERE id = ?", (number,)).fetchone()
+    if row is None:
+        abort(404)
+    return render_template("order.html", order=row)
+''', ((r"FROM orders", "주문을 찾지 않습니다."), (r"\bnumber\b[\s\S]*\bnumber\b", "주소의 주문 번호를 쓰지 않습니다."), (r"render_template|jsonify", "주문을 보여 주지 않습니다."),
+      (r"\bsession\b|current_user", "로그인한 회원이 누구인지 읽지 않습니다."),
+      (r"user_id\s*=\s*[?:%]|(?:==|!=)[^\n]*user_id|user_id['\"]?\]?\s*(?:==|!=)", "주문의 주인(`user_id`)과 로그인한 회원을 비교하지 않습니다.")),
+         "찾는 조건에 `AND user_id = ?`를 더하면, 남의 주문은 없는 주문과 똑같이 404가 됩니다.", '''@app.get("/orders/<int:number>")
+@login_required
+def show_order(number):
+    row = db.execute("SELECT * FROM orders WHERE id = ? AND user_id = ?", (number, session["user_id"])).fetchone()
+    if row is None:
+        abort(404)
+    return render_template("order.html", order=row)
+'''),
+    Task("토큰 만들기", "js", "로그인에 성공한 회원에게 한 시간 동안 쓸 토큰을 줍니다.", '''app.post("/api/login", checkPassword, (req, res) => {
+  const token = jwt.sign({ sub: req.user.id }, "shop2026", { expiresIn: "1h" });
+  res.json({ token });
+});
+''', ((r"jwt\.sign\s*\(", "토큰을 만들지 않습니다."), (r"req\.user\.id", "누구의 토큰인지 적지 않습니다."), (r"expiresIn|\bexp\s*:", "토큰의 끝나는 때가 없어졌습니다."),
+      (r"process\.env\b", "서명 키를 환경 변수(`process.env`)에서 읽지 않습니다."), (r"res\.(?:json|send)\s*\(", "토큰을 돌려주지 않습니다.")),
+         "키는 긴 난수로 만들어 환경 변수에 두고, 코드에서는 이름으로만 읽습니다.", '''app.post("/api/login", checkPassword, (req, res) => {
+  const token = jwt.sign({ sub: req.user.id }, process.env.JWT_KEY, { expiresIn: "1h" });
+  res.json({ token });
+});
+'''),
 ]
 
 
