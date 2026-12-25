@@ -62,9 +62,10 @@ def readable(value):
 
 
 def find_leaks(messages, out):
-    owners = {}  # 로그인 쿠키 값 → 그 쿠키를 받는 사이트
+    owners, named = {}, {}  # 로그인 쿠키 값 → 그 쿠키를 받는 사이트, 쿠키의 이름
     for m in messages:
-        for _name, value in cookies(m):
+        for cookie, value in cookies(m):
+            named.setdefault(value, cookie)
             if len(owners) < MAX_SECRETS or value in owners:
                 owners.setdefault(value, set()).add(site(m.host))
     known = re.compile("|".join(map(re.escape, owners)) or r"(?!)")
@@ -85,6 +86,14 @@ def find_leaks(messages, out):
                         severity="높음", title="로그인 쿠키가 다른 사이트로 전송됨", deep="xss",
                         why="XSS로 쿠키를 훔칠 때 나타나는 모습입니다. 이 쿠키를 받은 사람은 로그인된 사용자로 행세할 수 있습니다.",
                         fix="그 쿠키를 바로 무효로 만들고 스크립트가 들어간 곳을 찾아 고칩니다. 쿠키에는 HttpOnly를 붙입니다.",
+                        bad='resp.set_cookie("session", value)',
+                        good='resp.set_cookie("session", value, httponly=True, secure=True, samesite="Lax")', **common)
+            elif any(f"{named[secret]}={secret}" in text for secret in stolen for text in texts):
+                # 값만 보내는 것은 CSRF 토큰일 수 있다. '이름=값'은 document.cookie를 통째로 읽은 모양이다.
+                out.add(("post-cookie", m.host, m.path, name), m.no, f"{m.client}이 보낸 {clean(name)} 값에 로그인 쿠키가 이름까지 들어 있음(값은 가림)",
+                        severity="높음", title="로그인 쿠키가 같은 사이트의 입력값으로 올라감", deep="xss",
+                        why="끼어든 스크립트가 `document.cookie`를 읽어 후기나 쪽지 같은 칸에 적는 모습입니다. 바깥으로 나가지 않아 방화벽에는 걸리지 않고, 공격자는 그 칸을 읽기만 하면 됩니다.",
+                        fix="그 쿠키를 바로 무효로 만들고, 올라간 글을 지우고, 스크립트가 들어간 곳을 찾아 고칩니다. 쿠키에는 HttpOnly를 붙입니다.",
                         bad='resp.set_cookie("session", value)',
                         good='resp.set_cookie("session", value, httponly=True, secure=True, samesite="Lax")', **common)
             elif away and any(typed.get(text) == home for text in texts):

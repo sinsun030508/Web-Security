@@ -550,6 +550,8 @@ def match_attacks(m) -> list[tuple]:
         for rule, pattern, severity, why in RULES:
             if name == "주소 경로" and rule == "명령어 주입 징후":
                 continue  # 경로의 ;는 정상 주소에도 쓰인다
+            if name in m.hidden and rule == "명령어 주입 징후":
+                continue  # 훔친 쿠키 목록의 ;는 명령을 잇는 것이 아니다
             if pattern.search(value[:MAX_VALUE]):
                 found.append((name, value, rule, severity, why))
                 break
@@ -577,7 +579,7 @@ def find_attacks(messages, out, bodies):
             reply += f" ({reason})" if reason else ""
             item = out.add(
                 (rule, m.client, m.server, m.host, m.path, name), m.no,
-                f"{clean(name)} = {show(name, value)}{reply}",
+                f"{clean(name)} = {mask(value) if name in m.hidden else show(name, value)}{reply}",
                 severity=severity, title=rule.replace(" 징후", " 시도 의심"),
                 where=f"{m.client} → {m.method} {m.host}{clean(m.path)}", why=why,
                 fix=fix, filter=f"frame.number == {m.no}", deep=deep, bad=bad, good=good,
@@ -1016,12 +1018,17 @@ def host_summary(packets, limit=20):
     return [(ip, place(ip), sent[ip], got[ip], sorted(ports[ip])[:20]) for ip in busy[:limit]]
 
 
+EXAMPLE_NETS = [ipaddress.ip_network(n) for n in ("192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24", "2001:db8::/32")]
+
+
 def place(ip) -> str:
     address = ipaddress.ip_address(ip)
     if address.is_loopback:
         return "내 컴퓨터"
     if address.is_multicast or ip.endswith(".255"):
         return "여럿에게 보내는 주소"
+    if any(address in net for net in EXAMPLE_NETS if net.version == address.version):
+        return "예제용 주소"
     return "인터넷" if address.is_global else "안쪽 네트워크"
 
 

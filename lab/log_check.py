@@ -119,7 +119,7 @@ def evidence(e):
 
 def find_strings(entries, out):
     for e in entries:
-        for _name, _value, rule, severity, why in match_attacks(SimpleNamespace(params=e.params, path=e.path)):
+        for _name, _value, rule, severity, why in match_attacks(SimpleNamespace(hidden=set(), params=e.params, path=e.path)):
             deep, bad, good, fix = ATTACK_HELP[rule]
             verdict = judge(e.status)
             key = (rule, e.client, e.path if rule != "경로 조작 징후" else "")

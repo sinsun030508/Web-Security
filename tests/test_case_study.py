@@ -12,7 +12,7 @@ from lab.code_check import check_code
 from lab.header_tool import look_headers
 from lab.log_check import analyze_log
 from lab.mail_check import read_mail
-from lab.pcap_auto import analyze
+from lab.pcap_auto import analyze, as_text, place
 from lab.pcap_leak import site
 from lab.token_tool import read_tokens
 
@@ -50,6 +50,7 @@ def test_third_case_agrees_with_the_tools(client):  # noqa: F811
     found = {f.title: f for f in report.findings}
     xss, theft = found["XSS 시도 의심"], found["세션 탈취 의심"]
     assert xss.actor == theft.actor == thief and xss.where.endswith(path) and words in xss.evidence[0] and "저장형" in xss.evidence[1]
+    assert victim in found["로그인 쿠키가 같은 사이트의 입력값으로 올라감"].evidence[0] and "b7e2f0a94c1d" not in as_text(report)
     assert victim in theft.evidence[0] and thief in theft.evidence[1]
     assert [m.path for m in report.messages if m.client == thief][-1] == stolen
     assert [str(i.line) for i in check_code(third.CODE).issues] == [line]
@@ -85,3 +86,7 @@ def test_marking(client):  # noqa: F811
     page = client.get("/tools/case/2", query_string={f"a{i}": q[1][-1] for i, q in enumerate(second.QUESTIONS)}).text
     assert "7개</strong> 맞혔습니다" in page and "사건의 흐름" in page and "정답:" not in page
     assert client.get("/tools/case/4").status_code == client.get("/tools/case/0").status_code == 404
+
+
+def test_example_addresses_are_not_called_internal():
+    assert place("203.0.113.9") == place("2001:db8::1") == "예제용 주소" and place("10.0.0.20") == "안쪽 네트워크" and place("8.8.8.8") == "인터넷"
