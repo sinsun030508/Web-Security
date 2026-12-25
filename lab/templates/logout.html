@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}내 계정{% endblock %}
+{% block content %}
+<h1>내 계정</h1>
+{% include "mission.html" %}
+<p>공용 컴퓨터에서 alice가 로그아웃했습니다. 당신은 로그아웃하기 <strong>전에</strong> 세션 ID <code>{{ copied }}</code>를 적어 두었습니다(흉내).</p>
+<form method="get">
+  <label>보낼 세션 ID <input name="sid" value="{{ sid }}" autocomplete="off" spellcheck="false"></label>
+  <button>계정 열기</button>
+</form>
+{% if result %}<p class="result">{{ result }}</p>{% endif %}
+{% include "lesson.html" %}
+{% endblock %}

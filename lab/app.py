@@ -23,6 +23,7 @@ from lab.more_labs18 import register as register_more_labs18
 from lab.more_labs19 import register as register_more_labs19
 from lab.more_labs20 import register as register_more_labs20
 from lab.more_labs21 import register as register_more_labs21
+from lab.more_labs22 import register as register_more_labs22
 from lab import (
     capture, deep, detect, learn, lessons, more_labs, more_labs2, more_labs3,
     more_labs4, more_labs5, more_labs6, more_labs7, more_labs8, more_labs9, more_labs10, more_labs11, more_labs12, more_labs13, more_labs14, quiz, scan_page, tools,
@@ -321,6 +322,7 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
     register_more_labs19(app, query, missions)
     register_more_labs20(app, query, missions)
     register_more_labs21(app, query, missions)
+    register_more_labs22(app, query, missions)
     scan_page.register(app)
     learn.register(app)
     detect.register(app)

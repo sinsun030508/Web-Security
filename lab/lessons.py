@@ -2184,3 +2184,62 @@ ROBOTS_LAB = Lesson(
 )
 
 LABS += [NEGATIVE, ROBOTS_LAB]
+
+MORE22 = "lab/more_labs22.py"
+
+LOGOUT = Lesson(
+    key="logout",
+    title="로그아웃: 나갔는데 열리는 계정",
+    level="중급",
+    mission="alice가 로그아웃한 뒤에 alice의 계정 화면을 여세요.",
+    hint="로그아웃 전에 적어 둔 값을 서버가 아직 기억할까요?",
+    answer="`sess-7Qm2-demo`",
+    summary="로그아웃이 브라우저에서만 일어나고 서버는 잊지 않는 것이 문제입니다.",
+    vulnerable=Snippet(
+        file=MORE22,
+        code='''sessions = {COPIED_SID: "alice"}  # 로그아웃: 브라우저 쿠키만 지웠다
+return WELCOME if sid in sessions else UNKNOWN''',
+        marks={1: "**문제가 있는 곳입니다.** 서버의 세션이 그대로 남아 있습니다."},
+    ),
+    flow=[
+        "공격자가 세션 ID를 미리 훔치거나 적어 둡니다.",
+        "사용자가 로그아웃합니다. 브라우저의 쿠키만 지워집니다.",
+        "공격자가 적어 둔 ID를 다시 보냅니다.",
+        "서버가 여전히 로그인한 것으로 받아들입니다.",
+    ],
+    fixed=Snippet(
+        file=MORE22,
+        code='''sessions.pop(COPIED_SID, None)  # 로그아웃''',
+        marks={1: "서버에서 세션을 지워야 훔친 ID도 함께 죽습니다."},
+    ),
+)
+
+COUPON = Lesson(
+    key="coupon",
+    title="쿠폰: 한 번만 쓰는 쿠폰 여러 번",
+    level="중급",
+    mission="한 번만 쓸 수 있는 쿠폰 할인을 두 번 이상 받으세요.",
+    hint="서버는 어떤 두 코드를 '같은 코드'라고 볼까요?",
+    answer="`WELCOME1000,welcome1000`",
+    summary="중복을 걸러내는 기준과 쿠폰을 알아보는 기준이 서로 다른 것이 문제입니다.",
+    vulnerable=Snippet(
+        file=MORE22,
+        code='''used = set(codes)
+valid = [c for c in used if c.strip().upper() == CODE]''',
+        marks={1: "**문제가 있는 곳입니다.** 글자가 똑같아야만 중복으로 봅니다.",
+               2: "그런데 쿠폰인지 볼 때는 대소문자와 공백을 무시합니다."},
+    ),
+    flow=[
+        "공격자가 같은 쿠폰을 대소문자만 바꿔 여러 개 적습니다.",
+        "중복 제거는 서로 다른 글자로 봅니다.",
+        "쿠폰 확인은 모두 같은 쿠폰으로 인정합니다.",
+        "할인이 여러 번 쌓입니다.",
+    ],
+    fixed=Snippet(
+        file=MORE22,
+        code='''used = {c.strip().upper() for c in codes}''',
+        marks={1: "먼저 한 모양으로 바꾼 다음에 중복을 없앱니다."},
+    ),
+)
+
+LABS += [LOGOUT, COUPON]

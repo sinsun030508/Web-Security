@@ -1758,3 +1758,42 @@ def test_scanner_json_report_has_score(live_server):
     assert data["grade"] in ("D", "F") and data["score"] < 100
     xss = [f for f in data["findings"] if f["check"] == "xss"]
     assert xss[0]["param"] == "q" and "<xss-77>" in xss[0]["evidence"]
+
+
+BATCH22 = {
+    "logout": ({"sid": "sess-7Qm2-demo"}, "alice 님의 계정", "만료된 세션"),
+    "coupon": ({"codes": "WELCOME1000,welcome1000"}, "8,000원", "9,000원"),
+}
+
+
+@pytest.mark.parametrize("key", BATCH22)
+def test_batch22_labs(client, key):
+    def solved():
+        page = client.get(f"/vulnerable/{key}").text
+        return '<span class="badge safe">해결</span>' in page.split("도전 과제")[1].split("어디가 문제")[0]
+
+    args, bad, good = BATCH22[key]
+    safe = client.get(f"/safe/{key}", query_string=args).text
+    assert good in safe.split('class="result">')[1].split("</p")[0]
+    assert not solved()
+    page = client.get(f"/vulnerable/{key}", query_string=args).text
+    assert bad in page.split('class="result">')[1].split("</p")[0]
+    assert solved()
+
+
+def test_batch22_ordinary_inputs_do_not_solve(client):
+    for codes in ("", ",,,", "WELCOME1000", "WELCOME1000,WELCOME1000", "x,y"):
+        assert client.get("/vulnerable/coupon", query_string={"codes": codes}).status_code == 200
+    assert client.get("/vulnerable/logout", query_string={"sid": "sess-0000"}).status_code == 200
+    assert "0개 해결" in client.get("/").text
+
+
+@pytest.mark.parametrize("key,payload,bad,good", [
+    ("logout", "sess-7Qm2-demo", "alice 님의 계정", "만료된 세션"),
+    ("coupon", "WELCOME1000,welcome1000", "8,000원", "9,000원"),
+])
+def test_deep_demo_batch22(client, key, payload, bad, good):
+    assert client.get(f"/deep/{key}").status_code == 200
+    r = client.post(f"/deep/{key}", data={"payload": payload, "csrf_token": _csrf(client)}).text
+    assert bad in r.split("취약</span> 결과")[1].split("</pre>")[0]
+    assert good in r.split("안전</span> 결과")[1].split("</pre>")[0]
