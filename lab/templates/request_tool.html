@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}요청 살펴보기{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>요청 살펴보기</h1>
+<p class="lead">HTTP 요청이나 curl 명령을 붙여 넣으면 부분마다 무슨 뜻인지, 어디를 조심해야 하는지 알려 줍니다. 요청을 보내지는 않습니다.</p>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
+<form method="post">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>HTTP 요청 또는 curl 명령 <textarea name="text" rows="8" spellcheck="false" autocomplete="off" placeholder="GET /search?q=hello HTTP/1.1&#10;Host: 127.0.0.1:5000">{{ given }}</textarea></label>
+  <p class="auto-form"><button>살펴보기</button> {% for key, sample in samples.items() %}<button class="ghost" name="sample" value="{{ key }}">예: {{ sample[0] }}</button>{% if not loop.last %} {% endif %}{% endfor %}</p>
+</form>
+<p class="card-note">개발자 도구(F12)의 Network 탭에서 요청을 오른쪽 클릭하고 <strong>Copy as cURL</strong>을 누르면 복사됩니다. 넣은 값은 이 컴퓨터 안에서만 읽고 저장하지 않으며, 비밀번호와 쿠키는 가리고 보여 줍니다.</p>
+{% if asked %}
+{% for note in asked.notes %}<div class="callout warn"><p>{{ note|note }}</p></div>{% endfor %}
+<section>
+  <h2>조심할 곳 {{ asked.findings|length }}가지</h2>
+  {% for f in asked.findings %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title }}</h3>
+    {% for text in f.evidence %}<code class="sqlbox">{{ text }}</code>{% endfor %}
+    <p>{{ f.why|note }}</p>
+    <p><strong>막는 법</strong> {{ f.fix|note }}</p>
+    {% if f.bad and f.good %}<div class="compare">
+      <div class="panel bad"><h4><span class="tag">취약</span></h4><pre>{{ f.bad }}</pre></div>
+      <div class="panel good"><h4><span class="tag">안전</span></h4><pre>{{ f.good }}</pre></div>
+    </div>{% endif %}
+    {% if f.deep in topics %}<p><a class="back" href="{{ url_for('deep_topic', key=f.deep) }}">{{ topics[f.deep][0] }} 읽기</a></p>{% endif %}
+  </article>
+  {% else %}<p>요청의 모양만 보고 알 수 있는 문제는 없습니다. 서버가 권한을 제대로 확인하는지는 따로 봐야 합니다.</p>{% endfor %}
+  <p class="card-note">응답을 보지 않았으므로 공격이 통하는지는 알 수 없습니다.</p>
+</section>
+<section>
+  <h2>한 부분씩 읽기</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="요청의 부분과 뜻"><table>
+    <tr><th>부분</th><th>값</th><th>뜻</th></tr>
+    {% for name, value, why in asked.parts %}<tr><td>{{ name }}</td><td class="pkt-info"><code>{{ value }}</code></td><td class="page-why">{{ why|note }}</td></tr>{% endfor %}
+  </table></div>
+</section>
+<section>
+  <h2>같은 요청을 다른 모양으로</h2>
+  <p class="card-note">비밀 값은 <code>****</code>로 바꿨으니 쓸 때 직접 채우세요. 내 사이트나 허락받은 사이트에만 보내세요.</p>
+  {% for name, text in asked.forms %}<h3>{{ name }}</h3><pre>{{ text }}</pre>{% endfor %}
+</section>
+{% endif %}
+</div>
+{% endblock %}

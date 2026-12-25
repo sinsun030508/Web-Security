@@ -91,7 +91,7 @@
     </div>
     <div class="card">
       <h3>페이로드 도구</h3>
-      <p>URL·Base64·HTML 엔티티·해시로 바꾸고, <a href="{{ url_for('token_tool') }}">쿠키와 JWT</a>를 풀거나 <a href="{{ url_for('mail_check') }}">의심스러운 메일</a>, <a href="{{ url_for('password_tool') }}">비밀번호와 해시</a>를 살펴봅니다.</p>
+      <p>URL·Base64·해시로 바꾸고, 주소·메일·파일·토큰·인증서를 살펴봅니다. 무엇인지 몰라도 <a href="{{ url_for('any_tool') }}">그대로 붙여 넣으면</a> 알아봅니다.</p>
       <a class="tolab" href="{{ url_for('tools') }}">→ 도구 열기</a>
     </div>
     <div class="card">
@@ -126,7 +126,7 @@
     </div>
     <div class="card">
       <h3>치트시트와 퀴즈</h3>
-      <p><a href="{{ url_for('cheatsheet') }}">공격 치트시트</a> · <a href="{{ url_for('defense') }}">방어 치트시트</a> · <a href="{{ url_for('quiz') }}">자가 점검 퀴즈</a></p>
+      <p><a href="{{ url_for('cheatsheet') }}">공격 치트시트</a> · <a href="{{ url_for('defense') }}">방어 치트시트</a> · <a href="{{ url_for('quiz') }}">자가 점검 퀴즈</a> · <a href="{{ url_for('trick_quiz') }}">속임수 가려내기</a></p>
     </div>
   </div>
 </section>

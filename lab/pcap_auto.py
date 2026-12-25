@@ -1070,7 +1070,7 @@ def tell_stories(findings, times, began):
 # ---- 요청과 응답 대화 보기 ----
 
 SECRET_TEXT = re.compile(
-    r"""([\w-]{0,40}(?:pass|pwd|token|secret|session|api_?key)[\w-]{0,40}["']?(?:\s*[:=]\s*|\s+value=)["']?)"""
+    r"""([\w-]{0,40}(?:pass|pwd|token|secret|session|api[_-]?key)[\w-]{0,40}["']?(?:\s*[:=]\s*|\s+value=)["']?)"""
     r"""([^"'&\s<>,;]{4,})""", re.I)
 
 

@@ -336,6 +336,16 @@ QUESTIONS = [
      1,
      '부분 비교는 비슷한 이름의 사이트도 통과시킵니다.',
      'postmessage'),
+    ('로그아웃을 제대로 하려면?',
+     ['브라우저의 쿠키만 지운다', '서버에서도 세션을 무효로 만든다', '화면을 첫 페이지로 보낸다', '쿠키 이름을 바꾼다'],
+     1,
+     '서버가 기억하면 복사한 쿠키가 계속 통합니다.',
+     'oldcookie'),
+    ('재설정 토큰이 있는 화면에서 알맞은 설정은?',
+     ['Referrer-Policy: no-referrer', 'Referrer-Policy: unsafe-url', 'Cache-Control: public', 'X-Frame-Options 삭제'],
+     0,
+     '주소가 다른 서버로 전달되지 않게 합니다.',
+     'refleak'),
 ]
 
 

@@ -11,7 +11,7 @@ CLOSERS = (re.compile(r"#\}"), re.compile("-->"), re.compile(r"\{%-?\s{0,9}end(?
 OUTPUT = re.compile(r"\{\{-?((?:[^{}\"']|\"[^\"]*\"|'[^']*'){1,1000}?)-?\}\}")
 OFF = re.compile(r"\{%-?\s*autoescape\s+(false|off)\b[^%]*%\}")
 SCRIPT, SCRIPT_END = re.compile(r"<script\b[^<>]*>", re.I), re.compile("</script", re.I)
-FORM, FORM_END = re.compile(r"<form\b((?:\{\{[^{}]{0,300}\}\}|\{%[^%]{0,300}%\}|[^<>]){0,3000})>", re.I), re.compile("</form", re.I)
+FORM, FORM_END = re.compile(r"<form\b((?:\{\{[^{}]{0,300}\}\}|\{%[^%]{0,300}%\}|(?!\{\{[^{}]{0,300}\}\}|\{%[^%]{0,300}%\})[^<>]){0,3000})>", re.I), re.compile("</form", re.I)
 HTML_SINK = re.compile(r"(\.(?:inner|outer)HTML\s*\+?=|\bdocument\.write(?:ln)?\(|\.insertAdjacentHTML\([^,\n]{1,60},)\s*([^\n;]{1,300})")
 CONSTANT = re.compile(r"\s*(?:(['\"`])(?:(?!\1|\$\{)[^\\])*\1|)\s*\)?\s*")
 FIXED = re.compile(r"(['\"])[^'\"]*\1\s*(\|.*)?|[\d.]+")
@@ -94,7 +94,7 @@ def find(text: str) -> list[tuple]:
 def find_js(text: str, offset: int = 0) -> list[tuple]:
     found = []
     for m in HTML_SINK.finditer(text):
-        if CONSTANT.fullmatch(m.group(2)) or re.match(r"(DOMPurify|escape\w*)\b", m.group(2)):
+        if CONSTANT.fullmatch(m.group(2).strip()) or re.match(r"(DOMPurify|escape\w*)\b", m.group(2)):
             continue
         found.append(("중간", "스크립트가 값을 HTML로 넣음", offset + m.start(), offset + m.end(), "값에 사용자가 쓴 글이 들어 있으면 `<img onerror=...>` 같은 태그가 실행됩니다(DOM XSS).",
                       f"element.textContent = {m.group(2).strip().removesuffix(')')};", "xss"))

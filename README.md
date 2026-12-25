@@ -76,6 +76,8 @@ macOS와 Linux에서는 `py` 대신 `python3`, `.venv\Scripts\python` 대신 `.v
 | 웹소켓 가로채기 | 고급 | Origin `https://evil.example` |
 | XPath 인젝션 | 중급 | 비밀번호 `' or '1'='1` |
 | postMessage 검증 누락 | 고급 | `https://pay.example.evil.example` |
+| 로그아웃 후 세션 | 초급 | 복사해 둔 쿠키 다시 보내기 |
+| Referer 유출 | 중급 | 이미지 `https://evil.example/pixel.png` |
 | 2차 SQL 인젝션 | 고급 | `admin' --`로 가입 |
 | 웹 캐시 오염 | 고급 | `X-Forwarded-Host: evil.example` |
 | HTTP 요청 밀수 | 고급 | chunked 본문 끝 뒤에 `GET /admin` |
@@ -118,6 +120,13 @@ macOS와 Linux에서는 `py` 대신 `python3`, `.venv\Scripts\python` 대신 `.v
   `--watch`는 폴더를 지켜보다가 새 캡처 파일이 생기면 옆에 `이름.report.txt`를 만듭니다. 보고서는 공격자별 시간 순서와, 응답까지 보고 공격이 통했는지에 대한 판정도 보여 줍니다. 두 보고서를 비교해 고치기 전과 후를 볼 수 있고, 패킷 분석 도전(/packets/challenge)에서는 Wireshark로 직접 답을 찾습니다. 필터 만들기(/packets/filters)는 조건을 골라 Wireshark 필터를 만들어 줍니다. 내 브라우저가 남긴 TLS 키 기록(`SSLKEYLOGFILE`)을 함께 넣으면(`--keys 파일`) HTTPS 통신도 풀어서 분석합니다(HTTP/1.1과 HTTP/2). 로그인 쿠키나 비밀번호가 다른 사이트로 새는 요청도 찾습니다. brotli로 압축된 응답까지 읽으려면 `pip install brotli`를 하세요(zstd는 파이썬 3.14부터 기본). 웹소켓 대화와 캡처에 담긴 파일의 실제 종류, SHA-256도 보여 줍니다. 보고서에서 막는 규칙(방화벽, Suricata)과 연습 문제를 만들 수 있습니다. 캡처에 담긴 HTML 페이지를 모두 페이지 분석에 넘겨 볼 수도 있습니다.
 - **의심스러운 메일 살펴보기(/tools/mail):** 메일 원본(`.eml`)에서 보낸 사람 속이기, SPF·DKIM·DMARC 실패, 보이는 주소와 다른 링크, 유명한 곳을 흉내 낸 주소, 위장한 첨부 파일을 찾습니다. 링크를 열거나 첨부 파일을 실행하지 않고, 넣은 메일은 저장하지 않습니다.
 - **비밀번호와 해시 살펴보기(/tools/password):** 비밀번호에 흔한 낱말, 날짜, 자판 순서, 영문 자판으로 친 한글이 있는지 보고 버티는 시간을 어림합니다. 저장된 해시를 넣으면 종류와 설정이 안전한지 알려 줍니다. 넣은 값은 저장하지 않습니다.
+- **요청 살펴보기(/tools/request):** HTTP 요청이나 curl 명령(개발자 도구의 Copy as cURL)을 붙여 넣으면 부분마다 뜻을 설명하고, 공격 흔적과 확인할 곳을 알려 줍니다. 같은 요청을 HTTP, curl, 파이썬으로 바꿔 보여 줍니다. 요청을 보내지 않고, 비밀 값은 가립니다.
+- **정규식 살펴보기(/tools/regex):** 짧은 글로 서버를 멈추게 할 수 있는 정규식(ReDoS)을 실행하지 않고 찾아, 느려지게 하는 글과 고친 모양을 보여 줍니다. 서버 코드 검사(/code)도 파이썬 코드의 정규식을 같은 방법으로 봅니다.
+- **파일 살펴보기(/tools/file):** 파일의 진짜 종류, 사진에 남은 위치 정보, PDF의 스크립트, 오피스·한글 문서의 매크로, 압축 안의 위험한 이름을 보여 줍니다. JPEG와 PNG는 정보를 지운 사본을 받을 수 있습니다. 파일을 저장하지 않습니다.
+- **무엇이든 살펴보기(/tools/any):** 주소, 메일, 토큰, 요청, 해시, 인증서, 코드, 접속 기록, 캡처를 그대로 넣으면 종류를 알아보고 맞는 도구의 결과로 이어 줍니다.
+- **속임수 가려내기(/tools/quiz):** 주소, 파일, 쿠키 12개를 보고 위험한 것을 골라내는 퀴즈입니다. 답은 위 도구의 판정으로 설명합니다.
+- **주소 살펴보기(/tools/url):** 링크를 열지 않고 진짜로 가는 곳을 보여 줍니다. 닮은 글자, `@` 속임수, 다르게 적은 IP, 유명한 이름 흉내, 주소에 담긴 비밀 값을 찾습니다. 받은 문자를 통째로 붙여 넣어도 됩니다.
+- **인증서 살펴보기(/tools/cert):** HTTPS 인증서의 기간, 쓸 수 있는 주소, 키의 세기, 중간 인증서의 순서를 쉬운 말로 보여 줍니다. 비밀 키가 함께 들어 있으면 알리고 짝이 맞는지 봅니다. 접속하거나 저장하지 않습니다.
 
 연습용 캡처 파일은 [`tools/make_sample_capture.py`](tools/make_sample_capture.py)로 다시 만들 수 있습니다(자동 분석용 `sample-attack.pcap`은 [`tools/make_attack_capture.py`](tools/make_attack_capture.py), 실제 네트워크를 건드리지 않고 가짜 패킷을 조립). 두 스크립트는 `scapy`가 필요하며, [`requirements-dev.txt`](requirements-dev.txt)에 들어 있습니다.
 

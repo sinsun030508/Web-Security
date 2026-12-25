@@ -29,7 +29,7 @@ LDAP = re.compile(r"\)\([|&!]?\(?\w{1,30}[~<>]?=|\*\)\([|&!(\w]")
 ROLE_COOKIE = re.compile(r"(?:^|;\s*)((?:user_?)?role|user_?(?:level|grade)|(?:is_?)?admin)=([\w-]{1,12})(?=;|$)", re.I)
 ROLE_NAME = re.compile(r"(?:user_?)?(?:role|is_?admin|is_?staff|is_?superuser)", re.I)
 PRICE_NAME = re.compile(r"(?:unit_?|total_?)?(?:price|amount)\Z", re.I)
-HEADER_LINE = re.compile(r"[\r\n]+\s*([A-Za-z][\w-]{1,40}):\s*(\S[^\r\n]*)")
+HEADER_LINE = re.compile(r"[\r\n]\s*([A-Za-z][\w-]{1,40}):\s*(\S[^\r\n]*)")
 TRACE = re.compile(r"Traceback \(most recent call last\)|\bat [\w$.]+\([\w$]+\.java:\d+\)|"
                    r"(?:Fatal error|Warning|Parse error)(?:</b>)?:.{1,300} on line (?:<b>)?\d+|Stack trace:|"
                    r"Werkzeug Debugger")

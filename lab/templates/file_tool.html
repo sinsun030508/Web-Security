@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}파일 살펴보기{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>파일 살펴보기</h1>
+<p class="lead">파일의 진짜 종류, 사진에 남은 위치 정보, 문서와 압축 안에 숨은 위험한 것을 보여 줍니다. 파일을 열거나 실행하지 않습니다.</p>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error }}</p></div>{% endif %}
+<form method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>파일 <input type="file" name="file"></label>
+  <p class="auto-form"><button>살펴보기</button> <button class="ghost" name="clean" value="1">사진 정보를 지워서 받기</button> <button class="ghost" name="sample" value="1">예제 보기</button></p>
+</form>
+<p class="card-note">사진, PDF, 오피스와 한글 문서, ZIP, SVG 등을 20MB까지 봅니다. 이 컴퓨터 안에서만 읽고 저장하지 않습니다. 사진 정보 지우기는 JPEG와 PNG에서 되며, 화질은 그대로입니다. 찍은 방향 정보도 지워져 사진이 돌아가 보일 수 있습니다.</p>
+{% if looked %}
+<section>
+  <h2>{{ looked.name }}</h2>
+  <div class="pkt-table"><table>
+    <tr><th>진짜 종류</th><td>{{ looked.kind }}</td></tr>
+    <tr><th>크기</th><td>{{ '{:,}'.format(looked.size) }}바이트</td></tr>
+    <tr><th>지문(SHA-256)</th><td class="pkt-info"><code>{{ looked.sha256 }}</code></td></tr>
+    {% for name, value in looked.facts %}<tr><th>{{ name }}</th><td class="pkt-info">{{ value }}</td></tr>{% endfor %}
+  </table></div>
+</section>
+<section>
+  <h2>조심할 곳 {{ looked.issues|length }}가지</h2>
+  {% for i in looked.issues %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ i.severity }}">{{ i.severity }}</span> {{ i.title }}</h3>
+    <code class="sqlbox">{{ i.evidence }}</code>
+    <p>{{ i.why|note }}</p>
+    <p><strong>막는 법</strong> {{ i.fix|note }}</p>
+    {% if i.deep %}<p><a class="back" href="{{ url_for('deep_topic', key=i.deep) }}">{{ topics[i.deep][0] }} 읽기</a></p>{% endif %}
+  </article>
+  {% else %}<p>알려진 모양의 위험은 찾지 못했습니다. 악성 파일이 아니라는 보증은 아니니 백신 검사도 함께 하세요.</p>{% endfor %}
+</section>
+{% if looked.names %}
+<section>
+  <h2>압축 안의 파일</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="압축 안의 파일"><table><tr><th>이름</th><th>크기</th></tr>
+  {% for name, size in looked.names %}<tr><td class="pkt-info">{{ name }}</td><td>{{ '{:,}'.format(size) }}</td></tr>{% endfor %}</table></div>
+</section>
+{% endif %}
+{% endif %}
+<section>
+  <h2>내 사이트에서 사진을 받을 때</h2>
+  <div class="compare">
+    <div class="panel bad"><h3><span class="tag">취약</span></h3><pre>photo = request.files["photo"]
+photo.save("static/" + photo.filename)  # 이름, 숨은 코드, 위치 정보가 그대로 남는다</pre></div>
+    <div class="panel good"><h3><span class="tag">안전</span></h3><pre>{{ upload_code }}</pre></div>
+  </div>
+</section>
+</div>
+{% endblock %}

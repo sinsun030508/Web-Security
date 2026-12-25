@@ -58,7 +58,7 @@ SECRET_IN_CODE = [
     ("비밀 키 파일", re.compile(r"-----BEGIN [A-Z ]{0,20}PRIVATE KEY")),
     ("JWT 토큰", re.compile(r"\beyJ[\w-]{10,2000}\.eyJ[\w-]{10,2000}\.")),
     ("비밀번호나 키", re.compile(
-        r"""\b(?:password|passwd|secret|api_?key|access_?token)\w{0,20}["']?\s{0,5}[:=]\s{0,5}["'][^"'\s]{6,200}["']""", re.I)),
+        r"""\b(?:password|passwd|secret|api[_-]?key|access_?token)\w{0,20}["']?\s{0,5}[:=]\s{0,5}["'][^"'\s]{6,200}["']""", re.I)),
 ]
 COMMENT_HINT = re.compile(r"password|passwd|비밀번호|todo|fixme|admin|관리자|debug|테스트 계정|api.?key|secret|내부", re.I)
 # 주소에서 읽은 값(출발점)이 HTML이나 코드로 바뀌는 곳(도착점)에 닿으면 DOM XSS가 된다.
@@ -605,7 +605,7 @@ def register(app):
         url, page, error, note = request.args.get("url", "").strip(), None, None, ""
         if request.method == "POST":
             url = ""
-            source = request.form.get("html", "")
+            source = request.form.get("html") or request.form.get("text", "")
             if re.search(r"<[a-zA-Z!]", source):
                 page = analyze_page(source, headers=parse_headers(request.form.get("headers", "")) or None)
             elif re.search(r"[;{}()=]", source):

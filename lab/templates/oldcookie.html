@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}로그아웃한 뒤{% endblock %}
+{% block content %}
+<h1>로그아웃한 뒤</h1>
+{% include "mission.html" %}
+<p>alice는 방금 로그아웃했습니다. 로그아웃 전에 복사해 둔 쿠키: <code>session={{ old }}</code></p>
+<form method="get">
+  <label>보낼 session 값 <input name="session" value="{{ cookie }}" autocomplete="off" spellcheck="false"></label>
+  <button>계정 화면 열기</button>
+</form>
+{% if result %}<p class="result">{{ result }}</p>{% endif %}
+{% include "lesson.html" %}
+{% endblock %}

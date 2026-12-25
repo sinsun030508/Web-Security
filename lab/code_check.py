@@ -349,11 +349,11 @@ def read_uploads(files, lang) -> tuple[list[Checked], list[str]]:
 def register(app):
     @app.route("/code", methods=["GET", "POST"])
     def code_checker():
-        text, lang = request.form.get("code", ""), request.form.get("lang", "")
+        text, lang = request.form.get("code") or request.form.get("text", ""), request.form.get("lang", "")
         sample = request.form.get("sample", "")
         results, notes, error = [], [], None
         if request.method == "POST":
-            files = [f for f in request.files.getlist("files") if f.filename]
+            files = [f for f in request.files.getlist("files") + request.files.getlist("file") if f.filename]
             if sample in SAMPLES:
                 results = [check_code(SAMPLES[sample], "예제", sample)]
             elif files:

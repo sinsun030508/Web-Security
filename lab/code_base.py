@@ -13,7 +13,7 @@ PASSWORD_WORD = re.compile(r"pass(?:word|wd)?\b|\bpwd|_pw\b|\bpw\b|비밀번호"
 PLACEHOLDER = re.compile(r"^(?:<.*>|\$\{.*\}|%\(?.*|x+|\*+|\.+|your[-_ ].*|example.*|placeholder.*|none|null|true|false|.*\s.*)$", re.I)
 URL_PASSWORD = re.compile(r"(\b[a-z][a-z0-9+]{1,20}://[^:/\s\"'@{}$\[<]{0,60}:)([^@/\s\"'{}$]{3,100})(@)", re.I)
 QUOTED_SECRET = re.compile(
-    r"""((?:password|passwd|pwd|secret|secret_?key|api_?key|(?:access|auth)_?token|private_?key)["'\]]{0,3}\s{0,9}(?::|=>|=|,)\s{0,9})"""
+    r"""((?:password|passwd|pwd|secret|secret_?key|api[_-]?key|(?:access|auth)_?token|private_?key)["'\]]{0,3}\s{0,9}(?::|=>|=|,)\s{0,9})"""
     r"""(["'`])([^"'`\n]{3,300})\2""", re.I)
 KNOWN_KEY = re.compile(r"\bAKIA[0-9A-Z]{16}\b|\bgh[pousr]_[A-Za-z0-9]{30,}\b|\bxox[abprs]-[A-Za-z0-9-]{10,}|"
                        r"\bsk_live_[A-Za-z0-9]{16,}|\bAIza[\w-]{35}\b")
@@ -114,6 +114,9 @@ HELP = {
              "java": 'factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);'}),
     "zipslip": ("압축을 이름 확인 없이 풂", "압축 안의 `../` 이름으로 폴더 밖의 파일을 덮어쓸 수 있습니다.",
                 "안전한 것만 푸는 필터를 씁니다.", "zipslip", {"python": 'tar.extractall(folder, filter="data")'}),
+    "redos": ("짧은 글로 멈추게 할 수 있는 정규식", "반복 안에서 같은 글을 여러 가지로 나눠 읽을 수 있어, 끝에서 틀리는 글을 넣으면 걸리는 시간이 폭발합니다.",
+              "반복 안의 반복을 없애고, 정규식에 넣기 전에 글의 길이를 제한합니다. /tools/regex에서 어떤 글에 느려지는지 볼 수 있습니다.", "redos",
+              {"python": 'if len(text) > 200:\n    abort(400)\nre.fullmatch(r"\\w+(?:\\s\\w+)*", text)'}),
     "errors": ("오류 내용을 사용자에게 보여 줌", "파일 경로와 코드 구조가 드러나 다음 공격의 단서가 됩니다.",
                "자세한 내용은 서버 기록에만 남기고, 사용자에게는 짧은 안내만 보냅니다.", "errors",
                {"python": 'app.logger.exception("주문 실패")\nreturn "처리하지 못했습니다.", 500'}),

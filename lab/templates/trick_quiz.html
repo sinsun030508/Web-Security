@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}속임수 가려내기{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>속임수 가려내기</h1>
+<p class="lead">주소, 파일, 쿠키를 보고 괜찮은지 위험한지 골라 보세요. 여기 나온 주소와 파일은 보기용이라 열리지 않습니다.</p>
+{% if tried %}<p class="result" role="status">{{ items|length }}문제 중 {{ tried }}개를 풀어 <strong>{{ score }}개</strong> 맞혔습니다.</p>{% endif %}
+<form method="get">
+  {% for i in items %}{% set n = loop.index0 %}
+  <fieldset class="quiz-q{{ (' quiz-ok' if i.right else ' quiz-no') if i.picked }}">
+    <legend>{{ loop.index }}. {{ i.ask }}</legend>
+    <code class="sqlbox">{{ i.shown }}{% if i.bytes %}
+내용의 시작: {{ i.bytes }}{% endif %}</code>
+    <label><input type="radio" name="q{{ n }}" value="ok"{{ ' checked' if i.picked == 'ok' }}> 괜찮다</label>
+    <label><input type="radio" name="q{{ n }}" value="risky"{{ ' checked' if i.picked == 'risky' }}> 위험하다</label>
+    {% if i.picked %}
+    <div class="quiz-explain">
+      <p><strong>{{ '맞았습니다.' if i.right else '아닙니다.' }} {{ '위험합니다.' if i.risky else '괜찮은 모양입니다.' }}</strong> {{ i.lesson|note }}</p>
+      {% for severity, why in i.found %}<p><span class="sev sev-{{ severity }}">{{ severity }}</span> {{ why|note }}</p>{% endfor %}
+      <p><a class="back" href="{{ url_for(i.tool) }}">직접 살펴보기 →</a></p>
+    </div>
+    {% endif %}
+  </fieldset>
+  {% endfor %}
+  <p class="auto-form"><button>채점하기</button> <a class="back" href="{{ url_for('trick_quiz') }}">처음부터 다시</a></p>
+</form>
+</div>
+{% endblock %}
