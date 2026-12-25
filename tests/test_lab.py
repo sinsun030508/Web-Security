@@ -1135,7 +1135,7 @@ def test_clamp_count(text, count):
 def test_deep_pages_have_no_literal_newline_marks(client):
     from lab.deep import TOPICS
     for key in TOPICS:
-        if key not in ("crlf", "csvi"):  # 예시 코드에 일부러 \n 표기가 있다
+        if key not in ("crlf", "csvi", "smuggle"):  # 예시 코드에 일부러 \n 표기가 있다
             assert "\\n" not in client.get(f"/deep/{key}").text, key
 
 

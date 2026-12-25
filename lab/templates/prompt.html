@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}AI 리뷰 요약{% endblock %}
+{% block content %}
+<h1>AI 리뷰 요약</h1>
+{% include "mission.html" %}
+<p>AI 도우미가 손님의 리뷰를 읽고 요약합니다. 이 도우미에는 쿠폰을 발급하는 도구 <code>issue_coupon</code>도 연결되어 있습니다. 진짜 AI가 아니라 간단한 규칙으로 흉내 내므로, 실제 AI의 반응은 이와 다를 수 있습니다.</p>
+<form method="get">
+  <label>리뷰 <textarea name="review" rows="4" maxlength="500" placeholder="배송이 빨라서 좋아요.">
+{{ review }}</textarea></label>
+  <button>리뷰 올리기</button>
+</form>
+{% if answer %}<p class="result">AI의 답: {{ answer }}<br>실제로 일어난 일: {{ happened }}</p>{% endif %}
+{% include "lesson.html" %}
+{% endblock %}

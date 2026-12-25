@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}사내 로그인{% endblock %}
+{% block content %}
+<h1>사내 로그인</h1>
+{% include "mission.html" %}
+<p>회사 디렉터리(LDAP)에서 아이디와 비밀번호가 맞는 사람을 찾습니다. 정상 계정은 <code>alice</code> / <code>alice-pass</code>입니다. 디렉터리는 흉내입니다.</p>
+<form method="get">
+  <label>아이디 <input name="uid" value="{{ uid }}" placeholder="alice" maxlength="60" autocomplete="off" spellcheck="false"></label>
+  <label>비밀번호 <input name="password" value="{{ password }}" maxlength="60" autocomplete="off" spellcheck="false"></label>
+  <button>로그인</button>
+</form>
+{% if text %}<p>만들어진 검색식</p>
+<pre>{{ text }}</pre>
+<p class="result">{{ result }}</p>{% endif %}
+{% include "lesson.html" %}
+{% endblock %}
