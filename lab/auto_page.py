@@ -10,7 +10,9 @@ from threading import Lock, Thread
 from flask import Response, abort, redirect, render_template, request, url_for
 
 from lab import live_capture
-from lab.pcap_auto import LOCAL_NOTE, VERDICTS, analyze, as_text, frame_list, secret_values, talk
+from lab.deep import TOPICS
+from lab.page_analyze import analyze_page
+from lab.pcap_auto import LOCAL_NOTE, VERDICTS, Bodies, analyze, as_text, frame_list, secret_values, talk
 from lab.pcap_reader import CaptureError
 
 SAMPLE = Path(__file__).parent / "captures" / "sample-attack.pcap"
@@ -73,7 +75,24 @@ def register(app):
         if not message:
             abort(404, "대화를 찾지 못했습니다. 캡처를 다시 분석해 주세요.")
         asked, answered = talk(message, secret_values(report))
-        return render_template("packets_talk.html", key=key, m=message, asked=asked, answered=answered)
+        return render_template("packets_talk.html", key=key, m=message, asked=asked, answered=answered,
+                               is_html=is_html(message))
+
+    def is_html(m):
+        return bool(m.reply_body) and "html" in dict(m.reply_headers).get("content-type", "").lower()
+
+    @app.get("/packets/auto/report/<key>/page/<int:no>")
+    def packets_page(key, no):
+        """캡처에 잡힌 응답 HTML을 페이지 분석에 넘긴다. 서버에 다시 요청하지 않는다."""
+        report = reports.get(key)
+        m = report and report.message(no)
+        source = Bodies().text(m) if m and is_html(m) else ""
+        if not source:
+            abort(404, "이 응답에는 분석할 HTML이 없습니다.")
+        page = analyze_page(source, f"http://{m.host}{m.url}", m.reply_headers, secret_values(report))
+        return render_template("page_analyze.html", page=page, topics=TOPICS, scannable=False,
+                               note=f"패킷 {m.response_no}번에 담긴 페이지를 분석했습니다. 서버에 다시 접속하지 않았습니다.",
+                               back=url_for("packets_talk", key=key, no=no))
 
     def capture_and_analyze(seconds, port):
         try:

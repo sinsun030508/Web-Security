@@ -907,6 +907,15 @@ SECRET_TEXT = re.compile(
     r"""([^"'&\s<>,;]{4,})""", re.I)
 
 
+def hide(text, secrets=()) -> str:
+    """글 속의 비밀 값과 개인정보를 별표로 바꾼다."""
+    for secret in secrets:
+        text = text.replace(secret, "****").replace(html.escape(secret), "****")
+    text = SECRET_TEXT.sub(lambda v: v.group(1) + "****", text)
+    text = RESIDENT_NO.sub("******-*******", text)
+    return CARD_NO.sub(lambda v: "****-****-****-****" if is_card(v.group()) else v.group(), text)
+
+
 def talk(m, secrets=()) -> tuple[str, str]:
     """요청과 응답을 이어서 보여 준다(Follow Stream). 비밀 값과 개인정보는 가린다."""
     def head(headers):
@@ -916,26 +925,19 @@ def talk(m, secrets=()) -> tuple[str, str]:
                 value = re.sub(r"=([^;]*)", lambda v: "=" + mask(v.group(1)), value, count=0 if name == "cookie" else 1)
             elif name in ("authorization", "proxy-authorization") or TOKEN_FIELD.search(name):
                 value = mask(value)
-            lines.append(f"{name}: {clean(hide(value), 300)}")
+            lines.append(f"{name}: {clean(hide(value, secrets), 300)}")
         return "\n".join(lines)
 
-    def hide(text):
-        for secret in secrets:
-            text = text.replace(secret, "****").replace(html.escape(secret), "****")
-        text = SECRET_TEXT.sub(lambda v: v.group(1) + "****", text)
-        text = RESIDENT_NO.sub("******-*******", text)
-        return CARD_NO.sub(lambda v: "****-****-****-****" if is_card(v.group()) else v.group(), text)
-
     form = m.params[len(m.query):]
-    sent = "\n".join(f"{clean(k)} = {hide(show(k, v))}" for k, v in form[:100])
+    sent = "\n".join(f"{clean(k)} = {hide(show(k, v), secrets)}" for k, v in form[:100])
     if m.body and not form:
         sent = f"(본문 {len(m.body)}바이트)"
-    asked = f"{m.method} {hide(m.url)}\n{head(m.headers)}" + (f"\n\n{sent}" if sent else "")
+    asked = f"{m.method} {hide(m.url, secrets)}\n{head(m.headers)}" + (f"\n\n{sent}" if sent else "")
     if not m.status:
         return asked, "(응답이 캡처에 없습니다)"
     # 잘린 끝에 비밀 값이 반쯤 걸려도 보이지 않게, 조금 넉넉히 가린 뒤 자른다.
     full = Bodies().text(m)
-    text = hide(full[:5000])
+    text = hide(full[:5000], secrets)
     shown = "\n".join(clean(line, 500) for line in text[:4000].splitlines())
     if len(full) > 4000:
         shown += "\n…(뒤는 줄임)"

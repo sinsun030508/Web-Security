@@ -9,6 +9,7 @@
 <code class="sqlbox">{{ asked }}</code>
 <h2>응답{% if m.response_no %} (패킷 {{ m.response_no }}번){% endif %}</h2>
 <code class="sqlbox">{{ answered }}</code>
+{% if is_html %}<p><a class="lab-cta" href="{{ url_for('packets_page', key=key, no=m.no) }}">이 페이지 분석하기</a></p>{% endif %}
 <p class="card-note">Wireshark에서는 <code>frame.number == {{ m.no }}</code>로 찾은 뒤 오른쪽 클릭 &gt; Follow &gt; HTTP Stream으로 봅니다.</p>
 </div>
 {% endblock %}

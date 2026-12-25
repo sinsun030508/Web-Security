@@ -191,3 +191,7 @@ td a { white-space: nowrap; }
 .verdict { display: inline-block; padding: .05rem .5rem; border-radius: 999px; font-size: .8rem; font-weight: 600; }
 .verdict.v0 { background: #fdf1ef; color: #b3261e; } .verdict.v1 { background: #eef1f5; color: #45505f; }
 .verdict.v2 { background: #eef9f1; color: #13713f; }
+.auto-form input:not([type]) { flex: 1 1 16rem; min-width: 0; width: auto; margin: 0; }
+.deep textarea { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .85rem; }
+.pkt-table td.page-guess { white-space: normal; min-width: 18rem; } .page-guess p { margin: .1rem 0 .4rem; }
+.pkt-table td.page-why { white-space: normal; min-width: 9rem; }

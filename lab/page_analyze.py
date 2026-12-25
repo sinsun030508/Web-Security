@@ -1,0 +1,405 @@
+"""페이지 분석: HTML을 읽어 무엇으로 이루어졌고 어디를 조심해야 하는지 정리한다.
+
+취약점 점검(/scan)은 공격 문자열을 보내 반응을 보지만, 여기서는 받은 HTML을 읽기만 한다.
+주소로 가져오는 것은 내 컴퓨터의 실습 사이트뿐이고, 다른 페이지는 소스를 붙여 넣어 분석한다.
+"""
+
+import re
+import urllib.error
+import urllib.parse
+import urllib.request
+from dataclasses import dataclass, field
+from html.parser import HTMLParser
+
+from flask import render_template, request
+
+from lab.deep import TOPICS
+from lab.missions import SCANNER_USER_AGENT
+from lab.pcap_auto import PASSWORD_FIELD, SEVERITY_ORDER, clean, hide
+from lab.scan_page import TIMEOUT, _opener, check_allowed
+
+MAX_HTML = 500_000  # 주소로 가져올 때 읽는 바이트
+TOKEN_NAME = re.compile(r"csrf|xsrf|token|nonce|authenticity", re.I)
+
+# (심화 편, 이름에 이런 말이 있으면, 까닭, 막는 법)
+GUESSES = [
+    ("redirect", r"^(next|return|redirect|goto|continue|dest)|redirect|return_?(url|to)",
+     "이동할 주소를 정하는 값으로 보입니다.", "사이트 안의 경로만 허용합니다."),
+    ("ssrf", r"url|uri|link|webhook|feed|callback",
+     "서버가 이 주소로 대신 접속할 수 있습니다.", "허용한 주소만 접속하고 내부 주소는 막습니다."),
+    ("cmdi", r"^(host|ip|domain|ping|cmd|command)$",
+     "서버 명령에 들어갈 수 있는 값입니다.", "셸을 거치지 않고 형식을 먼저 확인합니다."),
+    ("traversal", r"file|path|dir|folder|^doc|^page$|download",
+     "파일 이름을 고르는 값으로 보입니다.", "정해진 폴더 밖으로 나가는 경로를 거부합니다."),
+    ("price", r"price|amount|total|cost|discount|quantity|qty",
+     "금액이나 수량을 브라우저가 보냅니다.", "가격은 서버가 가진 값으로 다시 계산합니다."),
+    ("mass", r"role|admin|level|grade|permission|is_",
+     "권한을 정하는 값으로 보입니다.", "바꿔도 되는 항목만 골라 저장합니다."),
+    ("token", r"session|token|^sid$",
+     "세션이나 토큰 값으로 보입니다.", "추측할 수 없는 긴 난수를 쓰고 서버에서 확인합니다."),
+    ("ssti", r"template|greeting|message_format",
+     "서버 템플릿에 섞일 수 있는 값입니다.", "입력값은 템플릿 문장이 아니라 변수로 넘깁니다."),
+    ("xxe", r"xml", "XML을 받는 칸으로 보입니다.", "XML 외부 개체를 끕니다."),
+    ("access", r"(^|_)(id|no|num|number|idx|seq|uid)$|order|user_?id|account",
+     "번호로 자료를 고르는 값으로 보입니다.", "그 자료가 요청한 사람의 것인지 서버에서 확인합니다."),
+    ("sqli", r"(^|_)(id|no|num|idx)$|user|login|email|^q$|query|search|keyword|name|category|sort|order",
+     "DB에서 찾을 때 쓰는 값으로 보입니다.", "SQL에 이어 붙이지 않고 ? 자리로 전달합니다."),
+    ("xss", r"^q$|query|search|keyword|name|text|title|body|comment|content|message|memo|bio",
+     "화면에 다시 나올 수 있는 글자입니다.", "출력할 때 HTML 이스케이프를 합니다."),
+]
+GUESSES = [(topic, re.compile(pattern, re.I), why, fix) for topic, pattern, why, fix in GUESSES]
+
+SECRET_IN_CODE = [
+    ("AWS 키", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
+    ("비밀 키 파일", re.compile(r"-----BEGIN [A-Z ]{0,20}PRIVATE KEY")),
+    ("JWT 토큰", re.compile(r"\beyJ[\w-]{10,2000}\.eyJ[\w-]{10,2000}\.")),
+    ("비밀번호나 키", re.compile(
+        r"""\b(?:password|passwd|secret|api_?key|access_?token)\w{0,20}["']?\s{0,5}[:=]\s{0,5}["'][^"'\s]{6,200}["']""", re.I)),
+]
+COMMENT_HINT = re.compile(r"password|passwd|비밀번호|todo|fixme|admin|관리자|debug|테스트 계정|api.?key|secret|내부", re.I)
+# 주소에서 읽은 값(출발점)이 HTML이나 코드로 바뀌는 곳(도착점)에 닿으면 DOM XSS가 된다.
+DOM_SOURCE = re.compile(r"location\.(hash|search|href)|document\.(URL|referrer)|URLSearchParams")
+DOM_SINK = re.compile(r"\.(innerHTML|outerHTML)\s*\+?=|document\.write|insertAdjacentHTML|\beval\s*\(|\.html\s*\(")
+
+HEADERS = [
+    ("Content-Security-Policy", "허용한 스크립트만 실행"),
+    ("X-Frame-Options", "다른 사이트의 창 안에 넣지 못하게 함"),
+    ("X-Content-Type-Options", "파일 종류를 멋대로 해석하지 않게 함"),
+    ("Referrer-Policy", "이동할 때 현재 주소가 새는 양을 줄임"),
+    ("Strict-Transport-Security", "HTTPS로만 접속하게 함(HTTPS 사이트에서만 의미 있음)"),
+]
+
+
+@dataclass
+class Input:
+    name: str
+    kind: str
+    line: int
+    value: str = ""
+    guesses: list[tuple[str, str, str]] = field(default_factory=list)  # (심화 편, 까닭, 막는 법)
+
+
+@dataclass
+class Form:
+    method: str
+    action: str
+    line: int
+    inputs: list[Input] = field(default_factory=list)
+
+
+@dataclass
+class Issue:
+    severity: str
+    title: str
+    line: int
+    source: str
+    why: str
+    fix: str
+    good: str = ""
+    deep: str = ""
+
+
+@dataclass
+class Page:
+    url: str
+    title: str = ""
+    forms: list[Form] = field(default_factory=list)
+    loose: list[Input] = field(default_factory=list)  # 폼 밖의 입력칸
+    params: list[Input] = field(default_factory=list)  # 이 페이지와 링크의 주소 값
+    inside: list[str] = field(default_factory=list)
+    outside: list[str] = field(default_factory=list)
+    scripts: list[str] = field(default_factory=list)
+    inline_scripts: int = 0
+    frames: list[str] = field(default_factory=list)
+    comments: int = 0
+    generator: str = ""
+    issues: list[Issue] = field(default_factory=list)
+    headers: list[tuple[str, str, str]] | None = None  # 붙여 넣은 소스에는 헤더가 없다
+
+    @property
+    def surface(self):
+        return [("주소", i) for i in self.params] + [("폼 밖", i) for i in self.loose] + [
+            (f"{f.line}행 폼", i) for f in self.forms for i in f.inputs]
+
+
+class Reader(HTMLParser):
+    def __init__(self, page, secrets):
+        super().__init__(convert_charrefs=True)
+        self.page, self.secrets = page, secrets
+        self.form = None
+        self.script = None  # (시작 줄, 모은 글자)
+        self.in_title = False
+        self.anchors = []
+        self.handlers = []
+
+    def issue(self, severity, title, why, fix, source=None, line=None, **more):
+        source = self.get_starttag_text() if source is None else source
+        self.page.issues.append(Issue(
+            severity, title, line or self.getpos()[0],
+            clean(hide(" ".join((source or "").split())[:1000], self.secrets), 300), why, fix, **more))
+
+    def resolve(self, target):
+        try:
+            return urllib.parse.urlsplit(urllib.parse.urljoin(self.page.url, (target or "").strip()))
+        except ValueError:  # 깨진 주소
+            return urllib.parse.urlsplit("")
+
+    def foreign(self, target):
+        """다른 사이트 주소인지. 이 페이지의 주소를 모르면 주소 전체가 적힌 것만 다른 사이트로 본다."""
+        parts = self.resolve(target)
+        return parts.scheme in ("http", "https", "") and bool(parts.netloc) and (
+            parts.netloc != urllib.parse.urlsplit(self.page.url).netloc)
+
+    def insecure(self, target):
+        return self.page.url.startswith("https:") and self.resolve(target).scheme == "http"
+
+    def handle_starttag(self, tag, attrs):
+        attrs = {name: value or "" for name, value in reversed(attrs)}
+        page = self.page
+        for name in attrs:
+            if re.fullmatch(r"on[a-z]+", name):
+                self.handlers.append(self.getpos()[0])
+        if tag == "title":
+            self.in_title = not page.title
+        elif tag == "form":
+            self.close_form()
+            method = attrs.get("method", "get").strip().lower()
+            self.form = Form("POST" if method == "post" else "GET", attrs.get("action", ""), self.getpos()[0])
+            self.form_tag = self.get_starttag_text()
+            page.forms.append(self.form)
+        elif tag in ("input", "textarea", "select"):
+            kind = attrs.get("type", "text").lower() if tag == "input" else tag
+            if kind not in ("submit", "button", "image", "reset") and (attrs.get("name") or kind == "file"):
+                found = Input(clean(attrs.get("name", ""), 60), kind, self.getpos()[0], attrs.get("value", ""))
+                (self.form.inputs if self.form else page.loose).append(found)
+                self.check_input(found)
+        elif tag == "a" and attrs.get("href"):
+            self.anchors.append((attrs["href"], self.getpos()[0]))
+        elif tag == "script":
+            src = attrs.get("src")
+            if src:
+                page.scripts.append(clean(src, 200))
+                if self.foreign(src) and not attrs.get("integrity"):
+                    self.issue("낮음", "다른 사이트의 스크립트를 확인 없이 실행",
+                               "그 사이트가 해킹되면 바뀐 스크립트가 이 페이지에서 그대로 실행됩니다.",
+                               "파일 내용의 지문을 `integrity`에 적거나, 파일을 내 서버에 두세요.",
+                               good=f'<script src="{clean(src, 100)}"\n  integrity="sha384-..." crossorigin="anonymous"></script>')
+            else:
+                page.inline_scripts += 1
+            self.script = self.getpos()[0], []
+        elif tag == "iframe":
+            page.frames.append(clean(attrs.get("src", "(주소 없음)"), 200))
+            if self.foreign(attrs.get("src")) and "sandbox" not in attrs:
+                self.issue("낮음", "다른 사이트 창에 제한이 없음",
+                           "안에 넣은 페이지가 바깥 페이지를 다른 주소로 보낼 수 있습니다.",
+                           "`sandbox`를 붙이고 필요한 권한만 허용하세요.",
+                           good='<iframe sandbox="allow-scripts" src="...">')
+        elif tag == "meta" and attrs.get("name", "").lower() == "generator":
+            page.generator = clean(attrs.get("content", ""), 100)
+            if re.search(r"\d", page.generator):
+                self.issue("낮음", "만든 프로그램의 버전이 보임",
+                           "공격자가 이 버전에 알려진 약점을 바로 찾아볼 수 있습니다.",
+                           "버전 표시를 없애고, 프로그램을 최신으로 유지하세요.", deep="errors")
+        target = attrs.get("src") if tag in ("script", "iframe", "img") else attrs.get("href") if tag == "link" else None
+        if target and self.insecure(target):
+            self.issue("중간", "HTTPS 페이지에서 HTTP 파일을 불러옴",
+                       "암호화되지 않은 파일은 중간에서 바뀔 수 있습니다.", "`https://` 주소로 바꾸세요.")
+
+    def check_input(self, found):
+        if found.kind == "hidden" and re.search(
+                r"price|amount|total|discount|role|admin|permission", found.name, re.I):
+            self.issue("중간", "중요한 값이 숨은 칸에 들어 있음",
+                       "숨은 칸도 개발자 도구로 바꿔 보낼 수 있습니다.",
+                       "가격이나 권한은 브라우저가 보낸 값을 믿지 말고 서버가 정하세요.",
+                       good="price = PRODUCTS[item_id].price  # 서버가 가진 값",
+                       deep="mass" if re.search("role|admin|permission", found.name, re.I) else "price")
+
+    def handle_startendtag(self, tag, attrs):
+        self.handle_starttag(tag, attrs)
+
+    def handle_data(self, data):
+        if self.in_title:
+            self.page.title = clean(hide((self.page.title + data).strip()[:300], self.secrets), 150)
+        if self.script:
+            self.script[1].append(data)
+
+    def handle_endtag(self, tag):
+        if tag == "title":
+            self.in_title = False
+        elif tag == "form":
+            self.close_form()
+        elif tag == "script":
+            self.close_script()
+
+    def handle_comment(self, data):
+        self.page.comments += 1
+        if COMMENT_HINT.search(data[:5000]):
+            self.issue("낮음", "주석에 내부 정보로 보이는 글이 있음",
+                       "주석은 화면에 안 보여도 '페이지 소스 보기'로 누구나 읽습니다.",
+                       "배포하기 전에 주석을 지우거나 서버 쪽 주석(`{# #}`)을 쓰세요.",
+                       source=f"<!--{data}-->", good="{# 이 주석은 브라우저로 가지 않습니다 #}", deep="errors")
+
+    def close_script(self):
+        if not self.script:
+            return
+        start, code = self.script[0], "".join(self.script[1])
+        self.script = None
+        for name, pattern in SECRET_IN_CODE:
+            hit = pattern.search(code)
+            if hit:
+                self.issue("높음", f"스크립트에 {name}로 보이는 값이 있음",
+                           "페이지에 넣은 값은 모두에게 공개됩니다.",
+                           "비밀 값은 서버에만 두고, 이미 공개된 값은 새로 발급하세요.",
+                           source=f"{name}: 값은 가림 ({len(hit.group())}글자)",
+                           line=start + code[:hit.start()].count("\n"))
+        source, sink = DOM_SOURCE.search(code), DOM_SINK.search(code)
+        if source and sink:
+            row = code[:sink.start()].count("\n")
+            self.issue("중간", "주소의 값이 HTML로 들어갈 수 있음(DOM XSS)",
+                       f"같은 스크립트가 `{source.group()}`를 읽고 `{sink.group().strip()}`로 HTML을 만듭니다. "
+                       "둘이 이어지는지는 코드를 따라가 확인해야 합니다.",
+                       "글자를 넣을 때는 `innerHTML` 대신 `textContent`를 쓰세요.",
+                       source=code.split("\n")[row], line=start + row,
+                       good="box.textContent = value;", deep="xss")
+
+    def close_form(self):
+        form, self.form = self.form, None
+        if not form:
+            return
+        where = {"source": self.form_tag, "line": form.line}
+        secret = any(i.kind == "password" for i in form.inputs)
+        target = self.resolve(form.action)
+        if secret and form.method == "GET":
+            self.issue("높음", "비밀번호를 주소에 담아 보내는 폼",
+                       "GET 폼의 값은 주소에 붙어 방문 기록과 서버 로그에 남습니다.",
+                       "`method=\"post\"`로 바꾸세요.", good='<form method="post">', **where)
+        if secret and target.scheme == "http":
+            self.issue("높음", "비밀번호가 암호화 없이 전송되는 폼",
+                       "HTTP로 보내면 중간에서 패킷을 보는 사람이 비밀번호를 읽을 수 있습니다.",
+                       "사이트 전체를 HTTPS로 바꾸세요.", **where)
+        if form.method == "POST" and not any(
+                i.kind == "hidden" and TOKEN_NAME.search(i.name) for i in form.inputs):
+            self.issue("중간", "CSRF 토큰이 없는 폼",
+                       "다른 사이트가 로그인한 사용자 몰래 이 폼을 대신 보낼 수 있습니다. "
+                       "헤더로 토큰을 보내거나 SameSite 쿠키로 막고 있다면 괜찮습니다.",
+                       "추측할 수 없는 토큰을 숨은 칸에 넣고 서버에서 확인하세요.",
+                       good='<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">', deep="csrf", **where)
+        if self.foreign(form.action):
+            self.issue("중간", "입력값이 다른 사이트로 전송됨",
+                       f"이 폼은 {clean(target.netloc, 80)}(으)로 값을 보냅니다. 결제처럼 의도한 것인지 확인하세요.",
+                       "의도하지 않았다면 내 사이트 주소로 바꾸고, CSP의 `form-action`으로 보낼 곳을 제한하세요.", **where)
+
+
+def guess(found: Input, with_password=False) -> list[tuple[str, str, str]]:
+    """이름과 종류로 어떤 공격을 조심해야 하는지 짐작한다. 많아도 세 가지만 고른다."""
+    if found.kind == "file":
+        return [("upload", "파일을 받는 칸입니다.", "확장자와 내용을 함께 확인하고, 웹 폴더 밖에 저장합니다.")]
+    if found.kind == "password" or PASSWORD_FIELD.search(found.name):
+        return [("brute", "비밀번호를 받는 칸입니다.", "실패 횟수를 제한하고 2단계 인증을 붙입니다.")]
+    if found.kind == "hidden" and TOKEN_NAME.search(found.name):
+        return []  # CSRF 토큰은 막는 장치다
+    if found.kind in ("checkbox", "radio", "select") and not any(
+            topic in ("mass", "price") and pattern.search(found.name) for topic, pattern, _w, _f in GUESSES):
+        return []
+    hits = [(topic, why, fix) for topic, pattern, why, fix in GUESSES if pattern.search(found.name)]
+    if with_password and found.kind in ("text", "email") and not any(h[0] == "sqli" for h in hits):
+        hits.insert(0, ("sqli", "로그인할 때 DB에서 찾는 값입니다.", "SQL에 이어 붙이지 않고 ? 자리로 전달합니다."))
+    if not hits and found.kind in ("text", "search", "textarea", "url", "query"):
+        hits = [("xss", "글자를 자유롭게 넣을 수 있는 칸입니다.", "출력할 때 HTML 이스케이프를 합니다.")]
+    return hits[:3]
+
+
+def analyze_page(html: str, url: str = "", headers=None, secrets=()) -> Page:
+    page = Page(url)
+    reader = Reader(page, secrets)
+    reader.feed(html[:MAX_HTML])
+    reader.close()
+    reader.close_script()
+    reader.close_form()
+
+    seen = {}
+    for name, _value in _query(url):
+        seen.setdefault(name, Input(clean(name, 60), "query", 0))
+    for href, line in reader.anchors:
+        parts = reader.resolve(href)
+        if parts.scheme not in ("http", "https", ""):
+            if parts.scheme == "javascript" and len(href) > 20:
+                reader.handlers.append(line)
+            continue
+        if reader.foreign(href):
+            page.outside.append(clean(f"{parts.scheme or 'https'}://{parts.netloc}", 200))
+        elif parts.path:
+            page.inside.append(clean(parts.path, 200))
+            for name, _value in _query(href):
+                seen.setdefault(name, Input(clean(name, 60), "query", line))
+    page.params = list(seen.values())[:50]
+    page.inside, page.outside = (list(dict.fromkeys(x)) for x in (page.inside, page.outside))
+    for form in page.forms:
+        secret = any(i.kind == "password" for i in form.inputs)
+        for found in form.inputs:
+            found.guesses = guess(found, secret)
+    for found in page.params + page.loose:
+        found.guesses = guess(found)
+
+    if reader.handlers:
+        rows = ", ".join(map(str, sorted(set(reader.handlers))[:10]))
+        page.issues.append(Issue(
+            "낮음", "HTML 안에 스크립트가 섞여 있음", reader.handlers[0], f"{rows}행의 onclick 같은 속성",
+            "이런 코드를 쓰면 CSP에서 `'unsafe-inline'`을 허용해야 해서, XSS를 막는 힘이 약해집니다.",
+            "스크립트를 별도 파일로 옮기고 `addEventListener`로 연결하세요.",
+            good="button.addEventListener('click', save);", deep="xss"))
+    if headers is not None:
+        given = {name.lower(): value for name, value in headers}
+        page.headers = [(name, clean(given.get(name.lower(), ""), 200), why) for name, why in HEADERS]
+    page.issues.sort(key=lambda i: (SEVERITY_ORDER.index(i.severity), i.line))
+    page.issues = page.issues[:100]
+    return page
+
+
+def _query(url):
+    try:
+        return urllib.parse.parse_qsl(urllib.parse.urlsplit(url).query, keep_blank_values=True, max_num_fields=200)
+    except ValueError:
+        return []
+
+
+def fetch_page(url):
+    """실습 사이트의 페이지를 가져온다. 리다이렉트는 따라가지 않는다."""
+    req = urllib.request.Request(url, headers={"User-Agent": SCANNER_USER_AGENT})
+    try:
+        resp = _opener.open(req, timeout=TIMEOUT)
+    except urllib.error.HTTPError as exc:  # 3xx·4xx·5xx도 페이지로 다룬다
+        resp = exc
+    with resp:
+        return resp.status, resp.headers.items(), resp.read(MAX_HTML).decode("utf-8", "replace")
+
+
+def register(app):
+    @app.route("/page", methods=["GET", "POST"])
+    def page_analyzer():
+        url, page, error, note = request.args.get("url", "").strip(), None, None, ""
+        if request.method == "POST":
+            url = ""
+            source = request.form.get("html", "")
+            if re.search(r"<[a-zA-Z!]", source):
+                page = analyze_page(source)
+            else:
+                error = "HTML 소스를 붙여 넣어 주세요. 브라우저에서 Ctrl+U를 누르면 볼 수 있습니다."
+        elif url:
+            error = check_allowed(url)
+            if error:
+                error = ("주소로는 내 컴퓨터(127.0.0.1)의 실습 사이트만 가져옵니다. "
+                         "다른 페이지는 브라우저에서 소스를 복사해 아래에 붙여 넣어 주세요.")
+            else:
+                try:
+                    status, headers, source = fetch_page(url)
+                    page = analyze_page(source, url, headers)
+                    location = dict(headers).get("Location")
+                    if location:
+                        note = f"이 주소는 {clean(location, 200)}(으)로 이동시킵니다. 이동하기 전의 응답을 분석했습니다."
+                    elif status >= 400:
+                        note = f"서버가 {status} 오류로 답했습니다. 그 오류 화면을 분석했습니다."
+                except (urllib.error.URLError, ValueError, OSError) as exc:
+                    error = f"그 주소에 접속할 수 없습니다: {exc}"
+        return render_template("page_analyze.html", url=url, page=page, error=error, note=note,
+                               topics=TOPICS, scannable=bool(page and page.url))
