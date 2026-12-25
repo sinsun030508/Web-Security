@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}주소 가져오기{% endblock %}
+{% block content %}
+<h1>주소 가져오기</h1>
+{% include "mission.html" %}
+<p>서버가 적어 준 호스트에 대신 접속합니다. <code>127.0.0.1</code>과 <code>localhost</code>는 막혀 있습니다. 실제 접속은 하지 않습니다.</p>
+<form method="get">
+  <label>호스트 <input name="host" value="{{ host }}" placeholder="example.com" autocomplete="off" spellcheck="false"></label>
+  <button>가져오기</button>
+</form>
+{% if result %}<p class="result">{{ result }}</p>{% endif %}
+{% include "lesson.html" %}
+{% endblock %}

@@ -33,6 +33,7 @@ from .more_labs9 import open_page_safe, open_page_unsafe, visit_safe, visit_unsa
 from .more_labs11 import extract_target_safe, extract_target_unsafe, transfer_safe, transfer_unsafe
 from .more_labs12 import authorize_safe, authorize_unsafe, check_pin_safe, check_pin_unsafe
 from .more_labs13 import MAX_TEXT, TOO_LONG, describe, attempt_safe, attempt_unsafe, steps_safe, steps_unsafe
+from .more_labs14 import fetch_safe, fetch_unsafe, handle_safe, handle_unsafe
 from .more_labs10 import NAME_RE, graphql_safe, graphql_unsafe, visit_event_safe, visit_event_unsafe
 from .more_labs4 import NOSQL_UNSUPPORTED, has_unsupported_operator, nosql_login_safe, nosql_login_unsafe, parse_login, allowlist_cors, browser_allows_read, is_origin, reflect_cors, make_token, read_name_safely, read_payload, resolve_xxe, valid_signature
 
@@ -116,6 +117,10 @@ TOPICS = {
             "중간", "A07", "deep_xff.html"),
     "redos": ("ReDoS 심화", "짧은 입력으로 정규식을 멈추게 만드는 공격.",
               "중간", "A04", "deep_redos.html"),
+    "ssrfip": ("SSRF 차단 우회 심화", "주소 표기를 바꿔 차단 목록을 비켜 가는 공격.",
+               "높음", "A10", "deep_ssrfip.html"),
+    "method": ("메서드 재정의 심화", "막아 둔 메서드를 다른 길로 실행하는 공격.",
+               "중간", "A01", "deep_method.html"),
 }
 
 # 인라인 데모가 있는 편과, 입력칸 안내 문구.
@@ -198,6 +203,10 @@ DEMO_META = {
             "lab": "xff", "lab_title": "IP 위조 실습"},
     "redos": {"label": "검사할 글", "placeholder": "aaaaaaaaaaaaaaaaaaaaaaaa!",
               "example": "aaaaaaaaaaaaaaaaaaaaaaaa!", "lab": "redos", "lab_title": "ReDoS 실습"},
+    "ssrfip": {"label": "호스트", "placeholder": "127.1", "example": "127.1", "lab": "ssrfip",
+               "lab_title": "SSRF 차단 우회 실습"},
+    "method": {"label": "POST 요청에 붙일 _method 값", "placeholder": "DELETE", "example": "DELETE",
+               "lab": "method", "lab_title": "메서드 재정의 실습"},
 }
 
 
@@ -545,6 +554,16 @@ def register(app, query):
                 return {"code_label": "검사한 글", "code": text[:MAX_TEXT], "vuln": TOO_LONG, "safe": TOO_LONG}
             return {"code_label": "검사한 글", "code": text,
                     "vuln": f"{describe(steps_unsafe(text))} 확인", "safe": f"{describe(steps_safe(text))} 확인"}
+
+        if key == "ssrfip":
+            host = payload.strip()[:60]
+            return {"code_label": "요청한 호스트", "code": host,
+                    "vuln": fetch_unsafe(host), "safe": fetch_safe(host)}
+
+        if key == "method":
+            override = payload.strip().upper()[:10]
+            return {"code_label": "보낸 요청", "code": f"POST /notice  _method={override}",
+                    "vuln": handle_unsafe("POST", override)[0], "safe": handle_safe("POST", override)[0]}
 
         return None
 

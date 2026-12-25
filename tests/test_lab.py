@@ -635,7 +635,7 @@ def test_scanner_notes_post_limitation(live_server):
 def test_deep_index_and_topics(client):
     idx = client.get("/deep").text
     assert "공격 심화" in idx
-    for key in ("sqli", "xss", "csrf", "access", "jwt", "ssrf", "cmdi", "upload", "redirect", "ssti", "traversal", "price", "xxe", "brute", "mass", "token", "blind", "clickjack", "cors", "nosql", "hostreset", "crlf", "race", "deserialize", "fixation", "storage", "errors", "csvi", "logforge", "twofa", "cachetrick", "graphql", "takeover", "hpp", "zipslip", "oauth", "timing", "xff", "redos"):
+    for key in ("sqli", "xss", "csrf", "access", "jwt", "ssrf", "cmdi", "upload", "redirect", "ssti", "traversal", "price", "xxe", "brute", "mass", "token", "blind", "clickjack", "cors", "nosql", "hostreset", "crlf", "race", "deserialize", "fixation", "storage", "errors", "csvi", "logforge", "twofa", "cachetrick", "graphql", "takeover", "hpp", "zipslip", "oauth", "timing", "xff", "redos", "ssrfip", "method"):
         assert f"/deep/{key}" in idx
     for key, word in [("sqli", "자리표시자"), ("xss", "이스케이프"),
                       ("csrf", "CSRF 토큰"), ("access", "소유자"), ("jwt", "서명"),
@@ -1017,7 +1017,7 @@ def test_deep_demo_blind(client):
     r = client.post("/deep/blind", data={"payload": "admin' AND substr(password,1,1)='S' --", "csrf_token": tok}).text
     assert "있음" in r.split("취약</span> 결과")[1].split("</pre>")[0]
     assert "없음" in r.split("안전</span> 결과")[1].split("</pre>")[0]
-    for name in ("blind", "clickjack", "cors", "nosql", "hostreset", "crlf", "race", "deserialize", "fixation", "storage", "errors", "csvi", "logforge", "twofa", "cachetrick", "graphql", "takeover", "hpp", "zipslip", "oauth", "timing", "xff", "redos"):
+    for name in ("blind", "clickjack", "cors", "nosql", "hostreset", "crlf", "race", "deserialize", "fixation", "storage", "errors", "csvi", "logforge", "twofa", "cachetrick", "graphql", "takeover", "hpp", "zipslip", "oauth", "timing", "xff", "redos", "ssrfip", "method"):
         assert client.get(f"/deep/{name}").status_code == 200
 
 
@@ -1451,3 +1451,44 @@ def test_batch13_review_fixes(client):
     assert "60자까지만" in long
     big = client.get("/vulnerable/redos", query_string={"text": "a" * 40 + "!"}).text
     assert "10억 번 이상" in big
+
+
+def test_ssrfip_lab(client):
+    from lab.more_labs14 import DENIED, fetch_safe, fetch_unsafe
+    for same in ("127.1", "2130706433", "0x7f000001"):
+        assert "서버 자신" in fetch_unsafe(same) and fetch_safe(same) == DENIED, same
+    for blocked in ("127.0.0.1", "LocalHost"):
+        assert fetch_unsafe(blocked) == DENIED == fetch_safe(blocked)
+    for bad in ("10.0.0.5", "169.254.169.254", "0", "없는이름", "a..b", "127.0.0.1 x"):
+        assert fetch_safe(bad) == DENIED, bad
+    assert "접속합니다" in fetch_safe("example.com")
+    r = client.get("/vulnerable/ssrfip", query_string={"host": "127.1"}).text
+    assert '<p class="result">127.0.0.1(서버 자신)' in r
+
+
+def test_method_lab(client):
+    arg = {"method": "POST", "_method": "delete"}
+    assert '<p class="result">공지를 삭제' in client.get("/vulnerable/method", query_string=arg).text
+    assert '<p class="result">일반 사용자' in client.get("/safe/method", query_string=arg).text
+    direct = client.get("/vulnerable/method", query_string={"method": "DELETE"}).text
+    assert '<p class="result">일반 사용자' in direct
+    assert client.get("/vulnerable/method", query_string={"method": "BAD"}).status_code == 200
+
+
+@pytest.mark.parametrize("key,payload,bad,good", [
+    ("ssrfip", "127.1", "서버 자신", "막았습니다"),
+    ("method", "DELETE", "삭제했습니다", "삭제할 수 없습니다"),
+])
+def test_deep_demo_batch14(client, key, payload, bad, good):
+    r = client.post(f"/deep/{key}", data={"payload": payload, "csrf_token": _csrf(client)}).text
+    assert bad in r.split("취약</span> 결과")[1].split("</pre>")[0]
+    assert good in r.split("안전</span> 결과")[1].split("</pre>")[0]
+
+
+def test_batch14_review_fixes(client):
+    from lab.more_labs14 import DENIED, fetch_safe, fetch_unsafe
+    for bad in ("224.0.0.1", "239.255.255.250"):
+        assert fetch_safe(bad) == DENIED, bad
+    assert "서버 자신" in fetch_unsafe("0") and fetch_safe("0.0.0.0") == DENIED
+    arg = {"method": "GET", "_method": "DELETE"}
+    assert '<p class="result">공지를 보여' in client.get("/vulnerable/method", query_string=arg).text
