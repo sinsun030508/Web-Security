@@ -1,7 +1,7 @@
 """공격 심화 20차분. 형식은 deep_more.py와 같다."""
 
 from .deep_more import TEMPLATE, _meta
-from .more_labs20 import (OLD_COOKIE, referer_safe, referer_unsafe, visit_after_logout_safe,
+from .more_labs20 import (OLD_COOKIE, cookie_value, referer_safe, referer_unsafe, visit_after_logout_safe,
                           visit_after_logout_unsafe, what_server_got)
 
 TOPICS = {
@@ -27,7 +27,7 @@ PAGES = {
         "harms": [("계정 접근", "로그아웃해도 안전하지 않음"), ("대응 불가", "비밀번호를 바꿔도 세션이 남을 수 있음")],
         "fix": "로그아웃과 비밀번호 변경 때 서버에서 세션을 무효로 만들고, 만료를 짧게 둡니다.",
         "bad": 'response.delete_cookie("session")',
-        "good": 'sessions.pop(request.cookies["session"], None)\nresponse.delete_cookie("session")',
+        "good": 'sessions.pop(request.cookies.get("session"), None)\nresponse.delete_cookie("session")',
         "checks": ["로그아웃 때 서버에서 지운다", "비밀번호를 바꾸면 모든 세션을 끊는다", "유휴·절대 만료를 둔다"],
         "demo_note": "옛 쿠키 값을 넣어 두 버전을 비교해 보세요.",
         "next": ("fixation", "세션 고정"),
@@ -53,7 +53,7 @@ PAGES = {
 
 
 def _demo_oldcookie(payload):
-    cookie = payload.strip()[:60]
+    cookie = cookie_value(payload)
     return {"code_label": "로그아웃 뒤에 보낸 요청", "code": f"Cookie: session={cookie}",
             "vuln": visit_after_logout_unsafe(cookie), "safe": visit_after_logout_safe(cookie)}
 

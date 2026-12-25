@@ -1689,3 +1689,12 @@ def test_deep_demo_batch20(client, key, payload, bad, good):
     r = client.post(f"/deep/{key}", data={"payload": payload, "csrf_token": _csrf(client)}).text
     assert bad in r.split("취약</span> 결과")[1].split("</pre>")[0]
     assert good in r.split("안전</span> 결과")[1].split("</pre>")[0]
+
+
+def test_batch20_review_fixes(client):
+    from lab.more_labs20 import NOT_URL, SAME_SITE, outside_host, what_server_got
+    assert what_server_got("https://shop.example/logo.png", "") == SAME_SITE
+    for bad in ("https://a b/", "https://<script>1</script>"):
+        assert outside_host(bad) is None and what_server_got(bad, "") == NOT_URL, bad
+    r = client.get("/vulnerable/oldcookie", query_string={"session": "session=k9f3-demo-session"}).text
+    assert "계정 화면입니다" in r

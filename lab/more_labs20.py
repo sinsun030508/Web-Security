@@ -3,6 +3,7 @@
 세션과 바깥 서버는 흉내다. 바깥으로 아무것도 보내지 않는다.
 """
 
+import re
 from urllib.parse import urlsplit
 
 from flask import render_template, request
@@ -34,18 +35,26 @@ def visit_after_logout_safe(cookie: str) -> str:
 SITE_HOST = "shop.example"
 RESET_URL = "https://shop.example/reset?token=R7-demo-token"
 NOT_URL = "https://로 시작하는 주소를 적으세요."
+SAME_SITE = "같은 사이트의 이미지라 바깥으로 나가지 않습니다."
+HOST_RE = re.compile(r"[a-z0-9.-]+")
 
 
-def outside_host(address: str):
-    """쇼핑몰 바깥의 https 주소면 호스트를, 아니면 None."""
+def https_host(address: str):
+    """https 주소의 호스트. 주소 모양이 아니면 None."""
     try:
         parts = urlsplit(address)
         host = (parts.hostname or "").rstrip(".")
     except ValueError:
         return None
-    if parts.scheme != "https" or not host or host == SITE_HOST:
+    if parts.scheme != "https" or not HOST_RE.fullmatch(host):
         return None
     return host
+
+
+def outside_host(address: str):
+    """쇼핑몰 바깥의 https 주소면 호스트를, 아니면 None."""
+    host = https_host(address)
+    return None if host == SITE_HOST else host
 
 
 def referer_unsafe() -> str:
@@ -61,13 +70,18 @@ def referer_safe() -> str:
 def what_server_got(address: str, referer: str) -> str:
     host = outside_host(address)
     if host is None:
-        return NOT_URL
+        return SAME_SITE if https_host(address) == SITE_HOST else NOT_URL
     return f"{host} 서버 기록: Referer: {referer or '(없음)'}"
+
+
+def cookie_value(text: str) -> str:
+    """`session=값`처럼 통째로 붙여 넣어도 값만 읽는다."""
+    return text.strip().removeprefix("session=")[:60]
 
 
 def register(app, query, missions):
     def oldcookie(safe):
-        cookie = request.args.get("session", "").strip()[:60]
+        cookie = cookie_value(request.args.get("session", ""))
         result = None
         if cookie:
             result = (visit_after_logout_safe if safe else visit_after_logout_unsafe)(cookie)
