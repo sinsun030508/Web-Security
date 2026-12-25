@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}무엇이든 살펴보기{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>무엇이든 살펴보기</h1>
+<p class="lead">의심스러운 것을 그대로 붙여 넣거나 올리세요. 종류를 알아보고 맞는 도구의 결과를 바로 보여 줍니다.</p>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error }}</p></div>{% endif %}
+<form method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>주소, 문자, 메일, 토큰, 요청, 해시, 코드 등 <textarea name="text" rows="8" spellcheck="false" autocomplete="off"></textarea></label>
+  <label>또는 파일 <input type="file" name="file"></label>
+  <p class="auto-form"><button>알아보기</button></p>
+</form>
+<p class="card-note">이 컴퓨터 안에서만 보고 저장하지 않습니다. 파일은 20MB까지, 붙여 넣는 글은 500KB까지 됩니다.</p>
+{% if rows %}
+<section>
+  <h2>인코딩을 푼 결과</h2>
+  <div class="pkt-table"><table>{% for name, value in rows %}<tr><th>{{ name }}</th><td class="pkt-info">{{ value }}</td></tr>{% endfor %}</table></div>
+</section>
+{% endif %}
+<section>
+  <h2>도구를 직접 고르기</h2>
+  {% include "_tool_cards.html" %}
+</section>
+</div>
+{% endblock %}

@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}취약한 줄 찾기 {{ number }}{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('code_checker') }}">← 서버 코드 검사</a></p>
+
+<div class="deep-hero">
+  <p class="kicker">취약한 줄 찾기 {{ number }} / {{ total }}</p>
+  <h1>{{ puzzle.title }}</h1>
+  <p>공격할 수 있는 줄을 하나 고르세요. {{ lang }} 코드입니다.</p>
+</div>
+
+{% if tried %}
+<div class="callout{% if not right %} warn{% endif %}" role="status"><p>{% if right %}<strong>맞았습니다.</strong>{% elif picked %}<strong>{{ picked }}행은 괜찮습니다.</strong> 정답은 {{ lines|sort|join(', ') }}행입니다.{% else %}줄을 고르지 않았습니다. 정답은 {{ lines|sort|join(', ') }}행입니다.{% endif %}</p></div>
+{% endif %}
+
+<section>
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="source" tabindex="0" role="region" aria-label="문제 코드"><table>
+      {% for no, text in rows %}
+      <tr{% if no in lines %} class="mark"{% endif %}><td>{{ no }}</td><td>{% if text.strip() %}<label><input type="radio" name="line" value="{{ no }}"{% if no == picked %} checked{% endif %}><code>{{ text }}</code></label>{% endif %}</td></tr>
+      {% endfor %}
+    </table></div>
+    <p class="auto-form"><button>{{ '다시 확인' if tried else '이 줄입니다' }}</button></p>
+  </form>
+  {% if not tried %}<details><summary>힌트</summary><p>{{ puzzle.hint|note }}</p></details>{% endif %}
+</section>
+
+{% if tried %}
+<section>
+  <h2>해설</h2>
+  {% for i in issues %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ i.severity }}">{{ i.severity }}</span> {{ i.line }}행: {{ i.title }}</h3>
+    <p>{{ i.why|note }}</p>
+    <p><strong>고치는 법</strong> {{ i.fix|note }}</p>
+    {% if i.good %}<div class="panel good"><h3><span class="tag">안전</span></h3><pre>{{ i.good }}</pre></div>{% endif %}
+    {% if i.deep %}<p><a class="back" href="{{ url_for('deep_topic', key=i.deep) }}">{{ topics[i.deep][0] }} 읽기</a></p>{% endif %}
+  </article>
+  {% endfor %}
+  <p><strong>다른 줄은</strong> {{ puzzle.trap|note }}</p>
+  {% if number < total %}<p><a class="lab-cta" href="{{ url_for('code_quiz', number=number + 1) }}">다음 문제</a></p>
+  {% else %}<p>마지막 문제입니다. 이제 <a href="{{ url_for('code_checker') }}">내 코드를 검사</a>해 보세요.</p>{% endif %}
+</section>
+{% endif %}
+
+<nav class="jump" aria-label="문제 목록">{% for t in titles %}<a href="{{ url_for('code_quiz', number=loop.index) }}"{% if loop.index == number %} aria-current="page"{% endif %}>{{ loop.index }}. {{ t }}</a>{% endfor %}</nav>
+</div>
+{% endblock %}

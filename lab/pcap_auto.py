@@ -23,11 +23,11 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from lab import har, http2, pcap_files, pcap_leak, pcap_rules, pcap_web, pcap_ws, tls_decrypt
+from lab import access_log, har, http2, pcap_files, pcap_leak, pcap_rules, pcap_web, pcap_ws, tls_decrypt
 from lab.detect import RULES
 from lab.pcap_base import (
     HTTPS_FIX, PASSWORD_FIELD, SESSION_COOKIE, SEVERITY_ORDER, TOKEN_FIELD, VERDICTS, WINDOW, Finding, Findings,
-    burst, clean, filter_text, mask, show,
+    burst, clean, duration, filter_text, mask, show,
 )
 from lab.pcap_reader import ACK, SYN, CaptureError, Packet, read_packets, read_tls_keys
 from lab.unzip import can_read, unzip
@@ -43,6 +43,7 @@ MAX_VALUE = 2000  # 공격 문자열을 찾을 때 값 하나에서 보는 글�
 MAX_FINDINGS = 100
 MAX_STORED, MAX_PAGES = 30, 500  # 저장형 XSS를 볼 때 따라가는 값과 페이지 수
 MAX_WATCH_FILE = 200_000_000
+MAX_UNPACKED = 100_000_000
 
 
 @dataclass
@@ -91,12 +92,7 @@ class Report:
     timeline: list[tuple[float, int, int]]  # (시작한 때, 보통 패킷 수, 공격에 쓰인 패킷 수)
     notes: list[str]
     files: list[pcap_files.File]
-    from_browser: bool = False  # 패킷 캡처가 아니라 브라우저가 저장한 HAR
-
-    @property
-    def unit(self):
-        """번호로 세는 것의 이름."""
-        return "요청" if self.from_browser else "패킷"
+    unit: str = "패킷"  # 번호로 세는 것: 패킷(캡처), 요청(브라우저의 HAR)
 
     def messages_at(self, no):
         """한 패킷에 요청이 여럿 담길 수 있다(HTTP/2 등)."""
@@ -660,7 +656,7 @@ def find_bruteforce(messages, out):
         tries.sort(key=lambda m: m.no)
         if not burst([(m.ts, m.no) for m in tries], BRUTE_COUNT):
             continue
-        evidence = [f"로그인 시도 {len(tries)}번, 걸린 시간 {tries[-1].ts - tries[0].ts:.1f}초"]
+        evidence = [f"로그인 시도 {len(tries)}번, 걸린 시간 {duration(tries[-1].ts - tries[0].ts)}"]
         usual = tries[0].status
         changed = next((i for i, m in enumerate(tries) if m.status != usual), 0)
         # 계속 같던 응답이 바뀌면 성공했을 수 있다. 429는 시도가 막혔다는 뜻이라 뺀다.
@@ -905,6 +901,16 @@ def check_messages(messages, packets, out) -> list[pcap_files.File]:
     return files
 
 
+def open_gzip(data: bytes) -> bytes:
+    """Wireshark와 웹 서버는 파일을 gzip으로 줄여 두기도 한다."""
+    if data[:2] != b"\x1f\x8b":
+        return data
+    opened = unzip(data, "gzip", MAX_UNPACKED)
+    if not opened or not opened[1]:
+        raise CaptureError("압축이 깨졌거나, 풀면 100MB가 넘는 파일입니다.")
+    return opened[0]
+
+
 def analyze_har(data: bytes, name: str) -> Report:
     entries, truncated = har.load(data)
     messages, exact = har.read_messages(entries, Message, body_params, _parse_pairs)
@@ -924,12 +930,15 @@ def analyze_har(data: bytes, name: str) -> Report:
         protocols=Counter(har.version(entry) for _ts, entry in entries).most_common(),
         talkers=har.hosts(messages), hosts=[], names=[], tls_hosts=[], messages=messages, findings=findings,
         stories=tell_stories(findings, times, began), timeline=count_over_time(messages, findings),
-        notes=har.notes(messages), files=files, from_browser=True)
+        notes=har.notes(messages), files=files, unit="요청")
 
 
 def analyze(data: bytes, name: str = "캡처", keylog: str = "") -> Report:
+    data = open_gzip(data)
     if har.looks_like_har(data):
         return analyze_har(data, name)
+    if access_log.looks_like_log(data):
+        raise CaptureError("웹 서버의 접속 기록입니다. 첫 화면의 '접속 기록 분석'(/logs/file)에 넣어 주세요.")
     packets, truncated = read_packets(data)
     if not packets:
         raise CaptureError("패킷이 하나도 없는 캡처 파일입니다.")
@@ -1061,7 +1070,7 @@ def tell_stories(findings, times, began):
 # ---- 요청과 응답 대화 보기 ----
 
 SECRET_TEXT = re.compile(
-    r"""([\w-]{0,40}(?:pass|pwd|token|secret|session|api_?key)[\w-]{0,40}["']?(?:\s*[:=]\s*|\s+value=)["']?)"""
+    r"""([\w-]{0,40}(?:pass|pwd|token|secret|session|api[_-]?key)[\w-]{0,40}["']?(?:\s*[:=]\s*|\s+value=)["']?)"""
     r"""([^"'&\s<>,;]{4,})""", re.I)
 
 
@@ -1131,7 +1140,7 @@ LOCAL_NOTE = ("내 컴퓨터 안에서만 오간 통신이라 지금은 밖에�
 
 def as_text(report: Report) -> str:
     lines = [f"패킷 자동 분석 보고서: {report.name}",
-             f"{report.unit} {report.total}개, {report.seconds:.1f}초 동안의 통신",
+             f"{report.unit} {report.total}개, {duration(report.seconds)} 동안의 통신",
              "프로토콜: " + ", ".join(f"{name} {count}" for name, count in report.protocols),
              "발견: " + ", ".join(f"{name} {count}" for name, count in report.counts), ""]
     if report.truncated:
@@ -1141,7 +1150,7 @@ def as_text(report: Report) -> str:
         lines += [LOCAL_NOTE, ""]
     for actor, steps in report.stories:
         lines.append(f"{actor}의 행동 순서")
-        lines += [f"   {at:.1f}초  {f.title}" + (f" - {f.verdict}" if f.verdict else "") for at, f in steps]
+        lines += [f"   {duration(at)}  {f.title}" + (f" - {f.verdict}" if f.verdict else "") for at, f in steps]
         lines.append("")
     for number, f in enumerate(report.findings, 1):
         lines += [f"{number}. [{f.severity}] {f.title}", f"   위치: {f.where}",

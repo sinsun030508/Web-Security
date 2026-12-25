@@ -14,7 +14,7 @@ from lab.deep import TOPICS
 from lab.page_analyze import analyze_page
 from lab.lessons import LABS
 from lab.pcap_auto import LOCAL_NOTE, VERDICTS, Bodies, analyze, compare, as_text, frame_list, secret_values, talk
-from lab.pcap_base import SEVERITY_ORDER, clean
+from lab.pcap_base import SEVERITY_ORDER, clean, duration
 from lab.pcap_block import attackers, nftables, suricata, windows
 from lab.pcap_challenge import mark
 from lab.pcap_from_lab import CASES, lab_capture
@@ -30,6 +30,7 @@ KEEP = 5  # 보고서는 메모리에만, 최근 것만 둔다
 
 def register(app):
     app.add_template_global(frozenset(CASES), "packet_labs")
+    app.add_template_filter(duration, "duration")
     reports = OrderedDict()
     live = {"state": "idle", "until": 0.0, "result": ""}
     lock = Lock()
@@ -81,7 +82,7 @@ def register(app):
                       "bad": f.bad, "good": f.good} for f in report.findings]
             return Response(render_template(
                 "report_print.html", heading="패킷 분석 보고서", items=items, notes=report.notes,
-                about=f"{report.name}, {report.unit} {report.total}개, {report.seconds:.1f}초"),
+                about=f"{report.name}, {report.unit} {report.total}개, {duration(report.seconds)}"),
                 headers={"Content-Disposition": "attachment; filename=packet-report.html"})
         return render_template("packets_report.html", report=report, key=key, frame_list=frame_list,
                                local_note=LOCAL_NOTE, verdicts=VERDICTS,
@@ -112,7 +113,7 @@ def register(app):
     @app.get("/packets/auto/report/<key>/quiz")
     def packets_quiz(key):
         report = need(key)
-        if report.from_browser:
+        if report.unit != "패킷":
             abort(404, "문제는 Wireshark로 푸는 것이라, 패킷 캡처 파일에서만 만들 수 있습니다.")
         return render_template("packets_challenge.html", key=key, name=report.name,
                                **mark(make_quiz(report), request.args))

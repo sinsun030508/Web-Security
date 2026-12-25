@@ -28,7 +28,7 @@
 
 <section>
   <h2>캡처 파일 분석</h2>
-  <p class="lead">Wireshark에서 저장한 <code>.pcapng</code>나 <code>.pcap</code>, 또는 브라우저에서 저장한 <code>.har</code> 파일을 올립니다. 20MB까지 됩니다.</p>
+  <p class="lead">Wireshark에서 저장한 <code>.pcapng</code>나 <code>.pcap</code>, 또는 브라우저에서 저장한 <code>.har</code> 파일을 올립니다. 20MB까지 됩니다. 웹 서버의 <code>access.log</code>는 <a href="{{ url_for('log_checker') }}">접속 기록 분석</a>에 넣으세요.</p>
   <form method="post" enctype="multipart/form-data" class="auto-form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <input type="file" name="file" accept=".pcap,.pcapng,.cap,.har" aria-label="캡처 파일" required>
@@ -90,7 +90,7 @@ Start-Process msedge</pre>
   <ul class="checklist">
     <li>암호화 없이 지나간 비밀번호, Basic 인증, 로그인 쿠키, FTP·메일·텔넷 로그인, 주민등록번호·카드 번호</li>
     <li>SQL 인젝션, XSS, 템플릿 인젝션, 경로 조작, 명령어 주입과 그 공격이 통했는지</li>
-    <li>비밀번호 대입, 숨은 페이지 찾기, 포트 스캔, 켜진 컴퓨터 훑기, SYN 플러드</li>
+    <li>비밀번호 대입, 숨은 페이지와 <code>.env</code>·<code>.git</code> 같은 파일 찾기, 포트 스캔, 켜진 컴퓨터 훑기, SYN 플러드</li>
     <li>세션 탈취, ARP 스푸핑, DNS 위조, 가짜 DHCP 서버</li>
     <li>DNS·핑에 숨긴 데이터, 악성 프로그램처럼 일정한 간격의 접속</li>
     <li>오래된 TLS 버전, 약한 암호, 잘못된 인증서, 쿠키 보호 속성</li>

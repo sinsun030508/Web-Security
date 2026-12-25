@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 
 SEVERITY_ORDER = ("높음", "중간", "낮음")
 PASSWORD_FIELD = re.compile(r"pass|pwd|^pw$|passcode|secret", re.I)
-TOKEN_FIELD = re.compile(r"token|api_?key|^sess|session|^sid$|auth", re.I)
+TOKEN_FIELD = re.compile(r"token|api[_-]?key|^sess|session|^sid$|auth", re.I)
 SESSION_COOKIE = re.compile(r"sess|sid|auth|token|jwt", re.I)
 VERDICTS = ("통했을 가능성 큼", "응답만으로는 알 수 없음", "막힌 것으로 보임")  # 앞쪽이 더 급하다
 WINDOW = 60  # 초. 이 시간 안에 몰린 시도를 한 묶음으로 본다
@@ -33,6 +33,15 @@ def clean(text: str, limit: int = 120) -> str:
     """캡처에 든 제어 문자가 화면이나 터미널을 망가뜨리지 않게 바꾸고 길이를 줄인다."""
     text = "".join(c if c.isprintable() else "·" for c in text[:limit + 1])
     return text[:limit] + "…" if len(text) > limit else text
+
+
+def duration(seconds: float) -> str:
+    if seconds < 120:
+        return f"{seconds:.1f}초"
+    if seconds < 7200:
+        return f"{seconds / 60:.0f}분"
+    hours, minutes = divmod(int(seconds) // 60, 60)
+    return f"{hours}시간 {minutes}분" if hours < 48 else f"{hours // 24}일 {hours % 24}시간"
 
 
 def mask(value: str) -> str:

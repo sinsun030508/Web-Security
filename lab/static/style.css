@@ -113,7 +113,7 @@ td a { white-space: nowrap; }
 .sqlbox .cmt { color: #94a3b8; }
 .compare { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-top: 1rem; }
 .panel { border-radius: 12px; padding: 1rem 1.1rem; border: 1px solid var(--line); }
-.panel h3 { margin: 0 0 .5rem; font-size: 1rem; display: flex; align-items: center; gap: .4rem; }
+.panel h3, .panel h4 { margin: 0 0 .5rem; font-size: 1rem; display: flex; align-items: center; gap: .4rem; }
 .panel.bad { background: var(--danger-bg); border-color: #f3c6bf; }
 .panel.good { background: var(--safe-bg); border-color: #bfe3cc; }
 .panel .tag { font-size: .75rem; font-weight: 700; padding: .1rem .45rem; border-radius: 4px; color: #fff; }

@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}정규식 살펴보기{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>정규식 살펴보기</h1>
+<p class="lead">짧은 글 하나로 서버를 멈추게 할 수 있는 정규식(ReDoS)인지 알려 줍니다. 정규식을 실행하지 않고 모양만 봅니다.</p>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error }}</p></div>{% endif %}
+<form method="post">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>정규식 <input type="text" name="text" value="{{ text }}" autocomplete="off" spellcheck="false" placeholder="^(\w+\s?)*$"></label>
+  <p class="auto-form"><button>살펴보기</button> {% for name, value in samples.items() %}<button class="ghost" name="sample" value="{{ value }}">예: {{ name }}</button>{% if not loop.last %} {% endif %}{% endfor %}</p>
+</form>
+<p class="card-note">파이썬의 <code>r"..."</code>와 자바스크립트의 <code>/.../i</code> 모양도 읽습니다.</p>
+{% if risk %}
+<section>
+  <h2>{{ risk.title }}</h2>
+  <code class="sqlbox">{{ text }}</code>
+  <p>{% if risk.level == '안전' %}<span class="verdict v2">괜찮음</span>{% elif risk.level in ('높음', '중간', '낮음') %}<span class="sev sev-{{ risk.level }}">{{ risk.level }}</span>{% endif %} {{ risk.why|note }}</p>
+  {% for note in risk.notes %}<p class="card-note">{{ note|note }}</p>{% endfor %}
+  {% if risk.attack %}
+  <h3>느려지게 하는 글</h3>
+  <p><strong><code>{{ risk.pump }}</code></strong>을(를) 되풀이하고 끝에서 틀리게 합니다. 파이썬으로 적으면 이렇습니다.</p>
+  <code class="sqlbox">{{ risk.attack }}</code>
+  <div class="pkt-table"><table>
+    <tr><th>글자 수</th><th>글자를 읽는 횟수(어림)</th></tr>
+    {% for size, steps in risk.steps %}<tr><td>{{ size }}</td><td>{{ steps }}</td></tr>{% endfor %}
+  </table></div>
+  <p class="card-note">되돌아가며 모두 해 보는 엔진(파이썬, 자바스크립트, 자바, PHP)으로 어림한 값입니다. 엔진이 일부를 줄여 실제로는 더 적을 수 있습니다.</p>
+  {% endif %}
+</section>
+{% if risk.attack %}
+<section>
+  <h2>고치는 법</h2>
+  {% for fixed in risk.fixes %}
+  <p>같은 뜻으로 고친 모양입니다. 고친 뒤에 다시 확인해 느려지는 곳이 없습니다. 묶음 번호를 쓰고 있었다면 번호가 바뀌니 확인하세요.</p>
+  <div class="compare">
+    <div class="panel bad"><h3><span class="tag">취약</span></h3><pre>{{ text }}</pre></div>
+    <div class="panel good"><h3><span class="tag">안전</span></h3><pre>{{ fixed }}</pre></div>
+  </div>
+  {% endfor %}
+  <ul class="checklist">
+    <li><strong>길이부터 제한합니다.</strong> 정규식에 넣기 전에 <code>if len(text) &gt; 200: abort(400)</code>처럼 자릅니다. 가장 쉽고 늘 효과가 있습니다.</li>
+    <li><strong>반복 안의 반복을 없앱니다.</strong> <code>(a+)+</code>는 <code>a+</code>로 씁니다.</li>
+    <li><strong>이어진 반복이 같은 글자를 나누지 않게 합니다.</strong> <code>.*,.*</code>는 <code>[^,]*,.*</code>로 씁니다.</li>
+    <li><strong>되돌아가지 않게 합니다.</strong> 파이썬 3.11부터는 <code>a++</code>나 <code>(?&gt;a+)</code>로 쓸 수 있습니다.</li>
+    <li><strong>되돌아가지 않는 엔진을 씁니다.</strong> RE2는 걸리는 시간이 늘 글의 길이만큼만 늘어납니다.</li>
+  </ul>
+</section>
+{% endif %}
+<p><a class="back" href="{{ url_for('deep_topic', key='redos') }}">ReDoS 심화 읽기</a></p>
+{% endif %}
+</div>
+{% endblock %}
