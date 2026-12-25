@@ -121,6 +121,7 @@ macOS와 Linux에서는 `py` 대신 `python3`, `.venv\Scripts\python` 대신 `.v
 - **정규식 살펴보기(/tools/regex):** 짧은 글로 서버를 멈추게 할 수 있는 정규식(ReDoS)을 실행하지 않고 찾아, 느려지게 하는 글과 고친 모양을 보여 줍니다. 서버 코드 검사(/code)도 파이썬 코드의 정규식을 같은 방법으로 봅니다.
 - **파일 살펴보기(/tools/file):** 파일의 진짜 종류, 사진에 남은 위치 정보, PDF의 스크립트, 오피스·한글 문서의 매크로, 압축 안의 위험한 이름을 보여 줍니다. JPEG와 PNG는 정보를 지운 사본을 받을 수 있습니다. 파일을 저장하지 않습니다.
 - **주소 살펴보기(/tools/url):** 링크를 열지 않고 진짜로 가는 곳을 보여 줍니다. 닮은 글자, `@` 속임수, 다르게 적은 IP, 유명한 이름 흉내, 주소에 담긴 비밀 값을 찾습니다. 받은 문자를 통째로 붙여 넣어도 됩니다.
+- **인증서 살펴보기(/tools/cert):** HTTPS 인증서의 기간, 쓸 수 있는 주소, 키의 세기, 중간 인증서의 순서를 쉬운 말로 보여 줍니다. 비밀 키가 함께 들어 있으면 알리고 짝이 맞는지 봅니다. 접속하거나 저장하지 않습니다.
 
 연습용 캡처 파일은 [`tools/make_sample_capture.py`](tools/make_sample_capture.py)로 다시 만들 수 있습니다(자동 분석용 `sample-attack.pcap`은 [`tools/make_attack_capture.py`](tools/make_attack_capture.py), 실제 네트워크를 건드리지 않고 가짜 패킷을 조립). 두 스크립트는 `scapy`가 필요하며, [`requirements-dev.txt`](requirements-dev.txt)에 들어 있습니다.
 
