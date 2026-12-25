@@ -12,6 +12,7 @@ from flask import redirect, render_template, request, url_for
 from lab.access_log import is_row
 from lab.cert_tool import BLOCK
 from lab.command_tool import is_command
+from lab.cloud_log import is_cloud_log
 from lab.code_check import SUFFIXES, guess_lang, is_code, suffix
 from lab.password_tool import check_hash
 from lab.pcap_files import sniff
@@ -45,6 +46,7 @@ TOOLS = [
     ("perm_tool", "서버 권한", "ls -l, SUID 목록, sudo 규칙, 계정 목록에서 너무 넓게 열린 권한을 찾습니다."),
     ("changes_tool", "달라진 것", "멀쩡할 때의 포트, 자동 실행, 권한 목록과 지금 것을 비교해 새로 생긴 것을 찾습니다."),
     ("login_log", "서버 로그인 기록", "SSH나 윈도우의 기록에서 비밀번호를 맞히고 들어온 사람과 그 뒤에 한 일을 찾습니다."),
+    ("cloud_log", "클라우드 활동 기록", "AWS CloudTrail 기록에서 뺏긴 계정과 그 계정이 한 일을 찾습니다."),
     ("together", "여러 기록 함께", "접속 기록, 로그인 기록, 패킷을 합쳐 같은 주소가 한 일을 시간표로 봅니다."),
     ("packets_auto", "패킷 캡처", "Wireshark 캡처나 브라우저 기록(HAR)을 분석합니다."),
 ]
@@ -53,7 +55,7 @@ GROUPS = [
     ("received", "받은 것이 수상할 때", ["url_tool", "mail_check", "command_tool", "file_tool"]),
     ("build", "내 사이트를 만들 때", ["code_checker", "page_analyzer", "header_tool", "token_tool", "request_tool", "password_tool", "regex_tool"]),
     ("server", "내 서버와 도메인을 지킬 때", ["port_tool", "perm_tool", "startup_tool", "changes_tool", "cert_tool", "dns_tool", "securitytxt_tool"]),
-    ("incident", "공격받았는지 조사할 때", ["log_checker", "login_log", "together", "packets_auto"]),
+    ("incident", "공격받았는지 조사할 때", ["log_checker", "login_log", "cloud_log", "together", "packets_auto"]),
 ]
 CAPTURE = (b"\xd4\xc3\xb2\xa1", b"\xa1\xb2\xc3\xd4", b"\x4d\x3c\xb2\xa1", b"\xa1\xb2\x3c\x4d", b"\x0a\x0d\x0d\x0a")
 MAIL_HEAD = re.compile(r"^(?:from|to|subject|date|received|return-path|message-id|mime-version|dkim-signature|authentication-results|delivered-to|reply-to)[ \t]*:", re.I | re.M)
@@ -81,6 +83,8 @@ def tool_for_text(text: str) -> str:
     single = "\n" not in text
     if is_security_txt(text):
         return "securitytxt_tool"
+    if is_cloud_log(text):
+        return "cloud_log"
     if BLOCK.search(text[:200_000].encode("utf-8", "replace")) or text.startswith("-----BEGIN "):
         return "cert_tool"
     if is_perm_list(text):
@@ -134,6 +138,8 @@ def tool_for_file(name: str, data: bytes) -> str:
         return "code_checker" if any(is_code(n) for n in names) and "[Content_Types].xml" not in names else "file_tool"
     if suffix(name) in SUFFIXES and b"\0" not in data[:5000]:
         return "code_checker"
+    if data.startswith(b"\x1f\x8b") and "cloudtrail" in name.lower() or b"\0" not in data[:5000] and is_cloud_log(data[:60_000].decode("utf-8", "replace")):
+        return "cloud_log"
     if data.startswith(b"\x1f\x8b") and re.search(r"log", name, re.I):
         return "log_checker"
     if sniff(data) or b"\0" in data[:5000] or end in ("svg", "pdf"):
