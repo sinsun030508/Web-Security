@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 from flask import Response, abort, render_template, request
 
-from lab import case_study2, case_study3, case_study4, case_study5, case_study6, case_study7, case_study8, case_study9
+from lab import case_study10, case_study2, case_study3, case_study4, case_study5, case_study6, case_study7, case_study8, case_study9
 from lab.pcap_challenge import mark
 
 MAIL = """\
@@ -112,6 +112,8 @@ CASES = [
          case_study8.CLUES, case_study8.QUESTIONS, case_study8.STORY, case_study8.TODO),
     Case("갑자기 늘어난 요금", "1월 15일 아침, 클라우드 요금 알림이 울렸습니다. 서울 지역의 서버 목록은 평소와 같고, 새어 나간 열쇠나 비밀번호도 없습니다. 세 가지 단서를 보고 누가 무엇을 켰는지 밝혀내세요.",
          case_study9.CLUES, case_study9.QUESTIONS, case_study9.STORY, case_study9.TODO),
+    Case("파일에 적지 않은 비밀번호", "1월 19일 아침, 데이터베이스에 새벽 03:52에 바깥에서 로그인한 기록이 있습니다. 앱이 쓰는 계정이고 비밀번호는 한 번에 맞았습니다. 그 비밀번호는 코드에도 설정 파일에도 적혀 있지 않습니다. 네 가지 단서를 보고 어디서 샜는지 밝혀내세요.",
+         case_study10.CLUES, case_study10.QUESTIONS, case_study10.STORY, case_study10.TODO),
 ]
 
 

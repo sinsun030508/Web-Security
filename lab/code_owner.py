@@ -216,3 +216,25 @@ def find_unowned_spring(marks, head, inputs, body):
         others = re.sub(r"\"[^\"\n]*\"|\b(?:[A-Z]\w*|\w*(?:Repository|Repo|Dao|Mapper))\b|\bcheckNotNull\b", " ", body[:call.start()] + " " + body[call.end():])
         if not says_who(others, {made[1], call[1]} if made else {call[1]}):
             yield call.start(1)
+
+
+FRONT_GUARD = re.compile(r"(?i)with\w*(?:auth|session|admin|user|workspace|team|permission|owner|partner)|@(?:Roles|Permissions?|Policy|Policies|Acl|Admin\w*|CheckPolicies|RequirePermission\w*|Auth)\s*\(|\bAdmin\w*Controller|\b\w*(?:Admin|Role|Owner|Perm|Acl|Api_?Key)\w*Guard\b|@Controller\(\s*['\"][^'\"]*admin")
+
+
+def find_unowned_front(before, inputs, body, given, split_args):
+    """Next.js와 NestJS의 서버 함수 하나에서 찾아 그 위치를 돌려준다. given은 주소에서 받은 번호를 담은 이름."""
+    if FRONT_GUARD.search(before) or re.search(r"@(?:Req|Request|User|CurrentUser|Session|AuthUser|GetUser)\w*\(|\b(?:session|user|auth\w*)\b", inputs):
+        return
+    names = "|".join(re.escape(name) for name in sorted(given)) or r"(?!)"
+    from_url = re.compile(rf"\bparams\.\w*id\b|\breq\.(?:query|params)\b|(?<![\w$.])(?:{names})(?![\w$])", re.I)
+    for call in JS_LOOKUP.finditer(body):
+        inside = split_args(body, call.end())
+        if not inside or not call.group(1) or not MODEL.fullmatch(call.group(1)):
+            continue
+        only = re.match(r"\s*\{\s*where\s*:\s*\{([^{}]{1,200})\}", inside[0])
+        if not (only and re.fullmatch(r"\s*id\s*(?::[^,]{1,100})?,?\s*", only[1]) and from_url.search(only[1]) or "findBy" in call.group() and from_url.search(inside[0])):
+            continue
+        others = re.sub(r"\"[^\"\n]*\"|'[^'\n]*'|\b\w+(?=\s*:)", " ", body[:call.start()] + " " + body[call.end():])
+        made = re.search(r"([\w$]+)\s*=\s*(?:await\s+)?[\w$.]*$", body[:call.start()])
+        if not says_who(others, ({made[1]} if made else set()) | {call[1]}):
+            yield call.start(1)

@@ -13,7 +13,7 @@ OFF = re.compile(r"\{%-?\s*autoescape\s+(false|off)\b[^%]*%\}")
 # 화면 틀이나 JSON을 담는 script 묶음은 브라우저가 실행하지 않는다
 SCRIPT, SCRIPT_END = re.compile(r"<script\b(?![^<>]{0,300}\btype\s*=\s*[\"']?(?:text/(?:x-|ng-)?(?:template|html|handlebars\w*|x-\w+)|text/x-|x-template|application/(?:\w+\+)?json))[^<>]*>", re.I), re.compile("</script", re.I)
 FORM, FORM_END = re.compile(r"<form\b((?:\{\{[^{}]{0,300}\}\}|\{%[^%]{0,300}%\}|(?!\{\{[^{}]{0,300}\}\}|\{%[^%]{0,300}%\})[^<>]){0,3000})>", re.I), re.compile("</form", re.I)
-HTML_SINK = re.compile(r"(\.(?:inner|outer)HTML\s*\+?=|\bdocument\.write(?:ln)?\(|\.insertAdjacentHTML\([^,\n]{1,60},)\s*([^\n;]{1,300})")
+HTML_SINK = re.compile(r"(\.(?:inner|outer)HTML\s*\+?=(?!=)|\bdocument\.write(?:ln)?\(|\.insertAdjacentHTML\([^,\n]{1,60},)\s*('[^'\\n]*'(?=\)?\s*(?:;|$))|\"[^\"\n]*\"(?=\)?\s*(?:;|$))|[^\n;]{1,300})", re.M)
 CONSTANT = re.compile(r"\s*(?:(['\"`])(?:(?!\1|\$\{)[^\\])*\1|)\s*\)?\s*")
 FIXED = re.compile(r"(['\"])[^'\"]*\1\s*(\|.*)?|[\d.]+")
 OURS = re.compile(r"(url_for|static|csrf_token|csrf_field|super|get_flashed_messages)\s*\(|loop\.")
@@ -139,7 +139,7 @@ def find_js_in(text: str) -> list[tuple]:
 def find_js(text: str, offset: int = 0) -> list[tuple]:
     found = []
     for m in HTML_SINK.finditer(text):
-        if CONSTANT.fullmatch(m.group(2).strip()) or re.match(r"(DOMPurify|escape\w*)\b", m.group(2)):
+        if CONSTANT.fullmatch(m.group(2).strip()) or re.match(r"(?i)(dompurify|escape\w*|sanitize\w*)\b", m.group(2)):
             continue
         found.append(("중간", "스크립트가 값을 HTML로 넣음", offset + m.start(), offset + m.end(), "값에 사용자가 쓴 글이 들어 있으면 `<img onerror=...>` 같은 태그가 실행됩니다(DOM XSS).",
                       f"element.textContent = {m.group(2).strip().removesuffix(')')};", "xss"))

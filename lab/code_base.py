@@ -234,6 +234,20 @@ for _key, _good in {
     "csrf": 'http.csrf(csrf -> csrf.ignoringRequestMatchers("/webhook/pay"));  // 서명으로 따로 확인하는 주소만',
 }.items():
     HELP[_key][4]["java"] = _good
+HELP |= {
+    "link": ("주소에서 온 값을 링크로 씀", "값이 `javascript:`로 시작하면 누를 때 코드가 실행되고, 다른 사이트의 주소면 가짜 사이트로 이어집니다. React 19는 `javascript:`를 막지만 다른 사이트로 가는 것은 막지 않습니다.",
+             "`http`나 `https`로 시작하는지, 갈 수 있는 곳인지 확인한 뒤에 씁니다.", "xss", {}),
+    "postmessage": ("받을 곳을 정하지 않고 메시지를 보냄", "`postMessage`에 `*`를 적으면 그 창에 어떤 사이트가 열려 있든 내용을 읽습니다. 공격자가 우리 창을 열어 두고 기다릴 수 있습니다.",
+                    "받을 사이트의 주소를 정확히 적습니다.", "postmessage", {"js": 'parent.postMessage({ height }, "https://my.site");'}),
+    "listener": ("보낸 곳을 확인하지 않고 메시지를 받음", "우리 페이지를 연 다른 사이트가 보낸 메시지도 똑같이 처리합니다. 받은 값으로 화면을 바꾸거나 이동하면 그대로 공격에 쓰입니다.",
+                 "`event.origin`이 믿는 사이트인지 먼저 확인합니다.", "postmessage",
+                 {"js": 'window.addEventListener("message", (event) => {\n  if (event.origin !== "https://my.site") return;\n  resize(Number(event.data.height));\n});'}),
+    "webstorage": ("로그인 토큰을 브라우저 저장소에 둠", "`localStorage`는 페이지의 모든 스크립트가 읽습니다. XSS가 한 번 나거나 라이브러리 하나가 오염되면 토큰을 그대로 빼 갑니다.",
+                   "토큰은 서버가 `HttpOnly` 쿠키로 내려보내고, 스크립트에서는 다루지 않습니다.", "xss",
+                   {"js": '// 서버에서\nres.cookie("session", token, { httpOnly: true, secure: true, sameSite: "lax" });'}),
+    "publickey": ("비밀 값을 화면 코드에 넣음", "`NEXT_PUBLIC_`, `VITE_`, `REACT_APP_`으로 시작하는 값은 빌드할 때 자바스크립트 파일에 적혀, 사이트를 연 사람은 누구나 읽습니다.",
+                  "접두사를 떼어 서버에서만 읽고, 화면은 우리 서버의 API를 부르게 합니다. 이미 배포했다면 새로 발급받습니다.", "", {}),
+}
 UNSURE = " 이 값이 바깥에서 오는지는 코드만으로 알 수 없으니 확인하세요."
 
 

@@ -22,16 +22,16 @@ from pathlib import Path, PurePosixPath
 
 from flask import Response, render_template, request
 
-from lab import code_conf, code_csharp, code_deploy, code_deps, code_go, code_laravel, code_other, code_python, code_ruby, code_spring, code_template
+from lab import code_conf, code_csharp, code_deploy, code_deps, code_front, code_go, code_laravel, code_other, code_python, code_ruby, code_spring, code_template
 from lab.code_base import Problem
 from lab.deep import TOPICS
 from lab.page_analyze import marked_source
 from lab.pcap_base import SEVERITY_ORDER, clean
 
-LANGS = {"python": "파이썬", "js": "자바스크립트(Node)", "php": "PHP(라라벨)", "java": "자바(스프링)", "go": "Go", "cs": "C#", "ruby": "루비(Rails)", "html": "HTML 템플릿", "conf": "서버 설정(nginx, Apache)",
+LANGS = {"python": "파이썬", "js": "자바스크립트(Node, React, Vue)", "php": "PHP(라라벨)", "java": "자바(스프링)", "go": "Go", "cs": "C#", "ruby": "루비(Rails)", "html": "HTML 템플릿", "conf": "서버 설정(nginx, Apache)",
          "deploy": "배포 파일(Docker, GitHub Actions, 쿠버네티스, Terraform, AWS 정책)",
          "deps": "라이브러리 목록(requirements.txt, package.json, Gemfile 등)"}
-SUFFIXES = {".py": "python", ".js": "js", ".mjs": "js", ".cjs": "js", ".ts": "js", ".jsx": "js", ".tsx": "js",
+SUFFIXES = {".py": "python", ".js": "js", ".mjs": "js", ".cjs": "js", ".ts": "js", ".jsx": "js", ".tsx": "js", ".vue": "js", ".svelte": "js", ".mts": "js", ".cts": "js",
             ".php": "php", ".java": "java", ".mapper.xml": "java", ".properties": "java", ".application.yml": "java", ".go": "go", ".cs": "cs", ".cshtml": "cs", ".razor": "cs", ".rb": "ruby", ".erb": "ruby", ".rake": "ruby", ".ru": "ruby",
             ".requirements": "deps", ".npmrc": "deps", "package.json": "deps", "go.mod": "deps", "composer.json": "deps", "Gemfile": "deps", "Gemfile.lock": "deps", "pom.xml": "deps", "settings.xml": "deps", ".gradle": "deps", ".versions.toml": "deps",
             ".html": "html", ".htm": "html", ".jinja": "html", ".jinja2": "html", ".j2": "html", ".conf": "conf", ".htaccess": "conf", ".yml": "deploy", ".yaml": "deploy", ".dockerfile": "deploy", ".tf": "deploy", ".tfvars": "deploy", ".policy.json": "deploy"}
@@ -91,6 +91,12 @@ app.get("/search", (req, res) => {
 });
 
 app.get("/ping", (req, res) => exec("ping " + req.query.host));
+
+// 화면(React)
+function Comment({ comment }) {
+  localStorage.setItem("accessToken", comment.viewer.token);
+  return <div dangerouslySetInnerHTML={{ __html: comment.text }} />;
+}
 ''',
     "html": '''<h1>{{ word|safe }} 검색 결과</h1>
 <p>{{ word }}</p> {# 안전: 자동으로 이스케이프한다 #}
@@ -383,6 +389,8 @@ def guess_lang(text: str) -> str:
         return "ruby"
     if code_laravel.looks_like_blade(text):
         return "php"
+    if code_front.looks_like_vue(text):
+        return "js"
     if re.match(r"\s*(?:<!|<[a-zA-Z]|\{%|\{#)", text):
         return "html"
     if re.search(r"<\?(?:php|=)|\$_(?:GET|POST|REQUEST|COOKIE)\b", text):
@@ -435,6 +443,9 @@ def check_code(text: str, name: str = "붙여 넣은 코드", lang: str = "") ->
         elif lang == "php" and (name.lower().endswith(".blade.php") or code_laravel.looks_like_blade(text)):
             found = code_laravel.check_blade(text)
         else:
+            whole = text
+            if name.lower().endswith((".vue", ".svelte")) or lang == "js" and code_front.looks_like_vue(text):
+                text = code_front.script_only(text)
             found = code_other.check(text, lang)
             if lang == "java":
                 code_spring.add(text, found)
@@ -442,6 +453,8 @@ def check_code(text: str, name: str = "붙여 넣은 코드", lang: str = "") ->
                 code_laravel.add(text, found)
             if lang == "js":
                 code_template.add_found(found, code_template.find_js(text))
+                text = whole
+                code_front.add(text, found, name)
     except SyntaxError as exc:
         result.error = f"{exc.lineno or 1}행을 파이썬 문법으로 읽지 못했습니다. 코드가 잘리지 않았는지, 언어가 맞는지 확인해 주세요."
         return result
@@ -578,7 +591,7 @@ def register(app):
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="python -m lab.code_check", description="서버 코드 검사")
-    parser.add_argument("path", help="검사할 코드 파일이나 폴더(.py .js .ts .php .java .go .rb .erb .html .conf .yml, Dockerfile)")
+    parser.add_argument("path", help="검사할 코드 파일이나 폴더(.py .js .ts .tsx .vue .php .java .go .rb .erb .html .conf .yml, Dockerfile)")
     parser.add_argument("--out", help="보고서를 저장할 텍스트 파일")
     args = parser.parse_args(argv)
     root = Path(args.path)
@@ -598,7 +611,7 @@ def main(argv=None) -> int:
             continue
         results.append(check_code(text, str(path if root.is_file() else path.relative_to(root))))
     if not results:
-        print("검사할 코드 파일이 없습니다(.py .js .ts .php .java .go .rb .erb .html .conf .yml, Dockerfile).", file=sys.stderr)
+        print("검사할 코드 파일이 없습니다(.py .js .ts .tsx .vue .php .java .go .rb .erb .html .conf .yml, Dockerfile).", file=sys.stderr)
         return 1
     if args.out:
         Path(args.out).write_text(as_text(results), encoding="utf-8")

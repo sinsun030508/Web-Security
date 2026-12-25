@@ -199,6 +199,9 @@ def clean_php(text) -> str:
 PICK = re.compile(r"(\$(?!_)\w+|\]|::[A-Z_\d]+)\[[^\[\]]{0,200}(?:\[[^\[\]]{0,100}\][^\[\]]{0,100}){0,3}\]")
 
 
+TAGGED = re.compile(r"(?<![\w$])(?:\w{0,30}[sS]ql|SQL|Prisma\.sql)(?:<[^<>`]{0,100}>)?`(?:\\.|[^`\\])*`")  # 값을 따로 넘기는 태그 템플릿
+
+
 class Checker:
     def __init__(self, text, lang):
         self.lang, self.out = lang, Problems(text, lang)
@@ -225,6 +228,8 @@ class Checker:
                 inside = re.findall(r"\{?(\$[A-Za-z_]\w*(?:\[[^\]\"]*\]|->\w+)?)", word)
                 return "''" + "".join(f" . {part}" for part in inside)
             return "''"
+        if self.lang == "js" and "`" in text:
+            text = TAGGED.sub("0", text)
         return PIECES[self.lang].sub(keep, text)
 
     def level(self, text, kind="") -> int:
@@ -251,10 +256,12 @@ class Checker:
 
     def follow(self):
         rows = [(m.group(1), self.text[m.end():m.end() + MAX_ARGS]) for m in ASSIGN[self.lang].finditer(self.text)]
-        rows = [(name, self.until_end(rest)) for name, rest in rows]
+        rows = list(dict.fromkeys((name, self.until_end(rest)) for name, rest in rows))
         self.numbers = {name for name, right in rows if NUMBER.search(right)} - {
             name for name, right in rows if not NUMBER.search(right)}
         if self.lang == "js":
+            typed = dict.fromkeys(re.findall(r"([\w$]+)\??\s*:\s*number\b(?!\s*[|\[])", self.text))
+            self.numbers |= set(typed) - set(re.findall(r"([\w$]+)\??\s*:\s*(?:string|any|unknown)\b", self.text))
             for inside, right in UNPACK.findall(self.text):
                 if SOURCE["js"].search(right):
                     for part in inside.split(","):
@@ -295,16 +302,21 @@ class Checker:
                 if key == "ssrf" and self.lang == "java" and re.search(r"\b(?:setL|l)ocation\s*\(\s*$", before):
                     continue  # 응답의 Location 머리글에 넣는 주소
                 args = split_args(self.text, match.end())
+                if key == "sqli" and self.lang == "js" and args:  # 직접 만든 이스케이프 함수를 거친 부분만 뺀다
+                    args[0] = re.sub(r"(?i)\$\{\s*(?:\w+\.){0,5}(?:sanitiz|escape)\w*\([^{}]*\)\s*\}", "", args[0])
                 if not args or index is not None and index >= len(args):
                     continue
                 value = ",".join(args) if index is None else args[index]
                 if key == "nosql" and ("=>" in value or re.search(r"\bfunction\b", value)):
                     continue  # 배열의 find
+                if key == "nosql" and self.lang == "js" and (re.search(r"\bwhere\s*:", ",".join(args)) or re.search(r"(?i)service$", before)):
+                    continue  # Sequelize나 Prisma처럼 SQL을 쓰는 모델, 직접 만든 서비스
                 if key == "nosql":
+                    value = re.sub(r"\breq\.params(?:\.\w+|\[['\"]\w+['\"]\])", "''", value)  # 주소의 칸은 늘 글자다
                     value = re.sub(r"([{,]\s*)[\w$]+\s*:", r"\1", value)  # { id: ... }의 id는 변수가 아니라 항목 이름
                 if key == "traversal" and any(re.search(r"\broot\s*:", a) for a in args[1:]):
                     continue
-                if key in ("redirect", "ssrf") and FIXED_START.match(value):
+                if key in ("redirect", "ssrf") and (FIXED_START.match(value) or self.lang == "js" and re.match(r"\s*`(?:\.?/[^/$]|\./|\$\{[A-Z][A-Z_\d]+\})", value)):
                     continue
                 if key == "deserialize" and len(args) > 1 and re.search(r"allowed_classes[\"']\s*=>\s*false\b", args[1]):
                     continue

@@ -6,6 +6,7 @@ import pytest
 from test_pcap_auto import client, send  # noqa: F401
 
 from lab.any_tool import tool_for_text
+from lab import case_study10 as tenth
 from lab import case_study2 as second
 from lab import case_study3 as third
 from lab import case_study4 as fourth
@@ -161,6 +162,19 @@ def test_ninth_case_agrees_with_the_tools():
     assert f"{when.month}/{when.day} {when:%H:%M}" == at
 
 
+def test_tenth_case_agrees_with_the_tools():
+    thief, setting, line, dump, when, variable, port = [answers[0] for _q, answers, _h, _e in tenth.QUESTIONS]
+    opened, = check_code(tenth.SETTINGS).issues  # 환경 변수로 받은 비밀번호는 문제가 아니다
+    assert setting in opened.source and f"password=${{{variable}}}" in tenth.SETTINGS
+    issue, = check_code(tenth.SECURITY).issues
+    assert str(issue.line) == line and "actuator" in issue.source
+    found = [f for f in analyze_log(tenth.ACCESS, "a").findings if f.actor == thief]
+    assert any("숨겨야 할 파일이 열림" in f.title and any(dump in row for row in f.evidence) for f in found)
+    row = next(r for r in tenth.ACCESS.split("\n") if dump in r)
+    assert f":{when}:" in row and str(tenth.DUMP) in row and {r.split()[0] for r in tenth.ACCESS.split("\n") if "actuator" in r} == {thief, tenth.PROBE}
+    assert [i.severity for i in look_ports(tenth.PORTS).issues if port in i.source] == ["높음"]
+
+
 @pytest.mark.parametrize("number", range(1, len(CASES) + 1))
 def test_each_clue_opens_in_its_tool(client, number):  # noqa: F811
     page = client.get(f"/tools/case/{number}").text
@@ -185,7 +199,7 @@ def test_marking(client):  # noqa: F811
     assert "/tools/case" in client.get("/").text and "/tools/case" in client.get("/tools").text
     page = client.get("/tools/case/2", query_string={f"a{i}": q[1][-1] for i, q in enumerate(second.QUESTIONS)}).text
     assert "7개</strong> 맞혔습니다" in page and "사건의 흐름" in page and "정답:" not in page
-    assert client.get("/tools/case/10").status_code == client.get("/tools/case/0").status_code == 404
+    assert client.get("/tools/case/11").status_code == client.get("/tools/case/0").status_code == 404
 
 
 def test_example_addresses_are_not_called_internal():
