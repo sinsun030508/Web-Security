@@ -12,6 +12,11 @@
 </div>
 
 <div class="card-grid">
+  <div class="card">
+    <h3>자동 분석</h3>
+    <p>내 캡처 파일이나 지금 오가는 통신에서 위험한 패킷을 자동으로 찾습니다.</p>
+    <a class="tolab" href="{{ url_for('packets_auto') }}">→ 자동 분석하기</a>
+  </div>
   {% for name, title, desc in caps %}
   <div class="card">
     <h3>{{ title }}</h3>
