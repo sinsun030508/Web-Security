@@ -24,7 +24,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from lab import http2, pcap_files, pcap_rules, pcap_ws, tls_decrypt
+from lab import http2, pcap_files, pcap_rules, pcap_web, pcap_ws, tls_decrypt
 from lab.detect import RULES
 from lab.pcap_base import (
     HTTPS_FIX, PASSWORD_FIELD, SESSION_COOKIE, SEVERITY_ORDER, TOKEN_FIELD, VERDICTS, WINDOW, Finding, Findings,
@@ -856,7 +856,7 @@ def analyze(data: bytes, name: str = "캡처", keylog: str = "") -> Report:
         raise CaptureError("패킷이 하나도 없는 캡처 파일입니다.")
     out, messages, tls_hosts, tls_frames = Findings(), [], Counter(), set()
     keys = tls_decrypt.parse_keylog(keylog + "\n" + read_tls_keys(data))
-    opened_count = 0
+    opened_count, slow = 0, []
     for stream in build_streams(packets):
         chunks = {side: reassemble(segments) for side, segments in stream.sides.items()}
         found = read_http(stream, chunks)
@@ -873,6 +873,8 @@ def analyze(data: bytes, name: str = "캡처", keylog: str = "") -> Report:
                         m.encrypted = True
                         messages.append(m)
                 tls_frames.update(p.no for side in stream.sides.values() for p in side)
+        if late := pcap_web.slow_request(stream, chunks):
+            slow.append(late)
         find_old_protocols(stream, chunks, out)
         pcap_rules.find_weak_tls(stream, chunks, out)
     messages.sort(key=lambda m: m.no)
@@ -883,6 +885,9 @@ def analyze(data: bytes, name: str = "캡처", keylog: str = "") -> Report:
     find_personal(messages, out, bodies)
     files = pcap_files.find_files(messages, out)
     pcap_ws.find_hijack(messages, out)
+    pcap_web.find_web_attacks(messages, packets, out, bodies)
+    pcap_web.find_slow_requests(slow, out)
+    pcap_web.find_large_upload(packets, out)
     find_bruteforce(messages, out)
     find_path_sweep(messages, out)
     find_port_scan(packets, out)
@@ -913,7 +918,10 @@ def analyze(data: bytes, name: str = "캡처", keylog: str = "") -> Report:
         messages=messages, findings=findings,
         stories=tell_stories(findings, {p.no: p.ts for p in packets}, min(times)),
         timeline=count_over_time(packets, findings),
-        notes=tls_notes(bool(keys), opened_count), files=files)
+        files=files,
+        notes=tls_notes(bool(keys), opened_count) + ([
+            "HTTP/3(QUIC) 접속이 있습니다. 아직 풀지 못하므로, 내용을 보려면 브라우저에서 QUIC을 끄고 다시 캡처하세요."]
+            if pcap_web.count_quic(packets) else []))
 
 
 def tls_notes(has_keys, opened) -> list[str]:

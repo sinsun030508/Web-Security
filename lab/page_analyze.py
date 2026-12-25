@@ -11,7 +11,7 @@ import urllib.request
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
 
-from flask import render_template, request
+from flask import Response, render_template, request
 
 from lab.deep import TOPICS
 from lab.missions import SCANNER_USER_AGENT
@@ -76,6 +76,30 @@ LISTENER = re.compile(r"""addEventListener\s*\(\s*["']message["']|\bonmessage\s*
 STORED_TOKEN = re.compile(
     r"""(?:local|session)Storage\.(?:setItem\s*\(\s*["'][^"']{0,40}|["']?\w{0,20})(?:token|jwt|session|password)""", re.I)
 
+# (심각도, 제목, 모양, 까닭, 막는 법, 고친 코드, 심화 편)
+CODE_CHECKS = [
+    ("중간", "글자를 코드로 실행함", re.compile(r"""\beval\s*\(\s*(?!["'][^"']*["']\s*\))[^)\s]|\bnew\s+Function\s*\(|\bset(?:Timeout|Interval)\s*\(\s*["'`]"""),
+     "글자에 사용자가 넣은 값이 섞이면 공격자의 코드가 그대로 실행됩니다.",
+     "JSON은 `JSON.parse`로 읽고, 함수는 이름을 정해 직접 부르세요.", "const data = JSON.parse(text);", "xss"),
+    ("중간", "추측할 수 있는 난수로 비밀 값을 만듦", re.compile(
+        r"(?:token|secret|session|password|otp|nonce)\w{0,20}\s*[:=][^;\n]{0,80}Math\.random\s*\(", re.I),
+     "`Math.random`은 다음 값을 계산해 낼 수 있어 비밀 값에 쓰면 안 됩니다.",
+     "서버가 만들게 하거나 `crypto.getRandomValues`를 쓰세요.", "const token = crypto.randomUUID();", "token"),
+    ("낮음", "아무 사이트에나 메시지를 보냄", re.compile(r"""\.postMessage\s*\([^;\n]{1,200},\s*["']\*["']"""),
+     "받는 창이 다른 사이트로 바뀌어 있어도 내용이 전달됩니다.",
+     "두 번째 값에 받을 사이트 주소를 적으세요.", "frame.contentWindow.postMessage(data, 'https://my.site');", ""),
+    ("중간", "암호화되지 않은 주소로 요청", re.compile(
+        r"""(?:fetch|open|axios(?:\.\w+)?|\$\.\w+)\s*\([^;\n]{0,60}["'`]http://(?!localhost|127\.0\.0\.1)""", re.I),
+     "요청과 응답을 중간에서 읽거나 바꿀 수 있습니다.", "`https://` 주소로 바꾸세요.", "", ""),
+    ("낮음", "스크립트가 로그인 쿠키를 만듦", re.compile(
+        r"document\.cookie\s*=[^;\n]{0,40}(?:sess|token|auth|jwt)", re.I),
+     "스크립트로 만든 쿠키에는 HttpOnly를 붙일 수 없어 XSS로 훔칠 수 있습니다.",
+     "로그인 쿠키는 서버가 응답 헤더로 주세요.", "Set-Cookie: session=...; HttpOnly; Secure; SameSite=Lax", "xss"),
+]
+ENDPOINT = re.compile(r"""["'`]((?:https?://[\w.:-]{1,100})?/(?:[\w.-]{1,60}/){0,8}[\w.-]{1,60}(?:\?[\w=&%.-]{0,100})?)["'`]""")
+LONG_VALUE = re.compile(r"""(value\s*=\s*["']?)[\w+/=.-]{16,}""", re.I)
+MAX_SOURCE_LINES = 200
+
 HEADERS = [
     ("Content-Security-Policy", "허용한 스크립트만 실행"),
     ("X-Frame-Options", "다른 사이트의 창 안에 넣지 못하게 함"),
@@ -128,13 +152,21 @@ class Page:
     frames: list[str] = field(default_factory=list)
     comments: int = 0
     generator: str = ""
+    endpoints: list[str] = field(default_factory=list)  # 스크립트에 적힌 주소
     issues: list[Issue] = field(default_factory=list)
+    source: list[tuple[int, str, list[Issue]]] = field(default_factory=list)  # 문제 줄과 둘레의 소스
     headers: list[tuple[str, str, str]] | None = None  # 붙여 넣은 소스에는 헤더가 없다
 
     @property
     def surface(self):
         return [("주소", i) for i in self.params] + [("폼 밖", i) for i in self.loose] + [
             (f"{f.line}행 폼", i) for f in self.forms for i in f.inputs]
+
+
+def hide_keys(text):
+    for name, pattern in SECRET_IN_CODE:
+        text = pattern.sub(f"({name}: 값은 가림)", text)
+    return text
 
 
 class Reader(HTMLParser):
@@ -151,7 +183,7 @@ class Reader(HTMLParser):
         source = self.get_starttag_text() if source is None else source
         self.page.issues.append(Issue(
             severity, title, line or self.getpos()[0],
-            clean(hide(" ".join((source or "").split())[:1000], self.secrets), 300), why, fix, **more))
+            clean(hide(hide_keys(" ".join((source or "").split())[:1000]), self.secrets), 300), why, fix, **more))
 
     def resolve(self, target):
         try:
@@ -300,6 +332,11 @@ class Reader(HTMLParser):
                        "서버가 `HttpOnly` 쿠키로 주면 스크립트가 읽을 수 없습니다.",
                        source=rows[row], line=start + row, deep="xss",
                        good="Set-Cookie: session=...; HttpOnly; Secure; SameSite=Lax")
+        for severity, title, pattern, why, fix, good, deep in CODE_CHECKS:
+            for hit in list(pattern.finditer(code))[:5]:
+                row = code[:hit.start()].count("\n")
+                self.issue(severity, title, why, fix, source=rows[row], line=start + row, good=good, deep=deep)
+        self.page.endpoints += [clean(hide(x, self.secrets), 200) for x in ENDPOINT.findall(code)]
         source, sink = DOM_SOURCE.search(code), DOM_SINK.search(code)
         if source and sink:
             row = code[:sink.start()].count("\n")
@@ -410,7 +447,48 @@ def analyze_page(html: str, url: str = "", headers=None, secrets=()) -> Page:
                         for severity, title, source, why, fix, deep in header_problems(headers)]
     page.issues.sort(key=lambda i: (SEVERITY_ORDER.index(i.severity), i.line))
     page.issues = page.issues[:100]
+    page.endpoints = list(dict.fromkeys(page.endpoints))[:50]
+    page.source = marked_source(html, page.issues, secrets)
     return page
+
+
+def marked_source(html, issues, secrets, around=2):
+    """문제가 있는 줄과 앞뒤 두 줄. 비밀 값은 가린다. 줄 사이를 건너뛰면 번호 0인 줄을 넣는다."""
+    rows = html[:MAX_HTML].split("\n")
+    marks = {}
+    for issue in issues:
+        if 0 < issue.line <= len(rows):
+            marks.setdefault(issue.line, []).append(issue)
+    wanted = sorted({n for line in marks for n in range(line - around, line + around + 1) if 0 < n <= len(rows)})
+    shown, last = [], 0
+    for n in wanted[:MAX_SOURCE_LINES]:
+        if n != last + 1:
+            shown.append((0, "", []))
+        text = rows[n - 1][:2000].expandtabs(2).rstrip()
+        text = LONG_VALUE.sub(r"\1…", hide(hide_keys(text), secrets))
+        shown.append((n, clean(text, 200), marks.get(n, [])))
+        last = n
+    return shown
+
+
+def as_text(page) -> str:
+    lines = [f"페이지 분석: {page.title or '제목 없는 페이지'}", page.url, ""]
+    for number, i in enumerate(page.issues, 1):
+        lines += [f"{number}. [{i.severity}] {i.title}", f"   위치: {f'{i.line}행' if i.line else '응답 헤더'}",
+                  f"   코드: {i.source}", f"   이유: {i.why}", f"   고치는 법: {i.fix}"]
+        lines += ["   고친 코드: " + i.good.replace("\n", "\n              ")] if i.good else []
+        lines.append("")
+    if not page.issues:
+        lines += ["HTML에서는 조심할 곳을 찾지 못했습니다. 안전하다는 보증은 아닙니다.", ""]
+    if page.surface:
+        lines.append("입력값과 조심할 공격")
+        for where, i in page.surface:
+            names = ", ".join(TOPICS[topic][0].replace(" 심화", "") for topic, _w, _f in i.guesses)
+            lines.append(f"   {where} {i.name or '(이름 없음)'}: {names or '따로 짚을 것 없음'}")
+        lines.append("")
+    if page.endpoints:
+        lines += ["스크립트에 적힌 주소", *(f"   {x}" for x in page.endpoints)]
+    return "\n".join(lines) + "\n"
 
 
 def _query(url):
@@ -440,8 +518,11 @@ def register(app):
             source = request.form.get("html", "")
             if re.search(r"<[a-zA-Z!]", source):
                 page = analyze_page(source, headers=parse_headers(request.form.get("headers", "")) or None)
+            elif re.search(r"[;{}()=]", source):
+                page = analyze_page(f"<script>{source}</script>")
+                note = "HTML 태그가 없어 자바스크립트 코드로 보고 분석했습니다."
             else:
-                error = "HTML 소스를 붙여 넣어 주세요. 브라우저에서 Ctrl+U를 누르면 볼 수 있습니다."
+                error = "HTML 소스나 자바스크립트 코드를 붙여 넣어 주세요. 브라우저에서 Ctrl+U를 누르면 볼 수 있습니다."
         elif url:
             error = check_allowed(url)
             if error:
@@ -458,5 +539,8 @@ def register(app):
                         note = f"서버가 {status} 오류로 답했습니다. 그 오류 화면을 분석했습니다."
                 except (urllib.error.URLError, ValueError, OSError) as exc:
                     error = f"그 주소에 접속할 수 없습니다: {exc}"
+        if page and request.values.get("format") == "txt":
+            return Response(as_text(page), content_type="text/plain; charset=utf-8", headers={
+                "Content-Disposition": "attachment; filename=page-report.txt"})
         return render_template("page_analyze.html", url=url, page=page, error=error, note=note,
                                topics=TOPICS, scannable=bool(page and page.url))

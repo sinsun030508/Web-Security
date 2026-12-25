@@ -183,3 +183,54 @@ def test_site_and_compare_pages(live_server):
     assert "CSRF 토큰이 없는 폼" in page and "Content-Security-Policy" in page and 'class="diff"' in page
     assert "비교하기" in client_get(live_server + "/page/compare", {"key": "none"})
     assert "페이지별 결과" in client_get(live_server + "/page/site", {"run": "1"})
+
+
+def test_source_view_marks_lines_and_hides_secrets():
+    page = analyze_page(BAD)
+    marked = {n: [i.title for i in marks] for n, _text, marks in page.source if marks}
+    assert "비밀번호를 주소에 담아 보내는 폼" in marked[5]
+    text = "\n".join(t for _n, t, _m in page.source)
+    assert "k-1234567890" not in text and "innerHTML = location.hash" in text
+    page = analyze_page('<form method="post">\n<input name="x" value="abcdefghijklmnop1234">')
+    assert "abcdefghijklmnop1234" not in page.source[-1][1]
+
+
+def test_script_checks():
+    code = """const url = '/api/users?id=1';
+eval(text); eval("1");
+var token = 'a' + Math.random();
+w.postMessage(data, '*');
+fetch('http://api.example/x');
+document.cookie = 'session=' + id;"""
+    page = analyze_page(f"<script>{code}</script>")
+    lines = {i.title: i.line for i in page.issues}
+    assert lines == {"글자를 코드로 실행함": 2, "추측할 수 있는 난수로 비밀 값을 만듦": 3, "아무 사이트에나 메시지를 보냄": 4,
+                     "암호화되지 않은 주소로 요청": 5, "스크립트가 로그인 쿠키를 만듦": 6}
+    assert page.endpoints[0] == "/api/users?id=1"
+    quiet = "setTimeout(go, 10); fetch('/a'); x = Math.random(); fetch('http://127.0.0.1:5000/a')"
+    assert analyze_page(f"<script>{quiet}</script>").issues == []
+
+
+def test_script_only_paste_and_text_report():
+    client = create_app(progress_path=None).test_client()
+    client.get("/page")
+    with client.session_transaction() as s:
+        token = s["csrf_token"]
+    form = {"csrf_token": token, "html": "eval(name);"}
+    page = client.post("/page", data=form).text
+    assert "자바스크립트 코드로 보고" in page and "글자를 코드로 실행함" in page
+    resp = client.post("/page", data={**form, "format": "txt", "html": BAD})
+    assert "attachment" in resp.headers["Content-Disposition"] and "hunter22" not in resp.text
+    assert "고친 코드:" in resp.text and "k-1234567890" not in resp.text
+
+
+def test_huge_script_is_fast():
+    began = time.monotonic()
+    for piece in ("token=" * 70_000, "eval(" * 90_000, "'/a/" * 120_000, ".postMessage(a," * 30_000, "fetch('" * 60_000):
+        analyze_page(f"<script>{piece}</script>")
+    assert time.monotonic() - began < 8
+
+
+def test_issue_line_hides_keys():
+    page = analyze_page("""<script>var api_key = "k-1234567890"; eval(x)</script>""")
+    assert all("k-1234567890" not in i.source for i in page.issues) and len(page.issues) == 2
