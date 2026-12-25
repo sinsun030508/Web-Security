@@ -17,6 +17,7 @@ from lab.pcap_reader import CaptureError
 
 SAMPLE = Path(__file__).parent / "captures" / "sample-attack.pcap"
 LIVE_SECONDS = (10, 30, 60)
+MAX_KEYLOG = 5_000_000
 KEEP = 5  # 보고서는 메모리에만, 최근 것만 둔다
 
 
@@ -51,7 +52,9 @@ def register(app):
                 return home("분석할 캡처 파일을 골라 주세요.", 400)
             data, name = upload.read(), upload.filename
         try:
-            key = keep(analyze(data, name))
+            keys = request.files.get("keys")
+            keylog = keys.read(MAX_KEYLOG).decode("ascii", "replace") if keys else ""
+            key = keep(analyze(data, name, keylog))
         except CaptureError as exc:
             return home(str(exc), 400)
         return redirect(url_for("packets_report", key=key))
@@ -78,12 +81,18 @@ def register(app):
     @app.get("/packets/auto/report/<key>/talk/<int:no>")
     def packets_talk(key, no):
         report = reports.get(key)
-        message = report and report.message(no)
+        message, count, i = pick(report, no)
         if not message:
             abort(404, "대화를 찾지 못했습니다. 캡처를 다시 분석해 주세요.")
         asked, answered = talk(message, secret_values(report))
         return render_template("packets_talk.html", key=key, m=message, asked=asked, answered=answered,
-                               is_html=is_html(message))
+                               is_html=is_html(message), count=count, i=i)
+
+    def pick(report, no):
+        """(고른 요청, 이 패킷에 담긴 요청 수, 몇 번째인지)"""
+        found = report.messages_at(no) if report else []
+        i = request.args.get("i", 0, type=int)
+        return (found[i] if 0 <= i < len(found) else None), len(found), i
 
     def is_html(m):
         return bool(m.reply_body) and "html" in dict(m.reply_headers).get("content-type", "").lower()
@@ -92,14 +101,15 @@ def register(app):
     def packets_page(key, no):
         """캡처에 잡힌 응답 HTML을 페이지 분석에 넘긴다. 서버에 다시 요청하지 않는다."""
         report = reports.get(key)
-        m = report and report.message(no)
+        m, _count, i = pick(report, no)
         source = Bodies().text(m) if m and is_html(m) else ""
         if not source:
             abort(404, "이 응답에는 분석할 HTML이 없습니다.")
-        page = analyze_page(source, f"http://{m.host}{m.url}", m.reply_headers, secret_values(report))
+        address = f"{'https' if m.encrypted else 'http'}://{m.host}{m.url}"
+        page = analyze_page(source, address, m.reply_headers, secret_values(report))
         return render_template("page_analyze.html", page=page, topics=TOPICS, scannable=False,
                                note=f"패킷 {m.response_no}번에 담긴 페이지를 분석했습니다. 서버에 다시 접속하지 않았습니다.",
-                               back=url_for("packets_talk", key=key, no=no))
+                               back=url_for("packets_talk", key=key, no=no, i=i or None))
 
     def capture_and_analyze(seconds, port):
         try:

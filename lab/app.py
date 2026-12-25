@@ -22,6 +22,7 @@ from lab import (
 )
 from lab.auto_page import register as register_auto_page
 from lab.db import create_db
+from lab.filter_helper import register as register_filter_helper
 from lab.missions import Missions
 from lab.page_analyze import register as register_page_analyzer
 from lab.page_site import register as register_page_site
@@ -315,6 +316,7 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
     register_page_analyzer(app)
     register_page_site(app)
     register_packet_challenge(app)
+    register_filter_helper(app)
 
     @app.after_request
     def security_headers(response):

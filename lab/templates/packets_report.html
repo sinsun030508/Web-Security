@@ -12,6 +12,7 @@
 
 {% if report.truncated %}<div class="callout warn"><p>패킷이 너무 많아 앞의 {{ report.total }}개만 분석했습니다.</p></div>{% endif %}
 
+{% for note in report.notes %}<div class="callout"><p>{{ note }}</p></div>{% endfor %}
 {% if report.local_only and report.findings %}<div class="callout"><p>{{ local_note }}</p></div>{% endif %}
 
 <p>

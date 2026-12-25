@@ -112,6 +112,24 @@ def _ticks(options, end):
     return 1e6
 
 
+def read_tls_keys(data: bytes) -> str:
+    """pcapng 파일 안에 함께 저장된 TLS 키 기록."""
+    if data[:4] != b"\x0a\x0d\x0d\x0a" or data[8:12] not in (b"\x4d\x3c\x2b\x1a", b"\x1a\x2b\x3c\x4d"):
+        return ""
+    end = "<" if data[8] == 0x4D else ">"
+    texts, pos = [], 0
+    while pos + 12 <= len(data):
+        kind, size = struct.unpack_from(end + "II", data, pos)
+        if size < 12 or size % 4 or pos + size > len(data):
+            break
+        if kind == 10 and size >= 20:
+            secret, length = struct.unpack_from(end + "II", data, pos + 8)
+            if secret == 0x544C534B:
+                texts.append(data[pos + 16:pos + 16 + min(length, size - 20)].decode("ascii", "replace"))
+        pos += size
+    return "\n".join(texts)
+
+
 def read_packets(data: bytes) -> tuple[list[Packet], bool]:
     """모든 패킷과, 너무 많아 뒤를 잘랐는지를 돌려준다."""
     packets = []

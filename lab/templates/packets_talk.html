@@ -4,12 +4,13 @@
 <div class="deep">
 <p><a class="back" href="{{ url_for('packets_report', key=key) }}">← 보고서로</a></p>
 <h1>패킷 {{ m.no }}번 대화</h1>
-<p class="lead">{{ m.client }} → {{ m.server }}. 비밀번호, 쿠키, 개인정보는 가렸습니다.</p>
+<p class="lead">{{ m.client }} → {{ m.server }}. 비밀번호, 쿠키, 개인정보는 가렸습니다.{% if m.encrypted %} HTTPS로 암호화된 대화를 TLS 키로 풀어 본 것입니다.{% endif %}</p>
+{% if count > 1 %}<p>이 패킷에 담긴 요청 {{ count }}개: {% for n in range(count) %}{% if n == i %}<strong>{{ n + 1 }}</strong>{% else %}<a href="{{ url_for('packets_talk', key=key, no=m.no, i=n) }}">{{ n + 1 }}</a>{% endif %} {% endfor %}</p>{% endif %}
 <h2>요청</h2>
 <code class="sqlbox">{{ asked }}</code>
 <h2>응답{% if m.response_no %} (패킷 {{ m.response_no }}번){% endif %}</h2>
 <code class="sqlbox">{{ answered }}</code>
-{% if is_html %}<p><a class="lab-cta" href="{{ url_for('packets_page', key=key, no=m.no) }}">이 페이지 분석하기</a></p>{% endif %}
-<p class="card-note">Wireshark에서는 <code>frame.number == {{ m.no }}</code>로 찾은 뒤 오른쪽 클릭 &gt; Follow &gt; HTTP Stream으로 봅니다.</p>
+{% if is_html %}<p><a class="lab-cta" href="{{ url_for('packets_page', key=key, no=m.no, i=i or none) }}">이 페이지 분석하기</a></p>{% endif %}
+<p class="card-note">Wireshark에서는 <code>frame.number == {{ m.no }}</code>로 찾은 뒤 오른쪽 클릭 &gt; Follow &gt; {{ 'TLS' if m.encrypted else 'HTTP' }} Stream으로 봅니다.</p>
 </div>
 {% endblock %}

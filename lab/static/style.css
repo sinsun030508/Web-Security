@@ -211,3 +211,7 @@ td a { white-space: nowrap; }
 .chip-link { display: inline-block; margin: .15rem 0; padding: .2rem .7rem; border: 1px solid #e4e9f0; border-radius: 999px; font-size: .85rem; text-decoration: none; color: #4338ca; }
 .diff { font-size: .82rem; } .diff span { display: block; padding: 0 .4rem; }
 .diff .bad { background: #fbdedb; } .diff .good { background: #d6f0de; }
+.filter-form { display: grid; grid-template-columns: 1fr 1fr; gap: .4rem 1rem; } .filter-form .wide { grid-column: 1 / -1; }
+.filter-form select { display: block; width: 100%; padding: .5rem; margin: .25rem 0 .75rem; font: inherit; }
+@media (max-width: 480px) { .filter-form { grid-template-columns: 1fr; } }
+.auto-form details.keys { flex-basis: 100%; min-width: 0; }

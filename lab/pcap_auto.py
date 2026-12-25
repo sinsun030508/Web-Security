@@ -24,13 +24,13 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from lab import pcap_rules
+from lab import http2, pcap_rules, tls_decrypt
 from lab.detect import RULES
 from lab.pcap_base import (
     HTTPS_FIX, PASSWORD_FIELD, SESSION_COOKIE, SEVERITY_ORDER, TOKEN_FIELD, WINDOW, Finding, Findings,
     burst, clean, filter_text, mask, show,
 )
-from lab.pcap_reader import ACK, SYN, CaptureError, Packet, read_packets
+from lab.pcap_reader import ACK, SYN, CaptureError, Packet, read_packets, read_tls_keys
 
 BRUTE_COUNT = 5
 SCAN_PORTS = 15
@@ -62,6 +62,7 @@ class Message:
     body: bytes = b""
     reply_headers: list[tuple[str, str]] = field(default_factory=list)
     reply_body: bytes = b""
+    encrypted: bool = False  # TLS로 암호화된 것을 키로 풀어 본 대화
 
     @property
     def url(self):
@@ -84,9 +85,11 @@ class Report:
     findings: list[Finding]
     stories: list[tuple[str, list[tuple[float, Finding]]]]  # (공격자, [(시작한 때, 항목)])
     timeline: list[tuple[float, int, int]]  # (시작한 때, 보통 패킷 수, 공격에 쓰인 패킷 수)
+    notes: list[str]
 
-    def message(self, no):
-        return next((m for m in self.messages if m.no == no), None)
+    def messages_at(self, no):
+        """한 패킷에 요청이 여럿 담길 수 있다(HTTP/2 등)."""
+        return [m for m in self.messages if m.no == no]
 
     @property
     def local_only(self):
@@ -268,7 +271,40 @@ def _flatten(name, value, out):
     return out
 
 
+def read_http2(stream, chunks) -> list[Message]:
+    data, ends = chunks[True][0]
+    replies, reply_ends = chunks[False][0] if chunks[False] else (b"", [])
+    answers = http2.read_side(replies, client=False)
+    found = []
+    for number, asked in http2.read_side(data, client=True).items():
+        fields = asked.fields
+        packet = packet_at(ends, asked.end - 1)
+        path, _, query_text = fields.get(":path", "/").partition("?")
+        query = _parse_pairs(query_text)
+        body = bytes(asked.body)
+        message = Message(
+            packet.no, packet.ts, stream.client[0], "%s:%d" % stream.server, clean(fields.get(":method", "?"), 20),
+            clean(fields.get(":authority") or fields.get("host") or stream.server[0]), urllib.parse.unquote(path),
+            query + body_params(fields.get("content-type", ""), body),
+            _plain_headers(asked.headers), query, body=body)
+        answer = answers.get(number)
+        if answer and re.fullmatch(r"[2-9][0-9]{2}", answer.fields.get(":status", "")):
+            message.status = int(answer.fields[":status"])
+            message.response_no = packet_at(reply_ends, answer.end - 1).no
+            message.reply_headers, message.reply_body = _plain_headers(answer.headers), bytes(answer.body)
+        found.append(message)
+    return found
+
+
+def _plain_headers(headers):
+    """:path 같은 HTTP/2 전용 칸을 빼고, 나누어 보낸 쿠키를 하나로 합친다."""
+    cookies = "; ".join(v for n, v in headers if n == "cookie")
+    return [(n, v) for n, v in headers if n[:1] != ":" and n != "cookie"] + ([("cookie", cookies)] if cookies else [])
+
+
 def read_http(stream, chunks) -> list[Message]:
+    if chunks[True] and chunks[True][0][0].startswith(http2.PREFACE):
+        return read_http2(stream, chunks)
     found = []
     for line, headers, body, packet in http_messages(chunks[True], REQUEST_LINE):
         target = line.group(2).decode("utf-8", "replace")
@@ -371,7 +407,7 @@ ATTACK_HELP = {
 def find_plaintext(m, out):
     """암호화 없이 지나간 비밀번호와 세션 쿠키."""
     where = f"{m.method} {m.host}{clean(m.path)}"
-    names = {k for k, v in m.params if PASSWORD_FIELD.search(k) and v}
+    names = {k for k, v in m.params if PASSWORD_FIELD.search(k) and v and not m.encrypted}
     for name in sorted(names):
         value = next(v for k, v in m.params if k == name and v)
         out.add(("password", m.server, m.host, m.path, name), m.no,
@@ -386,7 +422,7 @@ def find_plaintext(m, out):
                 why="주소는 방문 기록과 서버 로그에 남으므로 HTTPS를 써도 비밀번호가 새어 나갈 수 있습니다.",
                 fix="비밀번호는 POST 본문으로 보냅니다.", filter=f"frame.number == {m.no}",
                 bad='<form method="get">', good='<form method="post">')
-    for name, value in m.headers:
+    for name, value in [] if m.encrypted else m.headers:
         if name == "authorization" and value.lower().startswith("basic "):
             try:
                 user = base64.b64decode(value[6:].strip()).decode("utf-8", "replace").partition(":")[0]
@@ -534,6 +570,8 @@ def is_card(number: str) -> bool:
 
 def find_personal(messages, out, bodies):
     for m in messages:
+        if m.encrypted:
+            continue
         sent = "\n".join(v[:MAX_VALUE] for _k, v in m.params)
         for side, no, text in (("요청", m.no, sent), ("응답", m.response_no, bodies.text(m))):
             for name, numbers in (
@@ -765,11 +803,32 @@ def label(p, http_frames, tls_frames) -> str:
     return p.proto
 
 
-def analyze(data: bytes, name: str = "캡처") -> Report:
+def open_tls(chunks, keys):
+    """TLS 대화를 키로 풀어, HTTP를 읽을 수 있는 모양(이어 붙인 바이트, 패킷 위치)으로 바꾼다."""
+    if not keys or not chunks[True] or not chunks[False]:
+        return None
+    # 빠진 곳 뒤로는 기록 번호가 어긋나 풀 수 없으므로 첫 덩어리만 본다.
+    opened = tls_decrypt.decrypt(chunks[True][0][0], chunks[False][0][0], keys)
+    if opened is None:
+        return None
+    result = {}
+    for side, parts in opened.items():
+        size, ends = 0, []
+        for text, end in parts:
+            size += len(text)
+            if text:
+                ends.append((size, packet_at(chunks[side][0][1], end - 1)))
+        result[side] = [(b"".join(text for text, _end in parts), ends)] if ends else []
+    return result
+
+
+def analyze(data: bytes, name: str = "캡처", keylog: str = "") -> Report:
     packets, truncated = read_packets(data)
     if not packets:
         raise CaptureError("패킷이 하나도 없는 캡처 파일입니다.")
     out, messages, tls_hosts, tls_frames = Findings(), [], Counter(), set()
+    keys = tls_decrypt.parse_keylog(keylog + "\n" + read_tls_keys(data))
+    opened_count = 0
     for stream in build_streams(packets):
         chunks = {side: reassemble(segments) for side, segments in stream.sides.items()}
         found = read_http(stream, chunks)
@@ -777,7 +836,14 @@ def analyze(data: bytes, name: str = "캡처") -> Report:
         if chunks[True]:
             sni = tls_hello(chunks[True][0][0], 1)
             if sni is not None:
-                tls_hosts[sni or stream.server[0]] += 1
+                plain = open_tls(chunks, keys)
+                if plain is None:
+                    tls_hosts[sni or stream.server[0]] += 1
+                else:
+                    opened_count += 1
+                    for m in read_http(stream, plain):
+                        m.encrypted = True
+                        messages.append(m)
                 tls_frames.update(p.no for side in stream.sides.values() for p in side)
         find_old_protocols(stream, chunks, out)
         pcap_rules.find_weak_tls(stream, chunks, out)
@@ -816,7 +882,17 @@ def analyze(data: bytes, name: str = "캡처") -> Report:
         tls_hosts=[h for h, _n in tls_hosts.most_common(30)],
         messages=messages, findings=findings,
         stories=tell_stories(findings, {p.no: p.ts for p in packets}, min(times)),
-        timeline=count_over_time(packets, findings))
+        timeline=count_over_time(packets, findings),
+        notes=tls_notes(bool(keys), opened_count))
+
+
+def tls_notes(has_keys, opened) -> list[str]:
+    if not has_keys:
+        return []
+    if not opened:
+        return ["TLS 키를 읽었지만 이 캡처의 HTTPS 연결과 맞는 키가 없습니다. 연결을 시작하는 순간부터 캡처했는지, "
+                "키 기록을 켠 브라우저로 접속했는지 확인해 주세요."]
+    return [f"TLS 키로 HTTPS 연결 {opened}개를 풀어 분석했습니다. 키가 없는 사람에게는 여전히 암호문으로만 보입니다."]
 
 
 def count_over_time(packets, findings, bars=40):
@@ -916,6 +992,7 @@ def as_text(report: Report) -> str:
              "발견: " + ", ".join(f"{name} {count}" for name, count in report.counts), ""]
     if report.truncated:
         lines += ["주의: 패킷이 너무 많아 앞부분만 분석했습니다.", ""]
+    lines += [f"참고: {note}\n" for note in report.notes]
     if report.local_only:
         lines += [LOCAL_NOTE, ""]
     for actor, steps in report.stories:
@@ -970,6 +1047,10 @@ def watch(folder: Path, seconds=2.0, rounds=None):
         time.sleep(seconds)
 
 
+def read_keylog(path) -> str:
+    return Path(path).read_text("ascii", "replace") if path else ""
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="python -m lab.pcap_auto", description="패킷 자동 분석")
     parser.add_argument("file", nargs="?", help="Wireshark에서 저장한 .pcap 또는 .pcapng 파일")
@@ -977,6 +1058,7 @@ def main(argv=None) -> int:
     parser.add_argument("--port", type=int, default=5000, help="--live로 캡처할 실습 사이트 포트")
     parser.add_argument("--out", help="보고서를 저장할 텍스트 파일")
     parser.add_argument("--watch", metavar="폴더", help="이 폴더에 새 캡처 파일이 생길 때마다 분석")
+    parser.add_argument("--keys", metavar="파일", help="브라우저가 남긴 TLS 키 기록(SSLKEYLOGFILE)")
     args = parser.parse_args(argv)
     if sum(map(bool, (args.file, args.live, args.watch))) != 1:
         parser.error("파일 이름, --live, --watch 중 하나를 정해 주세요.")
@@ -994,10 +1076,11 @@ def main(argv=None) -> int:
         if args.live:
             from lab.live_capture import capture_loopback
             print(f"{args.live}초 동안 캡처합니다. 지금 실습 사이트를 사용해 보세요.", flush=True)
-            report = analyze(capture_loopback(args.live, args.port), "실시간 캡처")
+            report = analyze(capture_loopback(args.live, args.port), "실시간 캡처",
+                             read_keylog(args.keys))
         else:
             with open(args.file, "rb") as file:
-                report = analyze(file.read(), args.file)
+                report = analyze(file.read(), args.file, read_keylog(args.keys))
     except (CaptureError, OSError) as exc:
         print(f"분석하지 못했습니다: {exc}", file=sys.stderr)
         return 1
