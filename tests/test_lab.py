@@ -1594,3 +1594,46 @@ def test_batch18_review_fixes(client):
     assert is_other_site("https://evil.example") and is_other_site("https://chat.example.evil.example")
     r = client.get("/vulnerable/weakjwt", query_string={"key": " changeme", "role": "admin"}).text
     assert "admin 권한으로" in r
+
+
+BATCH19 = {
+    "xpath": ({"name": "admin", "password": "' or '1'='1"}, "admin(으)로 로그인", "로그인 실패"),
+    "postmessage": ({"origin": "https://pay.example.evil.example"}, "결제 완료", "무시했습니다"),
+}
+
+
+@pytest.mark.parametrize("key", BATCH19)
+def test_batch19_labs(client, key):
+    def solved():
+        page = client.get(f"/vulnerable/{key}").text
+        return '<span class="badge safe">해결</span>' in page.split("도전 과제")[1].split("어디가 문제")[0]
+
+    args, bad, good = BATCH19[key]
+    safe = client.get(f"/safe/{key}", query_string=args).text
+    assert good in safe.split('<p class="result">')[1].split("</p>")[0]
+    assert not solved()
+    page = client.get(f"/vulnerable/{key}", query_string=args).text
+    assert bad in page.split('<p class="result">')[1].split("</p>")[0]
+    assert solved()
+
+
+def test_batch19_harmless_inputs(client):
+    from lab.more_labs19 import DENIED, login_unsafe
+    for args in ({"name": "alice", "password": "alice123"}, {"name": "admin", "password": "x"}):
+        client.get("/vulnerable/xpath", query_string=args)
+    for origin in ("https://pay.example", "https://pay.example/", "pay.example", "https://evil.example"):
+        client.get("/vulnerable/postmessage", query_string={"origin": origin})
+    assert "0개 해결" in client.get("/").text
+    for bad in ("'", "' or '1'='2", "' or 1=1 or '", "x" * 200):
+        assert login_unsafe("admin", bad) == DENIED, bad
+
+
+@pytest.mark.parametrize("key,payload,bad,good", [
+    ("xpath", "' or '1'='1", "admin(으)로", "로그인 실패"),
+    ("postmessage", "https://pay.example.evil.example", "결제 완료", "무시했습니다"),
+])
+def test_deep_demo_batch19(client, key, payload, bad, good):
+    assert client.get(f"/deep/{key}").status_code == 200
+    r = client.post(f"/deep/{key}", data={"payload": payload, "csrf_token": _csrf(client)}).text
+    assert bad in r.split("취약</span> 결과")[1].split("</pre>")[0]
+    assert good in r.split("안전</span> 결과")[1].split("</pre>")[0]

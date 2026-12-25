@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}XML 회원 로그인{% endblock %}
+{% block content %}
+<h1>XML 회원 로그인</h1>
+{% include "mission.html" %}
+<p>회원 정보가 XML에 있습니다. 연습 계정은 <code>alice / alice123</code>입니다.</p>
+<form method="get">
+  <label>이름 <input name="name" value="{{ name }}" autocomplete="off" spellcheck="false"></label>
+  <label>비밀번호 <input name="password" value="{{ password }}" autocomplete="off" spellcheck="false"></label>
+  <button>로그인</button>
+</form>
+{% if result %}{% if not safe %}<pre class="result">{{ built }}</pre>{% endif %}
+<p class="result">{{ result }}</p>{% endif %}
+{% include "lesson.html" %}
+{% endblock %}
