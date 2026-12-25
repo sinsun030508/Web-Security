@@ -1,2 +1,3 @@
 Flask>=3.1,<4
-cryptography  # --https 의 임시 인증서
+cryptography  # --https 의 임시 인증서, TLS 캡처 풀기
+hpack>=4.1,<5  # HTTP/2 캡처의 헤더 압축 풀기

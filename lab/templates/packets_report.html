@@ -7,33 +7,77 @@
 <div class="deep-hero">
   <p class="kicker">패킷 분석 보고서</p>
   <h1>{% if report.findings %}확인할 문제 {{ report.findings|length }}가지{% else %}규칙에 걸린 문제 없음{% endif %}</h1>
-  <p>{{ report.name }} · 패킷 {{ report.total }}개 · {{ '%.1f'|format(report.seconds) }}초</p>
+  <p>{{ report.name }} · {{ report.unit }} {{ report.total }}개 · {{ '%.1f'|format(report.seconds) }}초</p>
 </div>
 
-{% if report.truncated %}<div class="callout warn"><p>패킷이 너무 많아 앞의 {{ report.total }}개만 분석했습니다.</p></div>{% endif %}
+{% if report.truncated %}<div class="callout warn"><p>{{ report.unit }}이 너무 많아 앞의 {{ report.total }}개만 분석했습니다.</p></div>{% endif %}
 
+{% for note in report.notes %}<div class="callout"><p>{{ note|note }}</p></div>{% endfor %}
 {% if report.local_only and report.findings %}<div class="callout"><p>{{ local_note }}</p></div>{% endif %}
 
 <p>
   {% for name, count in report.counts if count %}<span class="sev sev-{{ name }}">{{ name }} {{ count }}</span> {% endfor %}
   <a class="tolab" href="{{ url_for('packets_report', key=key, format='txt') }}">텍스트로 내려받기</a>
+  <a class="tolab" href="{{ url_for('packets_report', key=key, format='html') }}">인쇄용 HTML로 내려받기</a>
 </p>
+<p>{% if not report.from_browser %}<a class="lab-cta ghost" href="{{ url_for('packets_quiz', key=key) }}">이 캡처로 문제 풀기</a>{% endif %}
+   {% if report.findings %}<a class="lab-cta ghost" href="{{ url_for('packets_rules', key=key) }}">막는 규칙 만들기</a>{% endif %}
+   {% if has_pages %}<a class="lab-cta ghost" href="{{ url_for('packets_pages', key=key) }}">담긴 페이지 모두 분석</a>{% endif %}</p>
 
+{% if report.timeline %}
+{% set ns = namespace(peak=1) %}{% for at, normal, bad in report.timeline %}{% if normal + bad > ns.peak %}{% set ns.peak = normal + bad %}{% endif %}{% endfor %}
+<section>
+  <h2>시간에 따른 통신량</h2>
+  <p class="chart-key"><span class="key-normal"></span> 보통 {{ report.unit }} <span class="key-bad"></span> 공격에 쓰인 {{ report.unit }}</p>
+  <svg class="traffic" viewBox="0 0 680 150" role="img" aria-label="시간에 따른 {{ report.unit }} 수. 가장 많을 때 {{ ns.peak }}개">
+    <line class="grid" x1="0" x2="680" y1="20" y2="20"/><text x="0" y="14">{{ ns.peak }}개</text>
+    {% for at, normal, bad in report.timeline %}
+    {% set x = loop.index0 * 17 + 1 %}{% set n = normal * 105 / ns.peak %}{% set b = bad * 105 / ns.peak %}
+    <g><title>{{ '%.1f'|format(at) }}초부터: 보통 {{ normal }}개, 공격 {{ bad }}개</title>
+      <rect class="hit" x="{{ x - 1 }}" y="20" width="17" height="105"/>
+      {% if normal %}<rect class="normal" x="{{ x }}" y="{{ '%.1f'|format(125 - n) }}" width="15" height="{{ '%.1f'|format(n) }}"/>{% endif %}
+      {% if bad %}<rect class="bad" x="{{ x }}" y="{{ '%.1f'|format(125 - n - b) }}" width="15" height="{{ '%.1f'|format([b - (2 if normal else 0), 1]|max) }}"/>{% endif %}</g>
+    {% endfor %}
+    <line class="axis" x1="0" x2="680" y1="125.5" y2="125.5"/>
+    <text x="0" y="143">0초</text><text x="680" y="143" text-anchor="end">{{ '%.1f'|format(report.seconds) }}초</text>
+  </svg>
+  <details><summary>표로 보기</summary><div class="pkt-table"><table>
+    <tr><th>시작한 때</th><th>보통 {{ report.unit }}</th><th>공격에 쓰인 {{ report.unit }}</th></tr>
+    {% for at, normal, bad in report.timeline if normal + bad %}<tr><td>{{ '%.1f'|format(at) }}초</td><td>{{ normal }}</td><td>{{ bad }}</td></tr>{% endfor %}
+  </table></div></details>
+</section>
+{% endif %}
+{% for actor, steps in report.stories %}
+<section>
+  <h2><code>{{ actor }}</code>의 행동 순서</h2>
+  <ol class="flow">
+    {% for at, f in steps %}
+    <li><span class="fl-title"><a href="#f{{ report.findings.index(f) }}">{{ f.title }}</a></span>
+      {% if f.verdict %}<span class="verdict v{{ verdicts.index(f.verdict) }}">{{ f.verdict }}</span>{% endif %}<br>
+      <span class="demo-hint">{{ '%.1f'|format(at) }}초 · {{ report.unit }} {{ f.frames[0] }}번부터 · {{ f.where }}</span></li>
+    {% endfor %}
+  </ol>
+</section>
+{% endfor %}
+
+{% if report.findings %}<h2>문제별 설명</h2>{% endif %}
 {% for f in report.findings %}
-<article class="finding">
+<article class="finding" id="f{{ loop.index0 }}">
   <h3><span class="sev sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title }}</h3>
   <p><strong>위치</strong> <code>{{ f.where }}</code><br>
-     <strong>패킷</strong> {{ frame_list(f.frames) }}번</p>
+     <strong>{{ report.unit }}</strong> {{ frame_list(f.frames) }}번
+     {% if f.verdict %}<br><strong>판정</strong> <span class="verdict v{{ verdicts.index(f.verdict) }}">{{ f.verdict }}</span>{% endif %}</p>
   {% if f.evidence %}<code class="sqlbox">{{ f.evidence|join('\n') }}</code>{% endif %}
   <p>{{ f.why|note }}</p>
-  <p><strong>막는 법</strong> {{ f.fix }}</p>
+  <p><strong>막는 법</strong> {{ f.fix|note }}</p>
   {% if f.bad %}
   <div class="compare">
     <div class="panel bad"><h3><span class="tag">취약</span></h3><pre>{{ f.bad }}</pre></div>
     <div class="panel good"><h3><span class="tag">안전</span></h3><pre>{{ f.good }}</pre></div>
   </div>
   {% endif %}
-  <p class="card-note">Wireshark에서 확인: <code>{{ f.filter }}</code></p>
+  {% if f.filter %}<p class="card-note">Wireshark에서 확인: <code>{{ f.filter }}</code></p>{% endif %}
+  {% if f.frames[0] in talks %}<p><a class="back" href="{{ url_for('packets_talk', key=key, no=f.frames[0]) }}">{{ report.unit }} {{ f.frames[0] }}번 대화 보기</a></p>{% endif %}
   {% if f.deep %}<p><a class="back" href="{{ url_for('deep_topic', key=f.deep) }}">이 공격 자세히 배우기</a></p>{% endif %}
 </article>
 {% else %}
@@ -43,24 +87,39 @@
 <section>
   <h2>통신 요약</h2>
   <div class="pkt-table"><table>
-    <tr><th>프로토콜</th><th>패킷 수</th></tr>
+    <tr><th>프로토콜</th><th>{{ report.unit }} 수</th></tr>
     {% for name, count in report.protocols %}<tr><td>{{ name }}</td><td>{{ count }}</td></tr>{% endfor %}
   </table></div>
   <div class="pkt-table"><table>
-    <tr><th>주고받은 두 주소</th><th>패킷 수</th></tr>
+    <tr><th>주고받은 두 주소</th><th>{{ report.unit }} 수</th></tr>
     {% for a, b, count in report.talkers %}<tr><td class="pkt-info">{{ a }} ↔ {{ b }}</td><td>{{ count }}</td></tr>{% endfor %}
   </table></div>
+  {% if report.hosts %}<div class="pkt-table"><table>
+    <tr><th>주소</th><th>어디</th><th>보낸 양</th><th>받은 양</th><th>접속을 받은 포트</th></tr>
+    {% for ip, where, sent, got, ports in report.hosts %}<tr><td>{{ ip }}</td><td>{{ where }}</td><td>{{ sent|filesizeformat }}</td><td>{{ got|filesizeformat }}</td><td class="page-why">{{ ports|join(', ') or '없음' }}</td></tr>{% endfor %}
+  </table></div>{% endif %}
   {% if report.names %}<p><strong>찾아본 이름(DNS)</strong> {% for n in report.names %}<code>{{ n }}</code> {% endfor %}</p>{% endif %}
   {% if report.tls_hosts %}<p><strong>암호화된 접속(TLS)</strong> {% for n in report.tls_hosts %}<code>{{ n }}</code> {% endfor %}</p>{% endif %}
 </section>
+
+{% if report.files %}
+<section>
+  <h2>주고받은 파일</h2>
+  <div class="pkt-table"><table>
+    <tr><th>No.</th><th>방향</th><th>이름</th><th>실제 종류</th><th>크기</th><th>지문(SHA-256)</th></tr>
+    {% for x in report.files %}<tr><td>{{ x.no }}</td><td>{{ '올림' if x.upload else '받음' }}</td><td class="page-why">{{ x.name }}</td><td class="page-why">{{ x.kind or x.declared or '모름' }}</td><td>{{ '{:,}'.format(x.size) }}</td><td class="pkt-info">{{ x.sha256 or '알 수 없음' }}</td></tr>{% endfor %}
+  </table></div>
+  <p class="card-note">악성 파일일 수 있어 내용은 저장하지 않습니다. 지문을 VirusTotal에서 검색하면 알려진 파일인지 볼 수 있습니다.</p>
+</section>
+{% endif %}
 
 {% if report.messages %}
 <section>
   <h2>HTTP 요청</h2>
   <div class="pkt-table"><table>
-    <tr><th>No.</th><th>보낸 곳</th><th>요청</th><th>응답</th></tr>
+    <tr><th>No.</th><th>보낸 곳</th><th>요청</th><th>응답</th><th>내용</th></tr>
     {% for m in report.messages[:100] %}
-    <tr><td>{{ m.no }}</td><td>{{ m.client }}</td><td class="pkt-info">{{ m.method }} {{ m.host }}{{ m.url }}</td><td>{{ m.status or '없음' }}</td></tr>
+    <tr><td>{{ m.no }}</td><td>{{ m.client }}</td><td class="pkt-info">{{ m.method }} {{ m.host }}{{ m.url }}</td><td>{{ '웹소켓' if m.method == 'WS' else m.status or '없음' }}</td><td><a href="{{ url_for('packets_talk', key=key, no=m.no) }}">대화</a></td></tr>
     {% endfor %}
   </table></div>
   {% if report.messages|length > 100 %}<p class="card-note">전체 {{ report.messages|length }}개 가운데 앞의 100개입니다.</p>{% endif %}

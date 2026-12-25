@@ -80,6 +80,7 @@ macOS와 Linux에서는 `py` 대신 `python3`, `.venv\Scripts\python` 대신 `.v
 | 메서드 재정의 | 중급 | `POST` + `_method=DELETE` |
 
 - **취약점 점검:** 첫 페이지의 "취약점 점검"에서 사이트 주소를 넣으면 반사형 XSS, SQL 인젝션 흔적, 빠진 보안 헤더(CSP·X-Frame-Options·Referrer-Policy·Permissions-Policy 등), 쿠키 설정(HttpOnly·SameSite), 오픈 리다이렉트, CSRF 토큰 유무를 검사하고 고치는 방법을 보여 줍니다. "전체 점검"으로 모든 실습 페이지를 한 번에 검사하고, 결과를 텍스트 보고서로 내려받을 수 있습니다. 내 컴퓨터(127.0.0.1)의 주소만 검사합니다.
+- **페이지 분석(/page):** 실습 사이트 주소나 HTML 소스를 넣으면 폼, 입력값, 스크립트, 링크, 보안 헤더를 정리하고, 문제가 있는 줄과 고치는 법, 입력값마다 조심할 공격을 보여 줍니다. HTML을 읽기만 하며 공격 문자열을 보내지 않습니다. 다른 사이트는 소스를 붙여 넣어 분석합니다. 응답 헤더를 함께 넣으면 CSP와 쿠키 설정도 검사합니다. 사이트 전체 지도(/page/site)와 취약·안전 페이지 비교(/page/compare)도 있습니다. 패킷 자동 분석의 대화 화면에서 캡처에 잡힌 페이지를 바로 분석할 수도 있습니다.
 - **학습 자료:** HTTP 기초(요청·응답 구조, 메서드, 상태 코드, 주요 헤더, 쿠키·세션을 각 실습과 연결), 용어 사전, OWASP Top 10(2021)과 실습 연결, 공격 치트시트, 방어 치트시트 페이지가 있습니다.
 - **페이로드 도구(/tools):** 입력한 문자열을 URL·Base64·HTML 엔티티·16진수·해시(md5/sha1/sha256)로 한 번에 바꿔 보여 줍니다. `<script>`가 필터를 피하려고 `%3Cscript%3E`나 `&lt;script&gt;`로 어떻게 변하는지 눈으로 확인할 수 있어 필터 우회·패킷 분석 실습에 도움이 됩니다. 순수 변환만 하며 바깥으로 아무것도 보내지 않습니다.
 - **공격 심화(/deep):** 한 공격을 원리부터 방어까지 자세히 설명하는 디자인된 페이지입니다. 동작 원리, 공격 유형, 단계별 예시, 실제 피해, 막는 법(취약/안전 코드 비교)을 담고 관련 실습으로 연결합니다. 현재 SQL 인젝션·XSS 두 편이 있으며 계속 추가됩니다.
@@ -87,12 +88,15 @@ macOS와 Linux에서는 `py` 대신 `python3`, `.venv\Scripts\python` 대신 `.v
 - **공격 탐지 로그(/logs):** 실습 중 들어온 요청에서 공격 패턴을 찾아 기록합니다(IDS/WAF 흉내). 탐지가 왜 완전한 방어가 아닌지도 설명합니다.
 - **진행 상황 저장:** 푼 도전 과제는 `instance/progress.json`에 저장되어 서버를 다시 켜도 유지됩니다. 첫 페이지에서 "해결 기록 지우기"로 초기화할 수 있습니다.
 - **Wireshark 튜토리얼:** "Wireshark로 패킷 분석하기" 페이지에서 화면 구성, 표시 필터, Follow Stream, TCP 핸드셰이크, HTTP/HTTPS 비교, 공격 요청 찾기를 단계별로 다룹니다. Wireshark만 설치하면 바로 따라 할 수 있도록 연습용 캡처 파일 [`lab/captures/sample-login.pcap`](lab/captures/sample-login.pcap)을 함께 제공합니다(가짜 패킷). HTTPS로 켜려면 `.venv\Scripts\python -m lab --https`를 실행하고 <https://127.0.0.1:5443>을 엽니다.
-- **패킷 자동 분석(/packets/auto):** Wireshark에서 저장한 `.pcap`·`.pcapng` 파일을 올리면 암호화 없이 지나간 비밀번호·쿠키, 공격 문자열, 비밀번호 대입, 포트 스캔, ARP 스푸핑 등을 찾아 패킷 번호, Wireshark 필터, 막는 법과 함께 보여 줍니다. Wireshark가 설치돼 있으면 버튼 한 번으로 이 실습 사이트의 통신을 캡처해 바로 분석합니다(루프백의 실습 사이트 포트만). 비밀번호는 가려서 보여 주고 캡처는 저장하지 않습니다. 명령으로도 쓸 수 있습니다.
+- **패킷 자동 분석(/packets/auto):** Wireshark에서 저장한 `.pcap`·`.pcapng`나 브라우저 Network 탭에서 저장한 `.har` 파일을 올리면 암호화 없이 지나간 비밀번호·쿠키, 공격 문자열, 비밀번호 대입, 포트 스캔, ARP 스푸핑 등을 찾아 패킷 번호, Wireshark 필터, 막는 법과 함께 보여 줍니다. Wireshark가 설치돼 있으면 버튼 한 번으로 이 실습 사이트의 통신을 캡처해 바로 분석합니다(루프백의 실습 사이트 포트만). 비밀번호는 가려서 보여 주고 캡처는 저장하지 않습니다. 명령으로도 쓸 수 있습니다.
 
   ```powershell
   .venv\Scripts\python -m lab.pcap_auto 내캡처.pcapng
   .venv\Scripts\python -m lab.pcap_auto --live 30 --out 보고서.txt
+  .venv\Scripts\python -m lab.pcap_auto --watch C:\캡처폴더
   ```
+
+  `--watch`는 폴더를 지켜보다가 새 캡처 파일이 생기면 옆에 `이름.report.txt`를 만듭니다. 보고서는 공격자별 시간 순서와, 응답까지 보고 공격이 통했는지에 대한 판정도 보여 줍니다. 두 보고서를 비교해 고치기 전과 후를 볼 수 있고, 패킷 분석 도전(/packets/challenge)에서는 Wireshark로 직접 답을 찾습니다. 필터 만들기(/packets/filters)는 조건을 골라 Wireshark 필터를 만들어 줍니다. 내 브라우저가 남긴 TLS 키 기록(`SSLKEYLOGFILE`)을 함께 넣으면(`--keys 파일`) HTTPS 통신도 풀어서 분석합니다(HTTP/1.1과 HTTP/2). 로그인 쿠키나 비밀번호가 다른 사이트로 새는 요청도 찾습니다. brotli로 압축된 응답까지 읽으려면 `pip install brotli`를 하세요(zstd는 파이썬 3.14부터 기본). 웹소켓 대화와 캡처에 담긴 파일의 실제 종류, SHA-256도 보여 줍니다. 보고서에서 막는 규칙(방화벽, Suricata)과 연습 문제를 만들 수 있습니다. 캡처에 담긴 HTML 페이지를 모두 페이지 분석에 넘겨 볼 수도 있습니다.
 
 연습용 캡처 파일은 [`tools/make_sample_capture.py`](tools/make_sample_capture.py)로 다시 만들 수 있습니다(자동 분석용 `sample-attack.pcap`은 [`tools/make_attack_capture.py`](tools/make_attack_capture.py), 실제 네트워크를 건드리지 않고 가짜 패킷을 조립). 두 스크립트는 `scapy`가 필요하며, [`requirements-dev.txt`](requirements-dev.txt)에 들어 있습니다.
 

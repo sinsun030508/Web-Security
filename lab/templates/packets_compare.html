@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}보고서 비교{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('packets_auto') }}">← 패킷 자동 분석</a></p>
+<h1>고치기 전과 후 비교</h1>
+<p class="lead">전: {{ before.name }} (문제 {{ before.findings|length }}개) · 후: {{ after.name }} (문제 {{ after.findings|length }}개)</p>
+{% for title, findings in groups %}
+<section>
+  <h2>{{ title }} {{ findings|length }}개</h2>
+  {% if findings %}<ul class="plain-list">{% for f in findings %}
+    <li><span class="sev sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title }} <span class="demo-hint">{{ f.where }}</span></li>{% endfor %}</ul>
+  {% else %}<p>없습니다.</p>{% endif %}
+</section>
+{% endfor %}
+<p class="card-note">같은 종류의 문제가 같은 곳에서 나왔는지로 비교합니다. 두 번째 캡처에서 같은 동작을 하지 않았다면, 고치지 않았어도 "해결된 문제"로 보일 수 있습니다.</p>
+</div>
+{% endblock %}

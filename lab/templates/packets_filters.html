@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Wireshark 필터 만들기{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('packets_index') }}">← 패킷 분석 목록</a></p>
+<h1>Wireshark 필터 만들기</h1>
+<p class="lead">찾고 싶은 조건을 채우면 Wireshark의 표시 필터 칸에 붙여 넣을 문장을 만들어 줍니다. 빈칸은 조건에서 빠집니다.</p>
+<form class="filter-form">
+  <label>종류 <select name="protocol">{% for value, name, _f in protocols %}<option value="{{ value }}"{{ ' selected' if form.protocol == value }}>{{ name }}</option>{% endfor %}</select></label>
+  <label>HTTP 메서드 <select name="method">{% for m in methods %}<option value="{{ m }}"{{ ' selected' if form.method == m }}>{{ m or '모두' }}</option>{% endfor %}</select></label>
+  <label>보낸 IP <input name="src" value="{{ form.src }}" placeholder="10.0.0.66" autocomplete="off"></label>
+  <label>받는 IP <input name="dst" value="{{ form.dst }}" placeholder="10.0.0.20" autocomplete="off"></label>
+  <label>포트 <input name="port" value="{{ form.port }}" placeholder="80" inputmode="numeric" autocomplete="off"></label>
+  <label>들어 있는 글자 <input name="text" value="{{ form.text }}" placeholder="password" maxlength="80" autocomplete="off"></label>
+  <label class="wide"><input type="checkbox" name="invert" value="1"{{ ' checked' if form.invert }}>이 조건에 맞는 것을 빼고 보기</label>
+  <p class="auto-form wide"><button>필터 만들기</button></p>
+</form>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error }}</p></div>{% endif %}
+{% if result %}
+<h2>만든 필터</h2>
+<code class="sqlbox">{{ result }}</code>
+<ul>{% for m in means %}<li>{{ m|note }}</li>{% endfor %}</ul>
+{% if form.text %}<p class="card-note">주소에 담긴 특수 글자와 한글은 <code>%3C</code>처럼 바뀌어 전송됩니다. 안 나오면 <a href="{{ url_for('tools', text=form.text) }}">페이로드 도구</a>에서 바뀐 모양을 찾아 넣어 보세요.</p>{% endif %}
+{% endif %}
+<section>
+  <h2>자주 쓰는 필터</h2>
+  <div class="pkt-table"><table><tr><th>찾는 것</th><th>필터</th></tr>
+  {% for name, text, why in examples %}<tr><td class="page-why">{{ name }}</td><td class="pkt-info">{{ text }}<br><span class="demo-hint">{{ why }}</span></td></tr>{% endfor %}</table></div>
+  <p class="card-note"><a href="{{ url_for('attack_capture') }}">연습용 공격 캡처</a>를 Wireshark로 열어 하나씩 넣어 보세요.</p>
+</section>
+</div>
+{% endblock %}

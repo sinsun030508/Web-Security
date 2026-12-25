@@ -70,8 +70,13 @@
       <a class="tolab" href="{{ url_for('scanner') }}">→ 점검하기</a>
     </div>
     <div class="card">
+      <h3>페이지 분석</h3>
+      <p>HTML이나 자바스크립트에서 문제가 되는 줄을 찾고 고친 코드를 보여 줍니다.</p>
+      <a class="tolab" href="{{ url_for('page_analyzer') }}">→ 분석하기</a>
+    </div>
+    <div class="card">
       <h3>페이로드 도구</h3>
-      <p>URL·Base64·HTML 엔티티·해시 등 인코딩/변환.</p>
+      <p>URL·Base64·HTML 엔티티·해시로 바꾸고, <a href="{{ url_for('token_tool') }}">쿠키와 JWT</a>를 풀어 봅니다.</p>
       <a class="tolab" href="{{ url_for('tools') }}">→ 도구 열기</a>
     </div>
     <div class="card">
@@ -80,8 +85,8 @@
       <a class="tolab" href="{{ url_for('packets_auto') }}">→ 자동 분석</a>
     </div>
     <div class="card">
-      <h3>패킷 분석 (사이트 안)</h3>
-      <p>Wireshark 없이 로그인·XSS·SQLi 패킷을 목록·상세·필터로 봅니다.</p>
+      <h3>패킷 분석 모음</h3>
+      <p>실습을 패킷으로 보기, 도전 문제, 필터 만들기, 연습용 통신 기록이 있습니다.</p>
       <a class="tolab" href="{{ url_for('packets_index') }}">→ 패킷 열기</a>
     </div>
     <div class="card">

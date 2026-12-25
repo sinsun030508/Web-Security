@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ heading }}</title>
+<style>
+body { max-width: 46rem; margin: 2rem auto; padding: 0 1rem; color: #1c2430; font: 16px/1.6 system-ui, "Malgun Gothic", sans-serif; }
+h1 { font-size: 1.6rem; } h2 { margin-top: 2rem; padding-bottom: .3rem; border-bottom: 2px solid #e5e7eb; font-size: 1.2rem; }
+article { margin: 1rem 0; padding: .2rem 1rem .8rem; border: 1px solid #d5dce5; border-radius: 6px; break-inside: avoid; }
+h3 { font-size: 1.05rem; } pre { padding: .6rem .8rem; border-radius: 6px; background: #f1f5f9; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .85rem; }
+table { width: 100%; border-collapse: collapse; } th, td { padding: .3rem .5rem; border-bottom: 1px solid #d5dce5; text-align: left; vertical-align: top; }
+th, .sev { white-space: nowrap; } .sev { padding: .1rem .4rem; border: 1px solid currentColor; border-radius: 4px; font-size: .8rem; } .s0 { color: #b42318; } .s1 { color: #8a4b00; } .s2 { color: #475569; }
+@media print { body { margin: 0; max-width: none; } }
+</style>
+</head>
+<body>
+<h1>{{ heading }}</h1>
+<p>{{ about }}</p>
+{% for note in notes %}<p>{{ note|note }}</p>{% endfor %}
+<h2>요약</h2>
+{% if items %}<table><tr><th></th><th>심각도</th><th>문제</th><th>위치</th></tr>
+{% for i in items %}<tr><td>{{ loop.index }}</td><td><span class="sev s{{ ('높음', '중간', '낮음').index(i.severity) }}">{{ i.severity }}</span></td><td>{{ i.title }}</td><td>{{ i.place }}</td></tr>{% endfor %}</table>
+{% else %}<p>찾은 문제가 없습니다. 안전하다는 보증은 아닙니다.</p>{% endif %}
+{% if items %}<h2>자세히</h2>{% endif %}
+{% for i in items %}
+<article>
+  <h3>{{ loop.index }}. {{ i.title }}</h3>
+  <p><strong>위치</strong> {{ i.place }}{% if i.verdict %}<br><strong>판정</strong> {{ i.verdict }}{% endif %}</p>
+  {% if i.source %}<pre>{{ i.source }}</pre>{% endif %}
+  <p>{{ i.why|note }}</p>
+  <p><strong>고치는 법</strong> {{ i.fix|note }}</p>
+  {% if i.bad %}<p>취약한 코드</p><pre>{{ i.bad }}</pre>{% endif %}
+  {% if i.good %}<p>고친 코드</p><pre>{{ i.good }}</pre>{% endif %}
+</article>
+{% endfor %}
+</body>
+</html>

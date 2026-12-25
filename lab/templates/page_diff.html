@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}고치기 전과 후 비교{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('page_analyzer') }}">← 페이지 분석</a></p>
+<h1>내 소스 고치기 전과 후 비교</h1>
+<p class="lead">두 소스를 붙여 넣으면 어떤 문제가 사라지고 어떤 문제가 새로 생겼는지 보여 줍니다.</p>
+{% if tried and not result %}<div class="callout warn" role="alert"><p>두 칸에 모두 HTML 소스를 넣어 주세요.</p></div>{% endif %}
+{% if result %}
+{% for title, items in [('사라진 문제', result.fixed), ('새로 생긴 문제', result.added), ('그대로 남은 문제', result.same)] %}
+<section>
+  <h2>{{ title }}</h2>
+  {% if items %}<ul class="plain-list">{% for name, count in items %}<li><span class="sev sev-{{ result.severity[name] }}">{{ result.severity[name] }}</span> {{ name }}{% if count > 1 %} ({{ count }}곳){% endif %}</li>{% endfor %}</ul>
+  {% else %}<p>없습니다.</p>{% endif %}
+</section>
+{% endfor %}
+<section>
+  <h2>달라진 줄</h2>
+  {% if result.diff %}<pre class="diff">{% for kind, line in result.diff %}<span class="{{ kind }}">{{ '−' if kind == 'bad' else '+' }} {{ line }}</span>{% endfor %}</pre>
+  {% if result.more %}<p class="card-note">{{ result.more }}줄은 줄였습니다.</p>{% endif %}
+  {% else %}<p>같습니다.</p>{% endif %}
+</section>
+{% endif %}
+<form method="post">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>고치기 전 <textarea name="before" rows="7" spellcheck="false" required></textarea></label>
+  <label>고친 뒤 <textarea name="after" rows="7" spellcheck="false" required></textarea></label>
+  <p class="auto-form"><button>비교하기</button></p>
+</form>
+<p class="card-note">HTML만 비교합니다. 서버 코드에서 고친 것은 여기에 나타나지 않습니다. 붙여 넣은 내용은 저장하지 않습니다.</p>
+</div>
+{% endblock %}

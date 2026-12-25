@@ -9,6 +9,7 @@ import struct
 from dataclasses import dataclass
 
 MAX_PACKETS = 100_000
+MAX_FRAGMENTED = 200  # 한꺼번에 모으는 조각난 패킷 수
 
 
 class CaptureError(ValueError):
@@ -21,13 +22,14 @@ class Packet:
     ts: float
     src: str = ""
     dst: str = ""
-    proto: str = "기타"  # TCP, UDP, ICMP, ARP, 기타
+    proto: str = "기타"  # TCP, UDP, ICMP, ARP, IP 조각, 기타
     sport: int = 0
     dport: int = 0
     flags: int = 0
     seq: int = 0
     payload: bytes = b""
     mac: str = ""  # ARP에서 주장한 MAC 주소
+    asks: bool = False  # ARP나 핑으로 "거기 있나요?"라고 묻는 패킷
 
 
 FIN, SYN, RST, ACK = 1, 2, 4, 16
@@ -111,22 +113,69 @@ def _ticks(options, end):
     return 1e6
 
 
+def read_tls_keys(data: bytes) -> str:
+    """pcapng 파일 안에 함께 저장된 TLS 키 기록."""
+    if data[:4] != b"\x0a\x0d\x0d\x0a" or data[8:12] not in (b"\x4d\x3c\x2b\x1a", b"\x1a\x2b\x3c\x4d"):
+        return ""
+    end = "<" if data[8] == 0x4D else ">"
+    texts, pos = [], 0
+    while pos + 12 <= len(data):
+        kind, size = struct.unpack_from(end + "II", data, pos)
+        if size < 12 or size % 4 or pos + size > len(data):
+            break
+        if kind == 10 and size >= 20:
+            secret, length = struct.unpack_from(end + "II", data, pos + 8)
+            if secret == 0x544C534B:
+                texts.append(data[pos + 16:pos + 16 + min(length, size - 20)].decode("ascii", "replace"))
+        pos += size
+    return "\n".join(texts)
+
+
 def read_packets(data: bytes) -> tuple[list[Packet], bool]:
     """모든 패킷과, 너무 많아 뒤를 잘랐는지를 돌려준다."""
-    packets = []
+    packets, pieces = [], Fragments()
     for no, ts, link, raw in read_frames(data):
         if len(packets) >= MAX_PACKETS:
             return packets, True
         packet = Packet(no, ts)
         try:
-            _decode_link(packet, link, raw)
+            _decode_link(packet, link, raw, pieces)
         except (struct.error, IndexError, ValueError):
             pass  # 깨진 패킷은 '기타'로 세기만 한다
         packets.append(packet)
     return packets, False
 
 
-def _decode_link(p, link, raw):
+class Fragments:
+    """조각난 IP 패킷을 모은다. 다 모이면 마지막에 온 패킷이 전체 내용을 갖는다(Wireshark와 같음)."""
+
+    def __init__(self):
+        self.waiting = {}
+
+    def add(self, key, start, data, more):
+        """다 모였으면 이어 붙인 내용, 아니면 None."""
+        if key not in self.waiting and len(self.waiting) >= MAX_FRAGMENTED:
+            self.waiting.pop(next(iter(self.waiting)))
+        got = self.waiting.setdefault(key, {"parts": {}, "size": None, "count": 0})
+        if start not in got["parts"]:
+            got["parts"][start] = data
+            got["count"] += len(data)
+        if not more:
+            got["size"] = start + len(data)
+        if got["size"] is None or got["count"] < got["size"]:
+            return None
+        whole = b""
+        for at, part in sorted(got["parts"].items()):
+            if at > len(whole):
+                return None  # 아직 빠진 조각이 있다
+            whole += part[len(whole) - at:]
+        if not len(whole) == got["size"] <= 65535:
+            return None
+        del self.waiting[key]
+        return whole
+
+
+def _decode_link(p, link, raw, pieces):
     if link == 1:  # Ethernet
         kind, pos = struct.unpack_from("!H", raw, 12)[0], 14
         while kind in (0x8100, 0x88A8):  # VLAN 꼬리표
@@ -142,9 +191,9 @@ def _decode_link(p, link, raw):
     else:
         return
     if kind == 0x0800:
-        _decode_ipv4(p, raw[pos:])
+        _decode_ipv4(p, raw[pos:], pieces)
     elif kind == 0x86DD:
-        _decode_ipv6(p, raw[pos:])
+        _decode_ipv6(p, raw[pos:], pieces)
     elif kind == 0x0806:
         _decode_arp(p, raw[pos:])
 
@@ -154,21 +203,27 @@ def _decode_arp(p, raw):
         return
     p.proto = "ARP"
     p.mac = raw[8:14].hex(":")
+    p.asks = raw[7] == 1
     p.src, p.dst = str(ipaddress.IPv4Address(raw[14:18])), str(ipaddress.IPv4Address(raw[24:28]))
 
 
-def _decode_ipv4(p, raw):
+def _decode_ipv4(p, raw, pieces):
     head, total = (raw[0] & 15) * 4, struct.unpack_from("!H", raw, 2)[0]
     if head < 20 or len(raw) < head:
         return
     p.src, p.dst = str(ipaddress.IPv4Address(raw[12:16])), str(ipaddress.IPv4Address(raw[16:20]))
-    if struct.unpack_from("!H", raw, 6)[0] & 0x1FFF:
-        return  # 조각난 패킷의 뒷부분에는 포트가 없다
+    number, place = struct.unpack_from("!HH", raw, 4)
+    if place & 0x3FFF:  # 뒤에 조각이 더 있거나, 첫 조각이 아니다
+        p.proto = "IP 조각"
+        whole = pieces.add((p.src, p.dst, raw[9], number), (place & 0x1FFF) * 8, raw[head:total], place & 0x2000)
+        if whole is not None:
+            _decode_transport(p, raw[9], whole)
+        return
     # 네트워크 카드가 나눠 보내기를 대신하면 길이가 0으로 잡힌다. 그때는 남은 전부를 쓴다.
     _decode_transport(p, raw[9], raw[head:total or len(raw)])
 
 
-def _decode_ipv6(p, raw):
+def _decode_ipv6(p, raw, pieces):
     if len(raw) < 40:
         return
     size, kind = struct.unpack_from("!HB", raw, 4)
@@ -176,9 +231,13 @@ def _decode_ipv6(p, raw):
     rest = raw[40:40 + size] if size else raw[40:]
     while kind in (0, 43, 44, 60):  # 확장 헤더를 건너뛴다
         if kind == 44:
-            if struct.unpack_from("!H", rest, 2)[0] & 0xFFF8:
-                return
+            place, number = struct.unpack_from("!HI", rest, 2)
             kind, rest = rest[0], rest[8:]
+            if place & 0xFFF9:
+                p.proto = "IP 조각"
+                rest = pieces.add((p.src, p.dst, kind, number), place & 0xFFF8, rest, place & 1)
+                if rest is None:
+                    return
         else:
             kind, rest = rest[0], rest[(rest[1] + 1) * 8:]
     _decode_transport(p, kind, rest)
@@ -199,3 +258,5 @@ def _decode_transport(p, kind, raw):
         p.proto = "UDP"
     elif kind in (1, 58):
         p.proto = "ICMP"
+        p.payload = raw[8:]
+        p.asks = raw[0] == (8 if kind == 1 else 128)

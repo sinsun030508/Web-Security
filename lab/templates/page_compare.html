@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}취약·안전 페이지 비교{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('page_analyzer') }}">← 페이지 분석</a></p>
+<h1>취약한 페이지와 안전한 페이지 비교</h1>
+<p class="lead">같은 실습의 두 버전에서 브라우저가 받는 내용이 어떻게 다른지 봅니다.</p>
+<form class="auto-form">
+  <label>실습 <select name="key">{% for x in labs %}<option value="{{ x.key }}"{{ ' selected' if lab and x.key == lab.key }}>{{ x.title }}</option>{% endfor %}</select></label>
+  <button>비교하기</button>
+</form>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error }}</p></div>{% endif %}
+{% if result %}
+<section>
+  <h2>안전한 버전에서 없어진 문제</h2>
+  {% if result.fixed %}<ul class="plain-list">{% for i in result.fixed %}<li><span class="sev sev-{{ i.severity }}">{{ i.severity }}</span> {{ i.title }}</li>{% endfor %}</ul>
+  {% else %}<p>HTML과 헤더로 보이는 차이는 없습니다. 이 실습은 서버 코드에서 고친 것이라 <a href="{{ '/vulnerable/' ~ lab.key }}">실습 페이지의 코드 해설</a>을 봐야 합니다.</p>{% endif %}
+</section>
+{% if result.same %}
+<section>
+  <h2>안전한 버전에도 남은 확인할 곳</h2>
+  <ul class="plain-list">{% for i in result.same %}<li><span class="sev sev-{{ i.severity }}">{{ i.severity }}</span> {{ i.title }}</li>{% endfor %}</ul>
+</section>
+{% endif %}
+<section>
+  <h2>달라진 보안 헤더</h2>
+  {% if result.headers %}<div class="pkt-table"><table><tr><th>헤더</th><th>취약</th><th>안전</th></tr>
+  {% for name, was, now in result.headers %}<tr><td>{{ name }}</td><td class="page-why">{{ was or '없음' }}</td><td class="page-why">{{ now or '없음' }}</td></tr>{% endfor %}</table></div>
+  {% else %}<p>같습니다.</p>{% endif %}
+</section>
+<section>
+  <h2>달라진 HTML</h2>
+  {% if result.diff %}<p class="demo-hint">− 취약한 버전에만 있는 줄, + 안전한 버전에만 있는 줄</p>
+  <pre class="diff">{% for kind, line in result.diff %}<span class="{{ kind }}">{{ '−' if kind == 'bad' else '+' }} {{ line }}</span>{% endfor %}</pre>
+  {% if result.more %}<p class="card-note">{{ result.more }}줄은 줄였습니다.</p>{% endif %}
+  {% else %}<p>같습니다.</p>{% endif %}
+</section>
+{% endif %}
+</div>
+{% endblock %}
