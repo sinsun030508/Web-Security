@@ -8,12 +8,15 @@ from lab.any_tool import tool_for_text
 from lab import case_study2 as second
 from lab import case_study3 as third
 from lab import case_study4 as fourth
+from lab import case_study5 as fifth
 from lab.case_study import CASES, CLUES, CODE, HEADERS, MAIL, QUESTIONS
 from lab.code_check import check_code
+from lab.command_tool import look_command
 from lab.header_tool import look_headers
 from lab.log_check import analyze_log
 from lab.login_log import look_logins
 from lab.mail_check import read_mail
+from lab.page_analyze import analyze_page
 from lab.pcap_auto import analyze, as_text, place
 from lab.pcap_leak import site
 from lab.token_tool import read_tokens
@@ -76,6 +79,19 @@ def test_fourth_case_agrees_with_the_tools():
     assert "숨은 파일을 막지 않음" in [i.title for i in check_code(fourth.CONF).issues] and f"root {folder};" in fourth.CONF
 
 
+def test_fifth_case_agrees_with_the_tools():
+    program, drop, task, who, user, made, wiped = [answers[0] for _q, answers, _h, _e in fifth.QUESTIONS]
+    trap, = [i for i in analyze_page(fifth.PAGE).issues if "클립보드" in i.title]
+    assert trap.severity == "높음" and program in trap.source
+    looked = look_command(fifth.COMMAND)
+    assert looked.danger and looked.links[0].host == drop and f"/tn '{task}'" in looked.layers[0].text
+    log = look_logins(fifth.CLUES[2][2])
+    odd = {f.title: f for f in log.findings}["평소와 다른 로그인"]
+    assert odd.actor == who and user in odd.where and "안쪽 네트워크에서만 3번" in odd.why
+    assert [what for _at, what in log.after] == [f"새 계정을 만듦: {made}", f"{made} 계정을 Administrators 그룹에 넣음", f"{user} 계정이 보안 기록을 지움"]
+    assert f'"{wiped}"' in fifth.CLUES[2][2].split("\n")[1]
+
+
 @pytest.mark.parametrize("number", range(1, len(CASES) + 1))
 def test_each_clue_opens_in_its_tool(client, number):  # noqa: F811
     page = client.get(f"/tools/case/{number}").text
@@ -100,7 +116,7 @@ def test_marking(client):  # noqa: F811
     assert "/tools/case" in client.get("/").text and "/tools/case" in client.get("/tools").text
     page = client.get("/tools/case/2", query_string={f"a{i}": q[1][-1] for i, q in enumerate(second.QUESTIONS)}).text
     assert "7개</strong> 맞혔습니다" in page and "사건의 흐름" in page and "정답:" not in page
-    assert client.get("/tools/case/5").status_code == client.get("/tools/case/0").status_code == 404
+    assert client.get("/tools/case/6").status_code == client.get("/tools/case/0").status_code == 404
 
 
 def test_example_addresses_are_not_called_internal():

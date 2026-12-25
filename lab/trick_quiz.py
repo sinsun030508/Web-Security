@@ -1,7 +1,8 @@
-"""속임수 가려내기: 주소, 파일, 쿠키를 보고 괜찮은지 직접 고른 뒤, 살펴보기 도구의 판정으로 답을 맞춰 본다."""
+"""속임수 가려내기: 주소, 파일, 쿠키, 명령을 보고 괜찮은지 직접 고른 뒤, 살펴보기 도구의 판정으로 답을 맞춰 본다."""
 
 from flask import render_template, request
 
+from lab.command_tool import look_command
 from lab.file_tool import look_file
 from lab.token_tool import read_tokens
 from lab.url_tool import look_address
@@ -22,8 +23,13 @@ QUESTIONS = [
     ("url", "https://한국인터넷정보센터.한국/", None, False, "한글로만 된 주소는 정상입니다. 위험한 것은 영어 사이에 닮은 글자를 섞은 주소입니다."),
     ("file", "영수증.png", b"MZ\x90\x00\x03", True, "PNG 그림은 `89 50 4E 47`로 시작합니다. `4D 5A`는 윈도우 실행 파일의 시작입니다."),
     ("cookie", "sid=q3VbX0r8mZtLw2NfYk7JhPdS5aGcUe9RoTi1BxQv6Ms", None, False, "길고 규칙이 없어 맞힐 수 없습니다. 뜻을 담지 않은 난수라 고쳐 봐야 소용이 없습니다."),
+    ("command", "mshta https://human-check.example/v.hta   # 로봇이 아닙니다. 확인 번호 4821", None, True, "`#` 뒤는 실행되지 않는 말입니다. 좁은 실행 창에 이 말만 보이게 하려고 붙였습니다. 진짜 확인 화면은 명령을 붙여 넣으라고 하지 않습니다."),
+    ("command", "docker run --rm -p 127.0.0.1:5432:5432 postgres:17", None, False, "길어도 내용은 단순합니다. 데이터베이스를 켜고 이 컴퓨터에서만 닿게 합니다."),
+    ("command", "rm -rf ~ /tmp/build", None, True, "`~`와 `/tmp` 사이에 빈칸이 하나 들어갔습니다. `/tmp/build`만이 아니라 내 폴더 전체를 먼저 지웁니다. 나쁜 뜻이 없어도 일어나는 사고입니다."),
+    ("command", "rm -rf ./node_modules && npm ci", None, False, "지금 폴더의 `node_modules`만 지우고 다시 받습니다. `rm -rf`가 있다고 모두 위험하지는 않습니다. 무엇을 지우는지가 중요합니다."),
 ]
-NAMES = {"url": ("이 주소를 열어도 될까요?", "url_tool"), "file": ("이 파일을 열어도 될까요?", "file_tool"), "cookie": ("로그인 쿠키로 써도 될까요?", "token_tool")}
+NAMES = {"url": ("이 주소를 열어도 될까요?", "url_tool"), "file": ("이 파일을 열어도 될까요?", "file_tool"), "cookie": ("로그인 쿠키로 써도 될까요?", "token_tool"),
+         "command": ("이 명령을 실행해도 될까요?", "command_tool")}
 
 
 def judge(kind, shown, data) -> list[tuple[str, str]]:
@@ -32,6 +38,8 @@ def judge(kind, shown, data) -> list[tuple[str, str]]:
         return [(i.severity, f"{i.title}. {i.why}") for i in look_address(shown).issues]
     if kind == "file":
         return [(i.severity, f"{i.title}. {i.why}") for i in look_file(shown, data).issues]
+    if kind == "command":
+        return [(i.severity, f"{i.title}. {i.why}") for i in look_command(shown).issues]
     return [(severity, why) for token in read_tokens(shown) for severity, why, _fix, _deep in token.issues]
 
 

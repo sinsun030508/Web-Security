@@ -80,6 +80,7 @@ COLUMNS = ["Time", "Id", "User", "By", "Ip", "Type", "Status", "Member", "Sid"]
 HEAD = re.compile(r'\ufeff?"?Time"?,"?Id"?,"?User"?,"?By"?,"?Ip"?,')
 TYPES = {"2": "화면 앞", "3": "네트워크", "7": "잠금 풀기", "8": "네트워크(암호화 없음)", "10": "원격 데스크톱", "11": "화면 앞"}
 BUILT_IN = re.compile(r".*\$|SYSTEM|ANONYMOUS LOGON|LOCAL SERVICE|NETWORK SERVICE|(?:DWM|UMFD)-\d+|-?", re.I)
+INSIDE = [ipaddress.ip_network(net) for net in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "169.254.0.0/16", "fc00::/7", "fe80::/10")]
 ADMINS = "S-1-5-32-544"  # Administrators 그룹의 번호는 어느 윈도우에서나 같다
 LINUX_FIX = "비밀번호 로그인을 끄고 키로만 들어오게 합니다. 그 전까지는 fail2ban으로 막습니다."
 WINDOWS_FIX = "원격 데스크톱을 인터넷에 열지 말고 VPN 안에서만 씁니다. 그 전까지는 여러 번 틀리면 계정이 잠기게 합니다."
@@ -244,6 +245,11 @@ def windows_event(no, cell, names):
     return e
 
 
+def inside(ip) -> bool:
+    address = ipaddress.ip_address(ip)
+    return any(address.version == net.version and address in net for net in INSIDE)
+
+
 def find_guessing(events, out, place, advice):
     """비밀번호 대입과, 그 끝에 들어온 로그인. 뚫린 것으로 보이는 로그인들을 돌려준다."""
     fails, broken = defaultdict(list), []
@@ -291,11 +297,14 @@ def find_guessing(events, out, place, advice):
                     where=f"{place}, 아이디 {name_of(e)}", actor=e.ip, why="같은 주소가 여러 번 틀린 끝에 들어왔습니다. 비밀번호를 잊은 본인일 수도 있으니 주소를 확인하세요.",
                     fix="그 계정의 접속을 끊고 비밀번호를 바꿉니다. '들어온 뒤에 한 일'을 보고, 남겨 둔 계정과 열쇠를 찾습니다. 관리자 권한까지 갔다면 서버를 새로 만드는 것이 안전합니다.",
                     filter="", deep="brute")
+        elif place != "SSH" and inside(e.ip):
+            keyed[e.who].append(e.ip)
         elif len(keyed[e.who]) >= 3 and e.ip not in keyed[e.who]:
             broken.append(e)
+            before_that = "안쪽 네트워크에서만" if place != "SSH" else "키로"
             out.add(("odd", e.ip, e.who), e.no, f"{e.at} {name_of(e)} 로그인 성공, 그 전에 {missed}번 틀림", severity="중간", title="평소와 다른 로그인", where=f"{place}, 아이디 {name_of(e)}", actor=e.ip,
-                    why=f"그 전에는 키로 {len(keyed[e.who])}번 들어왔는데, 처음 보는 주소에서 비밀번호로 들어왔습니다. 다른 곳에서 새어 나간 비밀번호를 쓰면 거의 틀리지 않아 대입으로 보이지 않습니다.",
-                    fix="본인에게 확인합니다. 아니라면 접속을 끊고, '들어온 뒤에 한 일'을 확인합니다. 키를 쓰고 있다면 비밀번호 로그인을 끕니다.", filter="", deep="brute")
+                    why=f"그 전에는 {before_that} {len(keyed[e.who])}번 들어왔는데, 처음 보는 {'바깥 ' if place != 'SSH' else ''}주소에서 비밀번호로 들어왔습니다. 다른 곳에서 새어 나간 비밀번호를 쓰면 거의 틀리지 않아 대입으로 보이지 않습니다.",
+                    fix="본인에게 확인합니다. 아니라면 접속을 끊고, '들어온 뒤에 한 일'을 확인합니다. " + ("원격 데스크톱은 VPN 안에서만 열고 2단계 인증을 켭니다." if place != "SSH" else "키를 쓰고 있다면 비밀번호 로그인을 끕니다."), filter="", deep="brute")
     return broken
 
 
@@ -344,7 +353,7 @@ def find_changes(events, broken, out):
             what = f"{clean(e.who, 40)} 계정의 sudo{'(거절됨)' if e.kind == 'denied' else ''}: {shown}"
         elif e.kind == "cleared":
             out.add(("cleared",), e.no, f"{e.at} 지운 사람 {clean(e.who, 40)}", severity="높음", title="보안 기록을 지움",
-                    why="평소에 지울 일이 거의 없는 기록입니다. 이보다 앞의 일은 여기에 남아 있지 않습니다." + late, fix="지운 사람에게 확인합니다. 기록은 다른 컴퓨터에도 함께 남기는 것이 좋습니다.", **extra)
+                    why="평소에 지울 일이 거의 없는 기록입니다. 지운 컴퓨터에는 이보다 앞의 일이 남아 있지 않아, 다른 곳에 모아 둔 기록이 있어야 볼 수 있습니다." + late, fix="지운 사람에게 확인합니다. 기록은 다른 컴퓨터에도 함께 남기는 것이 좋습니다.", **extra)
             what = f"{clean(e.who, 40)} 계정이 보안 기록을 지움"
         elif e.kind == "passwd":
             what = f"{clean(e.who, 40)} 계정의 비밀번호를 바꿈"
@@ -458,12 +467,18 @@ def sample_login_log() -> str:
     return "\n".join(rows) + "\n"
 
 
+def windows_csv(rows) -> str:
+    """COMMAND가 만드는 모양의 CSV. 윈도우처럼 최근 것부터 적는다."""
+    made = [",".join(f'"{v}"' for v in (f"{row[0]}.1234567+09:00", *row[1:])) for row in rows]
+    return ",".join(f'"{c}"' for c in COLUMNS) + "\n" + "\n".join(reversed(made)) + "\n"
+
+
 def sample_windows_log() -> str:
     """연습용 가짜 이벤트."""
     rows, new, me = [], "S-1-5-21-1111111111-2222222222-3333333333-1004", "S-1-5-21-1111111111-2222222222-3333333333-1001"
 
     def add(at, code, user="", by="", ip="", kind="", status="", member="", sid=""):
-        rows.append(",".join(f'"{v}"' for v in (f"2026-12-28T{at}.1234567+09:00", code, user, by, ip, kind, status, member, sid)))
+        rows.append((f"2026-12-28T{at}", code, user, by, ip, kind, status, member, sid))
 
     add("08:50:12", 4624, "mina", "SYSTEM", "192.168.0.15", 10, sid=me)
     for i, user in enumerate(["administrator", "admin", "user", "test", "mina"] * 5):
@@ -473,7 +488,7 @@ def sample_windows_log() -> str:
     add("09:14:05", 4720, "helper", "mina", sid=new)
     add("09:14:22", 4732, "Administrators", "mina", member=new, sid=ADMINS)
     add("09:20:40", 1102, by="mina")
-    return ",".join(f'"{c}"' for c in COLUMNS) + "\n" + "\n".join(reversed(rows)) + "\n"  # 윈도우는 최근 것부터 적는다
+    return windows_csv(rows)
 
 
 def register(app):

@@ -78,6 +78,11 @@ LISTENER = re.compile(r"""addEventListener\s*\(\s*["']message["']|\bonmessage\s*
 STORED_TOKEN = re.compile(
     r"""(?:local|session)Storage\.(?:setItem\s*\(\s*["'][^"']{0,40}|["']?\w{0,20})(?:token|jwt|session|password)""", re.I)
 
+# "로봇이 아닌지 확인"하는 척하며 방문자의 클립보드에 명령을 넣는 페이지
+COPY = re.compile(r"""clipboard\s{0,3}\.\s{0,3}write(?:Text)?\s{0,3}\(|execCommand\s{0,3}\(\s{0,3}["']copy|clipboardData\s{0,3}\.\s{0,3}setData""")
+PASTED = re.compile(r"""\b(?:powershell|pwsh|mshta|certutil|regsvr32|rundll32|cmd(?:\.exe)?\s{1,3}/c)\b|\b(?:curl|wget)\b[^"'`\n]{1,300}\|\s{0,3}(?:sudo\s)?(?:ba|z)?sh\b""", re.I)
+PRESS = re.compile(r"(?:\bwin(?:dows)?|윈도우)\s{0,3}(?:키|key|로고 키)?\s{0,3}\+\s{0,3}[rx](?![A-Za-z0-9])|⊞\s{0,3}\+?\s{0,3}R(?![A-Za-z0-9])", re.I)
+
 # (심각도, 제목, 모양, 까닭, 막는 법, 고친 코드, 심화 편)
 CODE_CHECKS = [
     ("중간", "글자를 코드로 실행함", re.compile(r"""\beval\s*\(\s*(?!["'][^"']*["']\s*\))[^)\s]|\bnew\s+Function\s*\(|\bset(?:Timeout|Interval)\s*\(\s*["'`]"""),
@@ -422,6 +427,14 @@ class Reader(HTMLParser):
                        "서버가 `HttpOnly` 쿠키로 주면 스크립트가 읽을 수 없습니다.",
                        source=rows[row], line=start + row, deep="xss",
                        good="Set-Cookie: session=...; HttpOnly; Secure; SameSite=Lax")
+        copy, command = COPY.search(code), PASTED.search(code)
+        if copy and (command or self.press):
+            row = code[:(command or copy).start()].count("\n")
+            self.issue("높음" if self.press else "중간", "방문자의 클립보드에 명령을 넣음",
+                       "단추를 누르면 명령이 복사됩니다. " + ("실행 창을 열어 붙여 넣으라는 안내도 함께 있어, 가짜 '로봇이 아닙니다' 화면(ClickFix)과 같습니다." if self.press else
+                                                 "설치 안내의 복사 단추일 수도 있으니, 화면에 보이는 명령과 같은지 확인하세요."),
+                       "명령을 실행하지 말고 '수상한 명령 살펴보기'에 붙여 넣어 무엇을 하는지 보세요. 진짜 확인 화면은 명령을 붙여 넣으라고 하지 않습니다.",
+                       source=rows[row], line=start + row)
         for severity, title, pattern, why, fix, good, deep in CODE_CHECKS:
             for hit in list(pattern.finditer(code))[:5]:
                 row = code[:hit.start()].count("\n")
@@ -494,6 +507,7 @@ def guess(found: Input, with_password=False) -> list[tuple[str, str, str]]:
 def analyze_page(html: str, url: str = "", headers=None, secrets=()) -> Page:
     page = Page(url)
     reader = Reader(page, secrets)
+    reader.press = bool(PRESS.search(html[:MAX_HTML]))
     reader.feed(html[:MAX_HTML])
     reader.close()
     reader.close_script()
