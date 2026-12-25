@@ -34,6 +34,7 @@ from lab.filter_helper import register as register_filter_helper
 from lab.any_tool import register as register_any_tool
 from lab.cert_tool import register as register_cert_tool
 from lab.file_tool import register as register_file_tool
+from lab.trick_quiz import register as register_trick_quiz
 from lab.url_tool import register as register_url_tool
 from lab.harden import register as register_harden
 from lab.log_check import register as register_log_check
@@ -352,6 +353,7 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
     register_url_tool(app)
     register_cert_tool(app)
     register_any_tool(app)
+    register_trick_quiz(app)
     register_code_check(app)
     register_code_quiz(app)
     register_log_check(app)
