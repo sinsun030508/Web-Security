@@ -1581,3 +1581,16 @@ def test_deep_demo_batch18(client, key, payload, bad, good):
     r = client.post(f"/deep/{key}", data={"payload": payload, "csrf_token": _csrf(client)}).text
     assert bad in r.split("취약</span> 결과")[1].split("</pre>")[0]
     assert good in r.split("안전</span> 결과")[1].split("</pre>")[0]
+
+
+def test_batch18_review_fixes(client):
+    from lab.more_labs18 import build_mail_safe, decode_input, is_other_site, recipients
+    for sep in ("%0b", "%0c", "%1c", "%C2%85", "%E2%80%A8"):
+        mail = build_mail_safe(decode_input(f"hi{sep}Bcc: me@evil.example"))
+        assert recipients(mail) == ["help@shop.example"], sep
+    for same in ("https://chat.example/", "https://chat.example:443", "https://CHAT.example",
+                 "https://", "https://[", "x"):
+        assert not is_other_site(same), same
+    assert is_other_site("https://evil.example") and is_other_site("https://chat.example.evil.example")
+    r = client.get("/vulnerable/weakjwt", query_string={"key": " changeme", "role": "admin"}).text
+    assert "admin 권한으로" in r

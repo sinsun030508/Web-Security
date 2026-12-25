@@ -7,9 +7,10 @@ import base64
 import hashlib
 import hmac
 import json
+import re
 import secrets
 import unicodedata
-from urllib.parse import unquote
+from urllib.parse import unquote, urlsplit
 
 from flask import render_template, request
 
@@ -87,7 +88,7 @@ def build_mail_safe(subject: str):
 
 def recipients(mail: str) -> list:
     found = []
-    for line in mail.splitlines():
+    for line in re.split(r"\r\n|\r|\n", mail):  # 메일 헤더는 CR·LF에서만 나뉜다
         name, _, value = line.partition(":")
         if name.strip().lower() in ("to", "cc", "bcc"):
             found += [address.strip() for address in value.split(",") if address.strip()]
@@ -113,9 +114,19 @@ def open_socket_safe(origin: str) -> str:
     return HISTORY
 
 
+def is_other_site(origin: str) -> bool:
+    """호스트가 있고 채팅 사이트와 다른 http(s) 주소인가."""
+    try:
+        parts = urlsplit(origin)
+        host = (parts.hostname or "").rstrip(".")
+    except ValueError:
+        return False
+    return parts.scheme in ("http", "https") and bool(host) and host != urlsplit(CHAT_ORIGIN).hostname
+
+
 def register(app, query, missions):
     def weakjwt(safe):
-        key = request.args.get("key", "")[:64]
+        key = request.args.get("key", "").strip()[:64]
         role = request.args.get("role", "user")
         role = role if role in ("user", "admin") else "user"
         token = result = None
@@ -154,7 +165,7 @@ def register(app, query, missions):
         result = None
         if origin:
             result = (open_socket_safe if safe else open_socket_unsafe)(origin)
-            if not safe and origin.startswith(("http://", "https://")) and origin != CHAT_ORIGIN:
+            if not safe and is_other_site(origin):
                 missions.solve("cswsh")
         return render_template("cswsh.html", safe=safe, origin=origin, result=result,
                                lesson=lessons.CSWSH)
