@@ -1529,3 +1529,55 @@ def test_batch17_review_fixes(client):
     assert '<p class="result">접속 결과: alice' in mine
     for bare in ("admin", "../admin"):
         assert open_unsafe(bare) == NEEDS_SLASH
+
+
+BATCH18 = {
+    "weakjwt": ({"key": "changeme", "role": "admin"}, "admin 권한으로 받아들였습니다", "서명이 맞지 않아"),
+    "unicodename": ({"name": "ａｄｍｉｎ"}, "admin 계정으로 저장", "사용할 수 없는"),
+    "mailheader": ({"subject": "hi%0d%0aBcc: me@evil.example"}, "help@shop.example, me@evil.example",
+                   "보내지 않았습니다"),
+    "cswsh": ({"origin": "https://evil.example"}, "대화 기록", "연결을 거절"),
+}
+
+
+@pytest.mark.parametrize("key", BATCH18)
+def test_batch18_labs(client, key):
+    def solved():
+        page = client.get(f"/vulnerable/{key}").text
+        return '<span class="badge safe">해결</span>' in page.split("도전 과제")[1].split("어디가 문제")[0]
+
+    args, bad, good = BATCH18[key]
+    safe = client.get(f"/safe/{key}", query_string=args).text
+    assert good in safe.split('<p class="result">')[1].split("</p>")[0]
+    assert not solved()
+    page = client.get(f"/vulnerable/{key}", query_string=args).text
+    assert bad in page.split('class="result">', 1)[1].split("어디가 문제")[0]
+    assert solved()
+
+
+def test_batch18_harmless_inputs(client):
+    harmless = [("weakjwt", {"key": "changeme", "role": "user"}), ("weakjwt", {"key": "qwerty", "role": "admin"}),
+                ("unicodename", {"name": "admin"}), ("unicodename", {"name": "alice"}),
+                ("mailheader", {"subject": "배송 문의"}), ("cswsh", {"origin": "https://chat.example"}),
+                ("cswsh", {"origin": "x"}), ("weakjwt", {"key": "<b>", "role": "root"})]
+    for key, args in harmless:
+        for version in ("vulnerable", "safe"):
+            r = client.get(f"/{version}/{key}", query_string=args)
+            assert r.status_code == 200 and "<b>" not in r.text.split("<form")[1].split("</form>")[0]
+    home = client.get("/?todo=1").text
+    for key in BATCH18:
+        assert f'href="/vulnerable/{key}"' in home or "안 푼" not in home
+    assert "0개 해결" in client.get("/").text
+
+
+@pytest.mark.parametrize("key,payload,bad,good", [
+    ("weakjwt", "changeme", "admin 권한", "서명이 맞지"),
+    ("unicodename", "ａｄｍｉｎ", "admin 계정", "사용할 수 없는"),
+    ("mailheader", "hi%0d%0aBcc: me@evil.example", "me@evil.example", "보내지 않았습니다"),
+    ("cswsh", "https://evil.example", "대화 기록", "거절"),
+])
+def test_deep_demo_batch18(client, key, payload, bad, good):
+    assert client.get(f"/deep/{key}").status_code == 200
+    r = client.post(f"/deep/{key}", data={"payload": payload, "csrf_token": _csrf(client)}).text
+    assert bad in r.split("취약</span> 결과")[1].split("</pre>")[0]
+    assert good in r.split("안전</span> 결과")[1].split("</pre>")[0]
