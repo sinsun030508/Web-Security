@@ -201,4 +201,5 @@ def _decode_transport(p, kind, raw):
         p.proto = "UDP"
     elif kind in (1, 58):
         p.proto = "ICMP"
+        p.payload = raw[8:]
         p.asks = raw[0] == (8 if kind == 1 else 128)

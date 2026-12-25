@@ -195,3 +195,19 @@ td a { white-space: nowrap; }
 .deep textarea { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .85rem; }
 .pkt-table td.page-guess { white-space: normal; min-width: 18rem; } .page-guess p { margin: .1rem 0 .4rem; }
 .pkt-table td.page-why { white-space: normal; min-width: 9rem; }
+.traffic { display: block; width: 100%; height: auto; }
+.traffic text { font: 12px system-ui, sans-serif; fill: #5a6676; }
+.traffic .grid { stroke: #e4e9f0; } .traffic .axis { stroke: #a8b2c0; }
+.traffic .normal, .key-normal { fill: #4338ca; background: #4338ca; }
+.traffic .bad, .key-bad { fill: #d9480f; background: #d9480f; }
+.traffic .hit { fill: transparent; } .traffic g:hover .hit { fill: #eef0fd; }
+.chart-key { font-size: .85rem; color: #5a6676; }
+.key-normal, .key-bad { display: inline-block; width: .7rem; height: .7rem; border-radius: 2px; margin-left: .6rem; }
+.key-normal { margin-left: 0; }
+.plain-list { list-style: none; padding: 0; } .plain-list li { padding: .35rem 0; border-bottom: 1px solid #e4e9f0; overflow-wrap: anywhere; }
+.auto-form select { font: inherit; padding: .4rem; max-width: 14rem; }
+.auto-form button.plain { background: #fff; color: var(--accent); border: 1px solid var(--accent); }
+.auto-form button.plain:hover { background: var(--accent-bg); }
+.chip-link { display: inline-block; margin: .15rem 0; padding: .2rem .7rem; border: 1px solid #e4e9f0; border-radius: 999px; font-size: .85rem; text-decoration: none; color: #4338ca; }
+.diff { font-size: .82rem; } .diff span { display: block; padding: 0 .4rem; }
+.diff .bad { background: #fbdedb; } .diff .good { background: #d6f0de; }

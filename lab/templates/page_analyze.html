@@ -24,7 +24,7 @@
   {% for i in page.issues %}
   <article class="finding">
     <h3><span class="sev sev-{{ i.severity }}">{{ i.severity }}</span> {{ i.title }}</h3>
-    <p class="demo-code-label">{{ i.line }}행</p>
+    <p class="demo-code-label">{{ i.line ~ '행' if i.line else '응답 헤더' }}</p>
     <code class="sqlbox">{{ i.source }}</code>
     <p>{{ i.why|note }}</p>
     <p><strong>고치는 법</strong> {{ i.fix|note }}</p>
@@ -69,7 +69,7 @@
     <tr><th>헤더</th><th>값</th><th>하는 일</th></tr>
     {% for name, value, why in page.headers %}<tr><td>{{ name }}</td><td class="page-why">{{ value or '없음' }}</td><td class="page-why">{{ why }}</td></tr>{% endfor %}
   </table></div>
-  {% else %}<p>붙여 넣은 소스에는 응답 헤더가 없어 확인하지 못했습니다.</p>{% endif %}
+  {% else %}<p>붙여 넣은 소스에는 응답 헤더가 없어 확인하지 못했습니다. 아래에서 헤더도 함께 넣을 수 있습니다.</p>{% endif %}
   {% if scannable %}<p><a class="lab-cta" href="{{ url_for('scanner', url=page.url) }}">이 페이지에 값을 넣어 점검하기</a></p>{% endif %}
 </section>
 {% endif %}
@@ -82,6 +82,8 @@
     <button>분석하기</button>
   </form>
   <p class="card-note">내 컴퓨터의 실습 사이트만 가져옵니다. 로그인하지 않은 상태로 봅니다.</p>
+  <p><a class="lab-cta ghost" href="{{ url_for('page_site') }}">사이트 전체 지도</a>
+     <a class="lab-cta ghost" href="{{ url_for('page_compare') }}">취약·안전 페이지 비교</a></p>
 </section>
 
 <section>
@@ -90,6 +92,10 @@
   <form method="post" action="{{ url_for('page_analyzer') }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <textarea name="html" rows="8" aria-label="HTML 소스" spellcheck="false" required></textarea>
+    <details><summary>응답 헤더도 넣기 (선택)</summary>
+      <p class="card-note">개발자 도구(F12)의 네트워크 탭에서 페이지 요청을 고르고 응답 헤더를 복사하세요. CSP와 쿠키 설정까지 검사합니다.</p>
+      <textarea name="headers" rows="5" aria-label="응답 헤더" spellcheck="false" placeholder="content-security-policy: default-src 'self'"></textarea>
+    </details>
     <div class="auto-form"><button>소스 분석하기</button></div>
   </form>
   <p class="card-note">약 500KB까지 됩니다. 붙여 넣은 내용은 저장하지 않습니다. 찾은 곳을 실제로 공격해 보는 것은 본인 소유이거나 허락받은 사이트에서만 하세요.</p>

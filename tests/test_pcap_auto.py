@@ -82,7 +82,7 @@ def test_attack_sample_finds_everything_with_right_packets():
 
 def test_normal_login_is_not_an_attack():
     data = Path("lab/captures/sample-login.pcap").read_bytes()
-    assert set(titles(data)) == {"비밀번호가 암호화 없이 전송됨"}
+    assert set(titles(data)) == {"비밀번호가 암호화 없이 전송됨", "로그인 쿠키의 보호 속성 빠짐"}
 
 
 def test_report_never_contains_secret_values():
@@ -177,9 +177,9 @@ def test_ftp_and_telnet():
     assert {"FTP 비밀번호가 암호화 없이 전송됨", "텔넷 사용"} == set(found)
 
 
-def hello(kind, version, extensions=b""):
+def hello(kind, version, extensions=b"", cipher=0x1301):
     body = struct.pack("!H", version) + bytes(32) + b"\0"
-    body += b"\0\2\0\5\1\0" if kind == 1 else b"\0\5\0"
+    body += b"\0\2\0\5\1\0" if kind == 1 else struct.pack("!H", cipher) + b"\0"
     body += struct.pack("!H", len(extensions)) + extensions
     record = bytes([kind]) + len(body).to_bytes(3, "big") + body
     return b"\x16\3\1" + struct.pack("!H", len(record)) + record

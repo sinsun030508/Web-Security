@@ -19,6 +19,29 @@
   <a class="tolab" href="{{ url_for('packets_report', key=key, format='txt') }}">텍스트로 내려받기</a>
 </p>
 
+{% if report.timeline %}
+{% set ns = namespace(peak=1) %}{% for at, normal, bad in report.timeline %}{% if normal + bad > ns.peak %}{% set ns.peak = normal + bad %}{% endif %}{% endfor %}
+<section>
+  <h2>시간에 따른 통신량</h2>
+  <p class="chart-key"><span class="key-normal"></span> 보통 패킷 <span class="key-bad"></span> 공격에 쓰인 패킷</p>
+  <svg class="traffic" viewBox="0 0 680 150" role="img" aria-label="시간에 따른 패킷 수. 가장 많을 때 {{ ns.peak }}개">
+    <line class="grid" x1="0" x2="680" y1="20" y2="20"/><text x="0" y="14">{{ ns.peak }}개</text>
+    {% for at, normal, bad in report.timeline %}
+    {% set x = loop.index0 * 17 + 1 %}{% set n = normal * 105 / ns.peak %}{% set b = bad * 105 / ns.peak %}
+    <g><title>{{ '%.1f'|format(at) }}초부터: 보통 {{ normal }}개, 공격 {{ bad }}개</title>
+      <rect class="hit" x="{{ x - 1 }}" y="20" width="17" height="105"/>
+      {% if normal %}<rect class="normal" x="{{ x }}" y="{{ '%.1f'|format(125 - n) }}" width="15" height="{{ '%.1f'|format(n) }}"/>{% endif %}
+      {% if bad %}<rect class="bad" x="{{ x }}" y="{{ '%.1f'|format(125 - n - b) }}" width="15" height="{{ '%.1f'|format([b - (2 if normal else 0), 1]|max) }}"/>{% endif %}</g>
+    {% endfor %}
+    <line class="axis" x1="0" x2="680" y1="125.5" y2="125.5"/>
+    <text x="0" y="143">0초</text><text x="680" y="143" text-anchor="end">{{ '%.1f'|format(report.seconds) }}초</text>
+  </svg>
+  <details><summary>표로 보기</summary><div class="pkt-table"><table>
+    <tr><th>시작한 때</th><th>보통 패킷</th><th>공격에 쓰인 패킷</th></tr>
+    {% for at, normal, bad in report.timeline if normal + bad %}<tr><td>{{ '%.1f'|format(at) }}초</td><td>{{ normal }}</td><td>{{ bad }}</td></tr>{% endfor %}
+  </table></div></details>
+</section>
+{% endif %}
 {% for actor, steps in report.stories %}
 <section>
   <h2><code>{{ actor }}</code>의 행동 순서</h2>

@@ -24,14 +24,14 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from lab import pcap_rules
 from lab.detect import RULES
+from lab.pcap_base import (
+    HTTPS_FIX, PASSWORD_FIELD, SESSION_COOKIE, SEVERITY_ORDER, TOKEN_FIELD, WINDOW, Finding, Findings,
+    burst, clean, filter_text, mask, show,
+)
 from lab.pcap_reader import ACK, SYN, CaptureError, Packet, read_packets
 
-SEVERITY_ORDER = ("높음", "중간", "낮음")
-PASSWORD_FIELD = re.compile(r"pass|pwd|^pw$|passcode|secret", re.I)
-TOKEN_FIELD = re.compile(r"token|api_?key|^sess|session|^sid$|auth", re.I)
-SESSION_COOKIE = re.compile(r"sess|sid|auth|token|jwt", re.I)
-WINDOW = 60  # 초. 이 시간 안에 몰린 시도를 한 묶음으로 본다
 BRUTE_COUNT = 5
 SCAN_PORTS = 15
 SWEEP_COUNT = 20
@@ -42,23 +42,6 @@ TEXT_BUDGET = 50_000_000  # 캡처 하나에서 풀어 보는 전체 양(압축 
 MAX_VALUE = 2000  # 공격 문자열을 찾을 때 값 하나에서 보는 글자 수
 MAX_FINDINGS = 100
 MAX_WATCH_FILE = 200_000_000
-
-
-@dataclass
-class Finding:
-    severity: str
-    title: str
-    where: str
-    why: str
-    fix: str
-    filter: str
-    frames: list[int] = field(default_factory=list)
-    evidence: list[str] = field(default_factory=list)
-    deep: str = ""  # 이어서 볼 공격 심화 편
-    actor: str = ""  # 공격으로 보이는 통신을 보낸 주소
-    verdict: str = ""  # 응답까지 보고 내린 판정: VERDICTS 중 하나
-    bad: str = ""  # 문제가 되는 코드와
-    good: str = ""  # 고친 코드
 
 
 @dataclass
@@ -100,6 +83,7 @@ class Report:
     messages: list[Message]
     findings: list[Finding]
     stories: list[tuple[str, list[tuple[float, Finding]]]]  # (공격자, [(시작한 때, 항목)])
+    timeline: list[tuple[float, int, int]]  # (시작한 때, 보통 패킷 수, 공격에 쓰인 패킷 수)
 
     def message(self, no):
         return next((m for m in self.messages if m.no == no), None)
@@ -114,23 +98,6 @@ class Report:
     def counts(self):
         found = Counter(f.severity for f in self.findings)
         return [(s, found[s]) for s in SEVERITY_ORDER]
-
-
-def clean(text: str, limit: int = 120) -> str:
-    """캡처에 든 제어 문자가 화면이나 터미널을 망가뜨리지 않게 바꾸고 길이를 줄인다."""
-    text = "".join(c if c.isprintable() else "·" for c in text[:limit + 1])
-    return text[:limit] + "…" if len(text) > limit else text
-
-
-def mask(value: str) -> str:
-    """비밀 값은 있다는 사실과 길이만 남긴다."""
-    return f"{'*' * min(len(value), 8)}({len(value)}글자)" if value else "(빈 값)"
-
-
-def show(name: str, value: str) -> str:
-    if PASSWORD_FIELD.search(name) or TOKEN_FIELD.search(name):
-        return mask(value)
-    return clean(value)
 
 
 # ---- TCP 대화 합치기 (Follow Stream) ----
@@ -401,47 +368,6 @@ ATTACK_HELP = {
 }
 
 
-class Findings:
-    """같은 곳에서 되풀이된 문제는 하나로 묶고 패킷 번호만 더한다."""
-
-    def __init__(self):
-        self.items, self.seen = {}, set()
-
-    def add(self, key, frame, evidence, **detail):
-        item = self.items.get(key)
-        if item is None:
-            item = self.items[key] = Finding(**detail)
-        if (key, frame) not in self.seen:
-            self.seen.add((key, frame))
-            item.frames.append(frame)
-        if evidence and evidence not in item.evidence and len(item.evidence) < 5:
-            item.evidence.append(evidence)
-        return item
-
-    def sorted(self):
-        return sorted(self.items.values(),
-                      key=lambda f: (SEVERITY_ORDER.index(f.severity), f.frames[0]))
-
-
-def burst(events, need, window=WINDOW):
-    """시간순 (시각, 값) 목록에서 window초 안에 서로 다른 값이 need개 이상 몰렸는지 본다."""
-    seen, start = Counter(), 0
-    for ts, value in events:
-        seen[value] += 1
-        while ts - events[start][0] > window:
-            old = events[start][1]
-            seen[old] -= 1
-            if not seen[old]:
-                del seen[old]
-            start += 1
-        if len(seen) >= need:
-            return True
-    return False
-
-
-HTTPS_FIX = "사이트 전체를 HTTPS로 바꾸고, HTTP로 온 접속은 HTTPS로 넘깁니다(HSTS 헤더 포함)."
-
-
 def find_plaintext(m, out):
     """암호화 없이 지나간 비밀번호와 세션 쿠키."""
     where = f"{m.method} {m.host}{clean(m.path)}"
@@ -482,11 +408,6 @@ def find_plaintext(m, out):
                             fix="HTTPS를 쓰고 쿠키에 Secure와 HttpOnly 속성을 붙입니다.",
                             filter=f'http.cookie contains "{filter_text(cookie)}"',
                             bad="SESSION_COOKIE_SECURE = False", good="SESSION_COOKIE_SECURE = True")
-
-
-def filter_text(text):
-    """Wireshark 필터의 따옴표 안에 넣을 글자."""
-    return clean(text, 80).replace("\\", "\\\\").replace('"', '\\"')
 
 
 # ---- 공격이 통했는지 응답으로 판정 ----
@@ -859,6 +780,7 @@ def analyze(data: bytes, name: str = "캡처") -> Report:
                 tls_hosts[sni or stream.server[0]] += 1
                 tls_frames.update(p.no for side in stream.sides.values() for p in side)
         find_old_protocols(stream, chunks, out)
+        pcap_rules.find_weak_tls(stream, chunks, out)
     messages.sort(key=lambda m: m.no)
     for m in messages:
         find_plaintext(m, out)
@@ -874,6 +796,12 @@ def analyze(data: bytes, name: str = "캡처") -> Report:
     queries = [(p.no, q) for p in packets if p.proto == "UDP" and p.dport == 53
                and (q := dns_query_name(p.payload))]
     find_dns_tunnel(queries, out)
+    pcap_rules.find_stolen_session(messages, out)
+    pcap_rules.find_cookie_flags(messages, out)
+    pcap_rules.find_dns_spoof(packets, out)
+    pcap_rules.find_rogue_dhcp(packets, out)
+    pcap_rules.find_beacon(packets, out)
+    pcap_rules.find_icmp_tunnel(packets, out)
 
     http_frames = {m.no for m in messages} | {m.response_no for m in messages}
     times = [p.ts for p in packets]
@@ -887,7 +815,31 @@ def analyze(data: bytes, name: str = "캡처") -> Report:
         names=list(dict.fromkeys(q for _no, q in queries))[:30],
         tls_hosts=[h for h, _n in tls_hosts.most_common(30)],
         messages=messages, findings=findings,
-        stories=tell_stories(findings, {p.no: p.ts for p in packets}, min(times)))
+        stories=tell_stories(findings, {p.no: p.ts for p in packets}, min(times)),
+        timeline=count_over_time(packets, findings))
+
+
+def count_over_time(packets, findings, bars=40):
+    """전체 시간을 똑같이 나눠 (시작한 때, 보통 패킷 수, 공격에 쓰인 패킷 수)를 센다."""
+    suspicious = {no for f in findings if f.actor for no in f.frames}
+    began = min(p.ts for p in packets)
+    width = (max(p.ts for p in packets) - began) / bars
+    if not width:
+        return []
+    counts = [[0, 0] for _ in range(bars)]
+    for p in packets:
+        counts[min(int((p.ts - began) / width), bars - 1)][p.no in suspicious] += 1
+    return [(i * width, normal, bad) for i, (normal, bad) in enumerate(counts)]
+
+
+def compare(before: Report, after: Report) -> list[tuple[str, list[Finding]]]:
+    """두 보고서에서 없어진 문제, 그대로인 문제, 새로 생긴 문제를 나눈다."""
+    def places(report):
+        return {(f.title, f.where) for f in report.findings}
+    old, new = places(before), places(after)
+    return [("해결된 문제", [f for f in before.findings if (f.title, f.where) not in new]),
+            ("아직 남은 문제", [f for f in after.findings if (f.title, f.where) in old]),
+            ("새로 생긴 문제", [f for f in after.findings if (f.title, f.where) not in old])]
 
 
 def tell_stories(findings, times, began):

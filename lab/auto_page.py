@@ -12,7 +12,7 @@ from flask import Response, abort, redirect, render_template, request, url_for
 from lab import live_capture
 from lab.deep import TOPICS
 from lab.page_analyze import analyze_page
-from lab.pcap_auto import LOCAL_NOTE, VERDICTS, Bodies, analyze, as_text, frame_list, secret_values, talk
+from lab.pcap_auto import LOCAL_NOTE, VERDICTS, Bodies, analyze, compare, as_text, frame_list, secret_values, talk
 from lab.pcap_reader import CaptureError
 
 SAMPLE = Path(__file__).parent / "captures" / "sample-attack.pcap"
@@ -34,7 +34,7 @@ def register(app):
         return key
 
     def home(error=None, status=200):
-        return render_template("packets_auto.html", error=error, choices=LIVE_SECONDS,
+        return render_template("packets_auto.html", recent=list(reversed(reports.items())), error=error, choices=LIVE_SECONDS,
                                has_wireshark=bool(live_capture.find_dumpcap())), status
 
     @app.get("/packets/auto")
@@ -67,6 +67,13 @@ def register(app):
         return render_template("packets_report.html", report=report, key=key, frame_list=frame_list,
                                local_note=LOCAL_NOTE, verdicts=VERDICTS,
                                talks={m.no for m in report.messages})
+
+    @app.get("/packets/auto/compare")
+    def packets_compare():
+        before, after = (reports.get(request.args.get(name, "")) for name in ("before", "after"))
+        if not before or not after:
+            abort(404, "비교할 보고서가 없습니다. 캡처 두 개를 먼저 분석해 주세요.")
+        return render_template("packets_compare.html", before=before, after=after, groups=compare(before, after))
 
     @app.get("/packets/auto/report/<key>/talk/<int:no>")
     def packets_talk(key, no):

@@ -15,7 +15,9 @@ from flask import render_template, request
 
 from lab.deep import TOPICS
 from lab.missions import SCANNER_USER_AGENT
-from lab.pcap_auto import PASSWORD_FIELD, SEVERITY_ORDER, clean, hide
+from lab.page_headers import header_problems, parse_headers
+from lab.pcap_auto import hide
+from lab.pcap_base import PASSWORD_FIELD, SEVERITY_ORDER, clean
 from lab.scan_page import TIMEOUT, _opener, check_allowed
 
 MAX_HTML = 500_000  # 주소로 가져올 때 읽는 바이트
@@ -351,6 +353,8 @@ def analyze_page(html: str, url: str = "", headers=None, secrets=()) -> Page:
     if headers is not None:
         given = {name.lower(): value for name, value in headers}
         page.headers = [(name, clean(given.get(name.lower(), ""), 200), why) for name, why in HEADERS]
+        page.issues += [Issue(severity, title, 0, source, why, fix, deep=deep)
+                        for severity, title, source, why, fix, deep in header_problems(headers)]
     page.issues.sort(key=lambda i: (SEVERITY_ORDER.index(i.severity), i.line))
     page.issues = page.issues[:100]
     return page
@@ -382,7 +386,7 @@ def register(app):
             url = ""
             source = request.form.get("html", "")
             if re.search(r"<[a-zA-Z!]", source):
-                page = analyze_page(source)
+                page = analyze_page(source, headers=parse_headers(request.form.get("headers", "")) or None)
             else:
                 error = "HTML 소스를 붙여 넣어 주세요. 브라우저에서 Ctrl+U를 누르면 볼 수 있습니다."
         elif url:

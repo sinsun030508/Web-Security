@@ -3,10 +3,13 @@ import time
 from pathlib import Path
 
 import pytest
+from conftest import client_get
 
 from lab.app import create_app
 from lab.deep import TOPICS
 from lab.page_analyze import GUESSES, analyze_page
+from lab.page_headers import csp_problems, parse_headers
+from lab.page_site import crawl, html_diff
 
 BAD = """<!doctype html>
 <title>가게</title>
@@ -88,6 +91,27 @@ def test_large_page_is_fast(piece):
     assert time.monotonic() - began < 15
 
 
+@pytest.mark.parametrize("csp,titles", [
+    ("default-src 'self'; base-uri 'none'", []),
+    ("img-src *; base-uri 'none'; object-src 'none'", ["CSP가 스크립트를 제한하지 않음"]),
+    ("script-src 'unsafe-inline'; object-src 'none'; base-uri 'self'", ["CSP가 페이지 안 스크립트를 모두 허용함"]),
+    ("script-src 'nonce-abc' 'unsafe-inline'; object-src 'none'; base-uri 'self'", []),
+    ("default-src https:; base-uri 'none'", ["CSP의 허용 범위가 너무 넓음"]),
+    ("default-src 'self' 'unsafe-eval'", ["CSP가 eval을 허용함", "CSP에 base-uri가 없음"]),
+])
+def test_csp(csp, titles):
+    assert [p[1] for p in csp_problems(csp)] == titles
+
+
+def test_pasted_headers():
+    headers = parse_headers("HTTP/1.1 200 OK\r\nServer: nginx/1.18.0\r\nSet-Cookie: session=topsecret; Path=/\r\n"
+                            "Access-Control-Allow-Origin: null\r\n이상한 줄")
+    page = analyze_page("<p>x</p>", headers=headers)
+    assert {i.title for i in page.issues} == {
+        "서버 프로그램의 버전이 보임", "로그인 쿠키의 보호 속성 빠짐", "CORS 설정 확인 필요"}
+    assert "topsecret" not in repr(page.issues) and all(i.line == 0 for i in page.issues)
+
+
 # ---- 화면 ----
 
 @pytest.fixture
@@ -131,3 +155,31 @@ def test_page_from_capture(client):
     assert page.status_code == 200 and "패킷 149번" in page.text
     assert "<script>alert(1)" not in page.text
     assert client.get(report + "/page/1").status_code == 404
+
+
+def test_paste_with_headers(client):
+    page = client.post("/page", data={"csrf_token": client.token, "html": "<p>x</p>",
+                                      "headers": "Content-Security-Policy: script-src *"}).text
+    assert "CSP의 허용 범위가 너무 넓음" in page and "응답 헤더</p>" in page
+
+
+def test_site_map_visits_labs_without_changing_anything(live_server):
+    rows, left = crawl(live_server)
+    paths = [path for path, _status, _page in rows]
+    assert "/vulnerable/price" in paths and "/deep/xss" in paths and left == 0
+    assert len(paths) == len(set(paths)) and not any("captures" in p or "reset" in p for p in paths)
+    assert all(status == 200 for _path, status, _page in rows)
+    assert ">0개 해결<" in client_get(live_server + "/", {})
+
+
+def test_diff_ignores_tokens():
+    left = '<input name="csrf_token" value="aaa">\n<p>취약</p>'
+    right = '<input name="csrf_token" value="bbb">\n<p>안전</p>'
+    assert html_diff(left, right) == [("bad", "<p>취약</p>"), ("good", "<p>안전</p>")]
+
+
+def test_site_and_compare_pages(live_server):
+    page = client_get(live_server + "/page/compare", {"key": "email"})
+    assert "CSRF 토큰이 없는 폼" in page and "Content-Security-Policy" in page and 'class="diff"' in page
+    assert "비교하기" in client_get(live_server + "/page/compare", {"key": "none"})
+    assert "페이지별 결과" in client_get(live_server + "/page/site", {"run": "1"})

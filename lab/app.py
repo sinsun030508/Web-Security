@@ -24,6 +24,8 @@ from lab.auto_page import register as register_auto_page
 from lab.db import create_db
 from lab.missions import Missions
 from lab.page_analyze import register as register_page_analyzer
+from lab.page_site import register as register_page_site
+from lab.pcap_challenge import register as register_packet_challenge
 
 # 없는 아이디도 해시를 비교하게 해서, 응답 시간으로 아이디 존재 여부를 알 수 없게 한다.
 DUMMY_HASH = generate_password_hash("dummy")
@@ -311,6 +313,8 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
     capture.register(app)
     register_auto_page(app)
     register_page_analyzer(app)
+    register_page_site(app)
+    register_packet_challenge(app)
 
     @app.after_request
     def security_headers(response):
