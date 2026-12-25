@@ -4,6 +4,7 @@
 돌아온 화면으로 간단히 판단한다. 권한 없는 외부 사이트는 점검하지 않는다.
 """
 
+import http.client
 import json
 import re
 import urllib.error
@@ -22,6 +23,7 @@ ALLOWED_HOSTS = {"127.0.0.1", "localhost"}
 TIMEOUT = 4
 SEVERITY_ORDER = {"높음": 0, "중간": 1, "낮음": 2}
 PENALTY = {"높음": 25, "중간": 10, "낮음": 3}  # 점수에서 깎는 값
+TOKEN_FIELD = re.compile(r"csrf|xsrf|authenticity_token|^_token$", re.I)
 MAX_PARAMS = 8  # 한 페이지에서 따로 넣어 보는 입력 칸 수의 상한
 DEFAULT_PARAMS = ("q", "text", "name", "id", "file", "host", "greeting", "next")
 REDIRECT_NAMES = ("next", "url", "redirect", "return", "return_url", "goto", "continue")
@@ -41,15 +43,15 @@ CHECKS = {
     "sqli": ("SQL 인젝션", "A03 인젝션", "login"),
     "ssti": ("서버 템플릿 인젝션", "A03 인젝션", "ssti"),
     "cmdi": ("명령어 주입", "A03 인젝션", "cmdinj"),
-    "traversal": ("경로 조작", "A01 접근 통제 실패", "files"),
-    "redirect": ("오픈 리다이렉트", "A01 접근 통제 실패", "redirect"),
-    "csrf": ("CSRF 토큰", "A01 접근 통제 실패", "email"),
+    "traversal": ("경로 조작", "A01 접근 제어 실패", "files"),
+    "redirect": ("오픈 리다이렉트", "A01 접근 제어 실패", "redirect"),
+    "csrf": ("CSRF 토큰", "A01 접근 제어 실패", "email"),
     "cors": ("CORS 설정", "A05 보안 설정 오류", "cors"),
     "trace": ("오류 정보 노출", "A05 보안 설정 오류", "errors"),
     "comment": ("주석 속 비밀 정보", "A05 보안 설정 오류", None),
     "getpass": ("비밀번호를 주소로 전송", "A02 암호화 실패", None),
     "headers": ("보안 응답 헤더", "A05 보안 설정 오류", "clickjack"),
-    "cookie": ("쿠키 속성", "A07 인증 실패", None),
+    "cookie": ("쿠키 속성", "A05 보안 설정 오류", None),
 }
 
 
@@ -71,9 +73,9 @@ def fetch(url, params, follow=False, extra_headers=None):
     do_open = urllib.request.urlopen if follow else _opener.open
     try:
         with do_open(req, timeout=TIMEOUT) as resp:
-            return resp.status, dict(resp.headers), resp.read().decode("utf-8", "replace")
+            return resp.status, resp.headers, resp.read().decode("utf-8", "replace")
     except urllib.error.HTTPError as exc:  # 4xx/5xx도 결과로 다룬다
-        return exc.code, dict(exc.headers), exc.read().decode("utf-8", "replace")
+        return exc.code, exc.headers, exc.read().decode("utf-8", "replace")
 
 
 class FormReader(HTMLParser):
@@ -99,12 +101,24 @@ def read_forms(body):
 
 
 def check_allowed(url):
-    parsed = urllib.parse.urlparse(url)
+    try:
+        parsed = urllib.parse.urlparse(url)
+        parsed.port  # 숫자가 아닌 포트는 여기서 ValueError
+    except ValueError:
+        return "주소 모양이 올바르지 않습니다."
+    if any(ch <= " " for ch in url):
+        return "주소에 빈칸이나 줄바꿈을 넣을 수 없습니다."
     if parsed.scheme not in ("http", "https"):
         return "http 또는 https 주소만 넣을 수 있습니다."
     if parsed.hostname not in ALLOWED_HOSTS:
         return "이 점검 기능은 내 컴퓨터(127.0.0.1)의 실습 사이트만 검사합니다."
     return None
+
+
+def _is_html(headers):
+    """브라우저가 HTML로 그리는 응답인지. 종류를 안 알려 주면 HTML로 볼 수 있다."""
+    kind = headers.get("Content-Type", "").split(";")[0].strip().lower()
+    return kind in ("", "text/html", "application/xhtml+xml")
 
 
 def _finding(check, sev, title, problem, fix, evidence="", param=None):
@@ -143,8 +157,8 @@ def _probe_inputs(url, path, base, targets, baseline):
                                 f"요청: {_request_line(path, params)}\n응답: {excerpt}", label)
 
     for names in targets:
-        params, _, _, body, label = attempt(names, XSS_MARK)
-        if "xss" not in found and XSS_MARK in body:
+        params, _, headers, body, label = attempt(names, XSS_MARK)
+        if "xss" not in found and XSS_MARK in body and _is_html(headers):
             at = body.index(XSS_MARK)
             add("xss", params, _excerpt(body, at, at + len(XSS_MARK)), "높음", "반사형 XSS 가능",
                 "입력한 HTML 태그가 이스케이프되지 않고 화면에 그대로 나옵니다.",
@@ -203,9 +217,11 @@ def scan_detail(url):
     for form in forms:
         if form["method"] == "get":
             for name, kind, value in form["inputs"]:
-                if kind not in ("submit", "button", "file") and name != "csrf_token":
+                if kind not in ("submit", "button", "file") and not TOKEN_FIELD.search(name):
                     names.append(name)
-    names = list(dict.fromkeys(names))[:MAX_PARAMS]
+    names = list(dict.fromkeys(names))
+    skipped = names[MAX_PARAMS:]
+    names = names[:MAX_PARAMS]
     others = [n for n in DEFAULT_PARAMS if n not in names]
     targets = [[n] for n in names] + ([others] if others else [])
 
@@ -244,26 +260,31 @@ def scan_detail(url):
         ("Permissions-Policy", "낮음", "카메라·위치 등 브라우저 기능을 페이지가 함부로 쓰지 못하게 제한합니다."),
     ]
     for name, sev, why in missing_checks:
-        if name not in headers:
+        framed = "frame-ancestors" in headers.get("Content-Security-Policy", "").lower()
+        if name not in headers and not (name == "X-Frame-Options" and framed):
             findings.append(_finding("headers", sev, f"{name} 헤더 없음", f"{name} 응답 헤더가 없습니다.",
                                      f"{why} 이 헤더를 추가하세요.", f"응답 {status} 헤더에 {name} 없음"))
 
-    set_cookie = headers.get("Set-Cookie", "")
-    cookie_evidence = "응답: Set-Cookie: " + re.sub(r"=[^;]*", "=(가림)", set_cookie, count=1)
-    if set_cookie and "httponly" not in set_cookie.lower():
-        findings.append(_finding(
-            "cookie", "중간", "쿠키에 HttpOnly 없음",
-            "서버가 준 쿠키에 HttpOnly 속성이 없어, XSS로 자바스크립트가 쿠키를 읽을 수 있습니다.",
-            "세션 쿠키에 HttpOnly와 (HTTPS라면) Secure 속성을 설정하세요.", cookie_evidence))
-    if set_cookie and "samesite" not in set_cookie.lower():
-        findings.append(_finding(
-            "cookie", "낮음", "쿠키에 SameSite 없음",
-            "서버가 준 쿠키에 SameSite 속성이 없어, 다른 사이트에서 온 요청에도 쿠키가 함께 보내집니다.",
-            "세션 쿠키에 `SameSite=Lax`(또는 Strict)를 설정해 CSRF 위험을 줄이세요.", cookie_evidence))
+    # 쿠키는 여러 줄로 올 수 있어 하나씩 본다. 같은 문제는 한 번만 적는다.
+    cookies = headers.get_all("Set-Cookie") or []
+    for attribute, sev, title, problem, fix in (
+        ("httponly", "중간", "쿠키에 HttpOnly 없음",
+         "서버가 준 쿠키에 HttpOnly 속성이 없어, XSS로 자바스크립트가 쿠키를 읽을 수 있습니다.",
+         "세션 쿠키에 HttpOnly와 (HTTPS라면) Secure 속성을 설정하세요."),
+        ("samesite", "낮음", "쿠키에 SameSite 없음",
+         "서버가 준 쿠키에 SameSite 속성이 없어, 다른 사이트에서 온 요청에도 쿠키가 함께 보내집니다.",
+         "세션 쿠키에 `SameSite=Lax`(또는 Strict)를 설정해 CSRF 위험을 줄이세요."),
+    ):
+        for cookie in cookies:
+            flags = [part.split("=")[0].strip().lower() for part in cookie.split(";")[1:]]
+            if attribute not in flags:
+                shown = re.sub(r"=[^;]*", "=(가림)", cookie, count=1)
+                findings.append(_finding("cookie", sev, title, problem, fix, f"응답: Set-Cookie: {shown}"))
+                break
 
     # CSRF: POST 폼에 csrf_token 입력이 없으면 경고.
     for form in forms:
-        if form["method"] == "post" and not any(n == "csrf_token" for n, _, _ in form["inputs"]):
+        if form["method"] == "post" and not any(TOKEN_FIELD.search(n) for n, _, _ in form["inputs"]):
             fields = ", ".join(n for n, _, _ in form["inputs"]) or "(없음)"
             findings.append(_finding(
                 "csrf", "중간", "CSRF 토큰 없음",
@@ -273,7 +294,7 @@ def scan_detail(url):
             break
 
     findings.sort(key=lambda f: SEVERITY_ORDER[f["severity"]])
-    scope = {"params": names, "post_forms": sum(f["method"] == "post" for f in forms)}
+    scope = {"params": names, "skipped": skipped, "post_forms": sum(f["method"] == "post" for f in forms)}
     return status, findings, scope
 
 
@@ -283,9 +304,11 @@ def scan(url):
     return status, findings
 
 
-def summarize(findings):
-    """위험도별 개수, 점수(100점 만점), 등급."""
+def summarize(findings, status=200):
+    """위험도별 개수, 점수(100점 만점), 등급. 열지 못한 페이지는 점수를 매기지 않는다."""
     counts = {level: sum(f["severity"] == level for f in findings) for level in SEVERITY_ORDER}
+    if status and status >= 400:
+        return {"counts": counts, "score": None, "grade": None}
     score = max(0, 100 - sum(PENALTY[f["severity"]] for f in findings))
     grade = "A" if score >= 90 else "B" if score >= 75 else "C" if score >= 60 else "D" if score >= 40 else "F"
     if counts["높음"]:
@@ -295,7 +318,7 @@ def summarize(findings):
 
 def check_table(findings):
     """점검한 항목마다 발견 건수를 정리한다."""
-    return [{"name": name, "owasp": owasp, "count": sum(f["check"] == key for f in findings)}
+    return [{"check": key, "name": name, "owasp": owasp, "count": sum(f["check"] == key for f in findings)}
             for key, (name, owasp, _) in CHECKS.items()]
 
 
@@ -308,14 +331,19 @@ LIMITS = [
 
 
 def report_text(url, status, findings, scope=None):
-    summary = summarize(findings)
+    summary = summarize(findings, status)
     counts = " · ".join(f"{level} {n}" for level, n in summary["counts"].items())
     lines = ["취약점 점검 보고서", f"대상: {url}", f"응답 코드: {status}",
              f"점검 시각: {datetime.now():%Y-%m-%d %H:%M}",
-             f"점수: {summary['score']}점 (등급 {summary['grade']})",
+             f"점수: {summary['score']}점 (등급 {summary['grade']})" if summary["grade"]
+             else "점수: 매기지 않음 (페이지를 열지 못함)",
              f"발견한 문제: {len(findings)}개 ({counts})"]
     if scope:
         lines.append(f"넣어 본 입력 칸: {', '.join(scope['params']) or '(페이지에서 찾은 칸 없음)'}")
+    if scope and scope["skipped"]:
+        lines.append(f"시험하지 않은 입력 칸(한 번에 {MAX_PARAMS}개까지): {', '.join(scope['skipped'])}")
+    if scope and scope["post_forms"]:
+        lines.append(f"POST 폼 {scope['post_forms']}개의 값은 시험하지 않았습니다.")
     lines.append("")
     for i, f in enumerate(findings, 1):
         lines += [f"[{i}] ({f['severity']}) {f['title']}", f"    분류: OWASP {f['owasp']}"]
@@ -327,7 +355,7 @@ def report_text(url, status, findings, scope=None):
     if not findings:
         lines.append("검사한 항목에서는 문제를 찾지 못했습니다.")
     lines += ["", "점검 항목"]
-    lines += [f"  {'발견 ' + str(row['count']) if row['count'] else '통과'}: {row['name']} (OWASP {row['owasp']})"
+    lines += [f"  {'발견 ' + str(row['count']) if row['count'] else '발견 없음'}: {row['name']} (OWASP {row['owasp']})"
               for row in check_table(findings)]
     lines += [""] + ["참고: " + LIMITS[0]] + LIMITS[1:]
     return "\n".join(lines)
@@ -349,19 +377,19 @@ def register(app):
             if not error:
                 try:
                     status, findings, scope = scan_detail(url)
-                except (urllib.error.URLError, ValueError, OSError) as exc:
+                except (urllib.error.URLError, http.client.HTTPException, ValueError, OSError) as exc:
                     error = f"그 주소에 접속할 수 없습니다: {exc}"
         wanted = request.args.get("format")
         if url and not error and wanted == "txt":
             return _download(report_text(url, status, findings, scope),
                              "text/plain; charset=utf-8", "scan-report.txt")
         if url and not error and wanted == "json":
-            data = {"target": url, "status": status, "scope": scope, **summarize(findings),
+            data = {"target": url, "status": status, "scope": scope, **summarize(findings, status),
                     "findings": findings, "limits": " ".join(LIMITS)}
             return _download(json.dumps(data, ensure_ascii=False, indent=2),
                              "application/json", "scan-report.json")
         return render_template("scan.html", url=url, error=error, status=status, findings=findings,
-                               scope=scope, summary=summarize(findings), checks=check_table(findings))
+                               scope=scope, summary=summarize(findings, status), checks=check_table(findings))
 
     @app.get("/scan/all")
     def scan_all():
@@ -372,9 +400,9 @@ def register(app):
             for lab in lessons.LABS:
                 path = f"/vulnerable/{lab.key}"
                 try:
-                    _, findings = scan(base + path)
-                    summary = summarize(findings)
-                except (urllib.error.URLError, OSError):
+                    status, findings = scan(base + path)
+                    summary = summarize(findings, status)
+                except (urllib.error.URLError, http.client.HTTPException, OSError):
                     findings, summary = [], None
                 counts = summary["counts"] if summary else dict.fromkeys(SEVERITY_ORDER, 0)
                 for level, n in counts.items():

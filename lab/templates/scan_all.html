@@ -14,7 +14,7 @@
   {% for r in rows %}
   <tr>
     <td>{{ r.lab.title }}</td>
-    <td>{{ r.summary.grade if r.summary else "접속 실패" }}</td>
+    <td>{{ (r.summary.grade or "–") if r.summary else "접속 실패" }}</td>
     <td>{{ r.total }}</td>
     <td>{% if r.counts['높음'] %}<span class="sev sev-높음">{{ r.counts['높음'] }}</span>{% endif %}</td>
     <td>{% if r.counts['중간'] %}<span class="sev sev-중간">{{ r.counts['중간'] }}</span>{% endif %}</td>

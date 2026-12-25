@@ -2187,30 +2187,30 @@ LABS += [NEGATIVE, ROBOTS_LAB]
 
 MORE22 = "lab/more_labs22.py"
 
-LOGOUT = Lesson(
-    key="logout",
-    title="로그아웃: 나갔는데 열리는 계정",
+PWCHANGE = Lesson(
+    key="pwchange",
+    title="비밀번호 변경: 안 쫓겨나는 다른 기기",
     level="중급",
-    mission="alice가 로그아웃한 뒤에 alice의 계정 화면을 여세요.",
-    hint="로그아웃 전에 적어 둔 값을 서버가 아직 기억할까요?",
-    answer="`sess-7Qm2-demo`",
-    summary="로그아웃이 브라우저에서만 일어나고 서버는 잊지 않는 것이 문제입니다.",
+    mission="alice가 비밀번호를 바꾼 뒤에도 alice의 계정 화면을 여세요.",
+    hint="비밀번호를 바꾸면 이미 로그인한 기기는 어떻게 될까요?",
+    answer="`sess-9Kd4-phone`",
+    summary="비밀번호를 바꿔도 이미 로그인한 다른 기기를 내보내지 않는 것이 문제입니다.",
     vulnerable=Snippet(
         file=MORE22,
-        code='''sessions = {COPIED_SID: "alice"}  # 로그아웃: 브라우저 쿠키만 지웠다
+        code='''sessions = {OTHER_SID: "alice", MY_SID: "alice"}  # 비밀번호 변경: 세션은 그대로
 return WELCOME if sid in sessions else UNKNOWN''',
-        marks={1: "**문제가 있는 곳입니다.** 서버의 세션이 그대로 남아 있습니다."},
+        marks={1: "**문제가 있는 곳입니다.** 비밀번호만 바뀌고 세션은 모두 살아 있습니다."},
     ),
     flow=[
-        "공격자가 세션 ID를 미리 훔치거나 적어 둡니다.",
-        "사용자가 로그아웃합니다. 브라우저의 쿠키만 지워집니다.",
-        "공격자가 적어 둔 ID를 다시 보냅니다.",
-        "서버가 여전히 로그인한 것으로 받아들입니다.",
+        "공격자가 훔친 비밀번호로 자기 기기에서 로그인합니다.",
+        "사용자가 이상함을 느끼고 비밀번호를 바꿉니다.",
+        "서버는 기존 세션을 그대로 둡니다.",
+        "공격자는 계속 로그인한 상태입니다.",
     ],
     fixed=Snippet(
         file=MORE22,
-        code='''sessions.pop(COPIED_SID, None)  # 로그아웃''',
-        marks={1: "서버에서 세션을 지워야 훔친 ID도 함께 죽습니다."},
+        code='''sessions = {key: user for key, user in sessions.items() if key == MY_SID}  # 비밀번호 변경''',
+        marks={1: "지금 쓰는 기기만 남기고 나머지 세션을 모두 지웁니다."},
     ),
 )
 
@@ -2225,12 +2225,12 @@ COUPON = Lesson(
     vulnerable=Snippet(
         file=MORE22,
         code='''used = set(codes)
-valid = [c for c in used if c.strip().upper() == CODE]''',
+valid = [c for c in used if c.upper() == CODE]''',
         marks={1: "**문제가 있는 곳입니다.** 글자가 똑같아야만 중복으로 봅니다.",
-               2: "그런데 쿠폰인지 볼 때는 대소문자와 공백을 무시합니다."},
+               2: "그런데 쿠폰인지 볼 때는 대소문자를 무시합니다."},
     ),
     flow=[
-        "공격자가 같은 쿠폰을 대소문자만 바꿔 여러 개 적습니다.",
+        "공격자가 같은 쿠폰을 대소문자만 바꿔 여러 개 적습니다. 앞뒤 공백은 나눌 때 지워집니다.",
         "중복 제거는 서로 다른 글자로 봅니다.",
         "쿠폰 확인은 모두 같은 쿠폰으로 인정합니다.",
         "할인이 여러 번 쌓입니다.",
@@ -2242,4 +2242,4 @@ valid = [c for c in used if c.strip().upper() == CODE]''',
     ),
 )
 
-LABS += [LOGOUT, COUPON]
+LABS += [PWCHANGE, COUPON]

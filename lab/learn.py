@@ -46,7 +46,7 @@ OWASP = [
     ("A05 보안 설정 오류", "보안 헤더 누락, XML 외부 개체 허용 등.",
      ["clickjack", "xxe", "cors", "hostreset", "errors", "cachetrick", "takeover", "cachepoison", "tabnab", "refleak", "robots"], None),
     ("A07 인증 실패", "약한 비밀번호, 추측 가능한 세션 등.",
-     ["brute", "token", "fixation", "twofa", "oauth", "xff", "enum", "predictid", "oldcookie", "logout"], None),
+     ["brute", "token", "fixation", "twofa", "oauth", "xff", "enum", "predictid", "oldcookie", "pwchange"], None),
     ("A08 무결성 실패", "믿을 수 없는 데이터를 검증 없이 객체로 되살리는 문제 등.",
      ["deserialize", "proto", "postmessage"], None),
     ("A09 로깅·모니터링 실패", "공격을 기록하거나 알아채지 못하는 문제.",
@@ -59,7 +59,7 @@ OWASP = [
 PRIMARY = {
     "login": "A03", "search": "A03", "board": "A03", "filter": "A03", "blacklist": "A03",
     "union": "A03", "cmdinj": "A03", "upload": "A03", "blind": "A03", "ssti": "A03",
-    "secondsql": "A03", "ldap": "A03", "prompt": "A03", "predictid": "A07", "pathbypass": "A01", "weakjwt": "A02", "unicodename": "A01", "mailheader": "A03", "cswsh": "A01", "xpath": "A03", "oldcookie": "A07", "negative": "A04", "logout": "A07", "coupon": "A04", "robots": "A05", "refleak": "A05", "postmessage": "A08", "smuggle": "A04", "tabnab": "A05",
+    "secondsql": "A03", "ldap": "A03", "prompt": "A03", "predictid": "A07", "pathbypass": "A01", "weakjwt": "A02", "unicodename": "A01", "mailheader": "A03", "cswsh": "A01", "xpath": "A03", "oldcookie": "A07", "negative": "A04", "pwchange": "A07", "coupon": "A04", "robots": "A05", "refleak": "A05", "postmessage": "A08", "smuggle": "A04", "tabnab": "A05",
     "cachepoison": "A05", "enum": "A07", "proto": "A08",
     "order": "A01", "role": "A01", "files": "A01", "mass": "A01", "redirect": "A01", "email": "A01",
     "brute": "A07", "token": "A07",

@@ -80,7 +80,7 @@ macOS와 Linux에서는 `py` 대신 `python3`, `.venv\Scripts\python` 대신 `.v
 | Referer 유출 | 중급 | 이미지 `https://evil.example/pixel.png` |
 | 음수 송금 | 초급 | 금액 `-30000` |
 | robots.txt 정보 노출 | 초급 | `/robots.txt`를 연 뒤 `/backup-7d1f` |
-| 로그아웃 뒤 세션 | 중급 | 적어 둔 `sess-7Qm2-demo` 다시 보내기 |
+| 비밀번호 변경 뒤 세션 | 중급 | 남아 있는 `sess-9Kd4-phone` 보내기 |
 | 쿠폰 중복 | 중급 | `WELCOME1000,welcome1000` |
 | 2차 SQL 인젝션 | 고급 | `admin' --`로 가입 |
 | 웹 캐시 오염 | 고급 | `X-Forwarded-Host: evil.example` |
