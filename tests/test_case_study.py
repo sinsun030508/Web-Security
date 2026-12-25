@@ -9,6 +9,8 @@ from lab import case_study2 as second
 from lab import case_study3 as third
 from lab import case_study4 as fourth
 from lab import case_study5 as fifth
+from lab import case_study6 as sixth
+from lab.changes_tool import look_changes
 from lab.case_study import CASES, CLUES, CODE, HEADERS, MAIL, QUESTIONS
 from lab.code_check import check_code
 from lab.command_tool import look_command
@@ -19,6 +21,9 @@ from lab.mail_check import read_mail
 from lab.page_analyze import analyze_page
 from lab.pcap_auto import analyze, as_text, place
 from lab.pcap_leak import site
+from lab.perm_tool import look_perm
+from lab.port_tool import look_ports
+from lab.startup_tool import look_startup
 from lab.token_tool import read_tokens
 
 ANSWER = [answers[0] for _q, answers, _h, _e in QUESTIONS]
@@ -92,16 +97,29 @@ def test_fifth_case_agrees_with_the_tools():
     assert f'"{wiped}"' in fifth.CLUES[2][2].split("\n")[1]
 
 
+def test_sixth_case_agrees_with_the_tools(client):  # noqa: F811
+    changed, added, nest, service, account, setuid, port = [answers[0] for _q, answers, _h, _e in sixth.QUESTIONS]
+    files = look_changes(*sixth.CLUES[0][2])
+    assert [c.title for c in files.changed] == [f"./{changed}"] and [c.title for c in files.new] == [f"./{added}"]
+    startup = look_startup(sixth.STARTUP)
+    assert [(i.kind, i.command if i.kind == "cron" else i.name) for i in startup.odd] == [("cron", nest), ("systemd", service)]
+    perm = look_perm(sixth.PERM)
+    assert len(perm.issues) == 2 and any(i.source.startswith(f"{account}:x:0") for i in perm.issues) and any(setuid in i.source for i in perm.issues)
+    assert any(i.source.startswith(f"{port}/tcp netd") for i in look_ports(sixth.OPEN).issues)
+    before, now = re.findall(r'name="(?:before|now)" value="([^"]*)"', client.get("/tools/case/6").text)
+    assert "내용이 바뀜" in send(client, "/tools/changes", before=html.unescape(before), now=html.unescape(now)).text
+
+
 @pytest.mark.parametrize("number", range(1, len(CASES) + 1))
 def test_each_clue_opens_in_its_tool(client, number):  # noqa: F811
     page = client.get(f"/tools/case/{number}").text
     clues = CASES[number - 1].clues
     for _title, _about, text, tool in clues:
-        if not text:
+        if not text or not isinstance(text, str):
             continue
         assert tool_for_text(text) == tool
     forms = re.findall(r'<form method="post" action="([^"]+)">(?:(?!</form>).)*?name="text" value="([^"]*)"', page, re.S)
-    assert len(forms) == len([c for c in clues if c[2]])
+    assert len(forms) == len([c for c in clues if c[2] and isinstance(c[2], str)])
     for path, text in forms:
         shown = send(client, path, text=html.unescape(text))
         assert shown.status_code == 200 and "sev-" in shown.text
@@ -116,7 +134,7 @@ def test_marking(client):  # noqa: F811
     assert "/tools/case" in client.get("/").text and "/tools/case" in client.get("/tools").text
     page = client.get("/tools/case/2", query_string={f"a{i}": q[1][-1] for i, q in enumerate(second.QUESTIONS)}).text
     assert "7개</strong> 맞혔습니다" in page and "사건의 흐름" in page and "정답:" not in page
-    assert client.get("/tools/case/6").status_code == client.get("/tools/case/0").status_code == 404
+    assert client.get("/tools/case/7").status_code == client.get("/tools/case/0").status_code == 404
 
 
 def test_example_addresses_are_not_called_internal():

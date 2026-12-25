@@ -24,7 +24,7 @@ FETCH = re.compile(
     r"|\bbitsadmin\b.{0,80}/transfer|\bcertutil\b.{0,80}-(?:urlcache|verifyctl)", re.I)
 # 받은 글을 파일로 남기지 않고 바로 실행하는 모양
 RUN = re.compile(
-    r"\b(?:iex|invoke-expression)\b|\|\s{0,5}(?:sudo\s{1,5}(?:-\S{1,20}\s{1,5}){0,4})?(?:/\S{0,40}/)?(?:ba|z|da|k|a)?sh\b(?!\S)|\|\s{0,5}(?:sudo\s{1,5})?(?:python3?|perl|ruby|node|php|pwsh|powershell)\b"
+    r"\b(?:iex|invoke-expression)\b|\|\s{0,5}(?:sudo\s{1,5}(?:-\S{1,20}\s{1,5}){0,4})?(?:/\S{0,40}/)?(?:ba|z|da|k|a)?sh(?=$|[\s\"';)&|`])|\|\s{0,5}(?:sudo\s{1,5})?(?:python3?|perl|ruby|node|php|pwsh|powershell)\b"
     r"|\b(?:ba|z|da)?sh\s{1,5}-\w{0,5}c\s{1,5}[\"']?(?:\$\(|`)|\b(?:ba|z|da)?sh\s{1,5}<\(|\b(?:source|eval)\s{1,5}[\"']?(?:<\(|\$\(|`)|\[scriptblock\]::create", re.I)
 # 받은 파일을 실행하는 모양
 OPEN_FILE = re.compile(r"\bstart-process\b|\b(?:saps|invoke-item)\b|\bchmod\s{1,5}(?:[ugoa]{0,4}\+\w{0,3}x|[0-7]?7[0-7]{2})|(?:^|[;&|])\s{0,5}(?:start\s|&\s{0,3}[\"'$(]|\.{0,2}[\\/][\w./\\-]{1,200}(?:\.exe|\.sh|\.bat|\.cmd)?\s{0,5}(?:$|[;&|]))", re.I)

