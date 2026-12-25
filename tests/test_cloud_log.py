@@ -133,3 +133,14 @@ def test_any_tool_knows_it():
     text = sample_cloud_log()
     assert tool_for_text(text) == tool_for_file("a.json", text.encode()) == tool_for_file("1_CloudTrail_x.json.gz", gzip.compress(text.encode())) == "cloud_log"
     assert tool_for_text(json.dumps({"Events": [{"CloudTrailEvent": json.dumps({"eventSource": "iam.amazonaws.com"})}]})) == "cloud_log"
+
+
+def test_visitors_from_other_repositories():
+    def enter(second, repo, **more):
+        return event("AssumeRoleWithWebIdentity", {"roleArn": "arn:aws:iam::111122223333:role/ci"}, f"10:00:{second:02}", who=f"repo:{repo}:ref:refs/heads/main", kind="WebIdentityUser", key="",
+                     answer={"subjectFromWebIdentityToken": f"repo:{repo}:ref:refs/heads/main", "credentials": {"accessKeyId": f"ASIA{second}"}}, **more)
+    ours = [enter(n, "shop/web") for n in range(3)]
+    assert titles(*ours, enter(5, "shop/other")) == titles(*ours, enter(5, "shop@12/web@34")) == titles(*ours[:2], enter(5, "else/web")) == []
+    assert titles(*ours, enter(5, "else/web", errorCode="AccessDenied")) == []
+    found, = look(*ours, enter(5, "else/web"), event("PutObject", at="10:01:00", key="ASIA5", kind="AssumedRole"), event("PutObject", at="10:01:00", key="ASIA1", kind="AssumedRole")).findings
+    assert found.severity == "높음" and found.frames == [4, 5] and "shop의 저장소" in found.why

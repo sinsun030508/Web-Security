@@ -37,7 +37,7 @@
   <p class="card-note">위에서 찾은 활동만 모았습니다. 시각은 UTC라서 한국 시간은 아홉 시간 뒤입니다.</p>
   <div class="pkt-table" tabindex="0" role="region" aria-label="시간순으로 본 일"><table>
     <tr><th>시각</th><th>계정</th><th>주소</th><th>한 일</th></tr>
-    {% for at, who, ip, did in looked.story %}<tr><td>{{ at }}</td><td>{{ who }}</td><td><code>{{ ip or '없음' }}</code></td><td class="page-why">{{ did }}</td></tr>{% endfor %}
+    {% for at, who, ip, did in looked.story %}<tr><td>{{ at }}</td><td class="page-why">{{ who }}</td><td><code>{{ ip or '없음' }}</code></td><td class="page-why">{{ did }}</td></tr>{% endfor %}
   </table></div>
 </section>
 {% endif %}

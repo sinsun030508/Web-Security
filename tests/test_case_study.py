@@ -13,8 +13,10 @@ from lab import case_study5 as fifth
 from lab import case_study6 as sixth
 from lab import case_study7 as seventh
 from lab import case_study8 as eighth
+from lab import case_study9 as ninth
 from lab.changes_tool import look_changes
 from lab.case_study import CASES, CLUES, CODE, HEADERS, MAIL, QUESTIONS
+from lab.cloud_log import look_cloud
 from lab.code_check import check_code
 from lab.command_tool import look_command
 from lab.header_tool import look_headers
@@ -142,6 +144,23 @@ def test_eighth_case_agrees_with_the_tools():
     assert {str(i.line) for i in check_code(eighth.CODE).issues} == {line}
 
 
+def test_ninth_case_agrees_with_the_tools():
+    missing, repo, at, region, count, error, climb = [answers[0] for _q, answers, _h, _e in ninth.QUESTIONS]
+    issue, = check_code(ninth.TRUST).issues
+    assert "아무 GitHub Actions" in issue.title and f":{missing}`" in issue.fix
+    issue, = check_code(ninth.RIGHTS).issues
+    assert climb in issue.source and issue.severity == "높음"
+    looked = look_cloud(ninth.ACTIVITY)
+    found = {f.title: f for f in looked.findings}
+    assert set(found) == {"처음 보는 주인의 GitHub 저장소가 역할을 맡음", "비싼 서버나 많은 서버를 켬", "기록이나 감시를 끔 (막힘)"} and len({f.actor for f in looked.findings}) == 1
+    visit, servers = found["처음 보는 주인의 GitHub 저장소가 역할을 맡음"], found["비싼 서버나 많은 서버를 켬"]
+    assert repo in visit.where and len(visit.frames) == 5 and all(region in row for row in servers.evidence) and error in found["기록이나 감시를 끔 (막힘)"].evidence[0]
+    assert sum(int(re.search(r"(\d+)대까지", row)[1]) for row in servers.evidence) == int(count)
+    entered = next(e for e in looked.events if e.no == visit.frames[0])
+    when = datetime.fromtimestamp(entered.ts, timezone(timedelta(hours=9)))
+    assert f"{when.month}/{when.day} {when:%H:%M}" == at
+
+
 @pytest.mark.parametrize("number", range(1, len(CASES) + 1))
 def test_each_clue_opens_in_its_tool(client, number):  # noqa: F811
     page = client.get(f"/tools/case/{number}").text
@@ -166,7 +185,7 @@ def test_marking(client):  # noqa: F811
     assert "/tools/case" in client.get("/").text and "/tools/case" in client.get("/tools").text
     page = client.get("/tools/case/2", query_string={f"a{i}": q[1][-1] for i, q in enumerate(second.QUESTIONS)}).text
     assert "7개</strong> 맞혔습니다" in page and "사건의 흐름" in page and "정답:" not in page
-    assert client.get("/tools/case/9").status_code == client.get("/tools/case/0").status_code == 404
+    assert client.get("/tools/case/10").status_code == client.get("/tools/case/0").status_code == 404
 
 
 def test_example_addresses_are_not_called_internal():

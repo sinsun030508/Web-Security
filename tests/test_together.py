@@ -4,6 +4,8 @@ from test_pcap_auto import client, send  # noqa: F401
 
 from lab.case_study3 import THIEF, capture
 from lab.case_study4 import CLUES
+from lab.case_study8 import PHOTO_LOG
+from lab.cloud_log import sample_cloud_log
 from lab.together import as_text, clock, look_together
 
 WEB, LOGIN = CLUES[0][2].encode(), CLUES[1][2].encode()
@@ -46,3 +48,13 @@ def test_page(client):  # noqa: F811
     assert "골라 주세요" in send(client, "/logs/together", zone="x").text and "/logs/together" in client.get("/tools").text
     big = send(client, "/logs/login", file=(io.BytesIO(LOGIN + b"\n" * 600_000), "auth.log"))
     assert big.status_code == 200 and "들어온 뒤에 한 일" in big.text
+
+
+def test_cloud_log_joins_the_storage_log():
+    storage = PHOTO_LOG.replace("10/Jan/2027:23", "12/Jan/2027:00").encode()
+    looked = look_together([("bucket.log", storage), ("trail.json", sample_cloud_log().encode())])
+    person = looked.people[0]
+    assert person.ip == "203.0.113.88" and person.kinds == ["웹", "AWS"] and len(looked.people) == 1
+    texts = [s.text for s in person.steps]
+    assert texts.index("로그인 없이 저장소의 파일 목록을 봄") < texts.index("처음 나타남, 모두 13번 활동") < texts.index("관리자 권한을 붙임")
+    assert clock(next(s.ts for s in person.steps if s.text == "기록이나 감시를 끔"), 9) == "2027-01-12 10:49:00" and not looked.notes

@@ -62,6 +62,7 @@ class Looked:
     skipped: int = 0
     truncated: bool = False
     counts: list = field(default_factory=list)
+    events: list = field(default_factory=list, repr=False)
 
 
 # ---- 읽기 ----
@@ -125,6 +126,8 @@ def person(identity) -> str:
     if kind == "Root":
         return "루트"
     name = word(identity, "userName")
+    if kind == "WebIdentityUser" and name:
+        return clean(name, 120)  # GitHub Actions라면 repo:주인/저장소:ref:refs/heads/브랜치
     if kind == "AssumedRole":
         name = word(identity, "sessionContext", "sessionIssuer", "userName") or arn.split("/")[1] if arn.count("/") else name
     if name.startswith("HIDDEN_DUE"):
@@ -159,8 +162,17 @@ def target(e) -> str:
     return ""
 
 
+def most(e) -> int:
+    """켜 달라고 한 서버의 수."""
+    return max([v for n, v in inside(e.asked) if n == "maxCount" and isinstance(v, int)] or [0])
+
+
 def what(e) -> str:
     about = target(e)
+    if e.name.startswith("AssumeRole") and (role := word(e.asked, "roleArn")):
+        about = clean(role.rpartition("/")[2], 80)
+    elif e.name == "RunInstances":
+        about = clean(" ".join(filter(None, (word(e.asked, "instanceType"), f"{most(e)}대까지" if most(e) else "", e.region))), 100)
     return e.name + (f" ({about})" if about else "") + (f" → 막힘: {e.error}" if e.error else "")
 
 
@@ -236,8 +248,7 @@ def judge(e):
     if name == "AuthorizeSecurityGroupIngress" and (opened := open_ports(e)):
         return ("높음", "방화벽을 모든 곳에 엶", f"인터넷의 누구나 {', '.join(dict.fromkeys(opened[:10]))}에 접속할 수 있습니다.", "규칙을 지우고, 내 주소나 앱 서버의 보안 그룹만 적습니다.", "access")
     if name == "RunInstances":
-        most = max([v for n, v in inside(e.asked) if n == "maxCount" and isinstance(v, int)] or [0])
-        if most >= 10 or COSTLY.match(word(e.asked, "instanceType")):
+        if most(e) >= 10 or COSTLY.match(word(e.asked, "instanceType")):
             return ("중간", "비싼 서버나 많은 서버를 켬", f"{e.region} 지역에 켰습니다. 훔친 열쇠로 암호화폐를 캐면 며칠 만에 큰 요금이 나옵니다.", WHO + "서버를 끄고, 쓰지 않는 지역을 막고, 요금 알림을 켭니다.", "")
     if name in ("ScheduleKeyDeletion", "DisableKey") or name in ("DeleteDBInstance", "DeleteDBCluster") and part(e.asked, "skipFinalSnapshot") is True:
         return ("중간", "되돌리기 어려운 지우기", "암호화 키나 마지막 사본 없는 데이터베이스는 지우고 나면 자료를 되살릴 수 없습니다.", WHO + "키 삭제는 기다리는 기간 안에 취소하고, 백업이 남았는지 확인합니다.", "")
@@ -311,6 +322,32 @@ def find_keys(events, out):
             seen[here] += 1
 
 
+def find_visitors(events, out):
+    """늘 한 주인의 저장소가 맡던 역할을 다른 주인의 저장소가 맡은 일. 받아 간 임시 열쇠로 한 일까지 묶는다."""
+    owners, taken = defaultdict(Counter), {}
+    for e in events:
+        if e.key in taken and e.key:
+            taken[e.key].append(e)
+        m = re.match(r"repo:([^/@:]{1,60})(?:@\d+)?/([^/@:]{1,120})", word(e.answer, "subjectFromWebIdentityToken") or e.who)
+        if e.name != "AssumeRoleWithWebIdentity" or e.error or not m:
+            continue
+        seen, owner = owners[word(e.asked, "roleArn")], m[1].lower()
+        if owner in seen or not seen or seen.most_common(1)[0][1] < 3:
+            seen[owner] += 1
+            continue
+        group = [e]
+        if key := word(e.answer, "credentials", "accessKeyId"):
+            taken[key] = group
+        out_key = ("visitor", word(e.asked, "roleArn"), owner)
+        add(out, out_key, e, "높음", "처음 보는 주인의 GitHub 저장소가 역할을 맡음", f"그때까지는 {clean(seen.most_common(1)[0][0], 60)}의 저장소만 맡던 역할입니다. 신뢰 정책이 저장소를 확인하지 않으면 누구의 작업이든 맡을 수 있습니다.",
+            "역할의 활성 세션을 취소하고, 신뢰 정책에 `token.actions.githubusercontent.com:sub`로 내 저장소와 브랜치를 적습니다.", "access")
+        taken.setdefault(out_key, group)
+    for out_key, group in taken.items():
+        if isinstance(out_key, tuple):
+            for e in group[1:]:
+                out.items[out_key].frames.append(e.no)
+
+
 def find_bursts(events, out):
     denied, opened = defaultdict(list), defaultdict(list)
     for e in events:
@@ -368,7 +405,7 @@ def look_cloud(text: str, name="붙여 넣은 기록") -> Looked:
         raise ValueError("CloudTrail 기록을 찾지 못했습니다. `eventTime`과 `eventName`이 들어 있는 JSON을 넣어 주세요.")
     events.sort(key=lambda e: e.ts)
     out = Findings()
-    for find in (find_logins, find_root, find_keys, find_single, find_bursts):
+    for find in (find_logins, find_root, find_keys, find_visitors, find_single, find_bursts):
         find(events, out)
     findings = out.sorted()[:200]
     marked = {no for f in findings for no in f.frames}
@@ -382,7 +419,7 @@ def look_cloud(text: str, name="붙여 넣은 기록") -> Looked:
     people = [(who, n, len(places[who] - {""}), stopped[who]) for who, n in count.most_common(20)]
     levels = Counter(f.severity for f in findings)
     return Looked(name, len(events), f"{events[0].at} ~ {events[-1].at} (UTC)", findings, story, people, commands(events, findings), skipped, truncated,
-                  [(level, levels[level]) for level in ("높음", "중간", "낮음")])
+                  [(level, levels[level]) for level in ("높음", "중간", "낮음")], events)
 
 
 def is_cloud_log(text: str) -> bool:

@@ -4,7 +4,7 @@
 <div class="deep">
 <p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
 <h1>여러 기록 함께 보기</h1>
-<p class="lead">웹 접속 기록, 서버 로그인 기록, 패킷 캡처를 함께 올리면 같은 주소가 한 일을 시간표 하나로 합쳐 줍니다.</p>
+<p class="lead">웹 접속 기록, 서버 로그인 기록, AWS 활동 기록, 패킷 캡처를 함께 올리면 같은 주소가 한 일을 시간표 하나로 합쳐 줍니다.</p>
 {% if error %}<div class="callout warn" role="alert"><p>{{ error }}</p></div>{% endif %}
 {% if looked %}
 <section>
@@ -32,12 +32,12 @@
   <h2>{{ '다른 기록 보기' if looked else '기록 넣기' }}</h2>
   <form method="post" enctype="multipart/form-data">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <p class="auto-form"><input type="file" name="files" multiple accept=".log,.txt,.gz,.1,.pcap,.pcapng,.har" aria-label="기록 파일(여러 개 가능)"></p>
+    <p class="auto-form"><input type="file" name="files" multiple accept=".log,.txt,.gz,.1,.pcap,.pcapng,.har,.json" aria-label="기록 파일(여러 개 가능)"></p>
     <label>서버의 시간대 <select name="zone">{% for key, label in zones.items() %}<option value="{{ key }}"{% if key == hours|string %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
     <p class="auto-form"><button>합쳐 보기</button> <button class="ghost" name="format" value="txt">결과를 텍스트로 받기</button> <button class="ghost" name="sample" value="1">예제로 보기</button></p>
   </form>
   <p class="card-note">모두 합쳐 20MB까지, 6개까지 됩니다. 저장하지 않습니다. 예제는 <a href="{{ url_for('case_study', number=4) }}">사고 조사 연습의 네 번째 사건</a>에 나오는 기록이니, 먼저 풀어 보고 확인해 보세요.</p>
-  <p class="card-note">시계가 틀린 서버의 기록은 순서가 어긋납니다. CDN이나 앞단 서버를 거친 웹 기록에는 사용자 대신 그 서버의 주소가 남아, 다른 기록과 이어지지 않을 수 있습니다. 문제마다 자세한 설명은 <a href="{{ url_for('log_checker') }}">접속 기록 분석</a>, <a href="{{ url_for('login_log') }}">서버 로그인 기록</a>, <a href="{{ url_for('packets_auto') }}">패킷 자동 분석</a>에서 하나씩 볼 수 있습니다.</p>
+  <p class="card-note">시계가 틀린 서버의 기록은 순서가 어긋납니다. CDN이나 앞단 서버를 거친 웹 기록에는 사용자 대신 그 서버의 주소가 남아, 다른 기록과 이어지지 않을 수 있습니다. 문제마다 자세한 설명은 <a href="{{ url_for('log_checker') }}">접속 기록 분석</a>, <a href="{{ url_for('login_log') }}">서버 로그인 기록</a>, <a href="{{ url_for('cloud_log') }}">클라우드 활동 기록</a>, <a href="{{ url_for('packets_auto') }}">패킷 자동 분석</a>에서 하나씩 볼 수 있습니다.</p>
 </section>
 </div>
 {% endblock %}
