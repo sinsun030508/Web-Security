@@ -24,6 +24,7 @@ TOOL_NAMES = {
     "header_tool": "응답 헤더 살펴보기", "cert_tool": "인증서 살펴보기", "page_analyzer": "페이지 분석", "code_checker": "서버 코드 검사",
     "log_checker": "접속 기록 살펴보기", "token_tool": "쿠키와 JWT 살펴보기", "password_tool": "비밀번호와 해시 살펴보기",
     "url_tool": "주소 살펴보기", "file_tool": "파일 살펴보기", "dns_tool": "메일 도메인 설정 살펴보기", "regex_tool": "정규식 살펴보기", "port_tool": "열린 포트 살펴보기",
+    "perm_tool": "서버 권한 살펴보기", "startup_tool": "저절로 실행되는 것 살펴보기",
 }
 # (키, 이름, 확인할 것들). 첫 줄은 어떤 사이트든 확인하는 것이라 고르지 않아도 나온다.
 FEATURES = [
@@ -34,6 +35,8 @@ FEATURES = [
         Check("update", True, "라이브러리에 알려진 취약점이 없나요?", "`pip-audit`이나 `npm audit`를 돌립니다. 버전을 적은 파일을 코드 검사에 넣어도 됩니다.", (), "code_checker"),
         Check("secret", True, "비밀번호와 키가 코드나 저장소 기록에 없나요?", "코드를 검사합니다. 한 번이라도 올린 값은 지우는 것으로 끝나지 않으니 새로 발급받습니다.", (), "code_checker"),
         Check("ports", True, "데이터베이스와 관리 화면이 바깥에 열려 있지 않나요?", "서버에서 `sudo ss -tulpn`과 `docker ps`를 실행해 결과를 붙여 넣습니다.", (), "port_tool"),
+        Check("perm", True, "서버의 다른 계정이 비밀 값을 읽거나 코드를 고칠 수 없나요?", "사이트 폴더에서 `ls -laR`을 실행해 결과를 붙여 넣습니다. 웹 서버가 쓰는 계정에 `sudo`가 없는지도 봅니다.", ("cmdi",), "perm_tool"),
+        Check("startup", False, "서버에서 저절로 실행되는 것을 모두 알고 있나요?", "cron과 systemd의 목록을 뽑아 붙여 넣습니다. 멀쩡할 때의 목록을 남겨 두면 사고가 났을 때 비교할 수 있습니다.", (), "startup_tool"),
         Check("error", False, "오류 화면에 코드나 파일 경로가 나오지 않나요?", "없는 주소를 열고, 숫자 자리에 글자를 넣어 봅니다. 디버그 모드도 끕니다.", ("errors",)),
         Check("hidden", True, "백업, `.git`, `.env`가 웹에서 열리지 않나요?", "`/.git/HEAD`, `/.env`, `/backup.zip`을 열어 404나 403이 나오는지 봅니다."),
         Check("log", False, "공격이 있었는지 나중에 알 수 있나요?", "접속 기록이 남는지, 며칠 동안 보관하는지 보고 살펴보기에 한 번 넣어 봅니다. 비밀번호와 토큰은 남기지 않아야 합니다.", ("logforge",), "log_checker"),

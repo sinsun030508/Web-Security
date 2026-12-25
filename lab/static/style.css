@@ -95,7 +95,8 @@ td a { white-space: nowrap; }
 .deep .lead { color: var(--muted); }
 .card-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 1rem; margin-top: 1rem; }
 .card { border: 1px solid var(--line); border-radius: 12px; padding: 1rem 1.1rem; background: #fff; }
-.card h3 { margin: 0 0 .3rem; font-size: 1.02rem; }
+.card h3, .card h4 { margin: 0 0 .3rem; font-size: 1.02rem; }
+.deep .tool-group { margin: 1.8rem 0 0; font-size: 1.1rem; }
 .card p { margin: 0; color: var(--muted); font-size: .92rem; }
 .card .tolab { display: inline-block; margin-top: .6rem; font-size: .85rem; color: var(--accent); text-decoration: none; }
 .card .tolab:hover { text-decoration: underline; }

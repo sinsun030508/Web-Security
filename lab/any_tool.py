@@ -45,6 +45,13 @@ TOOLS = [
     ("together", "여러 기록 함께", "접속 기록, 로그인 기록, 패킷을 합쳐 같은 주소가 한 일을 시간표로 봅니다."),
     ("packets_auto", "패킷 캡처", "Wireshark 캡처나 브라우저 기록(HAR)을 분석합니다."),
 ]
+# (주소에 쓰는 이름, 언제 쓰는지, 그때 쓰는 도구). 모든 도구가 꼭 한 묶음에 들어간다.
+GROUPS = [
+    ("received", "받은 것이 수상할 때", ["url_tool", "mail_check", "command_tool", "file_tool"]),
+    ("build", "내 사이트를 만들 때", ["code_checker", "page_analyzer", "header_tool", "token_tool", "request_tool", "password_tool", "regex_tool"]),
+    ("server", "내 서버와 도메인을 지킬 때", ["port_tool", "perm_tool", "startup_tool", "cert_tool", "dns_tool"]),
+    ("incident", "공격받았는지 조사할 때", ["log_checker", "login_log", "together", "packets_auto"]),
+]
 CAPTURE = (b"\xd4\xc3\xb2\xa1", b"\xa1\xb2\xc3\xd4", b"\x4d\x3c\xb2\xa1", b"\xa1\xb2\x3c\x4d", b"\x0a\x0d\x0d\x0a")
 MAIL_HEAD = re.compile(r"^(?:from|to|subject|date|received|return-path|message-id|mime-version|dkim-signature|authentication-results|delivered-to|reply-to)[ \t]*:", re.I | re.M)
 REQUEST = re.compile(r"curl(?:\.exe)?\s|[A-Z]{3,10} \S{1,4000} HTTP/\d", re.I)
@@ -137,7 +144,8 @@ def tool_for_file(name: str, data: bytes) -> str:
 
 
 def register(app):
-    app.add_template_global(TOOLS, "all_tools")
+    known = {tool[0]: tool for tool in TOOLS}
+    app.add_template_global([(key, title, [known[name] for name in names]) for key, title, names in GROUPS], "tool_groups")
 
     @app.route("/tools/any", methods=["GET", "POST"])
     def any_tool():

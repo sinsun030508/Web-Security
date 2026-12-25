@@ -7,7 +7,7 @@ import pytest
 from test_pcap_auto import client, send  # noqa: F401
 
 from lab import cert_tool, code_check, mail_check, regex_check, request_tool, url_tool
-from lab.any_tool import TOOLS, tool_for_file, tool_for_text
+from lab.any_tool import GROUPS, TOOLS, tool_for_file, tool_for_text
 from lab.file_tool import sample as photo
 from lab.log_check import sample_log
 
@@ -94,3 +94,8 @@ def test_broken_and_large():
     for text in ("a" * 400_000, "a=" * 200_000, "a." * 200_000, "GET " * 100_000, "a(" * 200_000, "<" * 400_000, "a=b;" * 100_000, " " * 400_000 + "a", "a\n" * 200_000, "[" * 400_000, "-----BEGIN " * 40_000):
         tool_for_text(text)
     assert time.perf_counter() - began < 15
+
+
+def test_every_tool_is_in_one_group():
+    grouped = [name for _key, _title, names in GROUPS for name in names]
+    assert sorted(grouped) == sorted(name for name, _title, _about in TOOLS)
