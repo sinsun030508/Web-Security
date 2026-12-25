@@ -537,6 +537,54 @@ resource "aws_db_instance" "shop" {
   </dependencies>
 </project>
 '''),
+    Task("영수증 올리고 찾기", "cs", "회원이 영수증을 올리고 가게 이름으로 찾는 ASP.NET Core 코드입니다. 파일은 `/srv/receipts`에 두고, 올린 뒤에는 `next`로 돌아갑니다. 고칠 곳이 네 군데입니다.", '''[Authorize]
+public class ReceiptController : Controller
+{
+    private const string Folder = "/srv/receipts";
+    private readonly SqlConnection db;
+
+    [HttpPost, IgnoreAntiforgeryToken]
+    public async Task<IActionResult> Upload(IFormFile file, string next)
+    {
+        var path = Path.Combine(Folder, file.FileName);
+        using var stream = System.IO.File.Create(path);
+        await file.CopyToAsync(stream);
+        return Redirect(next);
+    }
+
+    public IActionResult Find(string shop)
+    {
+        var command = new SqlCommand("SELECT Id, Shop FROM Receipts WHERE Shop = '" + shop + "'", db);
+        using var reader = command.ExecuteReader();
+        return View(ReadAll(reader));
+    }
+}
+''', ((r"\bUpload\s*\(\s*IFormFile\b", "`Upload`가 파일을 받지 않습니다."), (r"/srv/receipts", "`/srv/receipts`에 저장하지 않습니다."), (r"CopyTo(?:Async)?\s*\(", "파일을 저장하지 않습니다."), (r"Redirect\w*\s*\(\s*[^)]*\bnext\b", "올린 뒤에 `next`로 돌아가지 않습니다."),
+      (r"\bFind\s*\(\s*string\s+shop\b", "`Find`가 가게 이름을 받지 않습니다."), (r"Receipts\s+WHERE\s+Shop\s*(?:=|LIKE)", "가게 이름으로 찾지 않습니다."), (r"Execute(?:Reader|ReaderAsync)\s*\(", "찾은 영수증을 읽지 않습니다.")),
+         "`IgnoreAntiforgeryToken`을 `ValidateAntiForgeryToken`으로 바꾸고, 파일 이름은 `Guid.NewGuid()`로 새로 짓고, `LocalRedirect`로 돌아가고, SQL은 `@shop` 자리로 값을 넘기세요.", '''[Authorize]
+public class ReceiptController : Controller
+{
+    private const string Folder = "/srv/receipts";
+    private readonly SqlConnection db;
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> Upload(IFormFile file, string next)
+    {
+        var path = Path.Combine(Folder, Guid.NewGuid() + ".pdf");
+        using var stream = System.IO.File.Create(path);
+        await file.CopyToAsync(stream);
+        return LocalRedirect(next);
+    }
+
+    public IActionResult Find(string shop)
+    {
+        var command = new SqlCommand("SELECT Id, Shop FROM Receipts WHERE Shop = @shop", db);
+        command.Parameters.AddWithValue("@shop", shop);
+        using var reader = command.ExecuteReader();
+        return View(ReadAll(reader));
+    }
+}
+'''),
 ]
 
 

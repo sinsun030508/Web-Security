@@ -1,4 +1,4 @@
-"""접속 기록 분석: nginx·Apache·IIS의 기록에서 공격한 주소와 통했을지 모르는 공격을 찾는다.
+"""접속 기록 분석: nginx·Apache·IIS와 AWS(S3, CloudFront, 로드 밸런서)의 기록에서 공격한 주소와 통했을지 모르는 공격을 찾는다.
 
 공격 문자열 규칙은 공격 탐지 로그(/logs), 패킷 자동 분석과 같다. 접속 기록에는 POST 본문과 응답 내용이 없어서
 주소에 담긴 공격만 보이고, 통했는지는 응답 코드로 짐작만 할 수 있다.
@@ -25,7 +25,7 @@ from flask import Response, render_template, request
 from lab.access_log import Reader
 from lab.deep import TOPICS
 from lab.pcap_auto import ATTACK_HELP, match_attacks
-from lab.pcap_base import PASSWORD_FIELD, SEVERITY_ORDER, TOKEN_FIELD, VERDICTS, Finding, Findings, burst, clean, show
+from lab.pcap_base import PASSWORD_FIELD, SEVERITY_ORDER, TOKEN_FIELD, VERDICTS, Finding, Findings, burst, clean, mask, show
 from lab.pcap_block import nftables, windows
 from lab.pcap_web import JNDI, TOOLS
 
@@ -52,10 +52,12 @@ class Entry:
     status: int
     agent: str
     referer: str
+    who: str = ""  # S3에 요청한 계정. "-"는 로그인하지 않은 사람
+    action: str = ""
 
     @property
     def url(self):
-        shown = "&".join(f"{clean(k, 40)}={show(k, v)}" for k, v in self.params[:10])
+        shown = "&".join(f"{clean(k, 40)}={mask(v) if k.lower() == 'x-amz-signature' else show(k, v)}" for k, v in self.params[:10])
         return clean(self.path + ("?" + shown if shown else ""), 160)
 
 
@@ -86,7 +88,7 @@ class LogReport:
         return f"{text(self.began)} ~ {text(self.ended)}"
 
 
-def to_entry(no, row):
+def to_entry(no, row, who="", action=""):
     ts, _zone, client, method, target, status, agent, referer = row
     path, _, query = target.partition("?")
     pairs = []
@@ -94,7 +96,7 @@ def to_entry(no, row):
         name, equal, value = part.partition("=")
         if name or equal:
             pairs.append((decode(name), decode(value)) if equal else ("", decode(name)))
-    return Entry(no, ts, client, method, decode(path, plus=False), pairs, status, agent, referer)
+    return Entry(no, ts, client, method, decode(path, plus=False), pairs, status, agent, referer, who, action)
 
 
 def decode(text, plus=True):
@@ -115,7 +117,13 @@ def urgent(old, new):
 
 
 def evidence(e):
-    return f"{e.no}행 {e.method} {e.url} → {e.status}"
+    return f"{e.no}행 {e.method} {e.url} → {e.status}" + (f" (계정 {account(e.who)})" if e.who not in ("", "-") else "")
+
+
+def account(who):
+    """arn:aws:iam::111122223333:user/uploader → uploader"""
+    name = who.rpartition(":")[2].partition("/")[2] if ":" in who else who
+    return clean(name or who, 60) if ":" in who else clean(who, 8) + "…"
 
 
 def find_strings(entries, out):
@@ -142,15 +150,24 @@ def find_strings(entries, out):
                     fix="허락한 점검이 아니라면 이 주소를 막고, 같은 주소의 다른 요청을 살펴봅니다.", filter="", actor=e.client)
 
 
+CLOSED = """resource "aws_s3_bucket_public_access_block" "shop" {
+  bucket                  = aws_s3_bucket.shop.id
+  block_public_acls       = true
+  block_public_policy     = true
+  ignore_public_acls      = true
+  restrict_public_buckets = true
+}"""
+
+
 def find_exposed(entries, out):
     for e in entries:
         opened = e.status in (200, 206)
-        if HIDDEN_FILE.search(e.path[-500:]):
+        if HIDDEN_FILE.search(e.path[-500:]) and e.who in ("", "-"):  # 계정으로 받은 백업은 제 할 일일 수 있다
             if opened and e.method != "HEAD":
                 out.add(("open", e.path), e.no, f"{evidence(e)} ({e.client})", severity="높음", title="숨겨야 할 파일이 열림",
                         where=clean(e.path, 100), why="설정, 백업, 저장소 파일을 바깥에서 내려받았습니다. 비밀번호나 키가 들어 있을 수 있습니다.",
-                        fix="파일을 웹 폴더 밖으로 옮기고, 들어 있던 비밀번호와 키를 모두 새로 바꿉니다.", filter="", actor=e.client,
-                        verdict=VERDICTS[0], deep="errors", bad="", good="location ~ /\\.(?!well-known) { deny all; }  # nginx")
+                        fix=("백업은 비공개 저장소로 옮기고" if e.who else "파일을 웹 폴더 밖으로 옮기고") + ", 들어 있던 비밀번호와 키를 모두 새로 바꿉니다.", filter="", actor=e.client,
+                        verdict=VERDICTS[0], deep="errors", bad="", good=CLOSED if e.who else "location ~ /\\.(?!well-known) { deny all; }  # nginx")
             else:
                 out.add(("look", e.client), e.no, evidence(e), severity="낮음", title="숨은 파일을 찾아봄", where="여러 주소",
                         why="설정이나 백업 파일이 열려 있는지 확인하는 요청입니다. 인터넷에 있는 서버라면 매일 들어옵니다.",
@@ -161,11 +178,39 @@ def find_exposed(entries, out):
                     fix="이 파일이 무엇인지 확인하고, 업로드 폴더에서는 스크립트를 실행하지 않게 합니다.", filter="", actor=e.client,
                     verdict=VERDICTS[1], deep="upload", good="location ^~ /uploads/ { types { } default_type application/octet-stream; }  # nginx")
         for name, value in e.params:
-            if value and (PASSWORD_FIELD.search(name) or TOKEN_FIELD.search(name)):
+            if value and not e.action and (PASSWORD_FIELD.search(name) or TOKEN_FIELD.search(name)):
                 out.add(("url", e.path, name), e.no, evidence(e), severity="중간", title="비밀 값이 주소에 담겨 기록에 남음",
                         where=f"{clean(e.path, 80)} 의 {clean(name, 40)}",
                         why="주소는 접속 기록, 방문 기록, Referer 헤더에 남아 여러 곳으로 퍼집니다.",
                         fix="비밀번호와 토큰은 POST 본문이나 헤더로 보내고, 이미 남은 값은 새로 바꿉니다.", filter="", deep="hostreset")
+
+
+def find_storage(entries, out):
+    """저장소(S3) 기록에만 있는 것: 로그인하지 않은 사람이 한 일, 처음 보는 곳에서 쓴 열쇠."""
+    homes = defaultdict(Counter)
+    for e in entries:
+        done = 200 <= e.status < 300
+        if e.who == "-" and done and re.fullmatch(r"REST\.GET\.BUCKET(?:VERSIONS)?", e.action):
+            out.add(("list", e.client), e.no, evidence(e), severity="높음", title="로그인 없이 저장소의 파일 목록을 봄", where=clean(e.path, 100),
+                    why="목록이 열려 있으면 이름을 몰라도 안에 있는 파일을 하나씩 모두 받아 갈 수 있습니다.",
+                    fix="공개 막기를 켜고, 정책에서 `s3:ListBucket`을 지웁니다. 그 주소가 이어서 받아 간 파일을 확인합니다.", filter="", actor=e.client,
+                    verdict=VERDICTS[0], deep="access", good=CLOSED)
+        elif e.who == "-" and done and re.match(r"REST\.(?:PUT|POST|DELETE|COPY)\.", e.action):
+            out.add(("write", e.client), e.no, evidence(e), severity="높음", title="로그인 없이 저장소의 파일을 바꿈", where=clean(e.path, 100),
+                    why="누구나 파일을 올리거나 지울 수 있습니다. 홈페이지가 쓰는 스크립트를 바꿔치기할 수도 있습니다.",
+                    fix="공개 막기를 켜고, 바뀐 파일은 예전 판으로 되돌립니다.", filter="", actor=e.client, verdict=VERDICTS[0], deep="access", good=CLOSED)
+        # 서버의 역할(role)은 주소가 자주 바뀌고, 서명한 링크는 손님의 주소로 열린다. 사람이나 프로그램에 준 열쇠만 본다.
+        if ":user/" not in e.who or any(name.lower() == "x-amz-signature" for name, _v in e.params):
+            continue
+        seen = homes[e.who]
+        usual, count = seen.most_common(1)[0] if seen else ("", 0)
+        if count >= 3 and e.client not in seen:
+            out.add((e.who, e.client), e.no, evidence(e), severity="중간", title="저장소 열쇠를 처음 보는 주소에서 씀", where=f"계정 {account(e.who)}",
+                    why=f"이 계정은 그때까지 {usual}에서 주로 쓰였습니다. 열쇠가 새어 나갔을 수도 있고, 일하는 곳이 바뀐 것일 수도 있습니다.",
+                    fix="쓴 사람이 없다면 열쇠를 바로 끄고 새로 만듭니다. 이 주소가 받아 간 파일도 확인합니다.", filter="", actor=e.client,
+                    verdict=VERDICTS[1], deep="storage")
+        else:
+            seen[e.client] += 1
 
 
 def find_guessing(entries, out):
@@ -266,13 +311,13 @@ def analyze_log(text: str, name: str = "접속 기록") -> LogReport:
             skipped += 1
             continue
         zone = found[1]
-        entries.append(to_entry(no, found))
+        entries.append(to_entry(no, found, reader.who, reader.action))
     if not entries:
-        raise ValueError("접속 기록으로 읽을 수 있는 줄이 없습니다. nginx, Apache, IIS의 기본 형식 기록을 넣어 주세요.")
+        raise ValueError("접속 기록으로 읽을 수 있는 줄이 없습니다. nginx, Apache, IIS, AWS(S3, CloudFront, ALB)의 기본 형식 기록을 넣어 주세요.")
     # 요청이 끝난 순서로 적히므로 시각이 조금씩 뒤섞인다.
     entries.sort(key=lambda e: e.ts)
     out = Findings()
-    for find in (find_strings, find_exposed, find_guessing, find_sweeps):
+    for find in (find_strings, find_exposed, find_storage, find_guessing, find_sweeps):
         find(entries, out)
     findings = sorted(out.sorted(), key=lambda f: (
         SEVERITY_ORDER.index(f.severity), VERDICTS.index(f.verdict) if f.verdict else 1))
@@ -281,7 +326,7 @@ def analyze_log(text: str, name: str = "접속 기록") -> LogReport:
     order = sorted(asked, key=lambda ip: (-blamed[ip], -asked[ip]))[:20]
     kinds = Counter(f"{e.status // 100}xx" for e in entries)
     return LogReport(name, len(entries), skipped, truncated, entries[0].ts, entries[-1].ts, zone, findings,
-                     [(ip, asked[ip], failed[ip], blamed[ip]) for ip in order], sorted(kinds.items()), block_rules(findings), entries)
+                     [(ip, asked[ip], failed[ip], blamed[ip]) for ip in order], sorted(kinds.items()), [] if all(e.action for e in entries) else block_rules(findings), entries)
 
 
 def line_list(numbers) -> str:
@@ -373,7 +418,7 @@ def register(app):
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="python -m lab.log_check", description="웹 서버 접속 기록 분석")
-    parser.add_argument("file", help="nginx, Apache, IIS의 접속 기록(.gz도 됩니다)")
+    parser.add_argument("file", help="nginx, Apache, IIS, AWS의 접속 기록(.gz도 됩니다)")
     parser.add_argument("--out", help="보고서를 저장할 텍스트 파일")
     args = parser.parse_args(argv)
     try:

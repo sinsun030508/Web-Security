@@ -169,6 +169,21 @@ jobs:
 }
 ''', "`filepath.Clean`은 경로를 짧게 정리할 뿐입니다. `../../app.env`를 넣으면 무엇이 남을까요?",
            "2행의 `size`는 미리 적어 둔 목록에서 꺼낸 값입니다. 4행의 `id`는 숫자로 바꿨고 10행은 `?`로 넘깁니다. 11행의 `name`은 `filepath.Clean`을 거쳐도 `../`로 시작할 수 있습니다."),
+    Puzzle("주문 찾아보기", "cs", '''[HttpGet("/orders")]
+public async Task<IActionResult> Orders(string word, string sort, int page = 1)
+{
+    var order = sort == "price" ? "Price" : "CreatedAt";
+    var me = User.FindFirstValue(ClaimTypes.NameIdentifier);
+    var start = (page - 1) * 20;
+    var mine = await db.Orders.FromSqlInterpolated($"SELECT * FROM Orders WHERE UserId = {me}").CountAsync();
+    var rows = await db.Orders
+        .FromSqlRaw($"SELECT * FROM Orders WHERE UserId = {{0}} AND Memo LIKE '%{word}%' ORDER BY {order}", me)
+        .Skip(start).Take(20).ToListAsync();
+    logger.LogInformation("{Count} orders", rows.Count);
+    return View(new OrderList(mine, rows, word));
+}
+''', "글 앞에 `$`가 붙은 SQL이 두 개입니다. 받는 함수의 이름을 비교해 보세요.",
+           "7행의 `FromSqlInterpolated`는 `{me}`를 글에 끼워 넣지 않고 매개변수로 바꿉니다. `FromSqlRaw`는 다 만들어진 글을 그대로 받으므로 `{word}`가 SQL이 됩니다. `{order}`는 4행에서 고른 두 값 가운데 하나이고, `{{0}}`은 `me`를 따로 넘기는 자리입니다."),
 ]
 
 

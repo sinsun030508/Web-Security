@@ -135,3 +135,43 @@ def test_command_line(tmp_path, capsys):
     assert log_check.main([str(path)]) == 0 and "비밀번호 대입 공격" in capsys.readouterr().out
     assert log_check.main([str(path), "--out", str(tmp_path / "r.txt")]) == 0
     assert log_check.main([str(tmp_path / "none")]) == 1
+
+
+S3 = ('79a59df900b949e5 my-bucket [06/Feb/2019:00:00:{:02} +0000] {} {} 3E57427F3EXAMPLE {} a/b.zip '
+      '"{} HTTP/1.1" {} - 113 - 7 - "-" "S3Console/0.4" - s9lzHYrFp76ZVxRcpX9+5cjAnEH2ROuNkd2BHfIa6UkFVdtjf5mKR3/eTPFvsiP/XV/VLi31234= SigV4 ECDHE-RSA-AES128-GCM-SHA256 AuthHeader')
+IAM = "arn:aws:iam::123456789012:user/uploader"
+
+
+def test_amazon_formats():
+    cloudfront = ("#Version: 1.0\n#Fields: date time x-edge-location sc-bytes c-ip cs-method cs(Host) cs-uri-stem sc-status cs(Referer) cs(User-Agent) cs-uri-query\n"
+                  "2019-12-04\t21:02:31\tLAX1\t392\t192.0.2.100\tGET\td111111abcdef8.cloudfront.net\t/index.html\t200\t-\tsqlmap/1.8%20(x)\tid=1%20UNION%20SELECT%201\n"
+                  "2019-12-04\t21:02:32\tLAX1\t392\t2001:db8::7\tGET\td111111abcdef8.cloudfront.net\t/\t200\t-\t-\t-")
+    found = report(cloudfront)
+    assert (found.total, found.skipped) == (2, 0) and {"SQL 인젝션 시도", "공격 도구 사용"} <= {f.title for f in found.findings}
+    balancer = ('https 2018-07-02T22:23:00.186641Z app/my-loadbalancer/50dc6c495c0c9188 {} 10.0.0.1:80 0.086 0.048 0.037 {} 200 0 57 '
+                '"GET https://www.example.com:443/.env HTTP/1.1" "curl/7.46.0" ECDHE-RSA-AES128-GCM-SHA256 TLSv1.2 arn:aws:x')
+    found = report(balancer.format("192.168.131.39:2817", 200), balancer.format("[2001:db8::7]:443", 460), balancer.format("192.0.2.1:1", "-"))
+    assert found.total == 3 and {c[0] for c in found.clients} == {"192.168.131.39", "2001:db8::7", "192.0.2.1"}
+    assert [f.title for f in found.findings][0] == "숨겨야 할 파일이 열림"
+
+
+def test_storage_strangers():
+    found = report(S3.format(1, "203.0.113.9", "-", "REST.GET.BUCKET", "GET /my-bucket?list-type=2", 200),
+                   S3.format(2, "203.0.113.9", "-", "REST.PUT.OBJECT", "PUT /my-bucket/app.js", 200),
+                   S3.format(3, "203.0.113.9", "-", "REST.GET.BUCKET", "GET /my-bucket?acl", 403),
+                   '79a59df900b949e5 my-bucket [06/Feb/2019:00:00:38 +0000] - AmazonS3 3E57 S3.EXPIRE.OBJECT a.log "-" - - - 10 - - "-" "-" -')
+    assert {f.title for f in found.findings} == {"로그인 없이 저장소의 파일 목록을 봄", "로그인 없이 저장소의 파일을 바꿈"}
+    assert (found.total, found.skipped, found.rules) == (3, 0, []) and all(f.verdict == log_check.VERDICTS[0] for f in found.findings)
+
+
+def test_storage_keys():
+    def calls(who, *more, url="GET /my-bucket/backup.zip"):
+        return report(*[S3.format(n, "192.0.2.40", who, "REST.PUT.OBJECT", "PUT /my-bucket/a.jpg", 200) for n in range(3)],
+                      *[S3.format(10 + n, ip, who, "REST.GET.OBJECT", url, 200) for n, ip in enumerate(more)]).findings
+    odd, = calls(IAM, "203.0.113.9", "192.0.2.40", "203.0.113.9")
+    assert odd.actor == "203.0.113.9" and len(odd.frames) == 2 and "192.0.2.40" in odd.why and "(계정 uploader)" in odd.evidence[0]
+    assert calls(IAM, "192.0.2.40") == [] == calls("arn:aws:sts::123456789012:assumed-role/web/i-0a", "203.0.113.9")
+    signed = "GET /my-bucket/a.pdf?X-Amz-Credential=x&X-Amz-Signature=0123456789abcdef0123456789abcdef"
+    assert calls(IAM, "203.0.113.9", url=signed) == []
+    entry = report(S3.format(1, "192.0.2.1", IAM, "REST.GET.OBJECT", signed, 200)).entries[0]
+    assert "0123456789abcdef" not in entry.url

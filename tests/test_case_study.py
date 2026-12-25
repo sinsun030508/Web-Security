@@ -1,5 +1,6 @@
 import html
 import re
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from test_pcap_auto import client, send  # noqa: F401
@@ -11,6 +12,7 @@ from lab import case_study4 as fourth
 from lab import case_study5 as fifth
 from lab import case_study6 as sixth
 from lab import case_study7 as seventh
+from lab import case_study8 as eighth
 from lab.changes_tool import look_changes
 from lab.case_study import CASES, CLUES, CODE, HEADERS, MAIL, QUESTIONS
 from lab.code_check import check_code
@@ -126,6 +128,20 @@ def test_seventh_case_agrees_with_the_tools():
     assert new.title.endswith(task) and "*/30" in new.now and task in seventh.LOGIN
 
 
+def test_eighth_case_agrees_with_the_tools():
+    thief, taken, action, line, who, members, at = [answers[0] for _q, answers, _h, _e in eighth.QUESTIONS]
+    first = {f.title: f for f in analyze_log(eighth.PHOTO_LOG, "a").findings}
+    assert set(first) == {"로그인 없이 저장소의 파일 목록을 봄", "숨겨야 할 파일이 열림"}
+    assert {f.actor for f in first.values()} == {thief} and taken in first["숨겨야 할 파일이 열림"].evidence[0]
+    second_log = analyze_log(eighth.PRIVATE_LOG, "a")
+    odd, = second_log.findings
+    assert odd.title == "저장소 열쇠를 처음 보는 주소에서 씀" and odd.actor == thief and odd.where.endswith(who)
+    got = next(e for e in second_log.entries if e.path.endswith(members) and e.status == 200)
+    assert datetime.fromtimestamp(got.ts, timezone(timedelta(hours=9))).strftime("%H:%M") == at
+    assert action in eighth.TERRAFORM and {i.title for i in check_code(eighth.TERRAFORM).issues} == {"아무 계정에나 권한을 줌", "저장소(S3)의 공개 막기를 다 켜지 않음"}
+    assert {str(i.line) for i in check_code(eighth.CODE).issues} == {line}
+
+
 @pytest.mark.parametrize("number", range(1, len(CASES) + 1))
 def test_each_clue_opens_in_its_tool(client, number):  # noqa: F811
     page = client.get(f"/tools/case/{number}").text
@@ -150,7 +166,7 @@ def test_marking(client):  # noqa: F811
     assert "/tools/case" in client.get("/").text and "/tools/case" in client.get("/tools").text
     page = client.get("/tools/case/2", query_string={f"a{i}": q[1][-1] for i, q in enumerate(second.QUESTIONS)}).text
     assert "7개</strong> 맞혔습니다" in page and "사건의 흐름" in page and "정답:" not in page
-    assert client.get("/tools/case/8").status_code == client.get("/tools/case/0").status_code == 404
+    assert client.get("/tools/case/9").status_code == client.get("/tools/case/0").status_code == 404
 
 
 def test_example_addresses_are_not_called_internal():

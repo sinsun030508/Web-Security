@@ -9,7 +9,7 @@ import zipfile
 
 from flask import redirect, render_template, request, url_for
 
-from lab.access_log import LINE, PYTHON_LINE
+from lab.access_log import is_row
 from lab.cert_tool import BLOCK
 from lab.command_tool import is_command
 from lab.code_check import SUFFIXES, guess_lang, is_code, suffix
@@ -72,7 +72,7 @@ ENCODED = re.compile(r"%[0-9a-f]{2}|&(?:#\d{1,7}|#x[0-9a-f]{1,6}|[a-z]{2,8});", 
 
 def is_log(text: str) -> bool:
     rows = [row for row in text[:20_000].split("\n") if row.strip()][:5]
-    return bool(rows) and sum(bool(LINE.match(row) or PYTHON_LINE.match(row) or row.startswith("#Fields:")) for row in rows) * 2 >= len(rows)
+    return bool(rows) and sum(map(is_row, rows)) * 2 >= len(rows)
 
 
 def tool_for_text(text: str) -> str:

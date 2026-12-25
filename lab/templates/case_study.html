@@ -10,7 +10,7 @@
 {% for title, about, text, tool in case.clues %}
 <section>
   <h2>{{ title }}</h2>
-  <p>{{ about }}</p>
+  <p>{{ about|note }}</p>
   {% if text is string and text %}<pre tabindex="0" role="region" aria-label="{{ title }}">{{ text }}</pre>
   {% elif text %}<h3>예전</h3><pre tabindex="0" role="region" aria-label="{{ title }}, 예전">{{ text[0] }}</pre><h3>지금</h3><pre tabindex="0" role="region" aria-label="{{ title }}, 지금">{{ text[1] }}</pre>
   {% else %}<p><a href="{{ url_for('case_capture') }}">패킷 파일 받기</a> (Wireshark로 열 수 있습니다. 이름과 주소는 모두 가짜입니다.)</p>{% endif %}
