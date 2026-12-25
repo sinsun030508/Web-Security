@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}security.txt 만들기와 살펴보기{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>security.txt 만들기와 살펴보기</h1>
+<p class="lead">security.txt는 내 사이트의 취약점을 찾은 사람이 어디로 알려야 하는지 적어 두는 파일입니다. 정해진 자리는 <code>{{ place }}</code>입니다.</p>
+
+{% if made %}
+<section id="made">
+  <h2>만든 파일</h2>
+  <pre>{{ made }}</pre>
+  <p>이 내용을 <code>security.txt</code>로 저장해 서버에 두고, <code>https://</code>로 <code>{{ place }}</code>가 열리게 합니다.</p>
+  {% for name, code in servers %}<h3>{{ name }}</h3><pre>{{ code }}</pre>{% endfor %}
+  <p class="card-note">숨은 폴더를 막는 설정이 있으면 <code>.well-known</code>은 빼 주세요. 끝나는 날 한 달 전에 달력에 알림을 넣어 두면 잊지 않습니다.</p>
+</section>
+{% endif %}
+
+<section>
+  <h2>만들기</h2>
+  {% if wrong %}<div class="callout warn" role="alert"><ul>{% for w in wrong %}<li>{{ w|note }}</li>{% endfor %}</ul></div>{% endif %}
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label>연락할 곳 (한 줄에 하나, 먼저 쓸 것부터) <textarea name="contact" rows="3" maxlength="2000" spellcheck="false" autocomplete="off" placeholder="security@shop.example" required>{{ form.contact }}</textarea></label>
+    <label>끝나는 날 (1년 안) <input type="date" name="until" value="{{ form.until or until }}"></label>
+    <label>읽을 수 있는 언어 <input name="languages" maxlength="200" autocomplete="off" value="{{ form.languages if form else 'ko, en' }}"></label>
+    <label>사이트 이름 (없어도 됨) <input name="site" maxlength="300" autocomplete="off" placeholder="shop.example" value="{{ form.site }}"></label>
+    <label>신고 규칙을 적은 주소 (없어도 됨) <input name="policy" maxlength="500" autocomplete="off" placeholder="https://shop.example/security-policy" value="{{ form.policy }}"></label>
+    <label>공개 키가 있는 주소 (없어도 됨) <input name="encryption" maxlength="500" autocomplete="off" placeholder="https://shop.example/pgp-key.txt" value="{{ form.encryption }}"></label>
+    <p class="auto-form"><button name="make" value="1">만들기</button></p>
+  </form>
+  <p class="card-note">누구나 볼 수 있는 파일이라 광고 메일도 옵니다. 개인 메일보다 <code>security@</code>처럼 따로 만든 주소를 쓰세요. 넣은 내용은 저장하지 않습니다.</p>
+</section>
+
+<section id="look">
+  <h2>살펴보기</h2>
+  {% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
+  <form method="post" action="#look">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label>이미 있는 파일 <textarea name="text" rows="7" spellcheck="false" autocomplete="off" placeholder="Contact: mailto:security@shop.example">{{ given }}</textarea></label>
+    <p class="auto-form"><button>살펴보기</button>{% for key, (label, _) in samples.items() %} <button class="ghost" name="sample" value="{{ key }}">{{ label }}</button>{% endfor %}</p>
+  </form>
+  {% if looked %}
+  {% if looked.cut %}<p>파일이 길어 앞부분만 봤습니다.</p>{% endif %}
+  <h3>고칠 곳 {{ looked.issues|length }}가지</h3>
+  {% for i in looked.issues %}
+  <article class="finding">
+    <h4><span class="sev sev-{{ i.severity }}">{{ i.severity }}</span> {{ i.title }}</h4>
+    <code class="sqlbox">{% if i.line %}{{ i.line }}행: {% endif %}{{ i.source }}</code>
+    <p>{{ i.why|note }}</p>
+    <p><strong>고치는 법</strong> {{ i.fix|note }}</p>
+    {% if i.good %}<pre>{{ i.good }}</pre>{% endif %}
+  </article>
+  {% else %}<p>고칠 곳을 찾지 못했습니다.{% if looked.left is not none %} 끝나는 날까지 {{ looked.left }}일 남았습니다.{% endif %} 적힌 연락처를 정말로 읽는 사람이 있는지는 직접 확인해 주세요.</p>{% endfor %}
+  {% if looked.signed %}<p>서명한 파일입니다. 서명이 맞는지는 여기서 확인하지 않습니다.</p>{% endif %}
+  <div class="pkt-table" tabindex="0" role="region" aria-label="항목의 뜻"><table>
+    <tr><th>행</th><th>이름</th><th>값</th><th>뜻</th></tr>
+    {% for line, name, value, why in looked.rows %}<tr><td>{{ line }}</td><td>{{ name }}</td><td class="pkt-info">{{ value }}</td><td class="page-why">{{ why|note }}</td></tr>{% endfor %}
+  </table></div>
+  {% endif %}
+</section>
+<p class="card-note">모양은 <a href="https://www.rfc-editor.org/rfc/rfc9116" rel="noreferrer">RFC 9116</a>을 따릅니다. 이 사이트는 어디에도 접속하지 않습니다.</p>
+</div>
+{% endblock %}

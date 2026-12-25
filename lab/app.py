@@ -48,6 +48,7 @@ from lab.cert_tool import register as register_cert_tool
 from lab.dns_tool import register as register_dns_tool
 from lab.file_tool import register as register_file_tool
 from lab.header_tool import register as register_header_tool
+from lab.securitytxt_tool import register as register_securitytxt_tool
 from lab.trick_quiz import register as register_trick_quiz
 from lab.url_tool import register as register_url_tool
 from lab.harden import register as register_harden
@@ -370,6 +371,7 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
     register_any_tool(app)
     register_dns_tool(app)
     register_header_tool(app)
+    register_securitytxt_tool(app)
     register_case_study(app)
     register_site_checklist(app)
     register_login_log(app)

@@ -19,6 +19,7 @@ from lab.tools import transform
 from lab.login_log import is_login_log
 from lab.perm_tool import is_perm_list
 from lab.port_tool import is_port_list
+from lab.securitytxt_tool import is_security_txt
 from lab.startup_tool import is_startup_list
 from lab.url_tool import find_addresses
 
@@ -33,6 +34,7 @@ TOOLS = [
     ("token_tool", "쿠키와 JWT", "토큰을 풀어 내용과 약한 점을 보여 줍니다."),
     ("request_tool", "HTTP 요청", "요청이나 curl 명령에 담긴 비밀 값과 공격을 찾습니다."),
     ("header_tool", "응답 헤더", "서버 응답의 헤더에서 빠진 보안 설정과 쿠키의 약한 점을 찾습니다."),
+    ("securitytxt_tool", "security.txt", "취약점을 알릴 곳을 적는 파일을 만들고, 이미 있는 파일의 빠진 항목과 지난 날짜를 찾습니다."),
     ("password_tool", "비밀번호와 해시", "얼마나 버티는지, 해시가 안전한 방식인지 봅니다."),
     ("cert_tool", "인증서", "HTTPS 인증서의 기간, 이름, 키의 세기를 봅니다."),
     ("regex_tool", "정규식", "짧은 글로 서버를 멈추게 할 수 있는지 봅니다."),
@@ -50,7 +52,7 @@ TOOLS = [
 GROUPS = [
     ("received", "받은 것이 수상할 때", ["url_tool", "mail_check", "command_tool", "file_tool"]),
     ("build", "내 사이트를 만들 때", ["code_checker", "page_analyzer", "header_tool", "token_tool", "request_tool", "password_tool", "regex_tool"]),
-    ("server", "내 서버와 도메인을 지킬 때", ["port_tool", "perm_tool", "startup_tool", "changes_tool", "cert_tool", "dns_tool"]),
+    ("server", "내 서버와 도메인을 지킬 때", ["port_tool", "perm_tool", "startup_tool", "changes_tool", "cert_tool", "dns_tool", "securitytxt_tool"]),
     ("incident", "공격받았는지 조사할 때", ["log_checker", "login_log", "together", "packets_auto"]),
 ]
 CAPTURE = (b"\xd4\xc3\xb2\xa1", b"\xa1\xb2\xc3\xd4", b"\x4d\x3c\xb2\xa1", b"\xa1\xb2\x3c\x4d", b"\x0a\x0d\x0d\x0a")
@@ -77,6 +79,8 @@ def tool_for_text(text: str) -> str:
     """붙여 넣은 글에 맞는 도구. 모르면 빈 글."""
     text = text.strip()
     single = "\n" not in text
+    if is_security_txt(text):
+        return "securitytxt_tool"
     if BLOCK.search(text[:200_000].encode("utf-8", "replace")) or text.startswith("-----BEGIN "):
         return "cert_tool"
     if is_perm_list(text):

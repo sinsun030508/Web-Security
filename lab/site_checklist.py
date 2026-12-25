@@ -24,7 +24,7 @@ TOOL_NAMES = {
     "header_tool": "응답 헤더 살펴보기", "cert_tool": "인증서 살펴보기", "page_analyzer": "페이지 분석", "code_checker": "서버 코드 검사",
     "log_checker": "접속 기록 살펴보기", "token_tool": "쿠키와 JWT 살펴보기", "password_tool": "비밀번호와 해시 살펴보기",
     "url_tool": "주소 살펴보기", "file_tool": "파일 살펴보기", "dns_tool": "메일 도메인 설정 살펴보기", "regex_tool": "정규식 살펴보기", "port_tool": "열린 포트 살펴보기",
-    "perm_tool": "서버 권한 살펴보기", "startup_tool": "저절로 실행되는 것 살펴보기",
+    "perm_tool": "서버 권한 살펴보기", "startup_tool": "저절로 실행되는 것 살펴보기", "securitytxt_tool": "security.txt 만들기",
 }
 # (키, 이름, 확인할 것들). 첫 줄은 어떤 사이트든 확인하는 것이라 고르지 않아도 나온다.
 FEATURES = [
@@ -40,6 +40,7 @@ FEATURES = [
         Check("error", False, "오류 화면에 코드나 파일 경로가 나오지 않나요?", "없는 주소를 열고, 숫자 자리에 글자를 넣어 봅니다. 디버그 모드도 끕니다.", ("errors",)),
         Check("hidden", True, "백업, `.git`, `.env`가 웹에서 열리지 않나요?", "`/.git/HEAD`, `/.env`, `/backup.zip`을 열어 404나 403이 나오는지 봅니다."),
         Check("log", False, "공격이 있었는지 나중에 알 수 있나요?", "접속 기록이 남는지, 며칠 동안 보관하는지 보고 살펴보기에 한 번 넣어 봅니다. 비밀번호와 토큰은 남기지 않아야 합니다.", ("logforge",), "log_checker"),
+        Check("contact", False, "취약점을 찾은 사람이 연락할 곳이 있나요?", "`/.well-known/security.txt`를 열어 연락처와 끝나는 날을 봅니다. 없으면 만듭니다.", (), "securitytxt_tool"),
         Check("backup", True, "백업에서 정말로 되살릴 수 있나요?", "빈 컴퓨터에 한 번 되살려 봅니다. 백업은 웹 폴더와 같은 서버의 밖에 둡니다."),
     ]),
     ("login", "로그인", [
