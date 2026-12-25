@@ -99,7 +99,7 @@ macOS와 Linux에서는 `py` 대신 `python3`, `.venv\Scripts\python` 대신 `.v
   .venv\Scripts\python -m lab.code_check C:\내프로젝트 --out 보고서.txt
   ```
 
-- **직접 고쳐 보기(/code/practice/1):** 취약한 코드 12개를 고쳐서 내면 서버 코드 검사로 채점합니다. 낸 코드는 실행하지 않습니다.
+- **직접 고쳐 보기(/code/practice/1):** 취약한 코드와 설정 파일 19개를 고쳐서 내면 서버 코드 검사로 채점합니다. 낸 코드는 실행하지 않습니다.
 - **Git 기록 검사:** 지금은 지웠어도 예전 커밋에 남아 있는 비밀번호와 키를 찾습니다. 저장소를 읽기만 하고 값은 가려서 보여 줍니다. `.venv\Scripts\python -m lab.code_history C:\내프로젝트`
 - **학습 순서(/path):** 모든 실습을 주제별 단계로 묶고, 어디까지 했는지와 다음에 할 실습을 보여 줍니다.
 - **접속 기록 분석(/logs/file):** nginx, Apache, IIS, 파이썬 개발 서버의 접속 기록(`.gz` 포함)에서 공격 문자열, 비밀번호 대입, 숨은 페이지 찾기, 새어 나간 `.env`·백업 파일, 올린 폴더에서 실행된 스크립트를 찾고, 공격한 주소를 막는 설정을 보여 줍니다. 명령으로는 `.venv\Scripts\python -m lab.log_check access.log`입니다.

@@ -182,14 +182,158 @@ def show_order(number):
   res.json({ token });
 });
 '''),
+    Task("사진 가져오기", "python", "사용자가 적은 주소의 사진을 서버가 대신 가져옵니다. 가져와도 되는 곳은 `img.shop.example`과 `cdn.shop.example`뿐입니다.", '''@app.post("/preview")
+def preview():
+    url = request.form["url"]
+    if not url.startswith("https://img.shop.example"):
+        abort(400)
+    picture = requests.get(url, timeout=3)
+    return Response(picture.content, content_type="image/png")
+''', ((r"requests\.get\(|httpx\.get\(|urlopen\(", "사진을 가져오는 코드가 없습니다."), (r"\brequest\.form", "사용자가 적은 주소를 읽지 않습니다."),
+      (r"cdn\.shop\.example", "`cdn.shop.example`의 사진을 가져올 수 없습니다."),
+      (r"(?:allow|follow)_redirects\s*=\s*False", "리다이렉트를 따라가면 허용한 곳을 거쳐 다른 곳으로 갈 수 있습니다. `allow_redirects=False`가 필요합니다.")),
+         "`https://img.shop.example.evil.test`도 저 글자로 시작합니다. `urlsplit(url).hostname`을 허용 목록과 통째로 비교하세요.", '''ALLOWED = {"img.shop.example", "cdn.shop.example"}
+
+@app.post("/preview")
+def preview():
+    url = request.form["url"]
+    parts = urlsplit(url)
+    if parts.scheme != "https" or parts.hostname not in ALLOWED:
+        abort(400)
+    picture = requests.get(url, timeout=3, allow_redirects=False)
+    return Response(picture.content, content_type="image/png")
+'''),
+    Task("장바구니 되살리기", "python", "쿠키에 담아 둔 장바구니를 다시 꺼냅니다. 장바구니는 상품 번호와 개수의 목록입니다.", '''@app.get("/cart")
+def cart():
+    raw = request.cookies.get("cart", "")
+    items = pickle.loads(base64.b64decode(raw)) if raw else []
+    return render_template("cart.html", items=items)
+''', ((r"request\.cookies|\bsession\b", "담아 둔 장바구니를 읽지 않습니다."), (r"\bitems\b", "장바구니를 만들지 않습니다."), (r"render_template|jsonify", "장바구니를 보여 주지 않습니다."),
+      (r"json\.loads|\bsession\b|\.loads\(", "담아 둔 글을 목록으로 되살리지 않습니다.")),
+         "목록과 숫자만 담으면 되므로 JSON으로 충분합니다. JSON은 읽을 때 코드를 실행하지 않습니다.", '''@app.get("/cart")
+def cart():
+    raw = request.cookies.get("cart", "")
+    items = json.loads(base64.b64decode(raw)) if raw else []
+    return render_template("cart.html", items=items)
+'''),
+    Task("사진 올리기", "python", "회원 사진을 받아 사이트에서 바로 보이는 폴더에 저장합니다.", '''@app.post("/photo")
+@login_required
+def photo():
+    sent = request.files["photo"]
+    sent.save("static/photos/" + sent.filename)
+    return redirect("/me")
+''', ((r"\.save\(", "사진을 저장하지 않습니다."), (r"\brequest\.files", "올린 사진을 읽지 않습니다."), (r"static/photos", "사진 폴더를 쓰지 않습니다."),
+      (r"['\"]\.?(?:png|jpe?g|webp|gif)['\"]", "그림 확장자만 받는지 확인하지 않습니다. `.html`을 올리면 우리 사이트의 화면으로 열립니다."),
+      (r"\buuid4?\b|\bsecrets\.|user_id|current_user", "이름을 서버가 새로 정하지 않습니다. 같은 이름을 올리면 남의 사진을 덮어씁니다.")),
+         "확장자는 허용 목록에서 고르고, 파일 이름은 `uuid.uuid4()`로 서버가 정합니다.", '''@app.post("/photo")
+@login_required
+def photo():
+    sent = request.files["photo"]
+    ending = sent.filename.rpartition(".")[2].lower()
+    if ending not in ("png", "jpg", "webp"):
+        abort(400)
+    sent.save(f"static/photos/{uuid.uuid4().hex}.{ending}")
+    return redirect("/me")
+'''),
+    Task("내 정보 바꾸기", "js", "로그인한 회원이 이름(name)과 소개(intro)를 바꿉니다. 회원 자료에는 `role`과 `point`도 들어 있습니다.", '''app.post("/me", requireLogin, async (req, res) => {
+  await User.updateOne({ _id: req.user.id }, req.body);
+  res.sendStatus(204);
+});
+''', ((r"\.(?:update\w*|findOneAndUpdate|findByIdAndUpdate|save)\s*\(", "바꾼 내용을 저장하지 않습니다."), (r"req\.user\.id", "로그인한 회원의 자료만 바꾸는지 알 수 없습니다."),
+      (r"\bname\b", "이름을 바꿀 수 없습니다."), (r"\bintro\b", "소개를 바꿀 수 없습니다."), (r"req\.body", "보낸 내용을 읽지 않습니다.")),
+         "`req.body`를 통째로 넘기지 말고, 바꿔도 되는 두 항목만 꺼내 새 객체를 만드세요.", '''app.post("/me", requireLogin, async (req, res) => {
+  const { name, intro } = req.body;
+  await User.updateOne({ _id: req.user.id }, { name: String(name), intro: String(intro) });
+  res.sendStatus(204);
+});
+'''),
+    Task("이미지 만들기", "deploy", "쇼핑몰 서버를 Docker 이미지로 만드는 Dockerfile입니다. DB 비밀번호는 컨테이너를 켤 때 환경 변수로 줍니다. 고칠 곳이 네 군데입니다.", '''FROM python:latest
+WORKDIR /app
+COPY . .
+ENV DB_PASSWORD=shop2026!
+RUN pip install -r requirements.txt
+EXPOSE 8000
+CMD ["gunicorn", "-b", "0.0.0.0:8000", "app:app"]
+''', ((r"(?m)^FROM\s+\S*python", "파이썬 이미지에서 시작하지 않습니다."), (r"(?m)^COPY\s[^\n]*app", "프로그램을 이미지에 넣지 않습니다."),
+      (r"requirements\.txt[\s\S]*pip install|pip install[^\n]*requirements\.txt", "라이브러리를 설치하지 않습니다."), (r"(?m)^(?:CMD|ENTRYPOINT)\b[^\n]*gunicorn", "서버를 켜는 명령이 없습니다.")),
+         "버전을 정하고, 필요한 파일만 넣고, 비밀번호 줄을 지우고, `USER`로 일반 계정으로 바꾸세요.", '''FROM python:3.14-slim
+WORKDIR /app
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+COPY app.py .
+COPY templates/ templates/
+RUN useradd --system shop
+USER shop
+EXPOSE 8000
+CMD ["gunicorn", "-b", "0.0.0.0:8000", "app:app"]
+'''),
+    Task("그림 폴더 열어 주기", "conf", "nginx가 `/static` 주소로 그림과 스타일 파일을 내보냅니다. 고칠 곳이 네 군데입니다.", '''server {
+    listen 443 ssl;
+    server_name shop.example;
+    ssl_certificate     /etc/ssl/shop.pem;
+    ssl_certificate_key /etc/ssl/shop.key;
+    root /srv/shop/public;
+    autoindex on;
+
+    location /static {
+        alias /srv/shop/static/;
+    }
+}
+''', ((r"listen\s+443\s+ssl", "HTTPS로 받지 않습니다."), (r"location\s+(?:\^~\s+|=\s+)?/static", "`/static` 주소가 없어졌습니다."),
+      (r"/srv/shop/static|root\s+/srv/shop\s*;", "그림 폴더를 내보내지 않습니다."), (r"ssl_certificate_key", "인증서 설정이 없어졌습니다.")),
+         "`location`과 `alias`의 끝에 `/`가 둘 다 있어야 합니다. 폴더 목록을 끄고, `.git` 같은 숨은 파일을 막고, `add_header`로 보안 헤더를 붙이세요.", '''server {
+    listen 443 ssl;
+    server_name shop.example;
+    ssl_certificate     /etc/ssl/shop.pem;
+    ssl_certificate_key /etc/ssl/shop.key;
+    root /srv/shop/public;
+    add_header X-Content-Type-Options nosniff always;
+    add_header Content-Security-Policy "default-src 'self'" always;
+
+    location /static/ {
+        alias /srv/shop/static/;
+    }
+    location ~ /\\.(?!well-known/) {
+        deny all;
+    }
+}
+'''),
+    Task("제목 검사하기", "deploy", "누군가 풀 리퀘스트를 보내면 GitHub Actions가 제목의 모양을 검사합니다. 아무나 제목과 코드를 써서 보낼 수 있습니다. 고칠 곳이 세 군데입니다.", '''name: title check
+on: pull_request_target
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - run: echo "${{ github.event.pull_request.title }}" | ./check-title.sh
+''', ((r"\bpull_request", "풀 리퀘스트가 올 때 실행되지 않습니다."), (r"github\.event\.pull_request\.title", "제목을 읽지 않습니다."), (r"check-title\.sh", "제목을 검사하지 않습니다."),
+      (r"actions/checkout", "검사 스크립트를 내려받지 않습니다.")),
+         "`pull_request`로 바꾸고, `permissions`에 읽기만 적고, 제목은 `env`에 담아 명령에서는 `\"$TITLE\"`로 읽으세요.", '''name: title check
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: echo "$TITLE" | ./check-title.sh
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+'''),
 ]
+
+
+HASH_NOTE = re.compile(r'"[^"\n]*"|\'[^\'\n]*\'|(?<!\S)\#[^\n]*')  # 설정 파일의 주석
 
 
 def without_comments(code, lang):
     """주석에 적어 둔 것은 기능으로 치지 않는다."""
     if lang == "python":
         return ast.unparse(ast.parse(textwrap.dedent(code)))
-    return PIECES[lang].sub(lambda m: m.group() if m.group()[0] in "\"'`" else " ", code)
+    return PIECES.get(lang, HASH_NOTE).sub(lambda m: m.group() if m.group()[0] in "\"'`" else " ", code)
 
 
 def grade(task, code):

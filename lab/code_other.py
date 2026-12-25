@@ -89,7 +89,7 @@ SHAPES = {
         ("cors", "중간", r"\bcors\s*\(\s*\{(?=[^}]{0,300}credentials\s*:\s*true)(?=[^}]{0,300}origin\s*:\s*(?:true|[\"']\*[\"']))"),
         ("cookie", "중간", r"httpOnly\s*:\s*false"),
         ("mass", "중간", r"Object\.assign\s*\(\s*(?!\{)[\w.$]+\s*,\s*req\.body\s*[,)]|\bnew\s+[A-Z]\w*\s*\(\s*req\.body\s*\)|"
-                       r"\.(?:create|insertOne|insertMany|update|findByIdAndUpdate)\s*\((?:[^()]{0,100},)?\s*(?:\.\.\.)?req\.body\s*[,)]"),
+                       r"\.(?:create|insertOne|insertMany|update|updateOne|updateMany|replaceOne|findOneAndUpdate|findByIdAndUpdate)\s*\((?:[^()]{0,100},)?\s*(?:\{\s*\$set\s*:\s*|\.\.\.)?req\.body\s*[,)}]"),
         ("proto", "중간", r"\b(?:_|lodash|\$)\.(?:merge|defaultsDeep|extend)\s*\([^;]{0,200}\breq\.(?:body|query)\b"),
         ("token", "중간", r"(?i:token|secret|session|otp|nonce|password)\w{0,20}\s*[:=][^;\n]{0,80}Math\.random\s*\("),
         ("errors", "중간", r"\bres(?:\.status\s*\(\s*\d+\s*\))?\.(?:send|json|end)\s*\([^;\n]{0,80}\.stack\b"),

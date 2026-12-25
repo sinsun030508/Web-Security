@@ -91,6 +91,7 @@ class Checker:
     def __init__(self, tree, text):
         self.out, self.text = Problems(text, "python"), text
         self.alias = {}
+        self.parsed = {}  # 주소를 나눠 담은 변수: {"host": "url"}, 통째로 담았으면 {"parts.": "url"}
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
                 self.alias.update({a.asname: a.name for a in node.names if a.asname})
@@ -212,6 +213,7 @@ class Checker:
     def bind(self, target, value, env):
         if isinstance(target, ast.Name):
             env[target.id] = value
+            self.parsed = {k: v for k, v in self.parsed.items() if target.id not in (k.rstrip("."), v)}
         elif isinstance(target, (ast.Tuple, ast.List)):
             for item in target.elts:
                 self.bind(item, value, env)
@@ -296,8 +298,11 @@ class Checker:
             parts = (self.parts(node.target, env) + parts)[:MAX_PARTS]
         # 글이 섞인 값만 조각으로 펼친다. 그대로 옮긴 값은 이름으로 두는 편이 읽기 쉽다.
         value = replace(value, parts=parts if any(isinstance(p, str) for p in parts) else ())
+        whole, host = split_address(node.value), self.host_of(node.value)
         for target in targets:
             self.bind(target, value, env)
+            if isinstance(target, ast.Name) and (whole or host) not in ("", target.id):
+                self.parsed[target.id + "." * bool(whole)] = whole or host
 
     def setting(self, word, constant):
         value = constant.value
@@ -334,33 +339,52 @@ class Checker:
         self.block(node.body, inner)
         self.function, self.routed = before
 
-    def narrow(self, test, env):
+    def narrow(self, test, env, whole=None):
         """`if x not in 허용목록: return`처럼 확인한 뒤의 값을 (참일 때, 거짓일 때)로 나눈다."""
         yes, no = dict(env), dict(env)
+        whole = whole or test
         flip = isinstance(test, ast.UnaryOp) and isinstance(test.op, ast.Not)
         inner = test.operand if flip else test
         good = no if flip else yes
         if isinstance(inner, ast.BoolOp) and isinstance(inner.op, ast.And) and not flip:
             for part in inner.values:
-                yes.update({k: v for k, v in self.narrow(part, env)[0].items() if v != env.get(k)})
+                yes.update({k: v for k, v in self.narrow(part, env, whole)[0].items() if v != env.get(k)})
             return yes, no
         if isinstance(inner, ast.BoolOp) and isinstance(inner.op, ast.Or) and not flip:
             for part in inner.values:  # 하나라도 틀리면 나가므로, 남은 길에서는 모두 확인된 값이다
-                no.update({k: v for k, v in self.narrow(part, env)[1].items() if v != env.get(k)})
+                no.update({k: v for k, v in self.narrow(part, env, whole)[1].items() if v != env.get(k)})
             return yes, no
-        if isinstance(inner, ast.Compare) and len(inner.ops) == 1 and isinstance(inner.left, ast.Name):
+        address = isinstance(inner, ast.Compare) and len(inner.ops) == 1 and self.host_of(inner.left)
+        if address and address in env and isinstance(inner.ops[0], (ast.In, ast.Eq, ast.NotIn, ast.NotEq)):
+            # 주소의 호스트를 목록과 비교했다. 어디로 가는지는 정해졌지만 뒤쪽 경로는 아직 사용자의 값이다.
+            if self.value(inner.comparators[0], env).level != INPUT:
+                side = yes if isinstance(inner.ops[0], (ast.In, ast.Eq)) != flip else no
+                side[address] = OPAQUE
+                if isinstance(inner.left, ast.Name):
+                    side[inner.left.id] = Value()
+        elif isinstance(inner, ast.Compare) and len(inner.ops) == 1 and isinstance(inner.left, ast.Name):
             if isinstance(inner.ops[0], (ast.NotIn, ast.NotEq)):
                 good = yes if flip else no
             elif not isinstance(inner.ops[0], (ast.In, ast.Eq)):
                 return yes, no
             if self.value(inner.comparators[0], env).level != INPUT:
                 good[inner.left.id] = Value()
-        elif isinstance(inner, ast.Call):
+        elif isinstance(inner, ast.Call) and not weak_start(inner, whole):
             # 형식을 확인하는 함수를 거쳤다. 얼마나 엄격한지는 모르므로 '확인 필요'로만 낮춘다.
             for arg in [*inner.args, getattr(inner.func, "value", None)]:
                 if isinstance(arg, ast.Name) and env.get(arg.id, OPAQUE).level == INPUT:
                     good[arg.id] = OPAQUE
         return yes, no
+
+    def host_of(self, node):
+        """`urlsplit(url).hostname`이나 그 값을 담은 변수라면 본래 주소의 변수 이름."""
+        if isinstance(node, ast.Name):
+            return self.parsed.get(node.id, "")
+        if not isinstance(node, ast.Attribute) or node.attr not in ("hostname", "netloc"):
+            return ""
+        if isinstance(node.value, ast.Name):
+            return self.parsed.get(node.value.id + ".", "")
+        return split_address(node.value)
 
     # ---- 위험한 함수 ----
 
@@ -481,6 +505,30 @@ class Checker:
             self.report("xss", node, value, only_input=True, kind="html", good=self.tailor("xss", node, made, env))
         if "traceback.format_exc" in ast.unparse(node.value):
             self.out.add("errors", node.lineno, "중간")
+
+
+def split_address(node) -> str:
+    """`urlsplit(url)`이면 url이라는 변수 이름."""
+    if (isinstance(node, ast.Call) and names(node.func).rsplit(".", 1)[-1] in ("urlsplit", "urlparse")
+            and node.args and isinstance(node.args[0], ast.Name)):
+        return node.args[0].id
+    return ""
+
+
+def weak_start(call, whole) -> bool:
+    """`url.startswith("https://shop.example")`처럼 지나갈 수 있는 앞부분 확인인지.
+
+    `/`로 끝나지 않은 주소는 `https://shop.example.evil.test`도 지나가고, `/`만 보면 `//evil.test`도 지나간다.
+    """
+    if not isinstance(call.func, ast.Attribute) or call.func.attr != "startswith" or not call.args:
+        return False
+    first = call.args[0]
+    starts = [i.value for i in (first.elts if isinstance(first, ast.Tuple) else [first]) if isinstance(i, ast.Constant)]
+    if not starts or not all(isinstance(i, str) for i in starts):
+        return False
+    if all(i == "/" for i in starts):
+        return not any(isinstance(i, ast.Constant) and isinstance(i.value, str) and i.value[:2] in ("//", "/\\") for i in ast.walk(whole))
+    return any(re.fullmatch(r"(?i)https?:(?:/{0,2}|//[^/?#]+)", i) for i in starts)
 
 
 def leaves(body) -> bool:
