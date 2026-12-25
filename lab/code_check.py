@@ -22,16 +22,17 @@ from pathlib import Path, PurePosixPath
 
 from flask import Response, render_template, request
 
-from lab import code_conf, code_other, code_python, code_template
-from lab.code_base import Problem, cover
+from lab import code_conf, code_deploy, code_other, code_python, code_template
+from lab.code_base import Problem
 from lab.deep import TOPICS
 from lab.page_analyze import marked_source
 from lab.pcap_base import SEVERITY_ORDER, clean
 
-LANGS = {"python": "파이썬", "js": "자바스크립트(Node)", "php": "PHP", "java": "자바", "html": "HTML 템플릿", "conf": "서버 설정(nginx, Apache)"}
+LANGS = {"python": "파이썬", "js": "자바스크립트(Node)", "php": "PHP", "java": "자바", "html": "HTML 템플릿", "conf": "서버 설정(nginx, Apache)",
+         "deploy": "배포 파일(Docker, GitHub Actions)"}
 SUFFIXES = {".py": "python", ".js": "js", ".mjs": "js", ".cjs": "js", ".ts": "js", ".jsx": "js", ".tsx": "js",
             ".php": "php", ".java": "java",
-            ".html": "html", ".htm": "html", ".jinja": "html", ".jinja2": "html", ".j2": "html", ".conf": "conf", ".htaccess": "conf"}
+            ".html": "html", ".htm": "html", ".jinja": "html", ".jinja2": "html", ".j2": "html", ".conf": "conf", ".htaccess": "conf", ".yml": "deploy", ".yaml": "deploy", ".dockerfile": "deploy"}
 SKIP_FOLDERS = {"node_modules", "venv", "env", "vendor", "dist", "build", "target", "__pycache__", "site-packages", "bower_components"}
 MAX_CODE, MAX_FILES, MAX_UPLOADS = 400_000, 3000, 50
 MAX_ZIP_FILES, MAX_ZIP_TOTAL = 1000, 10_000_000  # 압축 하나에서 읽는 파일 수와 모두 푼 크기
@@ -131,6 +132,25 @@ server {
     }
 }
 ''',
+    "deploy": '''services:
+  web:
+    image: my-shop:1.4
+    privileged: true
+    environment:
+      SECRET_KEY: my-shop-2024
+      DB_PASSWORD: ${DB_PASSWORD}   # 안전: 값은 .env에 있다
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./uploads:/app/uploads
+    ports:
+      - "127.0.0.1:8000:8000"
+  db:
+    image: postgres
+    environment:
+      - POSTGRES_HOST_AUTH_METHOD=trust
+    ports:
+      - "5432:5432"
+''',
     "php": '''<?php
 $db = new mysqli("localhost", "shop", "pw", "shop");
 $name = $_POST["name"];
@@ -157,12 +177,17 @@ class Checked:
 
 
 def suffix(name: str) -> str:
+    """파일 종류를 정하는 이름의 끝. 확장자가 없는 이름도 있다."""
+    if re.match(r"(?:docker|container)file(?:\.|$)", Path(name).name, re.I):
+        return ".dockerfile"
     return ".htaccess" if name.endswith(".htaccess") else Path(name).suffix.lower()
 
 
 def guess_lang(text: str) -> str:
     if code_conf.looks_like_conf(text):
         return "conf"
+    if code_deploy.looks_like_deploy(text):
+        return "deploy"
     if re.match(r"\s*(?:<!|<[a-zA-Z]|\{%|\{#)", text):
         return "html"
     if re.search(r"<\?(?:php|=)|\$_(?:GET|POST|REQUEST|COOKIE)\b", text):
@@ -192,6 +217,8 @@ def check_code(text: str, name: str = "붙여 넣은 코드", lang: str = "") ->
             found = code_python.check(text)
         elif lang == "conf":
             found = code_conf.check(text)
+        elif lang == "deploy":
+            found = code_deploy.check(text)
         elif lang == "html":
             found = code_template.check(text)
         else:
@@ -206,13 +233,16 @@ def check_code(text: str, name: str = "붙여 넣은 코드", lang: str = "") ->
         return result
     found.add_secrets()
     result.issues = sorted(found.found.values(), key=lambda p: (SEVERITY_ORDER.index(p.severity), p.line))
-    result.source = marked_source(text, result.issues, (), cover=cover)
+    if found.secrets:
+        for issue in result.issues:
+            issue.source = found.hide(issue.source)
+    result.source = marked_source(text, result.issues, (), cover=found.hide)
     return result
 
 
 def skipped(parts) -> bool:
     """설치한 라이브러리와 숨은 폴더 안의 파일인지."""
-    return any(p.startswith(".") or p.lower() in SKIP_FOLDERS for p in parts)
+    return any(p.startswith(".") and p != ".github" or p.lower() in SKIP_FOLDERS for p in parts)
 
 
 def is_code(name: str) -> bool:
@@ -259,7 +289,7 @@ def find_files(root: Path):
         yield root
         return
     for folder, folders, files in os.walk(root):
-        folders[:] = sorted(f for f in folders if not f.startswith(".") and f.lower() not in SKIP_FOLDERS)
+        folders[:] = sorted(f for f in folders if not skipped([f]))
         for name in sorted(files):
             if is_code(name):
                 yield Path(folder, name)
@@ -331,7 +361,7 @@ def register(app):
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="python -m lab.code_check", description="서버 코드 검사")
-    parser.add_argument("path", help="검사할 코드 파일이나 폴더(.py .js .ts .php .java .html .conf)")
+    parser.add_argument("path", help="검사할 코드 파일이나 폴더(.py .js .ts .php .java .html .conf .yml, Dockerfile)")
     parser.add_argument("--out", help="보고서를 저장할 텍스트 파일")
     args = parser.parse_args(argv)
     root = Path(args.path)
@@ -351,7 +381,7 @@ def main(argv=None) -> int:
             continue
         results.append(check_code(text, str(path if root.is_file() else path.relative_to(root))))
     if not results:
-        print("검사할 코드 파일이 없습니다(.py .js .ts .php .java .html .conf).", file=sys.stderr)
+        print("검사할 코드 파일이 없습니다(.py .js .ts .php .java .html .conf .yml, Dockerfile).", file=sys.stderr)
         return 1
     if args.out:
         Path(args.out).write_text(as_text(results), encoding="utf-8")

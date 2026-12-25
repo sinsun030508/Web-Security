@@ -63,13 +63,13 @@ def read_nginx(text) -> Rule:
 
 
 class Out:
-    def __init__(self, problems):
-        self.problems = problems
+    def __init__(self, problems, key="conf"):
+        self.problems, self.key = problems, key
 
     def add(self, severity, title, line, why, fix, good, deep="errors"):
         rows = self.problems.rows
         source = clean(cover(rows[line - 1].strip()[:2000]), 200) if 0 < line <= len(rows) else ""
-        self.problems.found.setdefault((title, line), Problem(severity, title, line, source, why, fix, good, deep, "conf"))
+        self.problems.found.setdefault((title, line), Problem(severity, title, line, source, why, fix, good, deep, self.key))
 
 
 def check_nginx(text, out):

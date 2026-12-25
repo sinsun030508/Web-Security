@@ -149,6 +149,12 @@ def is_secret(name: str, value: str) -> bool:
 class Problems:
     def __init__(self, text: str, lang: str):
         self.rows, self.lang, self.found = text.split("\n"), lang, {}
+        self.secrets = set()  # 따옴표 없이 적혀 모양만으로는 가릴 수 없는 비밀 값
+
+    def hide(self, text):
+        for secret in self.secrets:
+            text = text.replace(secret, "****")
+        return cover(text)
 
     def add(self, key, line, severity, unsure=False, good=""):
         """같은 줄의 같은 문제는 한 번만, 더 심각한 쪽으로 남긴다."""
