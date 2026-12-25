@@ -102,7 +102,11 @@ macOS와 Linux에서는 `py` 대신 `python3`, `.venv\Scripts\python` 대신 `.v
 
   웹 서버 접속 기록(`access.log`)도 같은 곳에 올려 분석합니다. Apache, nginx, IIS, 파이썬 개발 서버 형식과 `.gz`로 압축된 기록을 읽습니다. 접속 기록에는 응답 내용이 없어서, 공격이 통했는지는 대부분 응답 번호만으로 짐작합니다.
 - **의심스러운 메일 살펴보기(/tools/mail):** 메일 원본(`.eml`)에서 보낸 사람 속이기, SPF·DKIM·DMARC 실패, 보이는 주소와 다른 링크, 유명한 곳을 흉내 낸 주소, 위장한 첨부 파일을 찾습니다. 링크를 열거나 첨부 파일을 실행하지 않고, 넣은 메일은 저장하지 않습니다.
-- **파이썬 코드 살펴보기(/tools/code):** 웹 코드를 붙여 넣거나 `.py` 파일을 올리면 SQL 인젝션, XSS, 명령어 주입, 경로 조작, SSRF, 코드에 적힌 비밀 값 등을 찾아 문제 줄과 고친 코드를 나란히 보여 줍니다. 요청에서 받은 값이 어디로 흘러가는지 함수 안에서 따라가며, 코드를 실행하지 않습니다. 다른 함수를 거친 값과 템플릿 속 문제, 권한 확인이 빠진 곳은 찾지 못합니다.
+- **코드 살펴보기(/tools/code):** 파이썬 웹 코드나 HTML 템플릿을 붙여 넣거나 `.py`, `.html`, `.js`, 폴더를 압축한 `.zip`을 올리면 SQL 인젝션, XSS, 명령어 주입, 경로 조작, SSRF, CSRF 토큰 누락, 코드에 적힌 비밀 값 등을 찾아 문제 줄과 고친 코드를 나란히 보여 줍니다. 요청에서 받은 값이 어디로 흘러가는지 함수 안에서 따라가며, 코드를 실행하지 않습니다. 다른 함수를 거친 값과 권한 확인이 빠진 곳은 찾지 못합니다. 명령으로도 쓸 수 있습니다.
+
+  ```powershell
+  .venv\Scripts\python -m lab.code_check C:\내프로젝트
+  ```
 
 연습용 캡처 파일은 [`tools/make_sample_capture.py`](tools/make_sample_capture.py)로 다시 만들 수 있습니다(자동 분석용 `sample-attack.pcap`은 [`tools/make_attack_capture.py`](tools/make_attack_capture.py), 실제 네트워크를 건드리지 않고 가짜 패킷을 조립). 두 스크립트는 `scapy`가 필요하며, [`requirements-dev.txt`](requirements-dev.txt)에 들어 있습니다.
 

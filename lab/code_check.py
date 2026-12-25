@@ -5,16 +5,28 @@
 """
 
 import ast
+import bisect
+import io
 import re
+import struct
+import sys
 import textwrap
+import zipfile
+import zlib
 from dataclasses import dataclass, field, replace
+from pathlib import Path, PurePosixPath
 
 from flask import render_template, request
 
+from lab import template_check
 from lab.deep import TOPICS
-from lab.pcap_base import SESSION_COOKIE, SEVERITY_ORDER, mask
+from lab.pcap_base import SESSION_COOKIE, SEVERITY_ORDER, clean, mask
 
 MAX_CODE, NEAR = 200_000, 3
+MAX_FILES, MAX_TOTAL, MAX_SHOWN = 1_000, 10_000_000, 100
+SKIP_DIRS = {"venv", "env", "node_modules", "site-packages", "__pycache__", "dist", "build"}
+TEMPLATES = (".html", ".htm", ".jinja", ".jinja2", ".j2")
+SECRET_FILES = re.compile(r"\.env(\.(?!example|sample|template)\w+)?|id_(rsa|dsa|ecdsa|ed25519)|.+\.(pem|key|pfx|p12)|credentials\.json", re.I)
 SOURCES = {"args", "form", "values", "cookies", "headers", "json", "files", "data", "get_json", "get_data", "query_string",
            "full_path", "GET", "POST", "COOKIES", "FILES", "body", "query_params", "path_params"}
 ROUTES = {"route", "get", "post", "put", "delete", "patch"}
@@ -63,6 +75,7 @@ class Report:
     issues: list[Issue] = field(default_factory=list)
     source: list[tuple[int, str, list[Issue]]] = field(default_factory=list)  # (줄 번호, 글, 문제), 건너뛴 곳은 번호 0
     lines: int = 0
+    name: str = ""  # 여러 파일을 볼 때의 파일 이름
 
 
 def last_name(node) -> str:
@@ -545,9 +558,15 @@ def read_code(code: str) -> Report:
         lines[node.lineno - 1:node.end_lineno] = [
             f'{first[:node.col_offset].decode()}"{mask(node.value)}"{last[node.end_col_offset:].decode()}', *[""] * (node.end_lineno - node.lineno)]
     lines = hide("\n".join(lines)).split("\n")
-    report = Report(sorted(issues, key=lambda i: (SEVERITY_ORDER.index(i.severity), i.line)), lines=len(lines))
+    report = make_report(issues, lines)
     for issue in report.issues:
         issue.good = hide(issue.good)
+    return report
+
+
+def make_report(issues, lines) -> Report:
+    report = Report(sorted(issues, key=lambda i: (SEVERITY_ORDER.index(i.severity), i.line)), lines=len(lines))
+    for issue in report.issues:
         issue.code = textwrap.dedent("\n".join(lines[issue.line - 1:min(issue.end, issue.line + 9)]))
     shown = {n for i in issues for n in range(i.line - NEAR, i.line + NEAR + 1) if 0 < n <= len(lines)}
     before = 0
@@ -557,6 +576,74 @@ def read_code(code: str) -> Report:
         report.source.append((no, lines[no - 1], [i for i in report.issues if i.line == no]))
         before = no
     return report
+
+
+def read_template(text: str, script=False) -> Report:
+    text = text.replace("\r\n", "\n").replace("\t", "    ")
+    if len(text) > MAX_CODE:
+        raise ValueError(f"코드가 너무 깁니다. {MAX_CODE:,}글자까지 넣을 수 있습니다.")
+    starts = [0, *(m.end() for m in re.finditer("\n", text))]
+    issues = [Issue(severity, title, bisect.bisect(starts, start), bisect.bisect(starts, max(start, end - 1)), why, good, deep)
+              for severity, title, start, end, why, good, deep in (template_check.find_js if script else template_check.find)(text)]
+    return make_report(issues, [line[:500] for line in text.split("\n")])
+
+
+def read_one(name: str, text: str) -> Report:
+    """파일 이름으로, 붙여 넣은 글이면 생김새로 종류를 정한다."""
+    kind = PurePosixPath(name).suffix.lower()
+    if kind in TEMPLATES or not kind and re.match(r"\s*(<[!a-zA-Z]|\{%|\{#)", text):
+        report = read_template(text)
+    elif kind == ".js":
+        report = read_template(text, script=True)
+    else:
+        report = read_code(text)
+    report.name = name
+    return report
+
+
+def read_files(files) -> tuple[list[Report], list[str]]:
+    """(문제가 있는 파일들, 알릴 말). files는 (이름, 내용을 읽는 함수)의 묶음."""
+    reports, notes, broken, seen, total = [], [], [], 0, 0
+    for name, load in files:
+        path = PurePosixPath(name)
+        if any(part.lower() in SKIP_DIRS or part.startswith(".") for part in path.parts[:-1]):
+            continue
+        if SECRET_FILES.fullmatch(path.name):
+            notes.append(f"{clean(name)}: 비밀 값이 담기는 파일입니다. GitHub에 올라가지 않게 .gitignore에 적으세요. 내용은 읽지 않았습니다.")
+            continue
+        if path.suffix.lower() not in (".py", ".js", *TEMPLATES) or path.name.endswith(".min.js"):
+            continue
+        if seen >= MAX_FILES or total >= MAX_TOTAL:
+            notes.append(f"파일이 많아 앞의 {seen}개만 살펴봤습니다.")
+            break
+        data = load()
+        seen, total = seen + 1, total + len(data)
+        if not data.strip():
+            continue
+        try:
+            report = read_one(clean(name), data.decode("utf-8-sig", "replace"))
+        except ValueError as exc:
+            broken.append(f"{clean(name)}: {exc}")
+            continue
+        if report.issues:
+            reports.append(report)
+    notes += broken[:10] + ([f"그 밖에 {len(broken) - 10}개 파일도 읽지 못했습니다."] if len(broken) > 10 else [])
+    if not seen and not notes:
+        raise ValueError("살펴볼 파이썬, HTML, 자바스크립트 파일이 없습니다.")
+    reports.sort(key=lambda r: (SEVERITY_ORDER.index(r.issues[0].severity), r.name))
+    return reports, [f"파일 {seen}개를 살펴봤습니다.", *notes]
+
+
+def read_zip(data: bytes) -> tuple[list[Report], list[str]]:
+    """압축을 디스크에 풀지 않고 메모리에서 정해진 크기까지만 읽는다."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as box:
+            def load(info):
+                with box.open(info) as member:
+                    return member.read(MAX_CODE * 4 + 1)
+            return read_files((info.filename, lambda info=info: load(info)) for info in box.infolist() if not info.is_dir())
+    except (zipfile.BadZipFile, zlib.error, EOFError, OSError, NotImplementedError, RuntimeError, struct.error):  # RuntimeError: 암호가 걸린 파일
+        raise ValueError("압축 파일을 읽을 수 없습니다. 깨졌거나 암호가 걸려 있는지 확인해 주세요.") from None
 
 
 SAMPLE = '''\
@@ -603,15 +690,44 @@ app.run(debug=True)
 def register(app):
     @app.route("/tools/code", methods=["GET", "POST"])
     def code_check():
-        report = error = None
-        code = request.form.get("code", "")
+        reports, notes, error = None, [], None
         if request.method == "POST":
-            if request.form.get("sample"):
-                code = SAMPLE
-            elif (upload := request.files.get("file")) and upload.filename:
-                code = upload.read().decode("utf-8-sig", "replace")
+            upload = request.files.get("file")
             try:
-                report = read_code(code)
+                if request.form.get("sample"):
+                    reports = [read_code(SAMPLE)]
+                elif upload and upload.filename.lower().endswith(".zip"):
+                    reports, notes = read_zip(upload.read())
+                elif upload and upload.filename:
+                    reports = [read_one(clean(upload.filename), upload.read().decode("utf-8-sig", "replace"))]
+                else:
+                    reports = [read_one("", request.form.get("code", ""))]
             except ValueError as exc:
                 error = str(exc)
-        return render_template("code_check.html", report=report, error=error, topics=TOPICS), 400 if error else 200
+        total = sum(len(r.issues) for r in reports or [])
+        return render_template("code_check.html", reports=reports, notes=notes, total=total, limit=MAX_SHOWN, error=error, topics=TOPICS), 400 if error else 200
+
+
+def main(argv) -> int:
+    """python -m lab.code_check 폴더나_파일"""
+    if len(argv) != 1 or not (root := Path(argv[0])).exists():
+        print("쓰는 법: python -m lab.code_check 폴더나_파일")
+        return 2
+    paths = [root] if root.is_file() else sorted(p for p in root.rglob("*") if p.is_file())
+    base = root.parent if root.is_file() else root
+    try:
+        reports, notes = read_files((p.relative_to(base).as_posix(), p.read_bytes) for p in paths)
+    except ValueError as exc:
+        print(exc)
+        return 2
+    print("\n".join(notes))
+    for report in reports:
+        for issue in report.issues:
+            print(f"\n[{issue.severity}] {issue.title}  {report.name}:{issue.line}\n  {issue.why} {issue.flow}".rstrip())
+            print(textwrap.indent(f"문제: {issue.code}\n고침: {issue.good}", "  "))
+    return 1 if reports else 0
+
+
+if __name__ == "__main__":
+    sys.stdout.reconfigure(errors="replace")
+    sys.exit(main(sys.argv[1:]))

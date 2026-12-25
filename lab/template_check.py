@@ -1,0 +1,98 @@
+"""HTML 템플릿(Jinja, Django)에서 위험한 줄 찾기. 템플릿을 그려 보지 않고 글자로만 읽는다."""
+
+import bisect
+import re
+
+OPENERS = re.compile(r"(\{#)|(<!--)|(\{%-?\s{0,9}(?:raw|verbatim)\s{0,9}-?%\})")
+CLOSERS = (re.compile(r"#\}"), re.compile("-->"), re.compile(r"\{%-?\s{0,9}end(?:raw|verbatim)\s{0,9}-?%\}"))
+OUTPUT = re.compile(r"\{\{-?((?:[^{}\"']|\"[^\"]*\"|'[^']*'){1,1000}?)-?\}\}")
+OFF = re.compile(r"\{%-?\s*autoescape\s+(false|off)\b[^%]*%\}")
+SCRIPT, SCRIPT_END = re.compile(r"<script\b[^<>]*>", re.I), re.compile("</script", re.I)
+FORM, FORM_END = re.compile(r"<form\b((?:\{\{[^{}]{0,300}\}\}|\{%[^%]{0,300}%\}|[^<>]){0,3000})>", re.I), re.compile("</form", re.I)
+HTML_SINK = re.compile(r"(\.(?:inner|outer)HTML\s*\+?=|\bdocument\.write(?:ln)?\(|\.insertAdjacentHTML\([^,\n]{1,60},)\s*([^\n;]{1,300})")
+CONSTANT = re.compile(r"\s*(?:(['\"`])(?:(?!\1|\$\{)[^\\])*\1|)\s*\)?\s*")
+FIXED = re.compile(r"(['\"])[^'\"]*\1\s*(\|.*)?|[\d.]+")
+OURS = re.compile(r"(url_for|static|csrf_token|csrf_field|super|get_flashed_messages)\s*\(|loop\.")
+TAG_START = re.compile(r"<[a-zA-Z][^<>]*$")
+
+
+def blank(text) -> str:
+    """주석과 그대로 보여 주는 묶음을 지운다. 줄 번호가 밀리지 않게 줄바꿈은 남긴다."""
+    out, pos, missing = [], 0, set()
+    while (m := OPENERS.search(text, pos)):
+        kind = m.lastindex - 1
+        end = None if kind in missing else CLOSERS[kind].search(text, m.end())
+        if not end:
+            missing.add(kind)
+        stop = end.end() if end else m.end()
+        out += [text[pos:m.start()], re.sub(r"[^\n]", " ", text[m.start():stop])]
+        pos = stop
+    return "".join([*out, text[pos:]])
+
+
+def blocks(text, start, end) -> list[tuple]:
+    """(여는 태그, 안쪽이 끝나는 위치). 닫는 태그가 없으면 글 끝까지로 본다."""
+    ends, found, last = [m.start() for m in end.finditer(text)], [], 0
+    for m in start.finditer(text):
+        if m.start() >= last:
+            i = bisect.bisect_left(ends, m.end())
+            last = ends[i] if i < len(ends) else len(text)
+            found.append((m, last))
+    return found
+
+
+def find(text: str) -> list[tuple]:
+    """(심각도, 제목, 시작 위치, 끝 위치, 까닭, 고친 코드, 심화 편)"""
+    text, found = blank(text), []
+    scripts = [(m.end(), end) for m, end in blocks(text, SCRIPT, SCRIPT_END)]
+    for m in OFF.finditer(text):
+        found.append(("높음", "자동 이스케이프를 끔", *m.span(), "이 묶음 안의 값은 모두 HTML로 읽혀, 값 속의 `<script>`가 실행됩니다.",
+                      "{% autoescape true %}", "xss"))
+    place = 0
+    for m in OUTPUT.finditer(text):
+        inside = m.group(1).strip()
+        value, *filters = [part.strip() for part in re.split(r"\|(?=(?:[^\"']|\"[^\"]*\"|'[^']*')*$)", inside)]
+        if FIXED.fullmatch(inside) or OURS.match(inside):
+            continue
+        names = [f.partition("(")[0].partition(":")[0].strip() for f in filters]
+        while place < len(scripts) and scripts[place][1] < m.start():
+            place += 1
+        in_script = place < len(scripts) and scripts[place][0] <= m.start()
+        ready = "tojson" in names or "json_script" in names
+        plain = " | ".join([value, *(f for f, n in zip(filters, names) if n not in ("safe", "tojson"))])
+        before = text[max(0, m.start() - 500):m.start()]
+        tag = TAG_START.search(before[before.rfind("<"):]) if "<" in before else None
+        attr = re.search(r"([\w:@-]+)\s*=\s*([\"']?)((?:(?!\2)[^\s]|(?<=[\"'\w(;, ]) )*)$", tag.group()) if tag else None
+        if in_script and not ready:
+            found.append(("높음", "스크립트 안에 값을 그대로 넣음", *m.span(), "HTML 이스케이프는 자바스크립트 문법을 막지 못합니다. 값이 따옴표나 줄을 끝내고 코드를 붙일 수 있습니다.",
+                          f"{{{{ {plain} | tojson }}}}  {{# 둘레의 따옴표는 지운다 #}}", "xss"))
+        elif "safe" in names and not ready:
+            found.append(("높음", "자동 이스케이프를 끔", *m.span(), "`|safe`는 값을 그대로 HTML로 내보냅니다. 값 속의 `<script>`가 실행됩니다.",
+                          f"{{{{ {plain} }}}}", "xss"))
+        elif attr and attr.group(1).lower().startswith("on") and not ready:
+            found.append(("높음", "이벤트 속성에 값을 넣음", *m.span(), "브라우저가 이스케이프를 푼 다음 자바스크립트로 실행하기 때문에, 값이 코드가 될 수 있습니다.",
+                          f'data-value="{{{{ {plain} }}}}"  {{# 스크립트에서 dataset.value로 읽는다 #}}', "xss"))
+        elif attr and not attr.group(2) and not attr.group(3):
+            found.append(("높음", "따옴표 없는 속성에 값을 넣음", *m.span(), "값에 빈칸을 넣어 `onmouseover=...` 같은 새 속성을 붙일 수 있습니다. 이스케이프로는 막히지 않습니다.",
+                          f'{attr.group(1)}="{{{{ {inside} }}}}"', "xss"))
+        elif attr and attr.group(1).lower() in ("href", "src", "action", "formaction") and not attr.group(3):
+            found.append(("낮음", "주소 전체를 값으로 정함", *m.span(), "값이 `javascript:`로 시작하면 누를 때 코드가 실행됩니다. 사용자가 정하는 값이 아니라면 괜찮습니다.",
+                          f"{{% if {value}.startswith(('https://', 'http://')) %}} … {{% endif %}}", "xss"))
+    for m, end in blocks(text, FORM, FORM_END):
+        if re.search(r"method\s*=\s*[\"']?post", m.group(1), re.I) and not re.search(r"csrf|hidden_tag|authenticity", text[m.start():end], re.I) and \
+                not re.search(r"action\s*=\s*[\"']?https?://", m.group(1), re.I):
+            found.append(("중간", "POST 폼에 CSRF 토큰이 없음", *m.span(), "다른 사이트가 로그인한 사용자의 브라우저로 같은 요청을 대신 보낼 수 있습니다.",
+                          '<form method="post">\n  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">', "csrf"))
+    for start, end in scripts:
+        found += find_js(text[start:end], start)
+    return found
+
+
+def find_js(text: str, offset: int = 0) -> list[tuple]:
+    found = []
+    for m in HTML_SINK.finditer(text):
+        if CONSTANT.fullmatch(m.group(2)) or re.match(r"(DOMPurify|escape\w*)\b", m.group(2)):
+            continue
+        found.append(("중간", "스크립트가 값을 HTML로 넣음", offset + m.start(), offset + m.end(), "값에 사용자가 쓴 글이 들어 있으면 `<img onerror=...>` 같은 태그가 실행됩니다(DOM XSS).",
+                      f"element.textContent = {m.group(2).strip().removesuffix(')')};", "xss"))
+    return found
