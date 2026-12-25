@@ -159,3 +159,10 @@ def test_labs_are_the_answer_sheet():
     for name in ("vulnerable_login", "vulnerable_filter", "vulnerable_union", "blind"):
         assert ("sqli", "높음") in found[name]
     assert not [name for name, issues in found.items() if name.startswith("safe_") and any(s == "높음" for _k, s in issues)]
+
+
+def test_unclosed_form_with_many_values_is_quick():
+    began = time.perf_counter()
+    check_code("<form " + "{{a}}" * 2000, "a.html")
+    check_code("<form " + "{% a %}" * 2000, "a.html")
+    assert time.perf_counter() - began < 3

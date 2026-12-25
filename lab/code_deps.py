@@ -10,7 +10,7 @@ from lab.code_base import PLACEHOLDER, Problems, cover
 from lab.code_conf import Out
 from lab.code_deploy import add_shell
 
-REQUIREMENT = re.compile(r"\s*([A-Za-z0-9][\w.-]{0,100})\s*(?:\[[^\]\n]{0,200}\])?\s*((?:(?:===?|~=|!=|[<>]=?)\s*[\w.*+!-]{1,60}\s*,?\s*)*)(?:;.*)?")
+REQUIREMENT = re.compile(r"\s*([A-Za-z0-9][\w.-]{0,100})\s*(?:\[[^\]\n]{0,200}\])?\s*((?:(?:===?|~=|!=|[<>]=?)\s*[\w.*+!-]{1,60}(?:\s*,)?\s*)*)(?:;.*)?")
 OPTION = re.compile(r"\s*(-r|-c|-e|-i|-f|--[a-z-]+)(?:[=\s]+(\S+))?")
 SECTION = re.compile(r'"(?:dependencies|devDependencies|optionalDependencies|peerDependencies|scripts)"\s*:\s*\{')
 NPMRC = re.compile(r"^\s*(?:(?:@[\w.-]+:)?registry|strict-ssl|//[^\s=]+:_\w+|_auth\w*)\s*=", re.M | re.I)

@@ -114,6 +114,7 @@ macOS와 Linux에서는 `py` 대신 `python3`, `.venv\Scripts\python` 대신 `.v
 - **의심스러운 메일 살펴보기(/tools/mail):** 메일 원본(`.eml`)에서 보낸 사람 속이기, SPF·DKIM·DMARC 실패, 보이는 주소와 다른 링크, 유명한 곳을 흉내 낸 주소, 위장한 첨부 파일을 찾습니다. 링크를 열거나 첨부 파일을 실행하지 않고, 넣은 메일은 저장하지 않습니다.
 - **비밀번호와 해시 살펴보기(/tools/password):** 비밀번호에 흔한 낱말, 날짜, 자판 순서, 영문 자판으로 친 한글이 있는지 보고 버티는 시간을 어림합니다. 저장된 해시를 넣으면 종류와 설정이 안전한지 알려 줍니다. 넣은 값은 저장하지 않습니다.
 - **요청 살펴보기(/tools/request):** HTTP 요청이나 curl 명령(개발자 도구의 Copy as cURL)을 붙여 넣으면 부분마다 뜻을 설명하고, 공격 흔적과 확인할 곳을 알려 줍니다. 같은 요청을 HTTP, curl, 파이썬으로 바꿔 보여 줍니다. 요청을 보내지 않고, 비밀 값은 가립니다.
+- **정규식 살펴보기(/tools/regex):** 짧은 글로 서버를 멈추게 할 수 있는 정규식(ReDoS)을 실행하지 않고 찾아, 느려지게 하는 글과 고친 모양을 보여 줍니다. 서버 코드 검사(/code)도 파이썬 코드의 정규식을 같은 방법으로 봅니다.
 
 연습용 캡처 파일은 [`tools/make_sample_capture.py`](tools/make_sample_capture.py)로 다시 만들 수 있습니다(자동 분석용 `sample-attack.pcap`은 [`tools/make_attack_capture.py`](tools/make_attack_capture.py), 실제 네트워크를 건드리지 않고 가짜 패킷을 조립). 두 스크립트는 `scapy`가 필요하며, [`requirements-dev.txt`](requirements-dev.txt)에 들어 있습니다.
 

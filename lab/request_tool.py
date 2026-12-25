@@ -231,7 +231,7 @@ def find_shape(m, out, kind):
             add(out, "중간", "다른 사이트에서도 보낼 수 있는 요청(CSRF)", f"{m.method} {clean(m.path)}", "로그인 쿠키만으로 확인하고, 내 페이지가 보냈다는 표시가 없습니다. 쿠키에 `SameSite`가 있거나 서버가 Origin을 확인하면 막히니 함께 보세요.",
                 "폼마다 추측할 수 없는 토큰을 넣고 서버에서 확인합니다.", "csrf", '@app.post("/transfer")\ndef transfer():\n    send(request.form["to"])',
                 'if not hmac.compare_digest(request.form.get("csrf_token", ""), session["csrf_token"]):\n    abort(400)')
-        elif m.method == "GET" and CHANGES.search(m.path):
+        elif m.method == "GET" and CHANGES.search(m.path[:500]):
             add(out, "중간", "주소만 열어도 바뀌는 요청일 수 있음", f"GET {clean(m.path)}", "무언가를 바꾸는 기능이 GET이면, 그림 태그 하나로 다른 사람에게 실행시킬 수 있습니다.",
                 "바꾸는 기능은 POST로만 받고 CSRF 토큰을 확인합니다.", "csrf", '@app.get("/delete")', '@app.post("/delete")')
     for name, value in m.params:

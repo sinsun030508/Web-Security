@@ -7,7 +7,7 @@ import ast
 import re
 from dataclasses import dataclass, field, replace
 
-from lab import code_fix
+from lab import code_fix, regex_check
 from lab.code_base import PASSWORD_WORD, RANDOM_NAME, Problems, is_secret
 from lab.pcap_base import SESSION_COOKIE
 
@@ -482,5 +482,25 @@ def leaves(body) -> bool:
         isinstance(last, ast.Expr) and isinstance(last.value, ast.Call) and names(last.value.func) in ("abort", "flask.abort", "sys.exit"))
 
 
+def find_slow_regex(tree, out):
+    """코드에 그대로 적힌 정규식 가운데 짧은 글로 멈추는 것."""
+    calls = [n for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and isinstance(n.func.value, ast.Name)
+             and n.func.value.id == "re" and n.func.attr in ("compile", "match", "fullmatch", "search", "sub", "subn", "split", "findall", "finditer")
+             and n.args and isinstance(n.args[0], ast.Constant) and isinstance(n.args[0].value, str)]
+    for call in calls[:200]:
+        pattern = call.args[0].value
+        try:
+            risk = regex_check.judge(pattern, search=False) if re.search(r"[*+}]", pattern) else None
+        except (re.error, ValueError):
+            continue
+        if risk and regex_check.LOOKS not in risk.notes and (risk.level == "높음" or risk.level == "중간" and risk.exponential and call.func.attr == "fullmatch"):
+            fixed = next((p for p in risk.fixes if '"' not in p and "\n" not in p), "")
+            rest = ")" if call.func.attr == "compile" else ", ...)"
+            out.add("redos", call.args[0].lineno, "중간", unsure=True, good=f're.{call.func.attr}(r"{fixed}"{rest}' if fixed else "")
+
+
 def check(text: str) -> Problems:
-    return Checker(ast.parse(text), text).out
+    tree = ast.parse(text)
+    out = Checker(tree, text).out
+    find_slow_regex(tree, out)
+    return out

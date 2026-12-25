@@ -144,7 +144,7 @@ def find_strings(entries, out):
 def find_exposed(entries, out):
     for e in entries:
         opened = e.status in (200, 206)
-        if HIDDEN_FILE.search(e.path):
+        if HIDDEN_FILE.search(e.path[-500:]):
             if opened and e.method != "HEAD":
                 out.add(("open", e.path), e.no, f"{evidence(e)} ({e.client})", severity="높음", title="숨겨야 할 파일이 열림",
                         where=clean(e.path, 100), why="설정, 백업, 저장소 파일을 바깥에서 내려받았습니다. 비밀번호나 키가 들어 있을 수 있습니다.",
@@ -154,7 +154,7 @@ def find_exposed(entries, out):
                 out.add(("look", e.client), e.no, evidence(e), severity="낮음", title="숨은 파일을 찾아봄", where="여러 주소",
                         why="설정이나 백업 파일이 열려 있는지 확인하는 요청입니다. 인터넷에 있는 서버라면 매일 들어옵니다.",
                         fix="그런 파일이 웹 폴더에 없는지 확인합니다.", filter="", actor=e.client, verdict=VERDICTS[2], deep="errors")
-        if opened and SCRIPT_IN_UPLOADS.search(e.path):
+        if opened and SCRIPT_IN_UPLOADS.search(e.path[-500:]):
             out.add(("shell", e.path), e.no, f"{evidence(e)} ({e.client})", severity="높음", title="올린 파일 폴더에서 스크립트가 실행됨",
                     where=clean(e.path, 100), why="사용자가 올린 파일이 서버에서 실행됐을 수 있습니다(웹셸). 서버 전체를 빼앗겼을 수 있습니다.",
                     fix="이 파일이 무엇인지 확인하고, 업로드 폴더에서는 스크립트를 실행하지 않게 합니다.", filter="", actor=e.client,
