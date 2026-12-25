@@ -91,6 +91,11 @@ def find(text: str) -> list[tuple]:
     return found
 
 
+def find_js_in(text: str) -> list[tuple]:
+    """다른 언어의 화면에서 스크립트 묶음만 본다."""
+    return [row for m, end in blocks(text, SCRIPT, SCRIPT_END) for row in find_js(text[m.end():end], m.end())]
+
+
 def find_js(text: str, offset: int = 0) -> list[tuple]:
     found = []
     for m in HTML_SINK.finditer(text):

@@ -177,6 +177,36 @@ for _key, _good in {
     "debug": 'if (app.Environment.IsDevelopment())\n{\n    app.UseDeveloperExceptionPage();\n}',
 }.items():
     HELP[_key][4]["cs"] = _good
+# 루비의 고친 예
+HELP["anchor"] = ("줄마다 확인하는 정규식", "루비의 `^`와 `$`는 글 전체가 아니라 한 줄의 처음과 끝입니다. 값에 줄바꿈을 넣으면 한 줄만 맞아도 통과하고, 나머지 줄에는 무엇이든 넣을 수 있습니다.",
+                  "글 전체를 확인할 때는 `\\A`와 `\\z`를 씁니다.", "cmdi", {"ruby": 'return head :bad_request unless host.match?(/\\A[a-z0-9.-]+\\z/)'})
+for _key, _good in {
+    "sqli": 'User.where(name: params[:name])\nUser.where("name LIKE ?", "%#{User.sanitize_sql_like(params[:name])}%")',
+    "cmdi": 'system("ping", "-c", "1", host)  # 인자를 나눠 넘기면 셸을 거치지 않는다',
+    "code": 'data = JSON.parse(text)',
+    "deserialize": 'data = JSON.parse(text)  # YAML은 YAML.safe_load(text)',
+    "ssti": 'render "hello", locals: { name: params[:name] }  # hello.html.erb에는 <%= name %>',
+    "xss": '<%= item.text %>  <%# raw와 html_safe를 빼면 Rails가 이스케이프한다 %>\nsafe_join([tag.b(name), "님"])  # 도우미에서 HTML을 만들 때',
+    "traversal": 'send_file File.join("files", File.basename(params[:name]))',
+    "upload": 'name = "#{SecureRandom.uuid}.png"  # 확장자와 내용을 확인한 뒤\nFile.binwrite(Rails.root.join("storage/photos", name), file.read)',
+    "redirect": 'redirect_to(url_from(params[:next]) || root_path)  # url_from은 Rails 7부터. 다른 사이트면 nil이다',
+    "ssrf": 'Net::HTTP.get(URI(ALLOWED.fetch(params[:name])))',
+    "mass": 'params.require(:user).permit(:name, :email)',
+    "storage": 'class User < ApplicationRecord\n  has_secure_password  # bcrypt\nend',
+    "token": 'token = SecureRandom.urlsafe_base64(32)',
+    "secret": 'password = ENV.fetch("DB_PASSWORD")  # 또는 Rails.application.credentials',
+    "tls": 'http.verify_mode = OpenSSL::SSL::VERIFY_PEER\nhttp.ca_file = "company-ca.pem"',
+    "jwt": 'JWT.decode(token, key, true, algorithm: "HS256")',
+    "weakkey": 'JWT.encode(payload, ENV.fetch("JWT_KEY"), "HS256")  # SecureRandom.hex(32)로 만든 값',
+    "cors": 'headers["Access-Control-Allow-Origin"] = "https://my.site"',
+    "cookie": 'cookies[:session] = { value: value, httponly: true, secure: true, same_site: :lax }',
+    "csrf": 'protect_from_forgery with: :exception  # Rails의 기본값',
+    "xxe": 'doc = Nokogiri::XML(text) { |config| config.strict.nonet }',
+    "zipslip": 'target = File.expand_path(entry.name, folder)\nraise "폴더 밖을 가리키는 이름" unless target.start_with?("#{folder}/")',
+    "errors": 'Rails.logger.error(e.full_message)\nrender json: { error: "처리하지 못했습니다." }, status: 500',
+    "debug": 'config.consider_all_requests_local = false',
+}.items():
+    HELP[_key][4]["ruby"] = _good
 UNSURE = " 이 값이 바깥에서 오는지는 코드만으로 알 수 없으니 확인하세요."
 
 

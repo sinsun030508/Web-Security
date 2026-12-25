@@ -22,17 +22,17 @@ from pathlib import Path, PurePosixPath
 
 from flask import Response, render_template, request
 
-from lab import code_conf, code_csharp, code_deploy, code_deps, code_go, code_other, code_python, code_template
+from lab import code_conf, code_csharp, code_deploy, code_deps, code_go, code_other, code_python, code_ruby, code_template
 from lab.code_base import Problem
 from lab.deep import TOPICS
 from lab.page_analyze import marked_source
 from lab.pcap_base import SEVERITY_ORDER, clean
 
-LANGS = {"python": "파이썬", "js": "자바스크립트(Node)", "php": "PHP", "java": "자바", "go": "Go", "cs": "C#", "html": "HTML 템플릿", "conf": "서버 설정(nginx, Apache)",
+LANGS = {"python": "파이썬", "js": "자바스크립트(Node)", "php": "PHP", "java": "자바", "go": "Go", "cs": "C#", "ruby": "루비(Rails)", "html": "HTML 템플릿", "conf": "서버 설정(nginx, Apache)",
          "deploy": "배포 파일(Docker, GitHub Actions, 쿠버네티스, Terraform, AWS 정책)",
          "deps": "라이브러리 목록(requirements.txt, package.json, pom.xml 등)"}
 SUFFIXES = {".py": "python", ".js": "js", ".mjs": "js", ".cjs": "js", ".ts": "js", ".jsx": "js", ".tsx": "js",
-            ".php": "php", ".java": "java", ".go": "go", ".cs": "cs", ".cshtml": "cs", ".razor": "cs",
+            ".php": "php", ".java": "java", ".go": "go", ".cs": "cs", ".cshtml": "cs", ".razor": "cs", ".rb": "ruby", ".erb": "ruby", ".rake": "ruby", ".ru": "ruby",
             ".requirements": "deps", ".npmrc": "deps", "package.json": "deps", "go.mod": "deps", "composer.json": "deps", "pom.xml": "deps", "settings.xml": "deps", ".gradle": "deps", ".versions.toml": "deps",
             ".html": "html", ".htm": "html", ".jinja": "html", ".jinja2": "html", ".j2": "html", ".conf": "conf", ".htaccess": "conf", ".yml": "deploy", ".yaml": "deploy", ".dockerfile": "deploy", ".tf": "deploy", ".tfvars": "deploy", ".policy.json": "deploy"}
 SKIP_FOLDERS = {"node_modules", "venv", "env", "vendor", "dist", "build", "target", "__pycache__", "site-packages", "bower_components"}
@@ -195,6 +195,44 @@ public class ShopController : Controller
     private string NewToken() => new Random().Next().ToString();
 }
 ''',
+    "ruby": '''require "open3"
+
+class ShopController < ApplicationController
+  skip_forgery_protection
+
+  def search
+    name = params[:name]
+    @users = User.where("name = '#{name}'")
+    @same = User.where("name = ?", name) # 안전: 값을 따로 넘긴다
+    @items = Item.order(Arel.sql(params[:sort]))
+  end
+
+  def ping
+    host = params[:host]
+    return head :bad_request unless host =~ /^[a-z0-9.-]+$/
+    render plain: `ping -c 1 #{host}`
+  end
+
+  def photo
+    send_file Rails.root.join("photos", params[:file])
+  end
+
+  def update
+    current_user.update(params.require(:user).permit(:name, :role))
+    redirect_to params[:next], allow_other_host: true
+  end
+
+  def show
+    kind = params[:kind].constantize
+    @title = "<b>#{params[:title]}</b>".html_safe
+  end
+
+  def new_token
+    token = rand(10**8).to_s
+    @safe = SecureRandom.hex(32) # 안전: 보안용 난수
+  end
+end
+''',
     "go": '''package main
 
 import (
@@ -279,6 +317,8 @@ def guess_lang(text: str) -> str:
         return "deploy"
     if code_csharp.looks_like_csharp(text):
         return "cs"
+    if code_ruby.looks_like_ruby(text):
+        return "ruby"
     if re.match(r"\s*(?:<!|<[a-zA-Z]|\{%|\{#)", text):
         return "html"
     if re.search(r"<\?(?:php|=)|\$_(?:GET|POST|REQUEST|COOKIE)\b", text):
@@ -318,6 +358,10 @@ def check_code(text: str, name: str = "붙여 넣은 코드", lang: str = "") ->
             found = code_go.check(text)
         elif lang == "cs":
             found = code_csharp.check(text)
+        elif lang == "ruby":
+            found = code_ruby.check(text)
+            if name.endswith(".erb"):
+                code_template.add_found(found, code_template.find_js_in(text))
         elif lang == "html":
             found = code_template.check(text)
         else:
@@ -460,7 +504,7 @@ def register(app):
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="python -m lab.code_check", description="서버 코드 검사")
-    parser.add_argument("path", help="검사할 코드 파일이나 폴더(.py .js .ts .php .java .go .html .conf .yml, Dockerfile)")
+    parser.add_argument("path", help="검사할 코드 파일이나 폴더(.py .js .ts .php .java .go .rb .erb .html .conf .yml, Dockerfile)")
     parser.add_argument("--out", help="보고서를 저장할 텍스트 파일")
     args = parser.parse_args(argv)
     root = Path(args.path)
@@ -480,7 +524,7 @@ def main(argv=None) -> int:
             continue
         results.append(check_code(text, str(path if root.is_file() else path.relative_to(root))))
     if not results:
-        print("검사할 코드 파일이 없습니다(.py .js .ts .php .java .go .html .conf .yml, Dockerfile).", file=sys.stderr)
+        print("검사할 코드 파일이 없습니다(.py .js .ts .php .java .go .rb .erb .html .conf .yml, Dockerfile).", file=sys.stderr)
         return 1
     if args.out:
         Path(args.out).write_text(as_text(results), encoding="utf-8")
