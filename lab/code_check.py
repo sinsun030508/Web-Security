@@ -22,16 +22,16 @@ from pathlib import Path, PurePosixPath
 
 from flask import Response, render_template, request
 
-from lab import code_other, code_python, code_template
+from lab import code_conf, code_other, code_python, code_template
 from lab.code_base import Problem, cover
 from lab.deep import TOPICS
 from lab.page_analyze import marked_source
 from lab.pcap_base import SEVERITY_ORDER, clean
 
-LANGS = {"python": "파이썬", "js": "자바스크립트(Node)", "php": "PHP", "java": "자바", "html": "HTML 템플릿"}
+LANGS = {"python": "파이썬", "js": "자바스크립트(Node)", "php": "PHP", "java": "자바", "html": "HTML 템플릿", "conf": "서버 설정(nginx, Apache)"}
 SUFFIXES = {".py": "python", ".js": "js", ".mjs": "js", ".cjs": "js", ".ts": "js", ".jsx": "js", ".tsx": "js",
             ".php": "php", ".java": "java",
-            ".html": "html", ".htm": "html", ".jinja": "html", ".jinja2": "html", ".j2": "html"}
+            ".html": "html", ".htm": "html", ".jinja": "html", ".jinja2": "html", ".j2": "html", ".conf": "conf", ".htaccess": "conf"}
 SKIP_FOLDERS = {"node_modules", "venv", "env", "vendor", "dist", "build", "target", "__pycache__", "site-packages", "bower_components"}
 MAX_CODE, MAX_FILES, MAX_UPLOADS = 400_000, 3000, 50
 MAX_ZIP_FILES, MAX_ZIP_TOTAL = 1000, 10_000_000  # 압축 하나에서 읽는 파일 수와 모두 푼 크기
@@ -102,6 +102,35 @@ app.get("/ping", (req, res) => exec("ping " + req.query.host));
   document.querySelector("#hi").innerHTML = "안녕, " + location.hash.slice(1);
 </script>
 ''',
+    "conf": '''server {
+    listen 80;
+    server_name my.site;
+    return 301 https://my.site$uri;
+}
+
+server {
+    listen 443 ssl;
+    server_name my.site;
+    ssl_protocols TLSv1 TLSv1.2;
+    root /var/www/my.site/public;
+    add_header Content-Security-Policy "default-src 'self'" always;
+    add_header X-Content-Type-Options "nosniff" always;
+
+    location /static {
+        alias /var/www/my.site/static/;
+        add_header Cache-Control "public";
+    }
+    location /files/ {
+        autoindex on;
+    }
+    location /fetch {
+        proxy_pass http://$arg_host;
+    }
+    location / {
+        proxy_pass http://127.0.0.1:8000;  # 안전: 넘길 곳이 정해져 있다
+    }
+}
+''',
     "php": '''<?php
 $db = new mysqli("localhost", "shop", "pw", "shop");
 $name = $_POST["name"];
@@ -127,7 +156,13 @@ class Checked:
         return LANGS.get(self.lang, "")
 
 
+def suffix(name: str) -> str:
+    return ".htaccess" if name.endswith(".htaccess") else Path(name).suffix.lower()
+
+
 def guess_lang(text: str) -> str:
+    if code_conf.looks_like_conf(text):
+        return "conf"
     if re.match(r"\s*(?:<!|<[a-zA-Z]|\{%|\{#)", text):
         return "html"
     if re.search(r"<\?(?:php|=)|\$_(?:GET|POST|REQUEST|COOKIE)\b", text):
@@ -146,7 +181,7 @@ def guess_lang(text: str) -> str:
 
 def check_code(text: str, name: str = "붙여 넣은 코드", lang: str = "") -> Checked:
     text = text.replace("\r\n", "\n").replace("\r", "\n").lstrip("\ufeff")
-    lang = lang if lang in LANGS else SUFFIXES.get(Path(name).suffix.lower()) or guess_lang(text)
+    lang = lang if lang in LANGS else SUFFIXES.get(suffix(name)) or guess_lang(text)
     result = Checked(clean(name, 200), lang)
     if len(text) > MAX_CODE:
         result.error = f"파일이 너무 큽니다({MAX_CODE // 1000}KB까지)."
@@ -155,6 +190,8 @@ def check_code(text: str, name: str = "붙여 넣은 코드", lang: str = "") ->
         if lang == "python":
             text = textwrap.dedent(text)
             found = code_python.check(text)
+        elif lang == "conf":
+            found = code_conf.check(text)
         elif lang == "html":
             found = code_template.check(text)
         else:
@@ -179,7 +216,7 @@ def skipped(parts) -> bool:
 
 
 def is_code(name: str) -> bool:
-    return Path(name).suffix.lower() in SUFFIXES and not name.endswith((".min.js", ".d.ts"))
+    return suffix(name) in SUFFIXES and not name.endswith((".min.js", ".d.ts"))
 
 
 def secret_note(name: str) -> str:
@@ -294,7 +331,7 @@ def register(app):
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="python -m lab.code_check", description="서버 코드 검사")
-    parser.add_argument("path", help="검사할 코드 파일이나 폴더(.py .js .ts .php .java .html)")
+    parser.add_argument("path", help="검사할 코드 파일이나 폴더(.py .js .ts .php .java .html .conf)")
     parser.add_argument("--out", help="보고서를 저장할 텍스트 파일")
     args = parser.parse_args(argv)
     root = Path(args.path)
@@ -314,7 +351,7 @@ def main(argv=None) -> int:
             continue
         results.append(check_code(text, str(path if root.is_file() else path.relative_to(root))))
     if not results:
-        print("검사할 코드 파일이 없습니다(.py .js .ts .php .java .html).", file=sys.stderr)
+        print("검사할 코드 파일이 없습니다(.py .js .ts .php .java .html .conf).", file=sys.stderr)
         return 1
     if args.out:
         Path(args.out).write_text(as_text(results), encoding="utf-8")
