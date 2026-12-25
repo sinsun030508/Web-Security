@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}직접 고쳐 보기 {{ number }}{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('code_checker') }}">← 서버 코드 검사</a></p>
+
+<div class="deep-hero">
+  <p class="kicker">직접 고쳐 보기 {{ number }} / {{ total }}</p>
+  <h1>{{ task.title }}</h1>
+  <p>{{ task.story|note }} {{ lang }} 코드입니다.</p>
+</div>
+
+{% if tried %}
+<div class="callout{% if not passed %} warn{% endif %}" role="status">
+  {% if passed %}<p><strong>잘 고쳤습니다.</strong> 알려진 문제가 없고 원래 기능도 남아 있습니다.</p>
+  {% elif error %}<p>{{ error }}</p>
+  {% else %}
+  <p><strong>아직 남았습니다.</strong></p>
+  <ul>
+    {% for i in issues %}<li>{{ i.line }}행: {{ i.title }}. {{ i.why|note }}</li>{% endfor %}
+    {% for text in lost %}<li>{{ text|note }}</li>{% endfor %}
+  </ul>
+  {% endif %}
+</div>
+{% endif %}
+
+<section>
+  <h2>코드 고치기</h2>
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <textarea name="code" rows="12" maxlength="5000" aria-label="고칠 코드" spellcheck="false" autocomplete="off" required>{{ '\n' ~ code }}</textarea>
+    <p class="auto-form"><button>채점하기</button> <a href="{{ url_for('code_practice', number=number) }}">처음 코드로</a></p>
+  </form>
+  <p class="card-note">낸 코드는 실행하지 않고 읽기만 합니다. 모양으로 채점하므로, 맞게 고쳤는데 통과하지 못하는 방법도 있을 수 있습니다.</p>
+  {% if not passed %}<details><summary>힌트</summary><p>{{ task.hint|note }}</p></details>{% endif %}
+  <details{% if passed %} open{% endif %}><summary>모범 답안</summary><div class="panel good"><h3><span class="tag">안전</span></h3><pre>{{ task.solution }}</pre></div></details>
+  {% if passed %}
+  {% if number < total %}<p><a class="lab-cta" href="{{ url_for('code_practice', number=number + 1) }}">다음 문제</a></p>
+  {% else %}<p>마지막 문제입니다. 이제 <a href="{{ url_for('code_checker') }}">내 코드를 검사</a>해 보세요.</p>{% endif %}
+  {% endif %}
+</section>
+
+<nav class="jump" aria-label="문제 목록">{% for t in titles %}<a href="{{ url_for('code_practice', number=loop.index) }}"{% if loop.index == number %} aria-current="page"{% endif %}>{{ loop.index }}. {{ t }}</a>{% endfor %}</nav>
+</div>
+{% endblock %}
