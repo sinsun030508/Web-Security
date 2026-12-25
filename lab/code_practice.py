@@ -585,6 +585,56 @@ public class ReceiptController : Controller
     }
 }
 '''),
+    Task("서버에 줄 권한", "deploy", "쇼핑몰 서버의 역할에 붙일 AWS 정책입니다. 서버는 `shop-photos` 저장소의 사진을 읽고 쓰고, `shop-worker` 작업을 새로 켭니다. 켤 때 `shop-worker` 역할을 넘겨야 합니다. 고칠 곳이 세 군데입니다.", '''{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "Photos",
+      "Effect": "Allow",
+      "Action": "s3:*",
+      "Resource": "*"
+    },
+    {
+      "Sid": "Worker",
+      "Effect": "Allow",
+      "Action": ["ecs:RunTask", "iam:PassRole"],
+      "Resource": "*"
+    },
+    {
+      "Sid": "Keys",
+      "Effect": "Allow",
+      "Action": ["iam:ListAccessKeys", "iam:CreateAccessKey"],
+      "Resource": "*"
+    }
+  ]
+}
+''', ((r"s3:(?:GetObject|Get\*|\*)", "사진을 읽지 못합니다. `s3:GetObject`가 필요합니다."), (r"s3:(?:PutObject|Put\*|\*)", "사진을 올리지 못합니다. `s3:PutObject`가 필요합니다."), (r"arn:aws:s3:::shop-photos", "`shop-photos` 저장소가 없습니다."),
+      (r"ecs:(?:RunTask|\*)", "작업을 켜지 못합니다. `ecs:RunTask`가 필요합니다."), (r"iam:PassRole", "역할을 넘기지 못합니다. `iam:PassRole`이 필요합니다."), (r"role/shop-worker", "넘길 역할 `shop-worker`의 이름이 없습니다.")),
+         "사진은 `s3:GetObject`와 `s3:PutObject`만, `arn:aws:s3:::shop-photos/*`에만 허락하세요. `iam:PassRole`은 문장을 따로 나눠 `arn:aws:iam::111122223333:role/shop-worker`에만 허락하세요. 서버는 열쇠를 만들 일이 없으니 마지막 문장은 지웁니다.", '''{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "Photos",
+      "Effect": "Allow",
+      "Action": ["s3:GetObject", "s3:PutObject"],
+      "Resource": "arn:aws:s3:::shop-photos/*"
+    },
+    {
+      "Sid": "Worker",
+      "Effect": "Allow",
+      "Action": "ecs:RunTask",
+      "Resource": "arn:aws:ecs:ap-northeast-2:111122223333:task-definition/shop-worker:*"
+    },
+    {
+      "Sid": "Role",
+      "Effect": "Allow",
+      "Action": "iam:PassRole",
+      "Resource": "arn:aws:iam::111122223333:role/shop-worker",
+      "Condition": {"StringEquals": {"iam:PassedToService": "ecs-tasks.amazonaws.com"}}
+    }
+  ]
+}
+'''),
 ]
 
 

@@ -2,7 +2,7 @@
 
 import re
 
-from lab import code_cloud
+from lab import code_cloud, code_policy
 from lab.code_base import PLACEHOLDER, Problems, is_secret
 from lab.code_conf import Out
 
@@ -205,14 +205,16 @@ def check_actions(text, out):
 
 
 def looks_like_deploy(text) -> bool:
-    return bool(code_cloud.is_kube(text) or code_cloud.is_terraform(text) or DOCKER.search(text) and re.search(r"^[ \t]*(?:RUN|COPY|CMD|ENTRYPOINT|WORKDIR|ENV|USER)\s", text, re.M) or COMPOSE.search(text) or
+    return bool(code_policy.is_policy(text) or code_cloud.is_kube(text) or code_cloud.is_terraform(text) or DOCKER.search(text) and re.search(r"^[ \t]*(?:RUN|COPY|CMD|ENTRYPOINT|WORKDIR|ENV|USER)\s", text, re.M) or COMPOSE.search(text) or
                 ACTIONS.search(text) and re.search(r"^[ \t]*(?:runs-on|uses|['\"]?on['\"]?)\s*:", text, re.M))
 
 
 def check(text: str, terraform: bool = False) -> Problems:
     problems = Problems(text, "deploy")
     out = Out(problems, "deploy")
-    if code_cloud.is_kube(text):
+    if code_policy.is_policy(text):
+        code_policy.check_policy(text, out)
+    elif code_cloud.is_kube(text):
         code_cloud.check_kube(text, out)
     elif code_cloud.is_terraform(text) or terraform:
         code_cloud.check_terraform(text, out)

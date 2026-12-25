@@ -29,12 +29,12 @@ from lab.page_analyze import marked_source
 from lab.pcap_base import SEVERITY_ORDER, clean
 
 LANGS = {"python": "파이썬", "js": "자바스크립트(Node)", "php": "PHP", "java": "자바", "go": "Go", "cs": "C#", "html": "HTML 템플릿", "conf": "서버 설정(nginx, Apache)",
-         "deploy": "배포 파일(Docker, GitHub Actions, 쿠버네티스, Terraform)",
+         "deploy": "배포 파일(Docker, GitHub Actions, 쿠버네티스, Terraform, AWS 정책)",
          "deps": "라이브러리 목록(requirements.txt, package.json, pom.xml 등)"}
 SUFFIXES = {".py": "python", ".js": "js", ".mjs": "js", ".cjs": "js", ".ts": "js", ".jsx": "js", ".tsx": "js",
             ".php": "php", ".java": "java", ".go": "go", ".cs": "cs", ".cshtml": "cs", ".razor": "cs",
             ".requirements": "deps", ".npmrc": "deps", "package.json": "deps", "go.mod": "deps", "composer.json": "deps", "pom.xml": "deps", "settings.xml": "deps", ".gradle": "deps", ".versions.toml": "deps",
-            ".html": "html", ".htm": "html", ".jinja": "html", ".jinja2": "html", ".j2": "html", ".conf": "conf", ".htaccess": "conf", ".yml": "deploy", ".yaml": "deploy", ".dockerfile": "deploy", ".tf": "deploy", ".tfvars": "deploy"}
+            ".html": "html", ".htm": "html", ".jinja": "html", ".jinja2": "html", ".j2": "html", ".conf": "conf", ".htaccess": "conf", ".yml": "deploy", ".yaml": "deploy", ".dockerfile": "deploy", ".tf": "deploy", ".tfvars": "deploy", ".policy.json": "deploy"}
 SKIP_FOLDERS = {"node_modules", "venv", "env", "vendor", "dist", "build", "target", "__pycache__", "site-packages", "bower_components"}
 MAX_CODE, MAX_FILES, MAX_UPLOADS = 400_000, 3000, 50
 MAX_ZIP_FILES, MAX_ZIP_TOTAL = 1000, 10_000_000  # 압축 하나에서 읽는 파일 수와 모두 푼 크기
@@ -265,6 +265,8 @@ def suffix(name: str) -> str:
         return m[1] or m[2]
     if name.lower().endswith(".txt") and re.search(r"(?:\A|[-_.])(?:requirements|constraints)[-_.]", Path(name).name, re.I) or re.search(r"(?:^|[/\\])requirements[/\\][^/\\]+\.txt$", name, re.I):
         return ".requirements"
+    if re.search(r"(?:policy|policies|trust|iam)[\w.-]*\.json$", Path(name).name, re.I):
+        return ".policy.json"
     return ".htaccess" if name.endswith(".htaccess") else Path(name).suffix.lower()
 
 

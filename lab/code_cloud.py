@@ -7,6 +7,7 @@ import base64
 import binascii
 import re
 
+from lab import code_policy
 from lab.code_base import PLACEHOLDER, is_secret
 
 ANYWHERE = {"0.0.0.0/0", "::/0", "*", "internet", "any"}
@@ -322,6 +323,8 @@ def read_terraform(text):
             continue
         row = strip_comment(row).strip()
         if not row:
+            if open_value:
+                open_value[3].append("")  # 줄 번호를 지킨다
             continue
         if open_value:
             block, name, line, rows, depth = open_value
@@ -461,10 +464,6 @@ def check_storage(kind, block, out):
         out.add("중간", "서버 정보 주소를 토큰 없이 열어 줌", block.at("http_tokens"), "앱에 SSRF가 있으면 `169.254.169.254`에서 서버의 권한 열쇠를 읽어 갈 수 있습니다. 토큰을 요구하면(IMDSv2) 단순한 SSRF로는 읽지 못합니다.", "토큰을 요구합니다.", 'metadata_options {\n  http_tokens = "required"\n}', "ssrf")
 
 
-JSON_STAR = {name: re.compile(rf'"?\b{name}"?\s*[:=]\s*(?:\[\s*)?"\*"') for name in ("Action", "Resource", "Principal")}
-JSON_AWS_STAR = re.compile(r'"?\bPrincipal"?\s*[:=]\s*\{\s*"?AWS"?\s*[:=]\s*(?:\[\s*)?"\*"')
-
-
 def statements(value):
     """정책 글에서 `{ ... Effect ... }` 하나씩: (글, 몇 줄째인지). 안쪽에 겹친 묶음은 바깥 것에 넣는다."""
     starts = [m.start() for m in re.finditer(r'"?\bEffect"?\s*[:=]', value)][:200]
@@ -486,27 +485,42 @@ def statements(value):
     return found
 
 
+DOCUMENT = {"actions": "action", "not_actions": "notaction", "resources": "resource", "not_resources": "notresource"}
+
+
+def from_block(block):
+    """`aws_iam_policy_document`의 statement를 JSON 정책과 같은 모양으로 바꾼다."""
+    def node(name, value=None, line=0):
+        made = code_policy.Node(line or block.at(name))
+        made.rows = [code_policy.Node(made.line, word) for word in WORDS.findall(value if value is not None else block.text(name))]
+        return made
+    top = code_policy.Node(block.line)
+    top.items["effect"] = code_policy.Node(block.line, "Deny" if strings(block.text("effect")) == ["deny"] else "Allow")  # 적지 않으면 허락이다
+    top.items.update({new: node(old) for old, new in DOCUMENT.items() if old in block.values})
+    for old, new in (("principals", "principal"), ("not_principals", "notprincipal")):
+        for who in block.inside(old):
+            kind = "".join(WORDS.findall(who.text("type"))[:1]).lower()
+            top.items.setdefault(new, code_policy.Node(who.line)).items["aws" if kind == "*" else kind] = node("", who.text("identifiers"), who.at("identifiers"))
+    for n, test in enumerate(block.inside("condition")):
+        kind = top.items.setdefault("condition", code_policy.Node(test.line)).items.setdefault(str(n), code_policy.Node(test.line))
+        kind.items["".join(strings(test.text("variable"))[:1])] = node("", test.text("values"), test.at("values"))
+    return top
+
+
 def check_rights(kind, block, out):
-    everything = ("높음", "모든 것을 할 수 있는 권한", "이 권한을 가진 열쇠 하나가 새면 계정 전체를 빼앗깁니다.", "쓰는 동작과 자원만 적습니다.")
-    anyone = ("높음", "아무 계정에나 권한을 줌", "조건을 적지 않으면 다른 사람의 AWS 계정이나 로그인하지 않은 사람도 쓸 수 있습니다.", "받을 계정이나 서비스를 적습니다.")
-    good = 'actions   = ["s3:GetObject"]\nresources = ["${aws_s3_bucket.shop.arn}/*"]'
-    if kind == "aws_iam_policy_document" and block.words[0] == "statement" and strings(block.text("effect")) != ["deny"]:
-        if "*" in strings(block.text("actions")) and "*" in strings(block.text("resources")):
-            out.add(everything[0], everything[1], block.at("actions"), *everything[2:], good, "access")
-        for who in block.inside("principals"):
-            if "*" in strings(who.text("identifiers")) and not block.inside("condition"):
-                out.add(anyone[0], anyone[1], who.at("identifiers"), *anyone[2:], 'identifiers = ["arn:aws:iam::123456789012:role/shop"]', "access")
+    if kind == "aws_iam_policy_document" and any(inner.words[0] == "statement" for inner in block.blocks):
+        code_policy.check_rules([from_block(inner) for inner in block.blocks if inner.words[0] == "statement"], out, "hcl")
     if not kind.startswith("aws_"):
         return
     for name in ("policy", "assume_role_policy", "access_policies", "container_definitions"):
         value, line = block.values.get(name, ("", 0))
+        found = []
         for part, row in statements(value) if "Effect" in value else ():
-            if re.search(r'Effect"?\s*[:=]\s*"Deny"', part):
-                continue
-            at = line + row
-            if JSON_STAR["Action"].search(part) and JSON_STAR["Resource"].search(part):
-                out.add(everything[0], everything[1], at, *everything[2:], 'Action   = ["s3:GetObject"]\nResource = "${aws_s3_bucket.shop.arn}/*"', "access")
-            if (JSON_STAR["Principal"].search(part) or JSON_AWS_STAR.search(part)) and "Condition" not in part:
-                out.add(anyone[0], anyone[1], at, *anyone[2:], 'Principal = { Service = "ec2.amazonaws.com" }', "access")
+            try:
+                found.append(code_policy.read(part, line + row))
+            except ValueError:
+                continue  # 함수나 조건을 섞어 적은 문장
+        code_policy.check_rules(found, out, "hcl" if "jsonencode" in value else "json")
     if kind == "aws_iam_role_policy_attachment" and "policy/AdministratorAccess" in block.text("policy_arn"):
-        out.add(everything[0], everything[1], block.at("policy_arn"), *everything[2:], good, "access")
+        out.add("높음", "모든 것을 할 수 있는 권한", block.at("policy_arn"), "이 권한을 가진 열쇠 하나가 새면 계정 전체를 빼앗깁니다.", "쓰는 동작과 자원만 적은 정책을 만들어 붙입니다.",
+                'policy_arn = aws_iam_policy.shop.arn', "access")

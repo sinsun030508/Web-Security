@@ -11,6 +11,7 @@ from flask import redirect, render_template, request, url_for
 
 from lab.access_log import is_row
 from lab.cert_tool import BLOCK
+from lab.code_policy import is_policy
 from lab.command_tool import is_command
 from lab.cloud_log import is_cloud_log
 from lab.code_check import SUFFIXES, guess_lang, is_code, suffix
@@ -136,7 +137,7 @@ def tool_for_file(name: str, data: bytes) -> str:
         except (zipfile.BadZipFile, ValueError, OSError, NotImplementedError):
             names = []
         return "code_checker" if any(is_code(n) for n in names) and "[Content_Types].xml" not in names else "file_tool"
-    if suffix(name) in SUFFIXES and b"\0" not in data[:5000]:
+    if (suffix(name) in SUFFIXES or is_policy(data[:400_000].decode("utf-8", "replace"))) and b"\0" not in data[:5000]:
         return "code_checker"
     if data.startswith(b"\x1f\x8b") and "cloudtrail" in name.lower() or b"\0" not in data[:5000] and is_cloud_log(data[:60_000].decode("utf-8", "replace")):
         return "cloud_log"

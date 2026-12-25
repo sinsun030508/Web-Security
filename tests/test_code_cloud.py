@@ -136,9 +136,9 @@ def test_other_firewalls():
     ('resource "aws_instance" "a" {\n  metadata_options {\n    http_tokens = "optional"\n  }\n}', [("중간", 3)]),
     ('data "aws_iam_policy_document" "a" {\n  statement {\n    actions = ["*"]\n    resources = ["*"]\n  }\n}', [("높음", 3)]),
     ('data "aws_iam_policy_document" "a" {\n  statement {\n    effect = "Deny"\n    actions = ["*"]\n    resources = ["*"]\n  }\n}', []),
-    ('resource "aws_iam_policy" "a" {\n  policy = <<EOF\n{"Statement": [{\n  "Effect": "Allow",\n  "Action": "*",\n  "Resource": "*"\n}]}\nEOF\n}', [("높음", 3)]),
+    ('resource "aws_iam_policy" "a" {\n  policy = <<EOF\n{"Statement": [{\n  "Effect": "Allow",\n  "Action": "*",\n  "Resource": "*"\n}]}\nEOF\n}', [("높음", 5)]),
     ('resource "aws_iam_policy" "a" {\n  policy = jsonencode({\n    Statement = [{\n      Effect = "Allow"\n      Action = ["s3:GetObject"]\n      Resource = "*"\n    }]\n  })\n}', []),
-    ('resource "aws_s3_bucket_policy" "a" {\n  policy = jsonencode({\n    Statement = [{\n      Effect = "Allow"\n      Principal = "*"\n      Action = "s3:GetObject"\n    }]\n  })\n}', [("높음", 3)]),
+    ('resource "aws_s3_bucket_policy" "a" {\n  policy = jsonencode({\n    Statement = [{\n      Effect = "Allow"\n      Principal = "*"\n      Action = "s3:GetObject"\n    }]\n  })\n}', [("중간", 5)]),
     ('resource "aws_iam_role" "a" {\n  assume_role_policy = jsonencode({\n    Statement = [{\n      Effect = "Allow"\n      Principal = { Service = "ec2.amazonaws.com" }\n      Action = "sts:AssumeRole"\n    }]\n  })\n}', []),
 ])
 def test_terraform(text, expected):
