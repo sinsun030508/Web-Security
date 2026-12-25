@@ -15,7 +15,7 @@
 <div class="pkt-table"><table>
   <tr><th>실습</th><th>공격 값</th><th></th><th></th></tr>
   {% for x in labs %}
-  <tr><td class="page-why"><a href="{{ '/vulnerable/' ~ x.key }}">{{ x.title }}</a></td>
+  <tr id="{{ x.key }}"><td class="page-why"><a href="{{ '/vulnerable/' ~ x.key }}">{{ x.title }}</a></td>
     <td class="pkt-info">{% for name, value in cases[x.key][2].items() %}{{ name }} = {{ value if value is string else value[0] }}{% if not loop.last %}<br>{% endif %}{% endfor %}</td>
     <td><a href="{{ url_for('packets_labs_file', name=x.key) }}">내려받기</a></td>
     <td><form method="post" class="auto-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button name="lab" value="{{ x.key }}" aria-label="{{ x.title }} 분석하기">분석</button></form></td></tr>

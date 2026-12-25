@@ -18,6 +18,7 @@
 <p>
   {% for name, count in report.counts if count %}<span class="sev sev-{{ name }}">{{ name }} {{ count }}</span> {% endfor %}
   <a class="tolab" href="{{ url_for('packets_report', key=key, format='txt') }}">텍스트로 내려받기</a>
+  <a class="tolab" href="{{ url_for('packets_report', key=key, format='html') }}">인쇄용 HTML로 내려받기</a>
 </p>
 <p><a class="lab-cta ghost" href="{{ url_for('packets_quiz', key=key) }}">이 캡처로 문제 풀기</a>
    {% if report.findings %}<a class="lab-cta ghost" href="{{ url_for('packets_rules', key=key) }}">막는 규칙 만들기</a>{% endif %}</p>

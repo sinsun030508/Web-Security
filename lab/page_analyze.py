@@ -607,6 +607,13 @@ def register(app):
         if page and request.values.get("format") == "txt":
             return Response(as_text(page), content_type="text/plain; charset=utf-8", headers={
                 "Content-Disposition": "attachment; filename=page-report.txt"})
+        if page and request.values.get("format") == "html":
+            items = [{"severity": i.severity, "title": i.title, "why": i.why, "fix": i.fix, "good": i.good,
+                      "place": f"{i.line}행" if i.line else "응답 헤더", "source": i.source} for i in page.issues]
+            return Response(render_template(
+                "report_print.html", heading="페이지 분석 보고서", items=items, notes=[],
+                about=" ".join(filter(None, (page.title or "제목 없는 페이지", page.url)))),
+                headers={"Content-Disposition": "attachment; filename=page-report.html"})
         csp, csp_notes = suggest_csp(page) if page else ("", [])
         return render_template("page_analyze.html", csp=csp, csp_notes=csp_notes, url=url, page=page, error=error, note=note,
                                topics=TOPICS, scannable=bool(page and page.url))

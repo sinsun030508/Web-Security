@@ -6,4 +6,5 @@
   {% else %}<p>풀었다면 <a href="/safe/{{ lesson.key }}">안전한 버전</a>에도 같은 공격을 해 보세요.</p>{% endif %}
   {% set nxt = next_unsolved(lesson.key) %}
   {% if nxt %}<p>다음에 풀 실습: <a href="/vulnerable/{{ nxt.key }}">{{ nxt.title }}</a></p>{% endif %}
+  <p>분석해 보기: <a href="{{ url_for('page_analyzer', url=request.host_url ~ ('safe/' if safe else 'vulnerable/') ~ lesson.key) }}">이 페이지의 HTML</a>{% if lesson.key in packet_labs %} · <a href="{{ url_for('packets_labs') }}#{{ lesson.key }}">공격할 때 오가는 패킷</a>{% endif %}</p>
 </div>

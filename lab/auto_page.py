@@ -27,6 +27,7 @@ KEEP = 5  # 보고서는 메모리에만, 최근 것만 둔다
 
 
 def register(app):
+    app.add_template_global(frozenset(CASES), "packet_labs")
     reports = OrderedDict()
     live = {"state": "idle", "until": 0.0, "result": ""}
     lock = Lock()
@@ -72,6 +73,14 @@ def register(app):
         if request.args.get("format") == "txt":
             return Response(as_text(report), content_type="text/plain; charset=utf-8", headers={
                 "Content-Disposition": "attachment; filename=packet-report.txt"})
+        if request.args.get("format") == "html":
+            items = [{"severity": f.severity, "title": f.title, "verdict": f.verdict, "why": f.why, "fix": f.fix,
+                      "place": f"{f.where}, 패킷 {frame_list(f.frames)}", "source": "\n".join(f.evidence),
+                      "bad": f.bad, "good": f.good} for f in report.findings]
+            return Response(render_template(
+                "report_print.html", heading="패킷 분석 보고서", items=items, notes=report.notes,
+                about=f"{report.name}, 패킷 {report.total}개, {report.seconds:.1f}초"),
+                headers={"Content-Disposition": "attachment; filename=packet-report.html"})
         return render_template("packets_report.html", report=report, key=key, frame_list=frame_list,
                                local_note=LOCAL_NOTE, verdicts=VERDICTS,
                                talks={m.no for m in report.messages})
