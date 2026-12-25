@@ -16,7 +16,7 @@ from lab.pcap_base import SEVERITY_ORDER, clean
 MAX_PAGES = 400
 MAX_DIFF = 300
 # 여는 것만으로 무언가 바꿀 수 있는 주소, 파일, 캡처 보고서는 따라가지 않는다.
-SKIP = re.compile(r"/(static|captures|report)/|logout|delete|remove|reset|clear", re.I)
+SKIP = re.compile(r"/(static|captures|report)/|\.pcap$|logout|delete|remove|reset|clear", re.I)
 
 
 def crawl(base: str):

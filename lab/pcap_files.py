@@ -76,12 +76,15 @@ def unpack(m, limit):
 
 
 def find_files(messages, out) -> list[File]:
-    files = []
+    files, opened = [], {}
+    for m in messages:  # 마지막으로 열린 때만 알면, 올린 뒤에 열었는지 알 수 있다
+        if m.status == 200:
+            opened[m.server, m.path.rsplit("/", 1)[-1]] = m
     for m in messages:
         for name, declared, data in uploads(m):
             files.append(File(m.no, True, clean(name), clean(declared, 60), sniff(data), len(data),
                               hashlib.sha256(data).hexdigest()))
-            find_web_shell(m, name, data, messages, out)
+            find_web_shell(m, name, data, opened, out)
             if PAGE_NAME.search(name) and ACTIVE.search(data[:200_000]):
                 out.add(("active", m.client, m.server, m.path, name), m.no, f"{clean(name)}: 스크립트가 든 {clean(declared) or '파일'}",
                         severity="중간", title="스크립트가 든 페이지 업로드", where=f"{m.client} → {m.host}{clean(m.path)}",
@@ -125,13 +128,12 @@ def check_program(m, name, declared, kind, out):
             where=f"{m.host}{clean(m.path)} → {m.client}", filter=f"frame.number == {m.response_no}", **more)
 
 
-def find_web_shell(m, name, data, messages, out):
+def find_web_shell(m, name, data, opened, out):
     code = SERVER_CODE.search(data[:200_000])
     if not code and not SERVER_NAME.search(name):
         return
-    tail = "/" + re.split(r"[\\/]", name)[-1]
-    used = next((x for x in messages if x.no > m.no and x.server == m.server and x.status == 200
-                 and x.path.endswith(tail)), None)
+    used = opened.get((m.server, re.split(r"[\\/]", name)[-1]))
+    used = used if used and used.no > m.no else None
     reason = "서버에서 실행되는 코드가 들어 있음" if code else "서버에서 실행되는 확장자"
     after = f". 뒤에 {used.client}이 패킷 {used.no}번에서 이 파일을 열어 200 응답을 받음" if used else ""
     out.add(("shell", m.client, m.server, m.path, name), m.no, f"{clean(name)}: {reason}{after}",

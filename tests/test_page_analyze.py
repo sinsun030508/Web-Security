@@ -7,7 +7,7 @@ from conftest import client_get
 
 from lab.app import create_app
 from lab.deep import TOPICS
-from lab.page_analyze import GUESSES, analyze_page
+from lab.page_analyze import GUESSES, analyze_page, suggest_csp
 from lab.page_headers import csp_problems, parse_headers
 from lab.page_site import crawl, html_diff
 
@@ -234,3 +234,22 @@ def test_huge_script_is_fast():
 def test_issue_line_hides_keys():
     page = analyze_page("""<script>var api_key = "k-1234567890"; eval(x)</script>""")
     assert all("k-1234567890" not in i.source for i in page.issues) and len(page.issues) == 2
+
+
+CSP_PAGE = """<!doctype html><html><head><title>t</title><link rel="stylesheet" href="/a.css"><style>p { color: red }</style>
+<script src="/a.js"></script><script>
+document.title = '한글'; fetch("/api");
+</script></head><body><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw="><form action="/x"></form></body></html>"""
+
+
+def test_suggested_csp():
+    csp, notes = suggest_csp(analyze_page(CSP_PAGE))
+    rules = dict(rule.split(" ", 1) for rule in csp.split("; "))
+    assert rules["default-src"] == "'none'" and rules["connect-src"] == rules["form-action"] == "'self'"
+    assert rules["img-src"] == "data:" and rules["script-src"].startswith("'self' 'sha256-")
+    assert csp_problems(csp) == [] and len(notes) == 2
+    csp, notes = suggest_csp(analyze_page(BAD))
+    assert "script-src 'sha256-" in csp and "https://cdn.example" in csp and "frame-src https://ads.example" in csp
+    assert "onclick" in notes[0]
+    evil = analyze_page('<script src="https://a;script-src *"></script><img src="https://x y/">')
+    assert "*" not in suggest_csp(evil)[0]

@@ -4,6 +4,8 @@
 주소로 가져오는 것은 내 컴퓨터의 실습 사이트뿐이고, 다른 페이지는 소스를 붙여 넣어 분석한다.
 """
 
+import base64
+import hashlib
 import re
 import urllib.error
 import urllib.parse
@@ -152,6 +154,8 @@ class Page:
     frames: list[str] = field(default_factory=list)
     comments: int = 0
     generator: str = ""
+    parts: dict[str, dict] = field(default_factory=dict)  # CSP 지시어 → 쓰는 곳들
+    needs_inline: list[str] = field(default_factory=list)  # CSP에서 막히는 HTML 속 코드
     endpoints: list[str] = field(default_factory=list)  # 스크립트에 적힌 주소
     issues: list[Issue] = field(default_factory=list)
     source: list[tuple[int, str, list[Issue]]] = field(default_factory=list)  # 문제 줄과 둘레의 소스
@@ -169,12 +173,33 @@ def hide_keys(text):
     return text
 
 
+def code_hash(code):
+    """CSP가 HTML 속 스크립트 하나만 허락할 때 쓰는 지문."""
+    return "'sha256-" + base64.b64encode(hashlib.sha256(code.encode()).digest()).decode() + "'"
+
+
+def suggest_csp(page) -> tuple[str, list[str]]:
+    """이 페이지가 쓰는 것만 허락하는 CSP와, 적용하기 전에 고칠 것."""
+    order = ("script-src", "style-src", "img-src", "font-src", "connect-src", "media-src", "frame-src", "object-src")
+    rules = ["default-src 'none'"]
+    rules += [f"{name} {' '.join(sorted(page.parts[name]))}" for name in order if name in page.parts]
+    rules += [f"form-action {' '.join(sorted(page.parts.get('form-action', ["'none'"])))}",
+              "base-uri 'none'", "frame-ancestors 'none'"]
+    notes = [f"{name}이 있으면 이 CSP에서 막힙니다. 별도 파일로 옮기세요." for name in dict.fromkeys(page.needs_inline)]
+    if any("sha256" in place for place in page.parts.get("script-src", {})):
+        notes.append("HTML 속 스크립트는 내용의 지문(sha256)으로 허락했습니다. 한 글자라도 바뀌면 지문을 다시 만들어야 합니다.")
+    if page.scripts:
+        notes.append("불러온 스크립트가 실행 중에 접속하는 곳은 HTML만 보고 알 수 없습니다. 필요하면 connect-src에 더하세요.")
+    return "; ".join(rules), notes
+
+
 class Reader(HTMLParser):
     def __init__(self, page, secrets):
         super().__init__(convert_charrefs=True)
         self.page, self.secrets = page, secrets
         self.form = None
         self.script = None  # (시작 줄, 모은 글자)
+        self.style = None
         self.in_title = False
         self.anchors = []
         self.handlers = []
@@ -203,6 +228,7 @@ class Reader(HTMLParser):
     def handle_starttag(self, tag, attrs):
         attrs = {name: value or "" for name, value in reversed(attrs)}
         page = self.page
+        self.note_parts(tag, attrs)
         for name in attrs:
             if re.fullmatch(r"on[a-z]+", name):
                 self.handlers.append(self.getpos()[0])
@@ -253,6 +279,35 @@ class Reader(HTMLParser):
             self.issue("중간", "HTTPS 페이지에서 HTTP 파일을 불러옴",
                        "암호화되지 않은 파일은 중간에서 바뀔 수 있습니다.", "`https://` 주소로 바꾸세요.")
 
+    def note_parts(self, tag, attrs):
+        """페이지가 무엇을 어디서 불러오는지 CSP의 이름으로 적어 둔다."""
+        kind = {"script": "script-src", "img": "img-src", "iframe": "frame-src", "audio": "media-src",
+                "video": "media-src", "source": "media-src", "object": "object-src", "embed": "object-src"}.get(tag)
+        target = attrs.get("data" if tag == "object" else "src")
+        if tag == "link" and "stylesheet" in attrs.get("rel", "").lower().split():
+            kind, target = "style-src", attrs.get("href")
+        elif tag == "link" and "icon" in attrs.get("rel", "").lower().split():
+            kind, target = "img-src", attrs.get("href")
+        elif tag == "form":
+            kind, target = "form-action", attrs.get("action") or "."
+        if kind and target:
+            self.add_part(kind, target)
+        if tag == "style":
+            self.style = []
+        if "style" in attrs:
+            self.page.needs_inline.append("style 속성")
+        if any(re.fullmatch(r"on[a-z]+", name) for name in attrs):
+            self.page.needs_inline.append("onclick 같은 속성")
+
+    def add_part(self, kind, target):
+        parts = self.resolve(target)
+        if self.foreign(target):
+            place = f"{parts.scheme or 'https'}://{parts.netloc}"
+        else:
+            place = "data:" if parts.scheme == "data" else "'self'"
+        if re.fullmatch(r"[\w:/.'\[\]-]{1,200}", place):
+            self.page.parts.setdefault(kind, {})[place] = True
+
     def check_version(self, src):
         for name, pattern, fixed, why in OLD_LIBRARIES:
             hit = pattern.search(src[:500])
@@ -285,6 +340,8 @@ class Reader(HTMLParser):
             self.page.title = clean(hide((self.page.title + data).strip()[:300], self.secrets), 150)
         if self.script:
             self.script[1].append(data)
+        elif self.style is not None:
+            self.style.append(data)
 
     def handle_endtag(self, tag):
         if tag == "title":
@@ -293,6 +350,9 @@ class Reader(HTMLParser):
             self.close_form()
         elif tag == "script":
             self.close_script()
+        elif tag == "style" and self.style is not None:
+            self.page.parts.setdefault("style-src", {})[code_hash("".join(self.style))] = True
+            self.style = None
 
     def handle_comment(self, data):
         self.page.comments += 1
@@ -307,6 +367,11 @@ class Reader(HTMLParser):
             return
         start, code = self.script[0], "".join(self.script[1])
         self.script = None
+        if code.strip():
+            page_parts = self.page.parts.setdefault("script-src", {})
+            page_parts[code_hash(code)] = True
+        for hit in re.finditer(r"""(?:fetch|EventSource|WebSocket|sendBeacon|axios(?:\.\w+)?|\.open)\s*\(\s*(?:["'][A-Z]{3,7}["']\s*,\s*)?["']([^"'\s]{1,300})["']""", code):
+            self.add_part("connect-src", hit.group(1))
         for name, pattern in SECRET_IN_CODE:
             hit = pattern.search(code)
             if hit:
@@ -542,5 +607,6 @@ def register(app):
         if page and request.values.get("format") == "txt":
             return Response(as_text(page), content_type="text/plain; charset=utf-8", headers={
                 "Content-Disposition": "attachment; filename=page-report.txt"})
-        return render_template("page_analyze.html", url=url, page=page, error=error, note=note,
+        csp, csp_notes = suggest_csp(page) if page else ("", [])
+        return render_template("page_analyze.html", csp=csp, csp_notes=csp_notes, url=url, page=page, error=error, note=note,
                                topics=TOPICS, scannable=bool(page and page.url))
