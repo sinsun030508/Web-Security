@@ -1648,3 +1648,44 @@ def test_batch19_review_fixes(client):
                  "https://[pay.example", "pay.example"):
         assert not is_other_site(same), same
     assert is_other_site("HTTPS://pay.example.evil.example")
+
+
+BATCH20 = {
+    "oldcookie": ({"session": "k9f3-demo-session"}, "계정 화면", "로그인이 필요"),
+    "refleak": ({"image": "https://evil.example/pixel.png"}, "token=R7-demo-token", "(없음)"),
+}
+
+
+@pytest.mark.parametrize("key", BATCH20)
+def test_batch20_labs(client, key):
+    def solved():
+        page = client.get(f"/vulnerable/{key}").text
+        return '<span class="badge safe">해결</span>' in page.split("도전 과제")[1].split("어디가 문제")[0]
+
+    args, bad, good = BATCH20[key]
+    safe = client.get(f"/safe/{key}", query_string=args).text
+    assert good in safe.split('<p class="result">')[1].split("</p>")[0]
+    assert not solved()
+    page = client.get(f"/vulnerable/{key}", query_string=args).text
+    assert bad in page.split('<p class="result">')[1].split("</p>")[0]
+    assert solved()
+
+
+def test_batch20_harmless_inputs(client):
+    client.get("/vulnerable/oldcookie", query_string={"session": "x"})
+    for image in ("https://shop.example/logo.png", "https://SHOP.example./a", "http://evil.example/",
+                  "https://[", "https://", "evil.example", "<b>"):
+        r = client.get("/vulnerable/refleak", query_string={"image": image})
+        assert r.status_code == 200 and "R7-demo-token" not in r.text.split("</form>")[1].split("어디가 문제")[0], image
+    assert "0개 해결" in client.get("/").text
+
+
+@pytest.mark.parametrize("key,payload,bad,good", [
+    ("oldcookie", "k9f3-demo-session", "계정 화면", "로그인이 필요"),
+    ("refleak", "https://evil.example/pixel.png", "token=R7-demo-token", "(없음)"),
+])
+def test_deep_demo_batch20(client, key, payload, bad, good):
+    assert client.get(f"/deep/{key}").status_code == 200
+    r = client.post(f"/deep/{key}", data={"payload": payload, "csrf_token": _csrf(client)}).text
+    assert bad in r.split("취약</span> 결과")[1].split("</pre>")[0]
+    assert good in r.split("안전</span> 결과")[1].split("</pre>")[0]
