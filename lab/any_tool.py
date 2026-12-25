@@ -25,6 +25,7 @@ TOOLS = [
     ("file_tool", "파일", "진짜 종류, 사진에 남은 위치 정보, 숨은 스크립트를 찾습니다."),
     ("token_tool", "쿠키와 JWT", "토큰을 풀어 내용과 약한 점을 보여 줍니다."),
     ("request_tool", "HTTP 요청", "요청이나 curl 명령에 담긴 비밀 값과 공격을 찾습니다."),
+    ("header_tool", "응답 헤더", "서버 응답의 헤더에서 빠진 보안 설정과 쿠키의 약한 점을 찾습니다."),
     ("password_tool", "비밀번호와 해시", "얼마나 버티는지, 해시가 안전한 방식인지 봅니다."),
     ("cert_tool", "인증서", "HTTPS 인증서의 기간, 이름, 키의 세기를 봅니다."),
     ("regex_tool", "정규식", "짧은 글로 서버를 멈추게 할 수 있는지 봅니다."),
@@ -37,6 +38,7 @@ CAPTURE = (b"\xd4\xc3\xb2\xa1", b"\xa1\xb2\xc3\xd4", b"\x4d\x3c\xb2\xa1", b"\xa1
 MAIL_HEAD = re.compile(r"^(?:from|to|subject|date|received|return-path|message-id|mime-version|dkim-signature|authentication-results|delivered-to|reply-to)[ \t]*:", re.I | re.M)
 REQUEST = re.compile(r"curl(?:\.exe)?\s|[A-Z]{3,10} \S{1,4000} HTTP/\d", re.I)
 DNS_RECORD = re.compile(r"""^[^\n<>{}()]{0,300}?\bv=(?:spf1\s|DMARC1\s*;|DKIM1\s*;)|\sIN\s+CAA\s+\d""", re.M)
+RESPONSE = re.compile(r"\A(?:HTTP/[\d.]{1,3} \d{3}\b|:?status:)|^(?:< )?(?:strict-transport-security|content-security-policy|x-content-type-options|x-frame-options|access-control-allow-origin)\s*:|^< HTTP/", re.I | re.M)
 TOKEN = re.compile(r"(?:(?:set-)?cookie|authorization)\s*:|bearer\s|eyJ[\w-]{5,}\.[\w-]*\.", re.I)
 COOKIES = re.compile(r"[\w.-]{1,80}=[^\s;=]{1,4000}={0,2}(?:;\s*[\w.-]{1,80}=[^\s;=]{1,4000}={0,2})*;?")
 ADDRESS = re.compile(r"(?:[a-z][a-z0-9+.-]{1,20}|hxxps?)://|www\.|//|/\\|(?:javascript|data|vbscript|intent):|[\w-]{1,63}(?:\.[\w-]{1,63}){0,6}\.(?:com|net|org|kr|jp|cn|io|me|gg|app|dev|xyz|top|shop|site|info|biz|ly|test|example)(?:[/?#:]|\Z)", re.I)
@@ -62,6 +64,8 @@ def tool_for_text(text: str) -> str:
         return "log_checker"
     if DNS_RECORD.search(text[:20_000]):
         return "dns_tool"
+    if RESPONSE.search(text[:20_000]):
+        return "header_tool"
     if REQUEST.match(text):
         return "request_tool"
     if len(MAIL_HEAD.findall(text[:20_000])) >= 3 and MAIL_HEAD.match(text):

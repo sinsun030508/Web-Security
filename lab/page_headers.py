@@ -10,9 +10,11 @@ WIDE_SOURCES = {"*", "http:", "https:", "data:", "blob:", "http://*", "https://*
 
 def parse_headers(text: str) -> list[tuple[str, str]]:
     """개발자 도구나 `curl -I`에서 복사한 헤더를 읽는다. 첫 줄의 응답 코드는 건너뛴다."""
-    pairs = []
-    for line in text[:50_000].splitlines():
-        name, colon, value = line.strip().partition(":")
+    pairs, lines = [], [line.strip() for line in text[:50_000].splitlines()]
+    if sum(line.endswith(":") for line in lines) >= 2:  # 크롬은 이름과 값을 다른 줄에 복사한다
+        lines = [f"{line} {after}" if line.endswith(":") else line for line, after in zip(lines, [*lines[1:], ""])]
+    for line in lines:
+        name, colon, value = line.partition(":")
         if colon and re.fullmatch(r"[A-Za-z0-9-]{1,100}", name):
             pairs.append((name, value.strip()))
     return pairs
