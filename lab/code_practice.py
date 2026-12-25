@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from flask import abort, render_template, request
 
 from lab.code_check import LANGS, check_code
+from lab.code_deps_java import blank
 from lab.code_other import PIECES
 from lab.deep import TOPICS
 
@@ -346,6 +347,196 @@ jobs:
 	fmt.Fprintf(w, "<h1>%s: %d개</h1>", html.EscapeString(word), count)
 }
 '''),
+    Task("쿠버네티스에 올리기", "deploy", "쇼핑몰 서버를 쿠버네티스에 올립니다. DB 비밀번호는 `shop`이라는 Secret의 `db-password`에 따로 넣어 두었습니다. 고칠 곳이 네 군데입니다.", '''apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: shop
+spec:
+  selector:
+    matchLabels: {app: shop}
+  template:
+    metadata:
+      labels: {app: shop}
+    spec:
+      containers:
+      - name: web
+        image: registry.shop.example/shop:latest
+        ports:
+        - containerPort: 8000
+        env:
+        - name: DB_PASSWORD
+          value: shop2026!
+        securityContext:
+          privileged: true
+        volumeMounts:
+        - name: photos
+          mountPath: /app/photos
+      volumes:
+      - name: photos
+        hostPath:
+          path: /var/run/docker.sock
+''', ((r"kind:\s*Deployment", "Deployment가 없어졌습니다."), (r"image:\s*[\"']?registry\.shop\.example/shop\b", "쇼핑몰 이미지를 쓰지 않습니다."), (r"containerPort:\s*8000", "8000번 포트가 없어졌습니다."),
+      (r"DB_PASSWORD[\s\S]*secretKeyRef|envFrom[\s\S]*secretRef", "DB 비밀번호를 Secret에서 가져오지 않습니다."), (r"mountPath:\s*[\"']?/app/photos", "사진 폴더가 없어졌습니다."),
+      (r"persistentVolumeClaim|emptyDir", "사진을 둘 볼륨이 없습니다.")),
+         "이미지에 버전을 적고, 비밀번호는 `secretKeyRef`로 가져오고, `privileged` 대신 `runAsNonRoot: true`와 `allowPrivilegeEscalation: false`를 적고, 사진은 `persistentVolumeClaim`에 두세요.", '''apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: shop
+spec:
+  selector:
+    matchLabels: {app: shop}
+  template:
+    metadata:
+      labels: {app: shop}
+    spec:
+      containers:
+      - name: web
+        image: registry.shop.example/shop:1.4.2
+        ports:
+        - containerPort: 8000
+        env:
+        - name: DB_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: shop
+              key: db-password
+        securityContext:
+          runAsNonRoot: true
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: ["ALL"]
+        volumeMounts:
+        - name: photos
+          mountPath: /app/photos
+      volumes:
+      - name: photos
+        persistentVolumeClaim:
+          claimName: shop-photos
+'''),
+    Task("클라우드 서버 열기", "deploy", "Terraform으로 웹 서버의 방화벽과 데이터베이스를 만듭니다. 웹(443)은 누구나, SSH는 사무실(`203.0.113.10`)에서만 들어와야 합니다. 고칠 곳이 네 군데입니다.", '''resource "aws_security_group" "web" {
+  ingress {
+    from_port   = 443
+    to_port     = 443
+    protocol    = "tcp"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+  ingress {
+    from_port   = 22
+    to_port     = 22
+    protocol    = "tcp"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+}
+
+resource "aws_db_instance" "shop" {
+  engine              = "postgres"
+  instance_class      = "db.t4g.micro"
+  allocated_storage   = 20
+  username            = "shop"
+  password            = "shop2026!"
+  publicly_accessible = true
+}
+''', ((r"from_port\s*=\s*443[\s\S]{0,200}?0\.0\.0\.0/0|0\.0\.0\.0/0[\s\S]{0,200}?from_port\s*=\s*443", "웹(443)이 모두에게 열려 있지 않습니다."), (r"from_port\s*=\s*22\b", "SSH로 들어올 길이 없어졌습니다."),
+      (r"203\.0\.113\.10/32", "사무실 주소를 허락하지 않습니다. 주소 하나는 `/32`로 적습니다."), (r"aws_db_instance", "데이터베이스가 없어졌습니다."),
+      (r"\bpassword(?:_wo)?\s*=\s*(?:var|data|random_password|ephemeral)\.|manage_master_user_password\s*=\s*true", "데이터베이스 비밀번호를 정하지 않습니다.")),
+         "SSH는 `203.0.113.10/32`에서만 받습니다. 비밀번호는 `sensitive = true`인 변수로 받고, `publicly_accessible`은 끄고, `storage_encrypted`는 켜세요.", '''variable "db_password" {
+  type      = string
+  sensitive = true
+}
+
+resource "aws_security_group" "web" {
+  ingress {
+    from_port   = 443
+    to_port     = 443
+    protocol    = "tcp"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+  ingress {
+    from_port   = 22
+    to_port     = 22
+    protocol    = "tcp"
+    cidr_blocks = ["203.0.113.10/32"]
+  }
+}
+
+resource "aws_db_instance" "shop" {
+  engine              = "postgres"
+  instance_class      = "db.t4g.micro"
+  allocated_storage   = 20
+  username            = "shop"
+  password            = var.db_password
+  storage_encrypted   = true
+  publicly_accessible = false
+}
+'''),
+    Task("라이브러리 올리기", "deps", "자바 쇼핑몰의 `pom.xml`입니다. 로그(log4j-core), 글자 채우기(commons-text), JSON(jackson-databind) 라이브러리를 계속 써야 합니다. 고칠 곳이 네 군데입니다.", '''<project>
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>example.shop</groupId>
+  <artifactId>shop</artifactId>
+  <version>1.0</version>
+  <properties>
+    <log4j.version>2.14.1</log4j.version>
+  </properties>
+  <repositories>
+    <repository>
+      <id>company</id>
+      <url>http://repo.shop.example/maven</url>
+    </repository>
+  </repositories>
+  <dependencies>
+    <dependency>
+      <groupId>org.apache.logging.log4j</groupId>
+      <artifactId>log4j-core</artifactId>
+      <version>${log4j.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>org.apache.commons</groupId>
+      <artifactId>commons-text</artifactId>
+      <version>1.9</version>
+    </dependency>
+    <dependency>
+      <groupId>com.fasterxml.jackson.core</groupId>
+      <artifactId>jackson-databind</artifactId>
+      <version>LATEST</version>
+    </dependency>
+  </dependencies>
+</project>
+''', ((r"<artifactId>\s*log4j-core\s*<", "log4j-core가 없어졌습니다."), (r"<artifactId>\s*commons-text\s*<", "commons-text가 없어졌습니다."), (r"<artifactId>\s*jackson-databind\s*<", "jackson-databind가 없어졌습니다."),
+      (r"<artifactId>\s*log4j-core\s*</artifactId>\s*<version>", "log4j-core의 버전을 적지 않았습니다."), (r"<artifactId>\s*commons-text\s*</artifactId>\s*<version>", "commons-text의 버전을 적지 않았습니다."),
+      (r"<artifactId>\s*jackson-databind\s*</artifactId>\s*<version>", "jackson-databind의 버전을 적지 않았습니다."), (r"repo\.shop\.example", "회사 저장소가 없어졌습니다.")),
+         "log4j의 버전은 위쪽 `properties`에 있습니다. 취약점을 고친 버전으로 올리고, `LATEST` 대신 확인한 버전을 적고, 저장소는 `https://`로 바꾸세요.", '''<project>
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>example.shop</groupId>
+  <artifactId>shop</artifactId>
+  <version>1.0</version>
+  <properties>
+    <log4j.version>2.26.1</log4j.version>
+  </properties>
+  <repositories>
+    <repository>
+      <id>company</id>
+      <url>https://repo.shop.example/maven</url>
+    </repository>
+  </repositories>
+  <dependencies>
+    <dependency>
+      <groupId>org.apache.logging.log4j</groupId>
+      <artifactId>log4j-core</artifactId>
+      <version>${log4j.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>org.apache.commons</groupId>
+      <artifactId>commons-text</artifactId>
+      <version>1.15.0</version>
+    </dependency>
+    <dependency>
+      <groupId>com.fasterxml.jackson.core</groupId>
+      <artifactId>jackson-databind</artifactId>
+      <version>2.23.1</version>
+    </dependency>
+  </dependencies>
+</project>
+'''),
 ]
 
 
@@ -356,6 +547,8 @@ def without_comments(code, lang):
     """주석에 적어 둔 것은 기능으로 치지 않는다."""
     if lang == "python":
         return ast.unparse(ast.parse(textwrap.dedent(code)))
+    if lang == "deps":
+        return blank(code, "<!--", "-->")
     return PIECES.get(lang, HASH_NOTE).sub(lambda m: m.group() if m.group()[0] in "\"'`" else " ", code)
 
 

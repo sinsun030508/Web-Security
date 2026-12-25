@@ -21,6 +21,8 @@ def test_solution_passes_and_start_does_not(client, number):  # noqa: F811
 def test_deleting_the_feature_is_not_a_fix(task):
     mark = "#" if task.lang in ("python", "deploy", "conf") else "//"
     hidden = "\n".join(f"{mark} {row}" for row in task.solution.split("\n"))
+    if task.lang == "deps":
+        hidden = f"<project><modelVersion>4.0.0</modelVersion>\n<!--\n{task.solution}\n-->\n</project>"
     for code in ("", hidden, {"php": "<?php\n"}.get(task.lang, "") + hidden):
         assert not grade(task, code)[0]
 
@@ -76,3 +78,16 @@ def test_other_right_answers_in_new_tasks():
     assert not grade(go, go.solution.replace("html.EscapeString(word)", "word"))[0]
     folder = task("그림 폴더 열어 주기")
     assert grade(folder, folder.solution.replace("alias /srv/shop/static/;", "root /srv/shop;"))[0]
+
+
+def test_cloud_and_library_tasks():
+    kube, cloud, libs = task("쿠버네티스에 올리기"), task("클라우드 서버 열기"), task("라이브러리 올리기")
+    assert len(grade(kube, kube.code)[1]) == 4 and len(grade(cloud, cloud.code)[1]) == 4 and len(grade(libs, libs.code)[1]) == 4  # 글에 적은 수와 같다
+    assert not grade(kube, kube.solution.replace("          runAsNonRoot: true\n", ""))[0]
+    assert not grade(kube, kube.solution.replace("persistentVolumeClaim:\n          claimName: shop-photos", "hostPath:\n          path: /srv/photos"))[0]
+    assert grade(kube, kube.solution.replace(":1.4.2", "@sha256:" + "a" * 64).replace("runAsNonRoot: true", "runAsUser: 1000"))[0]
+    assert not grade(cloud, cloud.solution.replace('["0.0.0.0/0"]', '["203.0.113.10/32"]'))[0]
+    assert not grade(cloud, cloud.solution.replace("  storage_encrypted   = true\n", ""))[0]
+    assert grade(cloud, cloud.solution.replace("password            = var.db_password", "manage_master_user_password = true"))[0]
+    assert not grade(libs, libs.solution.replace("https://", "http://"))[0]
+    assert not grade(libs, libs.solution.replace("${log4j.version}", "2.17.0").replace("log4j-core</artifactId>\n      <version>2.17.0</version>", "log4j-core</artifactId>"))[0]
