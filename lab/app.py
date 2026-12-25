@@ -28,6 +28,7 @@ from lab.db import create_db
 from lab.filter_helper import register as register_filter_helper
 from lab.missions import Missions
 from lab.token_tool import register as register_token_tool
+from lab.mail_check import register as register_mail_check
 from lab.page_analyze import register as register_page_analyzer
 from lab.page_site import register as register_page_site
 from lab.pcap_challenge import register as register_packet_challenge
@@ -84,7 +85,7 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
         # 본문을 읽기 전(CSRF 확인보다 먼저)에 정해야 적용된다.
         if request.path.endswith("/upload"):
             request.max_content_length = MAX_UPLOAD
-        elif request.path == "/packets/auto":
+        elif request.path in ("/packets/auto", "/tools/mail"):
             request.max_content_length = MAX_CAPTURE
     app.add_template_filter(format_note, "note")
     app.add_template_global(csrf_token)
@@ -326,6 +327,7 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
     register_packet_challenge(app)
     register_filter_helper(app)
     register_token_tool(app)
+    register_mail_check(app)
 
     @app.after_request
     def security_headers(response):

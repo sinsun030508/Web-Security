@@ -76,12 +76,12 @@
     </div>
     <div class="card">
       <h3>페이로드 도구</h3>
-      <p>URL·Base64·HTML 엔티티·해시로 바꾸고, <a href="{{ url_for('token_tool') }}">쿠키와 JWT</a>를 풀어 봅니다.</p>
+      <p>URL·Base64·HTML 엔티티·해시로 바꾸고, <a href="{{ url_for('token_tool') }}">쿠키와 JWT</a>를 풀거나 <a href="{{ url_for('mail_check') }}">의심스러운 메일</a>을 살펴봅니다.</p>
       <a class="tolab" href="{{ url_for('tools') }}">→ 도구 열기</a>
     </div>
     <div class="card">
       <h3>패킷 자동 분석</h3>
-      <p>Wireshark 캡처에서 비밀번호 노출과 공격 흔적을 자동으로 찾습니다.</p>
+      <p>Wireshark 캡처, 브라우저 기록(HAR), 웹 서버 접속 기록에서 공격 흔적을 찾습니다.</p>
       <a class="tolab" href="{{ url_for('packets_auto') }}">→ 자동 분석</a>
     </div>
     <div class="card">
