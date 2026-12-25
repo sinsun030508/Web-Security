@@ -24,5 +24,5 @@ def test_page(client):  # noqa: F811
     page = client.get("/tools/quiz").text
     assert "account-check.example" in page and "러시아 글자" not in page and "quiz-ok" not in page
     page = client.get("/tools/quiz", query_string=answers()).text
-    assert "16개</strong> 맞혔습니다" in page and "러시아 글자" in page and "quiz-no" not in page
+    assert "20개</strong> 맞혔습니다" in page and "러시아 글자" in page and "quiz-no" not in page
     assert "/tools/quiz" in client.get("/").text and "/tools/quiz" in client.get("/tools").text

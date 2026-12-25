@@ -1,13 +1,22 @@
-"""속임수 가려내기: 주소, 파일, 쿠키, 명령을 보고 괜찮은지 직접 고른 뒤, 살펴보기 도구의 판정으로 답을 맞춰 본다."""
+"""속임수 가려내기: 주소, 파일, 쿠키, 명령, 클라우드 기록을 보고 괜찮은지 직접 고른 뒤, 살펴보기 도구의 판정으로 답을 맞춰 본다."""
 
 from flask import render_template, request
 
+from lab.cloud_log import look_cloud
 from lab.command_tool import look_command
 from lab.file_tool import look_file
 from lab.token_tool import read_tokens
 from lab.url_tool import look_address
 
 JPEG = b"\xff\xd8\xff\xe0\x00\x07JFIF\x00\xff\xda\x00\x04ab\x12\xff\xd9"
+
+
+
+def activity(name, asked, answer="", kind="IAMUser") -> str:
+    """CloudTrail 기록 한 줄에서 볼 만한 것만 남긴 모양."""
+    who = '{"type": "Root"}' if kind == "Root" else '{"type": "IAMUser", "userName": "mina"}'
+    return f'{{"eventTime": "2027-01-12T01:49:00Z",\n "userIdentity": {who},\n "sourceIPAddress": "192.0.2.15",\n "eventName": "{name}",\n "requestParameters": {asked}{answer}}}'
+
 
 # (종류, 보여 줄 것, 도구에 넣을 것, 위험한지, 배울 점). 위험한지는 테스트가 도구의 판정과 맞춰 본다.
 QUESTIONS = [
@@ -27,9 +36,18 @@ QUESTIONS = [
     ("command", "docker run --rm -p 127.0.0.1:5432:5432 postgres:17", None, False, "길어도 내용은 단순합니다. 데이터베이스를 켜고 이 컴퓨터에서만 닿게 합니다."),
     ("command", "rm -rf ~ /tmp/build", None, True, "`~`와 `/tmp` 사이에 빈칸이 하나 들어갔습니다. `/tmp/build`만이 아니라 내 폴더 전체를 먼저 지웁니다. 나쁜 뜻이 없어도 일어나는 사고입니다."),
     ("command", "rm -rf ./node_modules && npm ci", None, False, "지금 폴더의 `node_modules`만 지우고 다시 받습니다. `rm -rf`가 있다고 모두 위험하지는 않습니다. 무엇을 지우는지가 중요합니다."),
+    ("cloud", activity("AuthorizeSecurityGroupIngress", '{"groupId": "sg-0a1b2c3d", "ipPermissions": {"items": [\n   {"ipProtocol": "tcp", "fromPort": 5432, "toPort": 5432,\n    "ipRanges": {"items": [{"cidrIp": "0.0.0.0/0"}]}}]}}'), None, True,
+     "`0.0.0.0/0`은 인터넷 전체이고, 5432는 PostgreSQL 데이터베이스입니다. 시험하느라 잠깐 연 것이라도 몇 분이면 자동으로 찾아다니는 접속이 옵니다."),
+    ("cloud", activity("AuthorizeSecurityGroupIngress", '{"groupId": "sg-0a1b2c3d", "ipPermissions": {"items": [\n   {"ipProtocol": "tcp", "fromPort": 443, "toPort": 443,\n    "ipRanges": {"items": [{"cidrIp": "0.0.0.0/0"}]}}]}}'), None, False,
+     "앞 문제와 숫자 하나만 다릅니다. 443은 HTTPS라 웹사이트라면 누구나 들어와야 합니다."),
+    ("cloud", activity("ConsoleLogin", "null", ',\n "responseElements": {"ConsoleLogin": "Success"},\n "additionalEventData": {"MFAUsed": "No"}', "Root"), None, True,
+     "`Root`는 무엇이든 할 수 있고 권한을 줄일 수도 없는 계정입니다. 그런데 비밀번호 하나로 들어왔습니다. 본인이 한 일이라도 2단계 인증을 걸어야 합니다."),
+    ("cloud", activity("PutBucketPolicy", '{"bucketName": "shop-reports", "bucketPolicy": {"Statement": [\n   {"Effect": "Allow", "Principal": "*", "Action": "s3:GetObject",\n    "Resource": "arn:aws:s3:::shop-reports/*",\n    "Condition": {"IpAddress": {"aws:SourceIp": "192.0.2.0/24"}}}]}}'), None, False,
+     "`Principal`이 `*`라 모두에게 연 것처럼 보이지만, `Condition`이 회사의 주소에서 온 요청만 허락합니다. 이 줄이 없었다면 누구나 볼 수 있었습니다."),
 ]
 NAMES = {"url": ("이 주소를 열어도 될까요?", "url_tool"), "file": ("이 파일을 열어도 될까요?", "file_tool"), "cookie": ("로그인 쿠키로 써도 될까요?", "token_tool"),
-         "command": ("이 명령을 실행해도 될까요?", "command_tool")}
+         "command": ("이 명령을 실행해도 될까요?", "command_tool"),
+         "cloud": ("이 일이 내 클라우드 계정에 남았다면 괜찮을까요?", "cloud_log")}
 
 
 def judge(kind, shown, data) -> list[tuple[str, str]]:
@@ -40,6 +58,8 @@ def judge(kind, shown, data) -> list[tuple[str, str]]:
         return [(i.severity, f"{i.title}. {i.why}") for i in look_file(shown, data).issues]
     if kind == "command":
         return [(i.severity, f"{i.title}. {i.why}") for i in look_command(shown).issues]
+    if kind == "cloud":
+        return [(f.severity, f"{f.title}. {f.why}") for f in look_cloud(shown).findings]
     return [(severity, why) for token in read_tokens(shown) for severity, why, _fix, _deep in token.issues]
 
 

@@ -4,7 +4,7 @@
 <div class="deep">
 <p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
 <h1>속임수 가려내기</h1>
-<p class="lead">주소, 파일, 쿠키, 명령을 보고 괜찮은지 위험한지 골라 보세요. 여기 나온 것은 모두 보기용입니다. 명령을 진짜로 실행하지는 마세요.</p>
+<p class="lead">주소, 파일, 쿠키, 명령, 클라우드 기록을 보고 괜찮은지 위험한지 골라 보세요. 여기 나온 것은 모두 보기용입니다. 명령을 진짜로 실행하지는 마세요.</p>
 {% if tried %}<p class="result" role="status">{{ items|length }}문제 중 {{ tried }}개를 풀어 <strong>{{ score }}개</strong> 맞혔습니다.</p>{% endif %}
 <form method="get">
   {% for i in items %}{% set n = loop.index0 %}

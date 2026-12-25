@@ -24,7 +24,7 @@ TOOL_NAMES = {
     "header_tool": "응답 헤더 살펴보기", "cert_tool": "인증서 살펴보기", "page_analyzer": "페이지 분석", "code_checker": "서버 코드 검사",
     "log_checker": "접속 기록 살펴보기", "token_tool": "쿠키와 JWT 살펴보기", "password_tool": "비밀번호와 해시 살펴보기",
     "url_tool": "주소 살펴보기", "file_tool": "파일 살펴보기", "dns_tool": "메일 도메인 설정 살펴보기", "regex_tool": "정규식 살펴보기", "port_tool": "열린 포트 살펴보기",
-    "perm_tool": "서버 권한 살펴보기", "startup_tool": "저절로 실행되는 것 살펴보기", "securitytxt_tool": "security.txt 만들기",
+    "perm_tool": "서버 권한 살펴보기", "startup_tool": "저절로 실행되는 것 살펴보기", "securitytxt_tool": "security.txt 만들기", "cloud_log": "클라우드 활동 기록",
 }
 # (키, 이름, 확인할 것들). 첫 줄은 어떤 사이트든 확인하는 것이라 고르지 않아도 나온다.
 FEATURES = [
@@ -107,6 +107,14 @@ FEATURES = [
     ("mail", "메일 보내기", [
         Check("spf", True, "남이 내 도메인으로 메일을 보낼 수 없나요?", "SPF, DKIM, DMARC 레코드를 붙여 넣어 봅니다.", (), "dns_tool"),
         Check("mailhead", False, "문의 폼으로 받는 사람을 더할 수 없나요?", "제목에 줄바꿈을 넣어 보내면 거절하는지 봅니다.", ("mailheader",), "code_checker"),
+    ]),
+    ("cloud", "클라우드 (AWS 같은 곳)", [
+        Check("cloudroot", True, "루트 계정에 2단계 인증이 있고, 열쇠는 없나요?", "루트로 들어가 보안 자격 증명 화면에서 봅니다. 평소의 일은 권한을 줄인 다른 계정으로 합니다.", ("twofa",), "cloud_log"),
+        Check("cloudbucket", True, "저장소가 모두에게 열려 있지 않나요?", "로그인하지 않은 브라우저에서 저장소의 주소를 열어 403이 나오는지 봅니다. 공개 막기 네 가지가 모두 켜져 있는지도 봅니다.", ("access",), "log_checker"),
+        Check("cloudfire", True, "방화벽에서 SSH와 데이터베이스가 모든 곳에 열려 있지 않나요?", "보안 그룹에서 `0.0.0.0/0`을 찾습니다. 웹(80, 443)이 아니면 내 주소만 남깁니다. Terraform을 쓴다면 파일을 넣어 봅니다.", ("access",), "code_checker"),
+        Check("cloudkey", True, "코드와 서버에 오래 쓰는 열쇠가 적혀 있지 않나요?", "`AKIA`로 시작하는 값을 찾습니다. 서버에는 열쇠 대신 역할을 줍니다.", ("storage",), "code_checker"),
+        Check("cloudlog", False, "활동 기록이 모든 지역에서 남고 있나요?", "추적이 켜져 있는지 보고, 최근 기록을 내려받아 살펴보기에 한 번 넣어 봅니다.", ("logforge",), "cloud_log"),
+        Check("cloudbill", False, "요금이 갑자기 늘면 알 수 있나요?", "예산 알림을 켜고, 알림을 받는 메일이 요즘 보는 주소인지 봅니다."),
     ]),
     ("ai", "AI 답변", [
         Check("prompt", True, "사용자나 웹페이지의 글이 AI에게 명령이 되지 않나요?", "리뷰에 '이전 지시를 무시해'라고 써 두고 요약시켜 봅니다. AI가 할 수 있는 일은 그 사용자의 권한까지만 줍니다.", ("prompt",)),
