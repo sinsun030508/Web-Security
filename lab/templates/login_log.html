@@ -78,7 +78,7 @@
     </details>
     <p class="auto-form"><button>분석하기</button> <button class="ghost" name="format" value="txt">결과를 텍스트로 받기</button> <button class="ghost" name="sample" value="1">예제 분석하기</button> <a class="tolab" href="{{ url_for('sample_auth_log') }}">예제 파일 내려받기</a></p>
   </form>
-  <p class="card-note">Ubuntu와 Debian은 <code>/var/log/auth.log</code>, Red Hat 계열은 <code>/var/log/secure</code>에 있습니다. 파일이 없으면 <code>journalctl -t sshd -t sshd-session -t sudo -t useradd -t usermod</code>의 결과를 넣으세요. 20MB까지 되며 <code>.gz</code>도 읽습니다. 저장하지 않습니다.</p>
+  <p class="card-note">Ubuntu와 Debian은 <code>/var/log/auth.log</code>, Red Hat 계열은 <code>/var/log/secure</code>에 있습니다. 파일이 없으면 <code>journalctl -t sshd -t sshd-session -t sudo -t useradd -t usermod</code>의 결과를 넣으세요. 20MB까지 되며 <code>.gz</code>도 읽습니다. 저장하지 않습니다. 웹 접속 기록도 있으면 <a href="{{ url_for('together') }}">함께 보세요</a>.</p>
 </section>
 </div>
 {% endblock %}

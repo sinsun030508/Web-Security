@@ -35,6 +35,7 @@ from lab.filter_helper import register as register_filter_helper
 from lab.any_tool import register as register_any_tool
 from lab.case_study import register as register_case_study
 from lab.login_log import register as register_login_log
+from lab.together import register as register_together
 from lab.site_checklist import register as register_site_checklist
 from lab.cert_tool import register as register_cert_tool
 from lab.dns_tool import register as register_dns_tool
@@ -107,7 +108,7 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
         # 본문을 읽기 전(CSRF 확인보다 먼저)에 정해야 적용된다.
         if request.path.endswith("/upload") or request.path == "/code":
             request.max_content_length = MAX_UPLOAD
-        elif request.path in ("/packets/auto", "/tools/mail", "/tools/file", "/tools/any", "/logs/file"):
+        elif request.path in ("/packets/auto", "/tools/mail", "/tools/file", "/tools/any", "/logs/file", "/logs/login", "/logs/together"):
             request.max_content_length = MAX_CAPTURE
     app.add_template_filter(format_note, "note")
     app.add_template_global(csrf_token)
@@ -365,6 +366,7 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
     register_case_study(app)
     register_site_checklist(app)
     register_login_log(app)
+    register_together(app)
     register_trick_quiz(app)
     register_code_check(app)
     register_code_quiz(app)

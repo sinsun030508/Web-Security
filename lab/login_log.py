@@ -84,6 +84,8 @@ class Looked:
     skipped: int = 0
     truncated: bool = False
     counts: list = field(default_factory=list)
+    events: list = field(default_factory=list, repr=False)
+    dated: bool = False  # 해와 시간대가 적힌 기록인지
 
 
 def name_of(e) -> str:
@@ -307,7 +309,8 @@ def look_logins(text: str, name="붙여 넣은 기록") -> Looked:
         rules.append(("리눅스 nftables", "\n".join(nftables(actors))))
     return Looked(name, total, f"{events[0].at} ~ {events[-1].at}", findings, attackers[:30], logins.most_common(30), after, rules, skipped,
                   len(text) > MAX_LOG or len(rows) > MAX_LINES,
-                  [("틀린 로그인", sum(e.count for e in events if e.kind == "fail")), ("성공한 로그인", sum(e.kind == "ok" for e in events))])
+                  [("틀린 로그인", sum(e.count for e in events if e.kind == "fail")), ("성공한 로그인", sum(e.kind == "ok" for e in events))],
+                  events, events[0].at[0].isdigit())
 
 
 def is_login_log(text: str) -> bool:

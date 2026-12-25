@@ -72,6 +72,7 @@ class LogReport:
     clients: list[tuple[str, int, int, int]]  # (주소, 요청, 오류 응답, 찾은 문제)
     statuses: list[tuple[str, int]]
     rules: list[tuple[str, str]] = field(default_factory=list)
+    entries: list[Entry] = field(default_factory=list, repr=False)
 
     @property
     def counts(self):
@@ -280,7 +281,7 @@ def analyze_log(text: str, name: str = "접속 기록") -> LogReport:
     order = sorted(asked, key=lambda ip: (-blamed[ip], -asked[ip]))[:20]
     kinds = Counter(f"{e.status // 100}xx" for e in entries)
     return LogReport(name, len(entries), skipped, truncated, entries[0].ts, entries[-1].ts, zone, findings,
-                     [(ip, asked[ip], failed[ip], blamed[ip]) for ip in order], sorted(kinds.items()), block_rules(findings))
+                     [(ip, asked[ip], failed[ip], blamed[ip]) for ip in order], sorted(kinds.items()), block_rules(findings), entries)
 
 
 def line_list(numbers) -> str:

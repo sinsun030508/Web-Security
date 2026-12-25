@@ -92,6 +92,7 @@ class Report:
     timeline: list[tuple[float, int, int]]  # (시작한 때, 보통 패킷 수, 공격에 쓰인 패킷 수)
     notes: list[str]
     files: list[pcap_files.File]
+    when: dict = field(default_factory=dict)  # 문제에 나온 패킷의 시각과, 처음과 끝(0, -1)의 시각
     unit: str = "패킷"  # 번호로 세는 것: 패킷(캡처), 요청(브라우저의 HAR)
 
     def messages_at(self, no):
@@ -932,7 +933,7 @@ def analyze_har(data: bytes, name: str) -> Report:
         protocols=Counter(har.version(entry) for _ts, entry in entries).most_common(),
         talkers=har.hosts(messages), hosts=[], names=[], tls_hosts=[], messages=messages, findings=findings,
         stories=tell_stories(findings, times, began), timeline=count_over_time(messages, findings),
-        notes=har.notes(messages), files=files, unit="요청")
+        notes=har.notes(messages), files=files, unit="요청", when=times_of(findings, times))
 
 
 def analyze(data: bytes, name: str = "캡처", keylog: str = "") -> Report:
@@ -998,10 +999,15 @@ def analyze(data: bytes, name: str = "캡처", keylog: str = "") -> Report:
         messages=messages, findings=findings,
         stories=tell_stories(findings, {p.no: p.ts for p in packets}, min(times)),
         timeline=count_over_time(packets, findings),
-        files=files,
+        files=files, when=times_of(findings, {p.no: p.ts for p in packets}),
         notes=tls_notes(bool(keys), opened_count) + packed_notes(messages) + ([
             "HTTP/3(QUIC) 접속이 있습니다. 아직 풀지 못하므로, 내용을 보려면 브라우저에서 QUIC을 끄고 다시 캡처하세요."]
             if pcap_web.count_quic(packets) else []))
+
+
+def times_of(findings, times) -> dict:
+    used = {no for f in findings for no in f.frames if no in times}
+    return {0: min(times.values()), -1: max(times.values()), **{no: times[no] for no in used}}
 
 
 def host_summary(packets, limit=20):
