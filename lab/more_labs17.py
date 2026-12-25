@@ -15,6 +15,7 @@ from lab import lessons
 MY_NUMBER = 1042
 ADMIN_SESSION_UNSAFE = f"sess-{MY_NUMBER - 1}"  # 관리자가 나보다 바로 먼저 로그인했다
 ADMIN_SESSION_SAFE = f"sess-{secrets.token_urlsafe(24)}"
+MY_SESSION_SAFE = f"sess-{secrets.token_urlsafe(24)}"
 NOBODY = "없는 세션입니다."
 
 
@@ -26,7 +27,7 @@ def who_is_unsafe(session_id: str) -> str:
 
 def who_is_safe(session_id: str) -> str:
     """안전하게: 추측할 수 없는 긴 난수를 세션 번호로 쓴다."""
-    owners = {ADMIN_SESSION_SAFE: "admin"}
+    owners = {ADMIN_SESSION_SAFE: "admin", MY_SESSION_SAFE: "alice"}
     return owners.get(session_id, NOBODY)
 
 
@@ -35,6 +36,7 @@ def who_is_safe(session_id: str) -> str:
 ADMIN_PAGE = "관리자 화면: 전체 주문 128건"
 FRONT_BLOCKED = "앞단 서버가 막았습니다."
 NOT_FOUND = "없는 페이지입니다."
+NEEDS_SLASH = "주소는 /로 시작해야 합니다."
 
 
 def normalize(path: str) -> str:
@@ -48,6 +50,8 @@ def serve(path: str) -> str:
 
 def open_unsafe(path: str) -> str:
     """일부러 취약하게: 앞단은 적힌 글자 그대로 검사하고, 앱은 정리한 뒤 처리한다."""
+    if not path.startswith("/"):
+        return NEEDS_SLASH
     if path.startswith("/admin"):
         return FRONT_BLOCKED
     return serve(normalize(path))
@@ -55,6 +59,8 @@ def open_unsafe(path: str) -> str:
 
 def open_safe(path: str) -> str:
     """안전하게: 먼저 정리하고, 정리한 그 주소로 검사와 처리를 모두 한다."""
+    if not path.startswith("/"):
+        return NEEDS_SLASH
     clean = normalize(path)
     if clean == "/admin" or clean.startswith("/admin/"):
         return FRONT_BLOCKED
@@ -70,7 +76,7 @@ def register(app, query, missions):
             if not safe and result == "admin":
                 missions.solve("predictid")
         return render_template("predictid.html", safe=safe, sid=session_id, result=result,
-                               mine=ADMIN_SESSION_SAFE[:12] + "…(긴 난수)" if safe else f"sess-{MY_NUMBER}",
+                               mine=MY_SESSION_SAFE if safe else f"sess-{MY_NUMBER}",
                                lesson=lessons.PREDICTID)
 
     def pathbypass(safe):

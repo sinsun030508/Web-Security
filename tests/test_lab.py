@@ -1505,7 +1505,7 @@ def test_pathbypass_lab(client):
     for same in ("/Admin", "//admin", "/x/../admin", "/./ADMIN/"):
         assert open_unsafe(same) == ADMIN_PAGE and open_safe(same) == FRONT_BLOCKED, same
     assert open_unsafe("/admin") == FRONT_BLOCKED == open_safe("/admin")
-    for other in ("/", "..", "/administrator2", "admin\\", "<b>"):
+    for other in ("admin", "../admin", "/", "..", "/administrator2", "admin\\", "<b>"):
         assert open_safe(other) != ADMIN_PAGE
         assert client.get("/vulnerable/pathbypass", query_string={"path": other}).status_code == 200
 
@@ -1519,3 +1519,13 @@ def test_deep_demo_batch17(client, key, payload, bad, good):
     r = client.post(f"/deep/{key}", data={"payload": payload, "csrf_token": _csrf(client)}).text
     assert bad in r.split("취약</span> 결과")[1].split("</pre>")[0]
     assert good in r.split("안전</span> 결과")[1].split("</pre>")[0]
+
+
+def test_batch17_review_fixes(client):
+    from lab.more_labs17 import ADMIN_SESSION_SAFE, MY_SESSION_SAFE, NEEDS_SLASH, open_unsafe
+    page = client.get("/safe/predictid").text
+    assert MY_SESSION_SAFE in page and ADMIN_SESSION_SAFE[:12] not in page
+    mine = client.get("/safe/predictid", query_string={"sid": MY_SESSION_SAFE}).text
+    assert '<p class="result">접속 결과: alice' in mine
+    for bare in ("admin", "../admin"):
+        assert open_unsafe(bare) == NEEDS_SLASH
