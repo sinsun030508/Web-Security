@@ -22,17 +22,17 @@ from pathlib import Path, PurePosixPath
 
 from flask import Response, render_template, request
 
-from lab import code_conf, code_csharp, code_deploy, code_deps, code_go, code_laravel, code_other, code_python, code_ruby, code_template
+from lab import code_conf, code_csharp, code_deploy, code_deps, code_go, code_laravel, code_other, code_python, code_ruby, code_spring, code_template
 from lab.code_base import Problem
 from lab.deep import TOPICS
 from lab.page_analyze import marked_source
 from lab.pcap_base import SEVERITY_ORDER, clean
 
-LANGS = {"python": "파이썬", "js": "자바스크립트(Node)", "php": "PHP(라라벨)", "java": "자바", "go": "Go", "cs": "C#", "ruby": "루비(Rails)", "html": "HTML 템플릿", "conf": "서버 설정(nginx, Apache)",
+LANGS = {"python": "파이썬", "js": "자바스크립트(Node)", "php": "PHP(라라벨)", "java": "자바(스프링)", "go": "Go", "cs": "C#", "ruby": "루비(Rails)", "html": "HTML 템플릿", "conf": "서버 설정(nginx, Apache)",
          "deploy": "배포 파일(Docker, GitHub Actions, 쿠버네티스, Terraform, AWS 정책)",
          "deps": "라이브러리 목록(requirements.txt, package.json, Gemfile 등)"}
 SUFFIXES = {".py": "python", ".js": "js", ".mjs": "js", ".cjs": "js", ".ts": "js", ".jsx": "js", ".tsx": "js",
-            ".php": "php", ".java": "java", ".go": "go", ".cs": "cs", ".cshtml": "cs", ".razor": "cs", ".rb": "ruby", ".erb": "ruby", ".rake": "ruby", ".ru": "ruby",
+            ".php": "php", ".java": "java", ".mapper.xml": "java", ".properties": "java", ".application.yml": "java", ".go": "go", ".cs": "cs", ".cshtml": "cs", ".razor": "cs", ".rb": "ruby", ".erb": "ruby", ".rake": "ruby", ".ru": "ruby",
             ".requirements": "deps", ".npmrc": "deps", "package.json": "deps", "go.mod": "deps", "composer.json": "deps", "Gemfile": "deps", "Gemfile.lock": "deps", "pom.xml": "deps", "settings.xml": "deps", ".gradle": "deps", ".versions.toml": "deps",
             ".html": "html", ".htm": "html", ".jinja": "html", ".jinja2": "html", ".j2": "html", ".conf": "conf", ".htaccess": "conf", ".yml": "deploy", ".yaml": "deploy", ".dockerfile": "deploy", ".tf": "deploy", ".tfvars": "deploy", ".policy.json": "deploy"}
 SKIP_FOLDERS = {"node_modules", "venv", "env", "vendor", "dist", "build", "target", "__pycache__", "site-packages", "bower_components"}
@@ -163,6 +163,44 @@ reqeusts==2.32.4
 gunicorn
 shop-tools @ git+https://github.com/example/shop-tools@main
 Pillow>=13.0.0,<14   # 안전: 고친 버전부터, 다음 큰 버전 전까지
+''',
+    "java": '''package com.shop;
+
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+public class OrderController {
+    private final JdbcTemplate jdbc;
+    private final RestTemplate rest;
+    private final OrderRepository orderRepository;
+
+    @GetMapping("/search")
+    public List<Map<String, Object>> search(@RequestParam String word, @RequestParam int page) {
+        String sql = "SELECT id, name FROM items WHERE name LIKE '%" + word + "%'";
+        jdbc.queryForList("SELECT id FROM items WHERE name = ?", word); // 안전: 값을 따로 넘긴다
+        return jdbc.queryForList(sql + " LIMIT 20 OFFSET " + page * 20);
+    }
+
+    @GetMapping("/orders/{id}")
+    public Order show(@PathVariable Long id) {
+        return orderRepository.findById(id).orElseThrow();
+    }
+
+    @GetMapping("/hello")
+    public String hello(@RequestParam String name) {
+        return "<h1>" + name + "님, 안녕하세요</h1>";
+    }
+
+    @PostMapping("/photos")
+    public void upload(@RequestParam MultipartFile photo) throws IOException {
+        photo.transferTo(new File("/srv/photos/" + photo.getOriginalFilename()));
+    }
+
+    @GetMapping("/preview")
+    public String preview(@RequestParam String url) {
+        return rest.getForObject(url, String.class);
+    }
+}
 ''',
     "cs": '''using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
@@ -319,6 +357,12 @@ def suffix(name: str) -> str:
         return m[1] or m[2]
     if name.lower().endswith(".txt") and re.search(r"(?:\A|[-_.])(?:requirements|constraints)[-_.]", Path(name).name, re.I) or re.search(r"(?:^|[/\\])requirements[/\\][^/\\]+\.txt$", name, re.I):
         return ".requirements"
+    if re.search(r"(?:mapper|dao)\.xml$", name, re.I):
+        return ".mapper.xml"
+    if m := re.match(r"(?:application|bootstrap)(?:-[\w-]+)?\.(?:properties|(ya?ml))$", Path(name).name):
+        return ".application.yml" if m[1] else ".properties"
+    if name.lower().endswith(".properties"):
+        return ""  # 번역 문장 같은 다른 목록
     if re.search(r"(?:policy|policies|trust|iam)[\w.-]*\.json$", Path(name).name, re.I):
         return ".policy.json"
     return ".htaccess" if name.endswith(".htaccess") else Path(name).suffix.lower()
@@ -327,6 +371,8 @@ def suffix(name: str) -> str:
 def guess_lang(text: str) -> str:
     if code_deps.looks_like_deps(text):
         return "deps"
+    if code_spring.looks_like_settings(text) or re.search(r"<mapper\s+namespace=", text):
+        return "java"
     if code_conf.looks_like_conf(text):
         return "conf"
     if code_deploy.looks_like_deploy(text):
@@ -382,10 +428,16 @@ def check_code(text: str, name: str = "붙여 넣은 코드", lang: str = "") ->
                 code_template.add_found(found, code_template.find_js_in(text))
         elif lang == "html":
             found = code_template.check(text)
+        elif lang == "java" and re.search(r"<mapper\s+namespace=", text):
+            found = code_spring.check_mapper(text)
+        elif lang == "java" and (suffix(name) in (".properties", ".application.yml") or code_spring.looks_like_settings(text)):
+            found = code_spring.check_settings(text)
         elif lang == "php" and (name.lower().endswith(".blade.php") or code_laravel.looks_like_blade(text)):
             found = code_laravel.check_blade(text)
         else:
             found = code_other.check(text, lang)
+            if lang == "java":
+                code_spring.add(text, found)
             if lang == "php":
                 code_laravel.add(text, found)
             if lang == "js":

@@ -197,6 +197,25 @@ public async Task<IActionResult> Orders(string word, string sort, int page = 1)
 end
 ''', "두 정규식의 처음과 끝을 비교해 보세요. 전화번호 뒤에 줄바꿈과 다른 번호를 붙여 보내면 어떻게 될까요?",
            "5행은 `\\A`와 `\\z`로 글 전체를 봅니다. 6행의 `^`와 `$`는 한 줄만 보므로 `01012345678`, 줄바꿈, 다른 사람의 번호를 이어 보내면 통과하고, 7행에서 목록에 두 줄이 들어갑니다. 8행은 `?`로 값을 넘기고, 9행의 알림은 화면에서 이스케이프됩니다."),
+    Puzzle("주문 골라 보기", "php", '''class OrderController extends Controller
+{
+    public function index(Request $request)
+    {
+        $request->validate(['size' => 'required|integer', 'word' => 'required|string', 'sort' => 'required|in:price,created_at']);
+        return $request->user()->orders()
+            ->whereRaw('memo LIKE ?', ['%' . $request->word . '%'])
+            ->orderByRaw($request->sort . ' desc')
+            ->limit($request->size)->get();
+    }
+
+    public function count(Request $request)
+    {
+        $request->validate(['word' => 'required|string|max:50']);
+        return DB::selectOne("SELECT COUNT(*) AS n FROM orders WHERE memo LIKE '%{$request->word}%'")->n;
+    }
+}
+''', "검증 규칙마다 무엇을 막아 주는지 보세요. `string|max:50`은 따옴표를 막을까요?",
+           "8행의 `sort`는 `in:`으로 두 값 가운데 하나만 통과하고, 9행의 `size`는 `integer`로 숫자만 통과합니다. 7행은 `?`로 값을 따로 넘깁니다. 15행의 `word`는 50자가 안 되는 글이면 무엇이든 통과하므로 `'`로 시작하는 SQL이 그대로 들어갑니다."),
 ]
 
 

@@ -197,3 +197,22 @@ def find_unowned_laravel(before, whole, inputs, body, from_url):
 
 def asks_laravel(text, skip) -> bool:
     return bool(re.search(r"\b(?:Gate|Policy|abort_unless|abort_if)\b", text)) or says_who(re.sub(r"\bnew\s+\w+|\b[A-Z]\w*Resource\b|\b(?:validate|validated)\b", " ", text), skip)
+
+
+SPRING_GUARD = re.compile(r"@(?:PreAuthorize|PostAuthorize|Secured|RolesAllowed|RequiresPermissions|RequiresRoles|SaCheck\w+|DenyAll)\b|\bclass\s+\w*(?:Admin|Staff|Backoffice)|Mapping\s*\([^)]*/(?:admin|staff|manage)", re.I)
+SPRING_WHO = re.compile(r"\b(?:Principal|Authentication|HttpSession|UserDetails|Jwt|OidcUser|OAuth2User)\b|@(?:AuthenticationPrincipal|CurrentUser|Login\w*|SessionAttribute|RequestAttribute|CurrentSecurityContext)\b")
+SPRING_LOOKUP = re.compile(r"\b(\w+?)(?:Repository|Repo|Dao|Mapper|JpaRepository|s)?\s*\.\s*(?:findById|getById|getReferenceById|getOne|deleteById|selectById|selectByPrimaryKey|deleteByPrimaryKey|removeById)\s*\(\s*(\w+)\s*\)")
+
+
+def find_unowned_spring(marks, head, inputs, body):
+    """스프링 컨트롤러의 함수 하나에서 찾아 그 위치를 돌려준다. marks와 head는 함수와 클래스에 붙은 표시."""
+    if SPRING_GUARD.search(marks) or SPRING_GUARD.search(head) or any(SPRING_WHO.search(f"{sign} {kind}") for sign, kind, _ in inputs):
+        return
+    given = {name for sign, kind, name in inputs if re.search(r"@(?:PathVariable|RequestParam)\b", sign)}
+    for call in SPRING_LOOKUP.finditer(body):
+        if not MODEL.fullmatch(call[1]) and not MODEL.fullmatch(call[1] + "s") or call[2] not in given:
+            continue
+        made = re.search(r"(\w+)\s*=\s*$", body[:call.start()])
+        others = re.sub(r"\"[^\"\n]*\"|\b(?:[A-Z]\w*|\w*(?:Repository|Repo|Dao|Mapper))\b|\bcheckNotNull\b", " ", body[:call.start()] + " " + body[call.end():])
+        if not says_who(others, {made[1], call[1]} if made else {call[1]}):
+            yield call.start(1)

@@ -45,10 +45,49 @@ def blocks(text, start, end) -> list[tuple]:
     return found
 
 
+THYMELEAF = re.compile(r"\b(?:data-)?th:[a-z]|\[\[[$*#]\{|\[\([$*#]\{")
+UTEXT = re.compile(r"\b(?:data-)?th:utext\s*=\s*(\"[^\"]{1,500}\"|'[^']{1,500}')")
+INLINE = re.compile(r"\[\(([$*]\{[^{}]{1,300}\})\)\]|\[\[([$*]\{[^{}]{1,300}\})\]\]")
+PREPROCESS = re.compile(r"__([$*]\{[^{}]{1,300}\})__")
+TH_SOURCE = re.compile(r"\bparam\b|#(?:request|httpServletRequest)\b|\brequest\.")
+TH_SAFE = re.compile(r"\s*(?:#\{|~\{|'[^'$]*'\s*$)|.*(?:#strings\.escapeXml|#fields|[iI]d\}|[cC]ount\}|size\(\)\})")
+
+
+def find_thymeleaf(text, scripts) -> list[tuple]:
+    """스프링의 화면(Thymeleaf)에서 이스케이프를 끈 곳과 두 번 풀이하는 곳."""
+    found = []
+    for m in UTEXT.finditer(text):
+        value = m[1][1:-1].strip()
+        if not TH_SAFE.match(value) and "{" in value:
+            sure = bool(TH_SOURCE.search(value))
+            found.append(("높음" if sure else "중간", "자동 이스케이프를 끔", *m.span(), "`th:utext`는 값을 그대로 HTML로 내보냅니다. 값 속의 `<script>`가 실행됩니다." + ("" if sure else " 사용자가 쓸 수 없는 값이라면 괜찮습니다."),
+                          f'th:text="{value}"', "xss"))
+    for m in INLINE.finditer(text):
+        i = bisect.bisect_right([start for start, _, _ in scripts], m.start()) - 1
+        inside = scripts[i] if i >= 0 and m.start() < scripts[i][1] else None
+        value = m[1] or m[2]
+        if inside and "th:inline" not in inside[2]:
+            found.append(("높음", "스크립트 안에 값을 그대로 넣음", *m.span(), "`th:inline`이 없으면 자바스크립트에 맞춰 이스케이프하지 않습니다. 값이 따옴표나 줄을 끝내고 코드를 붙일 수 있습니다.",
+                          f'<script th:inline="javascript">\n  const value = /*[[{value}]]*/ "";', "xss"))
+        elif m[1]:
+            sure = bool(TH_SOURCE.search(value))
+            found.append(("높음" if sure else "중간", "자동 이스케이프를 끔", *m.span(), "`[( )]`는 값을 이스케이프하지 않고 내보냅니다." + ("" if sure else " 사용자가 쓸 수 없는 값이라면 괜찮습니다."), f"[[{value}]]", "xss"))
+    for m in PREPROCESS.finditer(text):
+        sure = bool(TH_SOURCE.search(m[1]))
+        # *{__${name}__}는 화면 조각에 칸의 이름을 넘길 때 흔히 쓰는 모양이다
+        if sure or text[max(0, m.start() - 2):m.start()] != "*{" and not re.search(r"(?:[iI]ndex|[iI]d|[cC]ount|[pP]ages?|[sS]tat\w*\.\w+|\{\w|[+-] ?\d+)\}$", m[0].strip("_")):
+            found.append(("높음" if sure else "낮음", "값을 템플릿 식으로 다시 풀이함", *m.span(), "`__${ }__`는 값을 먼저 끼워 넣고, 그 결과를 식으로 한 번 더 실행합니다. 값에 `${T(java.lang.Runtime)...}` 같은 식이 들어가면 서버에서 실행됩니다."
+                          + ("" if sure else " 사용자가 정할 수 없는 값이라면 괜찮습니다."), "th:text=\"${labels[key]}\"  <!-- 다시 풀이하지 않고 표에서 고른다 -->", "ssti"))
+    return found
+
+
 def find(text: str) -> list[tuple]:
     """(심각도, 제목, 시작 위치, 끝 위치, 까닭, 고친 코드, 심화 편)"""
     text, found = blank(text), []
-    scripts = [(m.end(), end) for m, end in blocks(text, SCRIPT, SCRIPT_END)]
+    blocks_of_js = [(m.end(), end, m[0]) for m, end in blocks(text, SCRIPT, SCRIPT_END)]
+    scripts = [(start, end) for start, end, _ in blocks_of_js]
+    if THYMELEAF.search(text):
+        found += find_thymeleaf(text, blocks_of_js)
     for m in OFF.finditer(text):
         found.append(("높음", "자동 이스케이프를 끔", *m.span(), "이 묶음 안의 값은 모두 HTML로 읽혀, 값 속의 `<script>`가 실행됩니다.",
                       "{% autoescape true %}", "xss"))
@@ -83,7 +122,7 @@ def find(text: str) -> list[tuple]:
             found.append(("낮음", "주소 전체를 값으로 정함", *m.span(), "값이 `javascript:`로 시작하면 누를 때 코드가 실행됩니다. 사용자가 정하는 값이 아니라면 괜찮습니다.",
                           f"{{% if {value}.startswith(('https://', 'http://')) %}} … {{% endif %}}", "xss"))
     for m, end in blocks(text, FORM, FORM_END):
-        if re.search(r"method\s*=\s*[\"']?post", m.group(1), re.I) and not re.search(r"csrf|hidden_tag|authenticity", text[m.start():end], re.I) and \
+        if re.search(r"method\s*=\s*[\"']?post", m.group(1), re.I) and not re.search(r"csrf|hidden_tag|authenticity|\bth:action", text[m.start():end], re.I) and \
                 not re.search(r"action\s*=\s*[\"']?https?://", m.group(1), re.I):
             found.append(("중간", "POST 폼에 CSRF 토큰이 없음", *m.span(), "다른 사이트가 로그인한 사용자의 브라우저로 같은 요청을 대신 보낼 수 있습니다.",
                           '<form method="post">\n  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">', "csrf"))
@@ -107,7 +146,7 @@ def find_js(text: str, offset: int = 0) -> list[tuple]:
     return found
 
 
-FIX = {"xss": "값은 템플릿의 자동 이스케이프에 맡기고, 스크립트에는 `tojson`으로 넘깁니다.", "csrf": "폼마다 토큰을 넣고 서버에서 확인합니다."}
+FIX = {"xss": "값은 템플릿의 자동 이스케이프에 맡기고, 스크립트에는 `tojson`으로 넘깁니다.", "ssti": "`__ __`로 다시 풀이하지 말고, 고를 수 있는 값을 표로 만들어 그 이름으로 꺼냅니다.", "csrf": "폼마다 토큰을 넣고 서버에서 확인합니다."}
 
 
 def add_found(out: Problems, rows):
@@ -123,4 +162,7 @@ def add_found(out: Problems, rows):
 def check(text: str) -> Problems:
     out = Problems(text, "html")
     add_found(out, find(text))
+    if THYMELEAF.search(text):
+        for row in out.found.values():
+            row.fix = row.fix.replace("`tojson`으로", '`th:inline="javascript"`로')
     return out

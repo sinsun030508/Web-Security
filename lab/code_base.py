@@ -219,6 +219,21 @@ for _key, _good in {
     "cookie": "session_set_cookie_params(['httponly' => true, 'secure' => true, 'samesite' => 'Lax']);\nsession_start();",
 }.items():
     HELP[_key][4]["php"] = _good
+HELP["actuator"] = ("서버의 속을 보여 주는 관리 주소를 열어 둠", "`/actuator/env`에서는 설정이, `/actuator/heapdump`에서는 메모리에 있던 비밀번호와 토큰이 보일 수 있습니다.",
+                    "바깥에는 `health`와 `info`만 열고, 나머지는 관리자만 들어오게 합니다.", "errors", {"java": '.requestMatchers("/actuator/health", "/actuator/info").permitAll()\n.requestMatchers("/actuator/**").hasRole("ADMIN")'})
+HELP["h2"] = ("데이터베이스 관리 화면을 켜 둠", "H2 콘솔에 들어온 사람은 데이터를 모두 보고 바꿀 수 있고, SQL로 서버의 프로그램까지 실행할 수 있습니다.",
+              "개발용 설정(application-dev)에서만 켜고, 이 컴퓨터에서만 닿게 둡니다.", "errors", {"java": "spring.h2.console.enabled=false"})
+# 자바의 고친 예. 스프링 함수로 고친 예는 code_spring.py에 있다.
+for _key, _good in {
+    "redirect": 'Map<String, String> pages = Map.of("home", "/", "orders", "/orders");\nresponse.sendRedirect(pages.getOrDefault(next, "/"));',
+    "ssrf": 'URL url = ALLOWED.get(name);  // Map<String, URL>\nif (url == null) throw new IllegalArgumentException("허용하지 않은 곳");',
+    "tls": "// 확인을 끄는 줄을 지우고, 사설 인증서는 keytool로 truststore에 넣는다",
+    "jwt": 'Jwts.parser().verifyWith(key).build().parseSignedClaims(token);',
+    "weakkey": 'SecretKey key = Keys.hmacShaKeyFor(Decoders.BASE64.decode(System.getenv("JWT_KEY")));  // 32바이트 이상의 무작위 값',
+    "errors": 'log.error("주문 실패", e);\nresponse.sendError(500, "처리하지 못했습니다.");',
+    "csrf": 'http.csrf(csrf -> csrf.ignoringRequestMatchers("/webhook/pay"));  // 서명으로 따로 확인하는 주소만',
+}.items():
+    HELP[_key][4]["java"] = _good
 UNSURE = " 이 값이 바깥에서 오는지는 코드만으로 알 수 없으니 확인하세요."
 
 

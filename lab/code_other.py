@@ -30,11 +30,10 @@ NAME = {"js": r"[A-Za-z_$][\w$]*", "php": r"\$[A-Za-z_]\w*", "java": r"[A-Za-z_]
 ASSIGN = {
     "js": r"(?:\b(?:const|let|var)\s+)?(?<![\w$.])([A-Za-z_$][\w$]*)\s*\+?=(?![=>])\s*",
     "php": r"(\$[A-Za-z_]\w*)\s*\.?=(?![=>])\s*",
-    "java": r"(?:\b[A-Z][\w<>\[\]]*\s+)?(?<![\w.])([A-Za-z_]\w*)\s*\+?=(?!=)\s*",
+    "java": r"(?:\b[A-Z][\w<>\[\]]{0,80}\s+)?(?<![\w.])([A-Za-z_]\w*)\s*\+?=(?!=)\s*",
 }
 ASSIGN = {lang: re.compile(pattern) for lang, pattern in ASSIGN.items()}
 UNPACK = re.compile(r"\b(?:const|let|var)\s*\{([^{}]{1,500})\}\s*=\s*([^;\n]{1,300})")
-SPRING = re.compile(r"@(?:RequestParam|PathVariable|RequestHeader|CookieValue)\b(?:\s*\([^)]{0,200}\))?\s+(?:final\s+)?String\s+(\w+)")
 # 이 함수를 거치면 그 쓰임새에서는 안전하다. 숫자로 바꾸면 어디서나 안전하다.
 NUMBER = re.compile(r"^\s*(?:parseInt|parseFloat|Number|intval|floatval|Integer\.parseInt|Long\.parseLong|UUID\.fromString|"
                     r"count|strlen)\s*\([^;]*\)\s*$|^\s*\((?:int|integer|float|bool)\)|^\s*\+\s*req\b|\.length\s*$")
@@ -74,7 +73,7 @@ CALLS = {
     "java": [
         ("sqli", r"\.(?:executeQuery|executeUpdate|execute|prepareStatement|createQuery|createNativeQuery|queryForObject|queryForList)", 0, "sql", True),
         ("cmdi", r"\.exec|\bnew\s+ProcessBuilder", None, "cmd", True),
-        ("xss", r"(?:getWriter\s*\(\s*\)|\bout|\bwriter)\.(?:print|println|write)", 0, "html", False),
+        ("xss", r"(?:getWriter\s*\(\s*\)|(?<!System\.)\bout|\bwriter)\.(?:print|println|write)", 0, "html", False),
         ("redirect", r"\.sendRedirect", 0, "url", False),
         ("traversal", r"\bnew\s+(?:File|FileInputStream|FileReader|FileOutputStream)|\bPaths\.get|\bPath\.of", None, "path", False),
         ("ssrf", r"\bnew\s+URL|\bURI\.create", 0, "", False),
@@ -116,6 +115,8 @@ SECRET_LINE = re.compile(r"""([\w$-]{1,60})["']?\]?\s{0,9}(?::|=>|=)\s{0,9}["'](
                          r"""\bdefine\s*\(\s*["'](\w{1,60})["']\s*,\s*["']([^"'\n]{6,300})["']""")
 # 'password' => 'required|min:8'처럼 라라벨의 검증 규칙이나 형 변환을 적은 것
 RULE_WORD = re.compile(r"(?:required\w*|nullable|sometimes|filled|present|bail|confirmed|string|current_password|hashed|encrypted|min|max|same|different|exclude\w*)(?:[|:,]|$)")
+# 비밀 값이 아니라 그 값을 담는 곳의 이름을 적은 상수: ENV_API_KEY = "SHOP_API_KEY"
+NAME_OF = re.compile(r"(?:ENV|KEY|ACTION|HEADER|PARAM|FIELD|PROP|PROPERTY|CLAIM|COLUMN)_")
 FIXED_START = re.compile(r"""^\s*["'`](?:/[^/\\"'`$]|https?://[^/"'`$]+/|Location:\s*(?:/[^/\\"'$]|https?://[^/"'$]+/))""", re.I)
 
 
@@ -154,6 +155,13 @@ def drop_comments(text, lang) -> str:
     return PIECES[lang].sub(lambda m: m.group() if m.group()[0] in "\"'`" else blank(m.group()), text)
 
 
+def clean_java(text) -> str:
+    """주석을 지우고, 여러 줄 글자(text block)는 길이가 같은 한 줄 글자로 바꾼다."""
+    if '"""' in text:
+        text = re.sub(r'"""[ \t]*\n((?:(?!""").)*)"""', lambda m: '"' + " " * (len(m[0]) - len(m[1]) - 5) + re.sub(r"[\"\\\n]", " ", m[1]) + '   "', text, flags=re.S)
+    return drop_comments(text, "java")
+
+
 HEREDOC = re.compile(r"<<<[ \t]*([\"']?)([A-Za-z_]\w*)\1[ \t]*\n")
 
 
@@ -188,15 +196,15 @@ def clean_php(text) -> str:
 
 
 # 배열에서 고르는 데 쓴 값은 결과에 섞이지 않는다: $pages[$_GET['next']]
-PICK = re.compile(r"(\$(?!_)\w+|\])\[[^\[\]]{0,200}(?:\[[^\[\]]{0,100}\][^\[\]]{0,100}){0,3}\]")
+PICK = re.compile(r"(\$(?!_)\w+|\]|::[A-Z_\d]+)\[[^\[\]]{0,200}(?:\[[^\[\]]{0,100}\][^\[\]]{0,100}){0,3}\]")
 
 
 class Checker:
     def __init__(self, text, lang):
         self.lang, self.out = lang, Problems(text, lang)
-        self.text = clean_php(text) if lang == "php" else drop_comments(text, lang)
+        self.text = clean_php(text) if lang == "php" else clean_java(text) if lang == "java" else drop_comments(text, lang)
         self.source = SOURCE[lang]
-        self.starts = [0] + [m.end() for m in re.finditer("\n", self.text)]
+        self.starts = [0] + [m.end() for m in re.finditer("\n", text)]
         self.name = re.compile(r"(?<![\w$.>])" + NAME[lang])
         # 바깥에서 온 변수 → 이미 처리한 쓰임새, SQL 문장을 담은 변수, 숫자만 담는 변수
         self.hot, self.sql, self.numbers = {}, set(), set()
@@ -246,8 +254,6 @@ class Checker:
         rows = [(name, self.until_end(rest)) for name, rest in rows]
         self.numbers = {name for name, right in rows if NUMBER.search(right)} - {
             name for name, right in rows if not NUMBER.search(right)}
-        if self.lang == "java":
-            self.hot.update({name: frozenset() for name in SPRING.findall(self.text)})
         if self.lang == "js":
             for inside, right in UNPACK.findall(self.text):
                 if SOURCE["js"].search(right):
@@ -286,6 +292,8 @@ class Checker:
                 before = self.text[max(0, match.start() - 20):match.start()]
                 if re.search(r"\bfunction\s+$", before):
                     continue
+                if key == "ssrf" and self.lang == "java" and re.search(r"\b(?:setL|l)ocation\s*\(\s*$", before):
+                    continue  # 응답의 Location 머리글에 넣는 주소
                 args = split_args(self.text, match.end())
                 if not args or index is not None and index >= len(args):
                     continue
@@ -332,6 +340,8 @@ class Checker:
                 self.out.add(key, self.line(match.start()), severity)
         for match in HASHES.finditer(self.text):
             line = self.text[match.start():].split(";", 1)[0][:300]
+            if self.lang == "java" and re.match(r"\w+\s*\(\s*(?:final\s+)?(?:String|byte\[\]|char\[\])\s+\w", line):
+                continue  # 함수를 만드는 줄
             if FAST_HASH.search(line) and PASSWORD_WORD.search(re.sub(r"\$|_", " ", line)):
                 self.out.add("storage", self.line(match.start()), "중간")
         if self.lang == "js":
@@ -347,7 +357,7 @@ class Checker:
                 self.out.add("xxe", self.line(match.start()), "중간")
         for match in SECRET_LINE.finditer(self.text):
             name, value = match.group(1) or match.group(3), match.group(2) or match.group(4)
-            if is_secret(name.lstrip("$"), value) and not (self.lang == "php" and RULE_WORD.match(value)):
+            if is_secret(name.lstrip("$"), value) and not (self.lang == "php" and RULE_WORD.match(value)) and not NAME_OF.match(name):
                 self.out.add("secret", self.line(match.start()), "높음")
 
 

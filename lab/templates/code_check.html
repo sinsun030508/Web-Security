@@ -56,7 +56,7 @@
   <form method="post" enctype="multipart/form-data">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <textarea name="code" rows="10" aria-label="검사할 코드" spellcheck="false" placeholder='db.execute(f"SELECT * FROM users WHERE name = &#39;{name}&#39;")'></textarea>
-    <p class="auto-form"><input type="file" name="files" multiple accept=".py,.js,.mjs,.cjs,.ts,.jsx,.tsx,.php,.java,.go,.cs,.cshtml,.razor,.rb,.erb,.rake,.ru,.html,.htm,.jinja,.jinja2,.j2,.conf,.htaccess,.yml,.yaml,.tf,.tfvars,Dockerfile,.dockerfile,.txt,.json,.mod,.xml,.gradle,.kts,.toml,Gemfile,.lock,.npmrc,.zip" aria-label="코드 파일(여러 개 가능)">
+    <p class="auto-form"><input type="file" name="files" multiple accept=".py,.js,.mjs,.cjs,.ts,.jsx,.tsx,.php,.java,.go,.cs,.cshtml,.razor,.rb,.erb,.rake,.ru,.html,.htm,.jinja,.jinja2,.j2,.conf,.htaccess,.yml,.yaml,.tf,.tfvars,Dockerfile,.dockerfile,.txt,.json,.mod,.xml,.properties,.gradle,.kts,.toml,Gemfile,.lock,.npmrc,.zip" aria-label="코드 파일(여러 개 가능)">
       <select name="lang" aria-label="언어"><option value="">언어 자동</option>{% for key, name in langs.items() %}<option value="{{ key }}">{{ name }}</option>{% endfor %}</select></p>
     <p class="auto-form"><button>검사하기</button> <button class="ghost" name="format" value="txt">결과를 텍스트로 받기</button> <button class="ghost" name="format" value="html">인쇄용 HTML로 받기</button></p>
   </form>
@@ -73,9 +73,9 @@
 
 <section>
   <h2>직접 찾아보기</h2>
-  <p class="lead">짧은 코드를 읽고 공격할 수 있는 줄을 고르는 문제 16개입니다. 비슷하지만 안전한 줄이 섞여 있습니다.</p>
+  <p class="lead">짧은 코드를 읽고 공격할 수 있는 줄을 고르는 문제 17개입니다. 비슷하지만 안전한 줄이 섞여 있습니다.</p>
   <p><a class="lab-cta" href="{{ url_for('code_quiz', number=1) }}">취약한 줄 찾기</a></p>
-  <p class="lead">취약한 코드를 고쳐서 내면 채점해 주는 문제도 26개 있습니다.</p>
+  <p class="lead">취약한 코드를 고쳐서 내면 채점해 주는 문제도 27개 있습니다.</p>
   <p><a class="lab-cta" href="{{ url_for('code_practice', number=1) }}">직접 고쳐 보기</a></p>
 </section>
 

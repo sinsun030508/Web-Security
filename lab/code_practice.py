@@ -662,6 +662,52 @@ end
   end
 end
 '''),
+    Task("주문 보기와 사진 올리기", "php", "회원이 주문을 보고, 내 정보를 바꾸고, 사진을 올리는 라라벨 코드입니다. 바꿀 수 있는 정보는 `name`과 `email`입니다. 고칠 곳이 네 군데입니다.", '''class MemberController extends Controller
+{
+    public function order($id)
+    {
+        return view('orders.show', ['order' => Order::findOrFail($id)]);
+    }
+
+    public function update(Request $request)
+    {
+        $request->user()->update($request->all());
+        return redirect($request->input('next', '/'));
+    }
+
+    public function photo(Request $request)
+    {
+        $file = $request->file('photo');
+        $file->move(public_path('photos'), $file->getClientOriginalName());
+        return back();
+    }
+}
+''', ((r"findOrFail\(\s*\$id|where\(\s*'id'\s*,\s*\$id|authorize\(", "번호로 주문을 찾지 않습니다."), (r"'orders\.show'", "주문 화면을 보여 주지 않습니다."), (r"->\s*(?:update|fill)\(", "내 정보를 저장하지 않습니다."),
+      (r"'name'[^;]*'email'|'email'[^;]*'name'", "이름과 이메일을 바꾸지 못합니다."), (r"'next'|->next\b|intended\(", "바꾼 뒤에 `next`로 돌아가지 않습니다."), (r"->\s*(?:store|storeAs|move)\(", "사진을 저장하지 않습니다.")),
+         "주문은 `$request->user()->orders()->findOrFail($id)`나 `auth()->user()->orders()`로 찾으세요. 정보는 `$request->validate([...])`가 돌려준 항목만 저장합니다. 돌아갈 곳은 `in_array`나 표에서 고르고, 사진은 `image` 규칙으로 확인한 뒤 `store('photos')`로 저장하면 이름을 라라벨이 정합니다.", '''class MemberController extends Controller
+{
+    private const PAGES = ['home' => '/', 'orders' => '/orders'];
+
+    public function order($id)
+    {
+        return view('orders.show', ['order' => auth()->user()->orders()->findOrFail($id)]);
+    }
+
+    public function update(Request $request)
+    {
+        $data = $request->validate(['name' => 'required|string|max:50', 'email' => 'required|email']);
+        $request->user()->update($data);
+        return redirect(self::PAGES[$request->input('next', 'home')] ?? '/');
+    }
+
+    public function photo(Request $request)
+    {
+        $request->validate(['photo' => 'required|image|mimes:png,jpg|max:2048']);
+        $request->file('photo')->store('photos', 'public');
+        return back();
+    }
+}
+'''),
 ]
 
 
