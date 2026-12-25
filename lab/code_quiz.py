@@ -113,6 +113,48 @@ public String member(@RequestParam String name, @RequestParam int age) throws SQ
 }
 ''', "`PreparedStatement`를 쓰기만 하면 안전할까요?",
            "3행은 `?`로 값을 넘기지만, 5행은 `PreparedStatement`에 이미 값을 이어 붙인 문장을 넣었습니다."),
+    Puzzle("그림 폴더 연결하기", "conf", '''location /css/ {
+    alias /var/www/shop/css/;
+}
+location /img {
+    alias /var/www/shop/img/;
+}
+location /docs {
+    alias /var/www/shop/docs;
+}
+''', "`/img../`로 시작하는 주소를 보내면 어떤 파일 경로가 만들어질까요?",
+           "1행은 두 줄 모두 빗금으로 끝나고, 7행은 두 줄 모두 빗금이 없어 짝이 맞습니다. 4행만 짝이 맞지 않아 `/var/www/shop/img/../`가 열립니다."),
+    Puzzle("이슈에 자동으로 답하기", "deploy", '''on: issues
+permissions:
+  issues: write
+jobs:
+  reply:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "번호 ${{ github.event.issue.number }}"
+      - run: echo "제목 ${{ github.event.issue.title }}"
+      - run: echo "내용 $BODY"
+        env:
+          BODY: ${{ github.event.issue.body }}
+''', "이슈를 쓰는 사람이 마음대로 정할 수 있는 값은 무엇이고, 그 값이 어디에 놓이나요?",
+           "8행의 번호는 GitHub이 정하는 숫자입니다. 10행은 사용자가 쓴 글이지만 환경 변수로 넘겨서 셸이 명령으로 읽지 않습니다."),
+    Puzzle("데이터베이스 띄우기", "deploy", '''services:
+  web:
+    image: shop:2.1
+    ports:
+      - "80:8000"
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    ports:
+      - "5432:5432"
+  cache:
+    image: redis:8
+    ports:
+      - "127.0.0.1:6379:6379"
+''', "포트를 연 줄 세 개가 각각 누구에게 열리는지 보세요.",
+           "5행은 손님이 들어올 웹 사이트라 열어야 합니다. 15행은 `127.0.0.1`이 붙어 이 컴퓨터에서만 닿습니다. 11행은 같은 네트워크의 누구나 데이터베이스에 닿습니다."),
 ]
 
 
