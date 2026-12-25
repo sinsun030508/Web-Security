@@ -22,17 +22,17 @@ from pathlib import Path, PurePosixPath
 
 from flask import Response, render_template, request
 
-from lab import code_conf, code_deploy, code_deps, code_go, code_other, code_python, code_template
+from lab import code_conf, code_csharp, code_deploy, code_deps, code_go, code_other, code_python, code_template
 from lab.code_base import Problem
 from lab.deep import TOPICS
 from lab.page_analyze import marked_source
 from lab.pcap_base import SEVERITY_ORDER, clean
 
-LANGS = {"python": "파이썬", "js": "자바스크립트(Node)", "php": "PHP", "java": "자바", "go": "Go", "html": "HTML 템플릿", "conf": "서버 설정(nginx, Apache)",
+LANGS = {"python": "파이썬", "js": "자바스크립트(Node)", "php": "PHP", "java": "자바", "go": "Go", "cs": "C#", "html": "HTML 템플릿", "conf": "서버 설정(nginx, Apache)",
          "deploy": "배포 파일(Docker, GitHub Actions, 쿠버네티스, Terraform)",
          "deps": "라이브러리 목록(requirements.txt, package.json, pom.xml 등)"}
 SUFFIXES = {".py": "python", ".js": "js", ".mjs": "js", ".cjs": "js", ".ts": "js", ".jsx": "js", ".tsx": "js",
-            ".php": "php", ".java": "java", ".go": "go",
+            ".php": "php", ".java": "java", ".go": "go", ".cs": "cs", ".cshtml": "cs", ".razor": "cs",
             ".requirements": "deps", ".npmrc": "deps", "package.json": "deps", "go.mod": "deps", "composer.json": "deps", "pom.xml": "deps", "settings.xml": "deps", ".gradle": "deps", ".versions.toml": "deps",
             ".html": "html", ".htm": "html", ".jinja": "html", ".jinja2": "html", ".j2": "html", ".conf": "conf", ".htaccess": "conf", ".yml": "deploy", ".yaml": "deploy", ".dockerfile": "deploy", ".tf": "deploy", ".tfvars": "deploy"}
 SKIP_FOLDERS = {"node_modules", "venv", "env", "vendor", "dist", "build", "target", "__pycache__", "site-packages", "bower_components"}
@@ -164,6 +164,37 @@ gunicorn
 shop-tools @ git+https://github.com/example/shop-tools@main
 Pillow>=13.0.0,<14   # 안전: 고친 버전부터, 다음 큰 버전 전까지
 ''',
+    "cs": '''using Microsoft.AspNetCore.Mvc;
+using Microsoft.Data.SqlClient;
+
+public class ShopController : Controller
+{
+    private readonly SqlConnection db;
+
+    public IActionResult Search(string name)
+    {
+        var command = new SqlCommand($"SELECT Id FROM Users WHERE Name = '{name}'", db);
+        var safe = new SqlCommand("SELECT Id FROM Users WHERE Name = @name", db); // 안전: 값을 따로 넘긴다
+        safe.Parameters.AddWithValue("@name", name);
+        return Content("<h1>" + name + " 검색 결과</h1>", "text/html");
+    }
+
+    public IActionResult Photo(string file)
+    {
+        return PhysicalFile(Path.Combine("/srv/photos", file), "image/png");
+    }
+
+    [HttpPost, IgnoreAntiforgeryToken]
+    public async Task<IActionResult> Upload(IFormFile photo, string next)
+    {
+        using var stream = System.IO.File.Create("wwwroot/photos/" + photo.FileName);
+        await photo.CopyToAsync(stream);
+        return Redirect(next);
+    }
+
+    private string NewToken() => new Random().Next().ToString();
+}
+''',
     "go": '''package main
 
 import (
@@ -244,6 +275,8 @@ def guess_lang(text: str) -> str:
         return "conf"
     if code_deploy.looks_like_deploy(text):
         return "deploy"
+    if code_csharp.looks_like_csharp(text):
+        return "cs"
     if re.match(r"\s*(?:<!|<[a-zA-Z]|\{%|\{#)", text):
         return "html"
     if re.search(r"<\?(?:php|=)|\$_(?:GET|POST|REQUEST|COOKIE)\b", text):
@@ -281,6 +314,8 @@ def check_code(text: str, name: str = "붙여 넣은 코드", lang: str = "") ->
             found = code_deps.check(text)
         elif lang == "go":
             found = code_go.check(text)
+        elif lang == "cs":
+            found = code_csharp.check(text)
         elif lang == "html":
             found = code_template.check(text)
         else:

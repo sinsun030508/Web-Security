@@ -152,6 +152,31 @@ for _key, _good in {
     "errors": 'log.Printf("주문 실패: %v", err)\nhttp.Error(w, "처리하지 못했습니다.", http.StatusInternalServerError)',
 }.items():
     HELP[_key][4]["go"] = _good
+# C#의 고친 예
+for _key, _good in {
+    "sqli": 'var users = db.Users.FromSqlInterpolated($"SELECT * FROM Users WHERE Name = {name}");\n// 직접 쓸 때: new SqlCommand("... WHERE Name = @name", conn)에 Parameters.AddWithValue("@name", name)',
+    "cmdi": 'var info = new ProcessStartInfo("ping") { ArgumentList = { "-n", "1", address.ToString() } };  // IPAddress.TryParse로 확인한 값\nProcess.Start(info);',
+    "code": 'var data = JsonSerializer.Deserialize<Order>(text);',
+    "deserialize": 'var order = JsonSerializer.Deserialize<Order>(json);  // System.Text.Json',
+    "xss": '@Model.Name   @* Razor가 알아서 이스케이프한다 *@\n// 코드에서 직접 만들 때: HtmlEncoder.Default.Encode(name)',
+    "traversal": 'var root = Path.GetFullPath("files") + Path.DirectorySeparatorChar;\nvar full = Path.GetFullPath(Path.Combine(root, name));\nif (!full.StartsWith(root, StringComparison.Ordinal)) return NotFound();',
+    "upload": 'var name = Path.GetRandomFileName() + ".png";  // 확장자와 내용을 확인한 뒤\nusing var stream = System.IO.File.Create(Path.Combine(uploads, name));',
+    "redirect": 'return Url.IsLocalUrl(next) ? LocalRedirect(next) : LocalRedirect("/");',
+    "ssrf": 'if (!Allowed.TryGetValue(name, out var url)) return NotFound();\nvar body = await client.GetStringAsync(url);  // AllowAutoRedirect = false로 만든 client',
+    "storage": 'var hash = new PasswordHasher<User>().HashPassword(user, password);',
+    "token": 'var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));',
+    "secret": 'var password = builder.Configuration["Db:Password"];  // 환경 변수나 dotnet user-secrets에 둔다',
+    "tls": '// 이 줄을 지우고, 사설 인증서는 서버 컴퓨터의 신뢰 저장소에 등록한다',
+    "jwt": 'options.TokenValidationParameters = new TokenValidationParameters\n{\n    RequireSignedTokens = true, ValidateLifetime = true,\n    IssuerSigningKey = key, ValidAlgorithms = ["HS256"]\n};',
+    "weakkey": 'var key = new SymmetricSecurityKey(Convert.FromBase64String(builder.Configuration["Jwt:Key"]!));  // 32바이트 이상의 무작위 값',
+    "cors": 'policy.WithOrigins("https://my.site").AllowCredentials();',
+    "cookie": 'Response.Cookies.Append("session", value, new CookieOptions { HttpOnly = true, Secure = true, SameSite = SameSiteMode.Lax });',
+    "csrf": '[HttpPost]\n[ValidateAntiForgeryToken]\npublic IActionResult Save(Order order)',
+    "xxe": 'var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null };',
+    "errors": 'logger.LogError(ex, "주문 실패");\nreturn StatusCode(500, "처리하지 못했습니다.");',
+    "debug": 'if (app.Environment.IsDevelopment())\n{\n    app.UseDeveloperExceptionPage();\n}',
+}.items():
+    HELP[_key][4]["cs"] = _good
 UNSURE = " 이 값이 바깥에서 오는지는 코드만으로 알 수 없으니 확인하세요."
 
 
