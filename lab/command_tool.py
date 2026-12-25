@@ -42,7 +42,7 @@ SEND = re.compile(
     r"|\bupload(?:string|file|data)\b|\bwget\b.{0,300}?--post-(?:data|file)|\bscp\s|\|\s{0,5}(?:nc|ncat)\s", re.I)
 MESSENGER = re.compile(r"api\.telegram\.org/bot|discord(?:app)?\.com/api/webhooks", re.I)
 STORE = re.compile(
-    r"\blogin data\b|\blocal state\b|cookies\.sqlite|key4\.db|logins\.json|wallet\.dat|\.ssh/id_\w{1,20}(?!\w|\.pub)|\.aws/credentials|/etc/shadow|\blsass\b|mimikatz|\breg\s{1,5}save\s{1,5}hklm\\s(?:am|ystem|ecurity)"
+    r"\blogin data\b|\blocal state\b|cookies\.sqlite|key4\.db|logins\.json|wallet\.dat|\.ssh/id_\w{1,20}(?!\w|\.pub)|\.aws/credentials|/etc/shadow|\b(?:procdump|comsvcs|minidump)\w{0,10}\b.{0,200}\blsass\b|\blsass\b.{0,60}\.dmp\b|mimikatz|\breg\s{1,5}save\s{1,5}hklm\\s(?:am|ystem|ecurity)"
     r"|find-(?:generic|internet)-password|\\exodus\\|metamask|\.git-credentials", re.I)
 # 열쇠를 쓰거나 만드는 평범한 명령. 열쇠를 읽어 가는 것이 아니다.
 USE_KEY = re.compile(r"(?:\s-[if]\s{0,3}|\bssh-add\s{1,5}|\bchmod\s{1,5}\d{3,4}\s{1,5})[\"']?[^\s\"']{0,200}\.ssh/id_\w{1,20}", re.I)

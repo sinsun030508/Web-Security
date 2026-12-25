@@ -18,6 +18,7 @@ from lab.pcap_files import sniff
 from lab.tools import transform
 from lab.login_log import is_login_log
 from lab.port_tool import is_port_list
+from lab.startup_tool import is_startup_list
 from lab.url_tool import find_addresses
 
 # (화면 이름, 제목, 설명)
@@ -26,6 +27,7 @@ TOOLS = [
     ("mail_check", "의심스러운 메일", "보낸 사람을 속였는지, 링크와 첨부 파일이 위험한지 봅니다."),
     ("dns_tool", "메일 도메인 설정", "남이 내 도메인 이름으로 메일을 보낼 수 있는지 SPF, DKIM, DMARC로 봅니다."),
     ("command_tool", "수상한 명령", "붙여 넣으라는 PowerShell이나 셸 명령을 실행하지 않고 풀어서 무엇을 하는지 봅니다."),
+    ("startup_tool", "저절로 실행되는 것", "자동 실행, 예약 작업, 서비스, cron의 목록에서 악성코드가 숨은 자리를 찾습니다."),
     ("file_tool", "파일", "진짜 종류, 사진에 남은 위치 정보, 숨은 스크립트를 찾습니다."),
     ("token_tool", "쿠키와 JWT", "토큰을 풀어 내용과 약한 점을 보여 줍니다."),
     ("request_tool", "HTTP 요청", "요청이나 curl 명령에 담긴 비밀 값과 공격을 찾습니다."),
@@ -67,6 +69,8 @@ def tool_for_text(text: str) -> str:
     single = "\n" not in text
     if BLOCK.search(text[:200_000].encode("utf-8", "replace")) or text.startswith("-----BEGIN "):
         return "cert_tool"
+    if is_startup_list(text):
+        return "startup_tool"
     if is_login_log(text):
         return "login_log"
     if is_log(text):
