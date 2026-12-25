@@ -1,4 +1,4 @@
-"""라이브러리 목록 검사: requirements.txt, package.json, .npmrc, go.mod, composer.json과 자바 목록에서 위험한 줄을 찾는다. 설치하거나 인터넷에 묻지 않고 글자로만 읽는다.
+"""라이브러리 목록 검사: requirements.txt, package.json, .npmrc, go.mod, composer.json, Gemfile과 자바 목록에서 위험한 줄을 찾는다. 설치하거나 인터넷에 묻지 않고 글자로만 읽는다.
 
 알려진 취약점 표는 실습과 이어지는 유명한 것만 담았다. 전체는 pip-audit, npm audit, govulncheck, composer audit가 본다.
 버전은 2026-12-26에 PyPI와 npm이 공개한 권고, OSV가 모은 GitHub 권고에서 확인했다.
@@ -7,6 +7,7 @@
 import re
 
 from lab import code_deps_java as java
+from lab import code_deps_ruby as ruby
 from lab.code_base import PLACEHOLDER, Problems, cover
 from lab.code_conf import Out
 from lab.code_deploy import add_shell
@@ -94,19 +95,22 @@ KNOWN = {
     },
 }
 KNOWN["maven"] = KNOWN["gradle"] = java.KNOWN
+KNOWN["gem"] = ruby.KNOWN
 # 고친 버전이 아직 없어 다른 것으로 바꿔야 하는 패키지
 REPLACE = {"python-jose": "PyJWT", "github.com/dgrijalva/jwt-go": "github.com/golang-jwt/jwt/v5", "github.com/mholt/archiver/v3": "github.com/mholt/archives", "log4j:log4j": "ch.qos.reload4j:reload4j"}
-AUDIT = {"pip": "pip-audit", "npm": "npm audit", "go": "govulncheck ./...", "composer": "composer audit", "maven": "mvn org.owasp:dependency-check-maven:check", "gradle": "gradle dependencyCheckAnalyze"}
-SHOW = {"pip": "pip show {}", "npm": "npm ls {}", "go": "go list -m {}", "composer": "composer show {}", "maven": "mvn dependency:tree -Dincludes={}", "gradle": "gradle dependencies"}
-PIN = {"pip": "{}==<최신 버전>  # {} 이상", "npm": '"{}": "^{}"', "go": "go get {}@latest  # v{} 이상", "composer": '"{}": "^{}"', "maven": "<!-- {} -->\n<version>{}</version>", "gradle": 'implementation("{}:{}")'}
+AUDIT = {"pip": "pip-audit", "npm": "npm audit", "go": "govulncheck ./...", "composer": "composer audit", "maven": "mvn org.owasp:dependency-check-maven:check", "gradle": "gradle dependencyCheckAnalyze", "gem": "bundle-audit check --update"}
+SHOW = {"pip": "pip show {}", "npm": "npm ls {}", "go": "go list -m {}", "composer": "composer show {}", "maven": "mvn dependency:tree -Dincludes={}", "gradle": "gradle dependencies", "gem": "bundle info {}"}
+PIN = {"pip": "{}==<최신 버전>  # {} 이상", "npm": '"{}": "^{}"', "go": "go get {}@latest  # v{} 이상", "composer": '"{}": "^{}"', "maven": "<!-- {} -->\n<version>{}</version>", "gradle": 'implementation("{}:{}")', "gem": 'gem "{}", "~> {}"'}
 LOCK = {"pip": "{}==<확인한 버전>\n# 지금 설치된 버전 그대로 적기\npip freeze > requirements.txt", "npm": '"{}": "^<확인한 버전>"\n// 서버에서는 잠금 파일 그대로 설치: npm ci',
-        "composer": '"{}": "^<확인한 버전>"\n// 서버에서는 잠금 파일 그대로 설치: composer install', "maven": "<!-- {} -->\n<version>확인한 버전</version>", "gradle": 'implementation("{}:<확인한 버전>")'}
+        "composer": '"{}": "^<확인한 버전>"\n// 서버에서는 잠금 파일 그대로 설치: composer install', "maven": "<!-- {} -->\n<version>확인한 버전</version>", "gradle": 'implementation("{}:<확인한 버전>")',
+        "gem": 'gem "{}", "~> <확인한 버전>"\n# Gemfile.lock도 저장소에 올리고, 서버에서는 그대로 설치: bundle config set deployment true'}
 # 계정을 빼앗기거나 만든 사람이 악성 코드를 넣어 올린 적이 있는 버전
 STOLEN = {
     "event-stream": {"3.3.6"}, "flatmap-stream": {"0.1.1"}, "ua-parser-js": {"0.7.29", "0.8.0", "1.0.0"}, "node-ipc": {"10.1.1", "10.1.2"},
     "coa": {"2.0.3", "2.0.4", "2.1.1", "2.1.3", "3.0.1", "3.1.3"}, "rc": {"1.2.9", "1.3.9", "2.3.9"}, "chalk": {"5.6.1"}, "debug": {"4.4.2"},
     "axios": {"1.14.1", "0.30.4"}, "eslint-config-prettier": {"8.10.1", "9.1.1", "10.1.6", "10.1.7"}, "@solana/web3.js": {"1.95.6", "1.95.7"},
     "github.com/boltdb-go/bolt": {"*"}, "intercom/intercom-php": {"5.0.2"},  # *는 이름부터 가짜인 것
+    **ruby.STOLEN,
 }
 # 만든 사람이 관리를 그만두고 대신 쓸 것을 알려 준 패키지
 LEFT = {"swiftmailer/swiftmailer": "symfony/mailer", "fzaninotto/faker": "fakerphp/faker"}
@@ -121,7 +125,7 @@ POPULAR = {
         github.com/google/uuid github.com/boltdb/bolt github.com/gorilla/websocket github.com/prometheus/client_golang github.com/aws/aws-sdk-go-v2""".split(),
     "composer": """laravel/framework symfony/console symfony/http-foundation guzzlehttp/guzzle monolog/monolog phpunit/phpunit twig/twig phpmailer/phpmailer doctrine/orm
         nesbot/carbon vlucas/phpdotenv firebase/php-jwt league/flysystem ramsey/uuid predis/predis livewire/livewire""".split(),
-    "maven": java.POPULAR, "gradle": java.POPULAR,
+    "maven": java.POPULAR, "gradle": java.POPULAR, "gem": ruby.POPULAR,
 }
 SIMILAR_BUT_REAL = {"com.squareup.okhttp:okhttp", "preact", "color", "request", "colorama", "bcryptjs", "psycopg", "opencv-python", "pymssql", "boto", "electrons", "multer", "tensorflow", "pytest"}
 OTHER_NAME = {"sklearn": "scikit-learn", "cv2": "opencv-python", "pil": "pillow", "yaml": "pyyaml", "dotenv": "python-dotenv", "jwt": "pyjwt",
@@ -186,7 +190,7 @@ class Deps:
         elif GIT.search(url) and not COMMIT.search(url):
             self.out.add("중간", "바뀔 수 있는 Git 주소에서 설치함", line, "브랜치나 태그는 나중에 다른 코드를 가리킬 수 있습니다. 그 저장소가 뚫리면 다음 설치 때 악성 코드가 들어옵니다.",
                          "확인한 커밋의 전체 값 40글자를 적습니다.",
-                         "git+https://github.com/OWNER/REPO@<커밋 40글자>" if self.kind == "pip" else '"REPO": "github:OWNER/REPO#<커밋 40글자>"', "")
+                         "git+https://github.com/OWNER/REPO@<커밋 40글자>" if self.kind == "pip" else 'gem "REPO", github: "OWNER/REPO", ref: "<커밋 40글자>"' if self.kind == "gem" else '"REPO": "github:OWNER/REPO#<커밋 40글자>"', "")
 
     def finish(self):
         if self.loose:
@@ -392,7 +396,7 @@ def check_npmrc(text, out, problems):
 
 
 def looks_like_deps(text) -> bool:
-    if java.is_maven(text) or java.is_gradle(text):
+    if java.is_maven(text) or java.is_gradle(text) or ruby.is_lock(text) or ruby.is_gemfile(text):
         return True
     if text.lstrip()[:1] == "{":
         return bool(SECTION.search(text))
@@ -415,6 +419,12 @@ def check(text: str) -> Problems:
             check_package(text, out)
     elif text.lstrip()[:1] == "<":
         java.check_maven(text, java.Java(Deps(out, "maven"), out, problems))
+    elif ruby.is_lock(text):
+        ruby.check_lock(text, Deps(out, "gem"))
+    elif ruby.is_gemfile(text):
+        deps = Deps(out, "gem")
+        ruby.check_gemfile(text, deps, out)
+        deps.finish()
     elif java.is_gradle(text):
         java.check_gradle(text, java.Java(Deps(out, "gradle"), out, problems))
     elif MODULE.search(text[:5000]):

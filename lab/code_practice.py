@@ -635,6 +635,33 @@ public class ReceiptController : Controller
   ]
 }
 '''),
+    Task("상품 목록과 내 정보", "ruby", "상품을 정렬해 보여 주고 회원이 이름과 소개를 바꾸는 Rails 코드입니다. 정렬은 `price`와 `name` 두 가지이고, 바꾼 뒤에는 `next`로 돌아갑니다. 고칠 곳이 네 군데입니다.", '''class ShopController < ApplicationController
+  def items
+    @items = Item.order(Arel.sql(params[:sort]))
+    @title = "<b>#{params[:sort]}</b> 순서".html_safe
+  end
+
+  def update
+    current_user.update(params.require(:user).permit(:name, :bio, :role))
+    redirect_to params[:next], allow_other_host: true
+  end
+end
+''', ((r"\bItem\b[^\n]*\.order\b", "상품을 정렬하지 않습니다."), (r"[\"':]price\b", "`price`로 정렬하지 않습니다."), (r"params(?:\[:sort\]|\.fetch\(:sort)", "고른 순서를 읽지 않습니다."), (r"@title\s*=", "제목을 만들지 않습니다."),
+      (r"permit\([^)]*:name[^)]*:bio|permit\([^)]*:bio[^)]*:name", "이름과 소개를 바꾸지 못합니다."), (r"redirect_to[^\n]*params\[:next\]", "바꾼 뒤에 `next`로 돌아가지 않습니다.")),
+         "정렬은 `{ \"price\" => :price, \"name\" => :name }.freeze` 같은 표에서 `fetch`로 고르세요. 제목에서는 `html_safe`를 빼고, `permit`에서는 `:role`을 빼세요. 돌아갈 주소는 `url_from(params[:next]) || root_path`로 확인합니다.", '''class ShopController < ApplicationController
+  COLUMNS = { "price" => :price, "name" => :name }.freeze
+
+  def items
+    @items = Item.order(COLUMNS.fetch(params[:sort], :name))
+    @title = "#{params[:sort]} 순서"
+  end
+
+  def update
+    current_user.update(params.require(:user).permit(:name, :bio))
+    redirect_to(url_from(params[:next]) || root_path)
+  end
+end
+'''),
 ]
 
 
