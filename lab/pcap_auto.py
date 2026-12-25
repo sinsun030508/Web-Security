@@ -1169,17 +1169,19 @@ def frame_list(frames) -> str:
 
 def watch(folder: Path, seconds=2.0, rounds=None):
     """폴더에 캡처 파일이 새로 생기거나 바뀌면 옆에 '이름.report.txt' 보고서를 만든다."""
-    before, done = {}, {}
+    before, done, first = {}, {}, None
     while rounds is None or rounds > 0:
         now = {p: (p.stat().st_mtime_ns, p.stat().st_size) for p in folder.iterdir()
                if p.suffix.lower() in (".pcap", ".pcapng", ".cap", ".har") and p.is_file()}
+        first = now if first is None else first
         for path, state in sorted(now.items()):
             # 아직 쓰는 중인 파일을 읽지 않도록, 한 번 쉬는 동안 그대로인 것만 분석한다.
             if before.get(path) != state or done.get(path) == state:
                 continue
             done[path] = state
             result = path.with_name(path.name + ".report.txt")
-            if result.exists() and result.stat().st_mtime_ns >= state[0]:
+            # 지켜보는 동안 생기거나 바뀐 파일은 수정 시각이 옛날이어도 분석한다(Windows 복사는 원래 시각을 유지한다).
+            if first.get(path) == state and result.exists() and result.stat().st_mtime_ns >= state[0]:
                 continue  # 지난번에 이미 분석한 파일
             try:
                 if state[1] > MAX_WATCH_FILE:

@@ -20,6 +20,8 @@ JWT = re.compile(r"\b(eyJ[\w-]{5,2000})\.eyJ[\w-]{0,5000}\.")
 ENTITY = re.compile(rb"<!ENTITY\s[^>]{0,500}\b(SYSTEM|PUBLIC)\b", re.I)
 OPERATOR = re.compile(r"(\[|\.|^)\$(ne|gt|gte|lt|lte|regex|where|in|nin|exists)\b\]?", re.I)
 OPERATOR_VALUE = re.compile(r"""["']\$(ne|gt|gte|lt|lte|regex|where|in|nin|exists)["']\s*:""", re.I)
+PROTOTYPE = re.compile(r"__proto__|\bconstructor\b.{0,5}\bprototype\b")
+LDAP = re.compile(r"\)\([|&!]?\(?\w{1,30}[~<>]?=|\*\)\([|&!(\w]")
 ROLE_COOKIE = re.compile(r"(?:^|;\s*)((?:user_?)?role|user_?(?:level|grade)|(?:is_?)?admin)=([\w-]{1,12})(?=;|$)", re.I)
 ROLE_NAME = re.compile(r"(?:user_?)?(?:role|is_?admin|is_?staff|is_?superuser)", re.I)
 PRICE_NAME = re.compile(r"(?:unit_?|total_?)?(?:price|amount)\Z", re.I)
@@ -241,6 +243,22 @@ def _operators(m, out, common):
                 fix="값이 글자인지 확인한 뒤 DB에 넘깁니다.", deep="nosql", verdict=_verdict(m),
                 bad='users.find_one({"id": data["id"], "pw": data["pw"]})',
                 good='if not isinstance(data["pw"], str):\n    abort(400)', **common)
+    hit = next((k for k, v in m.params if PROTOTYPE.search(k) or PROTOTYPE.search(v[:5000])), None)
+    if hit:
+        out.add(("proto", m.client, m.server, m.path), m.no, f"입력 이름: {clean(hit)}",
+                severity="높음", title="프로토타입 오염 시도 의심",
+                why="자바스크립트 서버가 받은 객체를 합칠 때 `__proto__`까지 옮기면, 모든 객체에 권한 같은 값이 생깁니다.",
+                fix="`__proto__`, `constructor`, `prototype` 이름을 거부하고, 정해 둔 항목만 옮깁니다.", deep="proto",
+                verdict=_verdict(m), bad="target[key] = value;",
+                good='if (["__proto__", "constructor", "prototype"].includes(key)) continue;\ntarget[key] = value;', **common)
+    hit = next(((k, v) for k, v in m.params if LDAP.search(v[:2000])), None)
+    if hit:
+        out.add(("ldap", m.client, m.server, m.path), m.no, f"{clean(hit[0])} = {show(*hit)}",
+                severity="높음", title="LDAP 인젝션 시도 의심",
+                why="괄호로 검색 조건을 끊고 새 조건을 붙여, 비밀번호 확인을 건너뛰려는 요청입니다.",
+                fix="입력값의 `( ) * \\`를 이스케이프한 뒤 검색 조건에 넣습니다.", deep="ldap", verdict=_verdict(m),
+                bad='f"(&(uid={uid})(userPassword={pw}))"',
+                good='f"(&(uid={escape_filter_chars(uid)})(userPassword={escape_filter_chars(pw)}))"', **common)
     entity = ENTITY.search(m.body[:50_000]) or next(
         (x for _k, v in m.params if (x := ENTITY.search(v[:50_000].encode()))), None)
     if entity:

@@ -1,5 +1,6 @@
 import gzip
 import io
+import os
 import random
 import struct
 import time
@@ -352,6 +353,22 @@ def test_watch_folder(tmp_path, capsys):
     pcap_auto.watch(tmp_path, seconds=0, rounds=3)
     assert "a.pcap:" not in capsys.readouterr().out  # 이미 보고서가 있으면 다시 하지 않는다
     assert pcap_auto.main(["--watch", str(tmp_path / "none")]) == 1
+
+
+def test_watch_sees_overwritten_file_with_old_date(tmp_path, monkeypatch):
+    """Windows에서 복사하면 원래 수정 시각이 그대로라, 새 내용이 보고서보다 오래돼 보인다."""
+    path = tmp_path / "a.pcap"
+    path.write_bytes(ATTACK)
+    rounds = []
+
+    def swap(_seconds):
+        rounds.append(1)
+        if len(rounds) == 3:
+            path.write_bytes(pcap([tcp(A, 50000, B, 80, 2, 1)]))
+            os.utime(path, (1_000_000_000, 1_000_000_000))
+    monkeypatch.setattr(pcap_auto.time, "sleep", swap)
+    pcap_auto.watch(tmp_path, rounds=6)
+    assert "포트 스캔 의심" not in (tmp_path / "a.pcap.report.txt").read_text("utf-8")
 
 
 # ---- 화면 ----

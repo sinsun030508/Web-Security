@@ -37,6 +37,8 @@ def look(request, response=b"", more=()):
     ("HTTP 헤더 주입 시도 의심", ask("/?lang=ko%0aX-A:%201"), answer(), 1),
     ("NoSQL 인젝션 시도 의심", ask("/login?pw[$ne]=1"), b"", 1),
     ("NoSQL 인젝션 시도 의심", ask('/?body={"pw":{"$ne":""}}'), answer(), 1),
+    ("프로토타입 오염 시도 의심", ask('/?s={"__proto__":{"a":1}}'), answer(), 1),
+    ("LDAP 인젝션 시도 의심", ask("/?uid=admin)(uid=*"), answer("400 Bad"), 2),
     ("권한이 쿠키에 그대로 적혀 있음", ask(headers="Cookie: a=1; role=admin\r\n"), answer(), ""),
     ("권한을 정하는 값을 입력으로 보냄", ask("/me?name=a&is_admin=true"), answer(), 1),
     ("권한을 정하는 값을 입력으로 보냄", ask("/me?name=a&is_admin=true"), answer("403 No"), 2),
@@ -70,6 +72,7 @@ def test_log4shell_that_worked():
 @pytest.mark.parametrize("request_,reply", [
     (ask("/scan?url=http://t.test/a", "User-Agent: Mozilla/5.0\r\n"), answer(body="Traceback (most recent call last) 설명")),
     (ask("/?role=editor&log=1", "Cookie: level=3; admin=0123456789abcdef0123\r\n"), answer()),
+    (ask("/?q=f(x)%20(y%20=%20proto)&t=(a)%20(b)"), answer()),
     (ask("/go?next=/home"), answer("302 Found", "Location: /home\r\n")),
     (ask("/?u=https://example.com/"), answer(headers="Access-Control-Allow-Origin: *\r\n")),
     (ask(headers="Origin: http://t.test\r\n"),
