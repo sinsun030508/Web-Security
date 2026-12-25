@@ -14,10 +14,10 @@
 <p class="card-note">글 속의 주소를 한 번에 10개까지 찾아 봅니다. 붙여 넣은 글은 저장하지 않고, 비밀 값은 가려서 보여 줍니다.</p>
 {% for a in looked %}
 <section>
-  <h2>{{ a.parts[0][1] if a.host else a.scheme ~ ':' }}</h2>
+  <h2>{{ (a.parts[0][1] ~ (' (' ~ a.host ~ ')' if a.parts[0][1] != a.host else '')) if a.host else a.scheme ~ ':' }}</h2>
   <div class="pkt-table" tabindex="0" role="region" aria-label="{{ loop.index }}번째 주소를 나눈 표"><table>
     <tr><th>부분</th><th>값</th><th>뜻</th></tr>
-    {% for name, value, why in a.parts %}<tr><th>{{ name }}</th><td class="pkt-info"><code>{{ value }}</code></td><td>{{ why|note }}</td></tr>{% endfor %}
+    {% for name, value, why in a.parts %}<tr><th>{{ name }}</th><td class="pkt-info"><code>{{ value }}</code></td><td class="page-why">{{ why|note }}</td></tr>{% endfor %}
   </table></div>
   <h3>조심할 곳 {{ a.issues|length }}가지</h3>
   {% for i in a.issues %}
