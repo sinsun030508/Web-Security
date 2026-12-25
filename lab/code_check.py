@@ -195,7 +195,7 @@ def suffix(name: str) -> str:
         return ".dockerfile"
     if Path(name).name in ("package.json", ".npmrc"):
         return Path(name).name
-    if re.fullmatch(r"(?:.*[-_.])?(?:requirements|constraints)(?:[-_.].*)?\.txt", Path(name).name, re.I) or re.search(r"(?:^|[/\\])requirements[/\\][^/\\]+\.txt$", name, re.I):
+    if name.lower().endswith(".txt") and re.search(r"(?:\A|[-_.])(?:requirements|constraints)[-_.]", Path(name).name, re.I) or re.search(r"(?:^|[/\\])requirements[/\\][^/\\]+\.txt$", name, re.I):
         return ".requirements"
     return ".htaccess" if name.endswith(".htaccess") else Path(name).suffix.lower()
 

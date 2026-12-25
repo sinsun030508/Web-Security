@@ -163,8 +163,8 @@ def check_apache(text, out):
     rows, sections = re.sub(r"\\\n", " \n", text).split("\n"), []
     host_line, headers, host_secret, host_proxy, included = 0, set(), False, False, False
     # 여러 가상 호스트가 있으면 하나씩 본다.
-    credentials = re.search(r"^\s*Header\b.*Access-Control-Allow-Credentials[\"'\s]+true", text, re.M | re.I)
-    hidden = re.search(r"<(?:Files|Directory|Location)Match\s[^>\n]*\\?\.(?:git|env|ht|\(\?!)|RedirectMatch\s+40[34]\s+\S*\\\.", text, re.I)
+    credentials = re.search(r"^[ \t]*Header\b.*Access-Control-Allow-Credentials[\"'\s]+true", text, re.M | re.I)
+    hidden = re.search(r"<(?:Files|Directory|Location)Match\s[^>\n]{0,300}\\?\.(?:git|env|ht|\(\?!)|RedirectMatch\s+40[34]\s+\S*\\\.", text, re.I)
     outside, inside = set(), False  # 가상 호스트 바깥에 적어 모두에게 붙는 헤더
     for row in rows:
         inside = (inside or bool(re.match(r"\s*<VirtualHost", row, re.I))) and not re.match(r"\s*</VirtualHost", row, re.I)

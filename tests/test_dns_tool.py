@@ -87,7 +87,7 @@ def test_broken_and_large():
     for _ in range(4000):
         look_dns("".join(dice.choice(bits) for _ in range(dice.randint(0, 12))))
     began = time.perf_counter()
-    for text in ('"' * 100_000, "v=spf1 " + "a " * 50_000, "a." * 50_000, "v=DMARC1;" * 11_000, "0 issue " * 12_000, "v=spf1 " * 14_000, "a text =\n" * 11_000, " " * 100_000):
+    for text in ('"' * 100_000, '\\"\\a' * 25_000, "v=spf1 " + "a " * 50_000, "a." * 50_000, "v=DMARC1;" * 11_000, "0 issue " * 12_000, "v=spf1 " * 14_000, "a text =\n" * 11_000, " " * 100_000):
         look_dns(text)
         tool_for_text(text)
     assert time.perf_counter() - began < 8

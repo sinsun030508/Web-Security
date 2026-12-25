@@ -14,7 +14,7 @@ REQUIREMENT = re.compile(r"\s*([A-Za-z0-9][\w.-]{0,100})\s*(?:\[[^\]\n]{0,200}\]
 OPTION = re.compile(r"\s*(-r|-c|-e|-i|-f|--[a-z-]+)(?:[=\s]+(\S+))?")
 SECTION = re.compile(r'"(?:dependencies|devDependencies|optionalDependencies|peerDependencies|scripts)"\s*:\s*\{')
 NPMRC = re.compile(r"^\s*(?:(?:@[\w.-]+:)?registry|strict-ssl|//[^\s=]+:_\w+|_auth\w*)\s*=", re.M | re.I)
-TOKEN = re.compile(r'"((?:[^"\\\n]|\\.)*)"(\s*:)?|[{}\[\]]')
+TOKEN = re.compile(r'\\.|"((?:[^"\\\n]|\\.)*)"(\s*:)?|[{}\[\]]')
 LOCAL = re.compile(r"http://(?:localhost|127\.0\.0\.1|\[::1\])(?=[:/]|$)", re.I)
 COMMIT = re.compile(r"[@#][0-9a-f]{40}\b")
 GIT = re.compile(r"(?:git\+|git:|github:|gitlab:|bitbucket:|ssh:)|\.git(?:[#@]|$)|^[\w.-]+/[\w.-]+(?:#.*)?$")
@@ -191,6 +191,8 @@ def read_json(text):
     for m in TOKEN.finditer(text):
         line, seen = line + text.count("\n", seen, m.start()), m.start()
         sign = m[0]
+        if sign[0] == "\\":  # 글자 밖의 역슬래시. 깨진 JSON이다
+            continue
         if sign in ("{", "["):
             stack.append(key)
             key = None
@@ -219,7 +221,7 @@ def check_package(text, out):
                 continue
             if value.strip() in ("", "*", "x", "latest") or re.fullmatch(r">=?\s*[\d.]+", value.strip()):
                 deps.loose.append((name, line))
-            elif m := re.fullmatch(r"\s*([\^~=v]?)\s*(\d[\w.-]{0,60})\s*", value):
+            elif m := re.fullmatch(r"([\^~=v]?)\s*(\d[\w.-]{0,60})", value.strip()):
                 sign, low = m[1], number(m[2])
                 if "x" in m[2]:
                     sign = "~" if m[2].count(".") > 1 else "^"

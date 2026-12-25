@@ -15,7 +15,7 @@ from flask import render_template, request
 from lab.pcap_base import SEVERITY_ORDER, clean
 
 MAX_TEXT, MAX_RECORDS = 100_000, 40
-QUOTED = re.compile(r'"((?:[^"\\]|\\.)*)"')
+QUOTED = re.compile(r'\\.|"((?:[^"\\]|\\.)*)"')  # 따옴표 밖의 \"는 건너뛴다
 START = re.compile(r"v\s*=\s*(?:spf1|DMARC1|DKIM1)\b|[kp]\s*=\s*\S", re.I)
 NEW = re.compile(r'\s*"?\s*(?:v\s*=\s*(?:spf1|DMARC1|DKIM1)\b|(?!redirect=)[\w.-]{6,60}=[^=\s"])', re.I)  # 조각이 아니라 새 레코드의 시작
 HOST = re.compile(r"\s*((?:[\w-]{1,63}\.){0,10}[\w-]{1,63}\.?)[ \t]")
@@ -56,7 +56,7 @@ def read_records(text: str) -> list[tuple[str, str]]:
         line = line.strip()
         if not line or line.startswith(";"):
             continue
-        pieces = [re.sub(r"\\(.)", r"\1", p) for p in QUOTED.findall(line)]
+        pieces = [re.sub(r"\\(.)", r"\1", p) for p in (m[1] for m in QUOTED.finditer(line)) if p is not None]
         only_quotes = bool(pieces) and line.startswith('"')
         host = HOST.match(line + " ")
         if CAA.search(line):

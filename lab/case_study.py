@@ -1,0 +1,86 @@
+"""사고 조사 연습: 메일, 접속 기록, 코드, 응답 헤더를 단서로 어떻게 뚫렸는지 순서대로 밝혀낸다.
+
+이름과 주소는 모두 가짜이고, 정답은 테스트가 살펴보기 도구의 결과와 맞춰 본다.
+"""
+
+from flask import render_template, request
+
+from lab.pcap_challenge import mark
+
+MAIL = """\
+Received: from out.example.org (out.example.org [203.0.113.77]) by mx.shop.example; Mon, 7 Dec 2026 09:12:41 +0900
+Authentication-Results: mx.shop.example; spf=softfail; dkim=none; dmarc=fail
+From: "쇼핑몰 보안팀" <security@shop.example>
+To: manager@shop.example
+Subject: [긴급] 관리자 비밀번호가 오늘 만료됩니다
+MIME-Version: 1.0
+Content-Type: text/html; charset=utf-8
+
+<p>지금 갱신하지 않으면 관리자 계정이 정지됩니다.</p>
+<p><a href="https://admin.shop.example.account-renew.example/login">https://admin.shop.example/login</a></p>
+"""
+
+
+def _log() -> str:
+    phone, thief = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Firefox/140.0", "Mozilla/5.0 (X11; Linux x86_64) Firefox/128.0"
+    rows = [("09:05:10", "198.51.100.20", "GET", "/", 200, 5120, phone), ("09:05:14", "198.51.100.20", "GET", "/products?page=2", 200, 7300, phone), ("09:08:31", "192.0.2.15", "POST", "/login", 302, 210, phone), ("09:08:32", "192.0.2.15", "GET", "/admin/orders", 200, 8800, phone),
+            ("09:21:03", "198.51.100.31", "GET", "/products/7", 200, 4100, phone), ("09:31:47", "203.0.113.77", "GET", "/login", 200, 2100, thief), ("09:31:55", "203.0.113.77", "POST", "/login", 302, 210, thief), ("09:32:01", "203.0.113.77", "GET", "/admin/banners", 200, 3900, thief),
+            ("09:32:40", "203.0.113.77", "POST", "/admin/banners/upload", 302, 190, thief), ("09:33:02", "203.0.113.77", "GET", "/uploads/banner.php?c=id", 200, 54, thief), ("09:33:20", "203.0.113.77", "GET", "/uploads/banner.php?c=ls%20..%2Fbackup", 200, 131, thief),
+            ("09:33:58", "203.0.113.77", "GET", "/backup/shop.sql", 200, 48213377, thief), ("09:35:12", "198.51.100.20", "GET", "/products/12", 200, 4080, phone), ("09:40:09", "192.0.2.15", "GET", "/admin/orders", 200, 8800, phone)]
+    return "".join(f'{ip} - - [07/Dec/2026:{at} +0900] "{method} {path} HTTP/1.1" {status} {size} "-" "{agent}"\n' for at, ip, method, path, status, size, agent in rows)
+
+
+CODE = """\
+@app.post("/admin/banners/upload")
+def upload_banner():
+    if session.get("role") != "admin":
+        abort(403)
+    file = request.files["banner"]
+    file.save("uploads/" + file.filename)
+    return redirect("/admin/banners")
+"""
+
+HEADERS = """\
+HTTP/1.1 302 Found
+Location: /admin/orders
+Set-Cookie: session=6f1d2c9ab37e4f508812; Path=/; Secure; SameSite=Lax
+Strict-Transport-Security: max-age=31536000
+X-Content-Type-Options: nosniff
+"""
+
+# (제목, 설명, 내용, 여는 도구)
+CLUES = [
+    ("단서 1. 관리자가 받은 메일", "사고가 난 날 아침에 관리자가 받은 메일의 원본입니다.", MAIL, "mail_check"),
+    ("단서 2. 접속 기록", "그날 오전 쇼핑몰 서버의 기록입니다. 관리자의 자리는 192.0.2.15입니다.", _log(), "log_checker"),
+    ("단서 3. 배너 올리는 코드", "관리자 화면에서 배너 그림을 올릴 때 실행되는 코드입니다. 이 서버는 uploads 폴더의 PHP도 실행합니다.", CODE, "code_checker"),
+    ("단서 4. 로그인 응답의 헤더", "로그인에 성공하면 서버가 보내는 헤더입니다.", HEADERS, "header_tool"),
+]
+QUESTIONS = [
+    ("메일의 링크를 누르면 진짜로 가는 사이트의 이름은? (전체 이름이나 끝의 두 칸)", ["account-renew.example", "admin.shop.example.account-renew.example"],
+     "보이는 글자 말고 `href`를 보세요. 첫 빗금(/) 바로 앞이 주인입니다.", "앞의 `admin.shop.example`은 누구나 붙일 수 있는 부분입니다. 관리자는 여기에 비밀번호를 넣었습니다."),
+    ("메일이 가짜임을 알려 주는 DMARC 확인 결과는?", ["fail", "dmarc=fail"],
+     "`Authentication-Results` 줄을 보세요.", "보낸 사람은 회사 주소로 적혀 있지만 확인에 실패했습니다. 회사의 DMARC가 `reject`였다면 도착하지 않았을 메일입니다."),
+    ("공격자의 IP 주소는?", ["203.0.113.77"],
+     "관리자의 자리가 아닌데 `/admin`에 들어간 주소를 찾으세요.", "비밀번호를 한 번에 맞혔습니다. 여러 번 찍어 본 것이 아니라 이미 알고 있었다는 뜻입니다."),
+    ("공격자가 관리자로 로그인한 시각은? (시:분:초)", ["09:31:55", "9:31:55"],
+     "공격자의 `POST /login`이 302로 끝난 줄입니다.", "메일이 온 지 약 20분 뒤입니다. 다른 나라나 처음 보는 기기의 로그인을 알려 주거나 2단계 인증을 썼다면 여기서 막혔습니다."),
+    ("공격자가 서버에 올려서 실행한 파일의 이름은?", ["banner.php", "/uploads/banner.php", "uploads/banner.php"],
+     "올린 직후 `/uploads/`에서 연 것을 보세요.", "주소의 `c` 값을 서버에서 명령으로 실행하는 웹셸입니다."),
+    ("웹셸로 실행한 두 번째 명령은? (풀어 쓴 모양)", ["ls ../backup"],
+     "`%20`은 빈칸, `%2F`는 빗금입니다. 페이로드 도구로 풀 수 있습니다.", "백업 폴더에 무엇이 있는지 찾아봤습니다."),
+    ("위험한 파일을 그대로 저장한 코드는 몇 번째 줄?", ["6", "6번", "6번째", "6행", "6줄"],
+     "파일 이름을 확인하지 않고 쓰는 줄입니다.", "이름과 종류를 확인하지 않아 `.php`가 그대로 저장됐습니다. 새 이름을 붙이고, 실행되지 않는 폴더에 둬야 합니다."),
+    ("공격자가 마지막으로 가져간 파일은?", ["/backup/shop.sql", "shop.sql", "backup/shop.sql"],
+     "응답 크기가 유난히 큰 줄을 찾으세요.", "48MB짜리 데이터베이스 백업입니다. 웹에서 열리는 폴더에 백업을 두면 안 됩니다."),
+    ("로그인 쿠키에 빠져 있는, 스크립트가 읽지 못하게 하는 속성은?", ["HttpOnly"],
+     "`Secure`, `SameSite`와 함께 붙이는 것입니다.", "이번 사고의 원인은 아니지만, 다음에 XSS가 생기면 로그인을 통째로 빼앗깁니다. 조사할 때 함께 고칩니다."),
+]
+STORY = [("09:12", "회사를 사칭한 메일이 도착합니다."), ("09:12~09:31", "관리자가 가짜 화면에 비밀번호를 넣습니다. 기록에 없는 일이라 앞뒤로 미루어 짐작한 것입니다."), ("09:31", "공격자가 그 비밀번호로 한 번에 로그인합니다."), ("09:32", "배너 올리기로 웹셸을 올립니다."), ("09:33", "웹셸로 백업 폴더를 찾고, 데이터베이스 백업을 가져갑니다.")]
+TODO = ["관리자 계정의 로그인을 모두 끊고 비밀번호를 바꿉니다. 같은 비밀번호를 쓴 다른 곳도 바꿉니다.", "서버를 인터넷에서 떼어 놓고, 지우기 전에 디스크와 기록의 사본을 남깁니다.", "웹셸을 지우는 것으로 끝내지 않고, 깨끗한 백업으로 서버를 새로 만듭니다.",
+        "올린 파일의 이름과 종류를 확인하고 `uploads`에서 코드가 실행되지 않게 합니다.", "백업을 웹 폴더 밖으로 옮깁니다. 관리자 로그인에 2단계 인증을 켜고 DMARC를 `reject`로 올립니다.", "개인정보가 새어 나갔으면 법에서 정한 기한 안에 신고하고, 피해자에게 알립니다."]
+
+
+def register(app):
+    @app.get("/tools/case")
+    def case_study():
+        return render_template("case_study.html", clues=CLUES, story=STORY, todo=TODO, **mark(QUESTIONS, request.args))

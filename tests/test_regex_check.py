@@ -1,3 +1,4 @@
+import ast
 import importlib
 import re
 import time
@@ -109,10 +110,28 @@ def test_our_own_patterns_do_not_explode():
     assert not slow
 
 
+def test_patterns_written_inside_our_functions():
+    slow = []
+    for path in Path(lab.__file__).parent.glob("[a-z]*.py"):
+        for call in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if not (isinstance(call, ast.Call) and ast.unparse(call.func) in {f"re.{n}" for n in ("match", "fullmatch", "search", "sub", "subn", "split", "findall", "finditer")}):
+                continue
+            if not (call.args and isinstance(call.args[0], ast.Constant)):
+                continue
+            pattern, full = call.args[0].value, call.func.attr == "fullmatch"
+            risk = judge(pattern.decode("latin1") if isinstance(pattern, bytes) else pattern, search=False)
+            if LOOKS not in risk.notes and (risk.level == "높음" or risk.level == "중간" and full):
+                slow.append(f"{path.name}:{call.lineno} {risk.attack}")
+    assert not slow
+
+
 def test_our_own_tools_survive_slow_input():
     began = time.perf_counter()
     check_code("a" + "<=a " * 400 + "~\n", "requirements.txt")
     check_code('x.innerHTML = "a' + " " * 280 + "!;\n" * 50, "a.js")
+    check_code("x", "a" + "-CONSTRAINTS-a" * 5000 + "!")
+    check_code("<FilesMatch a" * 5000 + "\nHeader set A b\n" + "\n" * 20_000 + "!", "a.conf")
+    check_code('{"dependencies": {' + '\\"\\a' * 20_000, "package.json")
     read_request("GET /?a=" + "%0a" * 3000 + " HTTP/1.1\nHost: a.test")
     read_request("GET /a" + "_changea" * 5000 + " HTTP/1.1\nHost: a.test\nCookie: a=1")
     analyze_log("".join(f'1.2.3.4 - - [25/Dec/2026:10:00:{n:02} +0900] "GET /a{"dumpa" * 3500} HTTP/1.1" 200 5\n' for n in range(30)))

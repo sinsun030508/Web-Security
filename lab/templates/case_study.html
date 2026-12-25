@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}사고 조사 연습{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>사고 조사 연습</h1>
+<p class="lead">12월 7일 오전, 가상의 쇼핑몰에서 고객 정보가 새어 나갔습니다. 네 가지 단서를 보고 공격자가 어떻게 들어와 무엇을 가져갔는지 밝혀내세요.</p>
+{% if tried or show %}<p class="result" role="status">{{ items|length }}문제 중 <strong>{{ score }}개</strong> 맞혔습니다.</p>{% endif %}
+{% for title, about, text, tool in clues %}
+<section>
+  <h2>{{ title }}</h2>
+  <p>{{ about }}</p>
+  <pre tabindex="0" role="region" aria-label="{{ title }}">{{ text }}</pre>
+  <form method="post" action="{{ url_for(tool) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="text" value="{{ text }}">
+    <p class="auto-form"><button class="ghost">도구로 살펴보기</button></p>
+  </form>
+</section>
+{% endfor %}
+<section id="answers">
+  <h2>무슨 일이 있었을까?</h2>
+  <form method="get" action="#answers">
+    {% for i in items %}
+    <fieldset class="quiz-q{{ ' quiz-ok' if i.right else ' quiz-no' if i.typed }}">
+      <legend>{{ loop.index }}. {{ i.question }}</legend>
+      <input name="a{{ loop.index0 }}" value="{{ i.typed }}" aria-label="{{ loop.index }}번 답" autocomplete="off" maxlength="100">
+      {% if i.right or show %}<p class="quiz-explain"><strong>{{ '맞았습니다.' if i.right else '정답: ' ~ i.answer }}</strong> {{ i.explain|note }}</p>
+      {% elif i.typed %}<p class="quiz-explain">아직 아닙니다. 힌트를 보고 다시 찾아보세요.</p>{% endif %}
+      {% if not i.right %}<details><summary>힌트</summary><p>{{ i.hint|note }}</p></details>{% endif %}
+    </fieldset>
+    {% endfor %}
+    <p class="auto-form"><button>채점하기</button> <button name="show" value="1" class="ghost">정답 모두 보기</button></p>
+  </form>
+</section>
+{% if show or score == items|length %}
+<section>
+  <h2>사건의 흐름</h2>
+  <div class="pkt-table"><table><tr><th>시각</th><th>일어난 일</th></tr>
+  {% for at, what in story %}<tr><td>{{ at }}</td><td class="page-why">{{ what }}</td></tr>{% endfor %}</table></div>
+  <h3>이제 할 일</h3>
+  <ol>{% for t in todo %}<li>{{ t|note }}</li>{% endfor %}</ol>
+</section>
+{% endif %}
+</div>
+{% endblock %}
