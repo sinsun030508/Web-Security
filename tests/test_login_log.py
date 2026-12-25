@@ -141,3 +141,13 @@ def test_windows_page(client):  # noqa: F811
     page = send(client, "/logs/login", sample="windows").get_data(as_text=True)
     assert "보안 기록을 지움" in page and "Get-WinEvent" in page
     assert tool_for_text(sample_windows_log()) == tool_for_file("login.csv", sample_windows_log().encode("utf-8-sig")) == "login_log"
+
+
+def test_stolen_key_from_outside():
+    def keys(*ips):
+        return "\n".join(f"Jan  {i} 09:00:00 web1 sshd[1]: Accepted publickey for deploy from {ip} port 4000 ssh2" for i, ip in enumerate(ips, 1))
+    inner = ["10.0.0.31"] * 3
+    assert [f.title for f in look_logins(keys(*inner, "198.51.100.99")).findings] == ["평소와 다른 로그인"]
+    # 안쪽끼리, 원래 바깥에서 쓰던 키, 아직 몇 번 안 쓴 키는 알리지 않는다.
+    for ips in ([*inner, "10.0.0.40"], ["198.51.100.1", *inner, "198.51.100.99"], ["10.0.0.31", "198.51.100.99"]):
+        assert not look_logins(keys(*ips)).findings

@@ -10,6 +10,7 @@ from lab import case_study3 as third
 from lab import case_study4 as fourth
 from lab import case_study5 as fifth
 from lab import case_study6 as sixth
+from lab import case_study7 as seventh
 from lab.changes_tool import look_changes
 from lab.case_study import CASES, CLUES, CODE, HEADERS, MAIL, QUESTIONS
 from lab.code_check import check_code
@@ -110,6 +111,21 @@ def test_sixth_case_agrees_with_the_tools(client):  # noqa: F811
     assert "내용이 바뀜" in send(client, "/tools/changes", before=html.unescape(before), now=html.unescape(now)).text
 
 
+
+def test_seventh_case_agrees_with_the_tools():
+    wrong, drop, key, thief, way, at, task = [answers[0] for _q, answers, _h, _e in seventh.QUESTIONS]
+    issue, = check_code(seventh.LIST, lang="deps").issues
+    assert issue.title.endswith(wrong) and issue.line == 4
+    looked = look_command(seventh.COMMAND)
+    assert looked.danger and drop in looked.layers[0].text and key in looked.layers[0].text
+    logins = look_logins(seventh.LOGIN)
+    odd = next(f for f in logins.findings if f.title == "평소와 다른 로그인")
+    assert odd.actor == thief and way in odd.evidence[0] and at in odd.evidence[0]
+    assert {f.title for f in logins.findings} == {"평소와 다른 로그인", "저절로 다시 실행되게 만드는 곳에 손댐"}
+    new, = look_changes(*seventh.CLUES[3][2]).new
+    assert new.title.endswith(task) and "*/30" in new.now and task in seventh.LOGIN
+
+
 @pytest.mark.parametrize("number", range(1, len(CASES) + 1))
 def test_each_clue_opens_in_its_tool(client, number):  # noqa: F811
     page = client.get(f"/tools/case/{number}").text
@@ -134,7 +150,7 @@ def test_marking(client):  # noqa: F811
     assert "/tools/case" in client.get("/").text and "/tools/case" in client.get("/tools").text
     page = client.get("/tools/case/2", query_string={f"a{i}": q[1][-1] for i, q in enumerate(second.QUESTIONS)}).text
     assert "7개</strong> 맞혔습니다" in page and "사건의 흐름" in page and "정답:" not in page
-    assert client.get("/tools/case/7").status_code == client.get("/tools/case/0").status_code == 404
+    assert client.get("/tools/case/8").status_code == client.get("/tools/case/0").status_code == 404
 
 
 def test_example_addresses_are_not_called_internal():

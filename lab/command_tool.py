@@ -42,10 +42,11 @@ SEND = re.compile(
     r"|\bupload(?:string|file|data)\b|\bwget\b.{0,300}?--post-(?:data|file)|\bscp\s|\|\s{0,5}(?:nc|ncat)\s", re.I)
 MESSENGER = re.compile(r"api\.telegram\.org/bot|discord(?:app)?\.com/api/webhooks", re.I)
 STORE = re.compile(
-    r"\blogin data\b|\blocal state\b|cookies\.sqlite|key4\.db|logins\.json|wallet\.dat|\.ssh/id_\w{1,20}(?!\w|\.pub)|\.aws/credentials|/etc/shadow|\b(?:procdump|comsvcs|minidump)\w{0,10}\b.{0,200}\blsass\b|\blsass\b.{0,60}\.dmp\b|mimikatz|\breg\s{1,5}save\s{1,5}hklm\\s(?:am|ystem|ecurity)"
+    r"\blogin data\b|\blocal state\b|cookies\.sqlite|key4\.db|logins\.json|wallet\.dat|\.ssh/(?:id_\w{1,20}|[\w-]{0,30}key)(?!\w|\.pub)|\.aws/credentials|/etc/shadow|\b(?:procdump|comsvcs|minidump)\w{0,10}\b.{0,200}\blsass\b|\blsass\b.{0,60}\.dmp\b|mimikatz|\breg\s{1,5}save\s{1,5}hklm\\s(?:am|ystem|ecurity)"
     r"|find-(?:generic|internet)-password|\\exodus\\|metamask|\.git-credentials", re.I)
+ENV_FILE = re.compile(r"(?<![\w.])\.env(?!\w|\.(?:example|sample))", re.I)  # 평소에도 읽는 파일이라, 밖으로 보낼 때만 알린다
 # 열쇠를 쓰거나 만드는 평범한 명령. 열쇠를 읽어 가는 것이 아니다.
-USE_KEY = re.compile(r"(?:\s-[if]\s{0,3}|\bssh-add\s{1,5}|\bchmod\s{1,5}\d{3,4}\s{1,5})[\"']?[^\s\"']{0,200}\.ssh/id_\w{1,20}", re.I)
+USE_KEY = re.compile(r"(?:\s-[if]\s{0,3}|\bssh-add\s{1,5}|\bchmod\s{1,5}\d{3,4}\s{1,5})[\"']?[^\s\"']{0,200}\.ssh/(?:id_\w{1,20}|[\w-]{0,30}key)", re.I)
 # 많은 사람이 쓰는 설치 안내의 주소. 같은 주소라도 https일 때만 본다.
 WELL_KNOWN = re.compile(
     r"https://(?:sh\.rustup\.rs|get\.docker\.com|get\.scoop\.sh|community\.chocolatey\.org/install\.ps1|astral\.sh/uv/|bun\.(?:sh|com)/install|deno\.land/|claude\.ai/install\.|get\.pnpm\.io/|install\.python-poetry\.org"
@@ -355,10 +356,11 @@ def look_command(text: str):
             seen.add("run")
             issues.append(issue)
     joined = USE_KEY.sub(" ", covered(joined))
-    if m := STORE.search(joined):
-        away = bool(SEND.search(joined) or MESSENGER.search(joined))
+    sent = SEND.search(joined)
+    away = bool(sent or MESSENGER.search(joined))
+    if m := STORE.search(joined) or away and not (sent and sent.group().startswith("scp")) and ENV_FILE.search(joined):
         issues.append(Issue("높음" if away else "중간", "비밀번호나 열쇠가 든 파일을 빼돌림" if away else "비밀번호나 열쇠가 든 파일을 건드림", shown(joined[max(0, m.start() - 80):m.end() + 200].replace("\n", " ")),
-                            "브라우저에 저장한 비밀번호, 로그인 쿠키, SSH 열쇠, 지갑이 든 곳입니다. " + ("같은 명령에 밖으로 보내는 부분도 있습니다." if away else "백업처럼 까닭이 있는 일인지 확인하세요.")))
+                            "브라우저에 저장한 비밀번호, 로그인 쿠키, SSH 열쇠, 지갑, 서버의 비밀 값이 든 곳입니다. " + ("같은 명령에 밖으로 보내는 부분도 있습니다." if away else "백업처럼 까닭이 있는 일인지 확인하세요.")))
     elif m := MESSENGER.search(joined):
         issues.append(Issue("중간", "메신저로 내용을 보냄", shown(joined[max(0, m.start() - 80):m.end() + 80].replace("\n", " ")), "알림에도 쓰지만, 훔친 것을 받는 곳으로도 흔히 씁니다. 받는 방이 내 것인지 확인하세요."))
     if program:

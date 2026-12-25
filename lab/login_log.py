@@ -40,7 +40,7 @@ RISKY = [
     (re.compile(r"authorized_keys"), "비밀번호 없이 들어오는 열쇠에 손댐"),
     (re.compile(r"\b(?:rm|shred|truncate)\b.{0,200}/var/log|history -c|journalctl.{0,60}--vacuum"), "기록을 지움"),
     (re.compile(r"systemctl (?:stop|disable|mask).{0,60}(?:auditd|rsyslog|syslog|ufw|firewalld|nftables|fail2ban)|\bufw disable|iptables -F|setenforce 0"), "기록이나 방화벽을 끔"),
-    (re.compile(r"\bcrontab -e|/etc/cron|/etc/systemd/system/"), "저절로 다시 실행되게 만드는 곳에 손댐"),
+    (re.compile(r"\bcrontab\b(?! -l)|/etc/cron|/etc/systemd/system/"), "저절로 다시 실행되게 만드는 곳에 손댐"),
     (re.compile(r"\b(?:nc|ncat)\b.{0,100} -\w*e|/dev/tcp/|base64 (?:-d|--decode)"), "바깥에서 조종하는 통로를 만드는 모양"),
 ]
 SETTINGS = """\
@@ -285,7 +285,13 @@ def find_guessing(events, out, place, advice):
         if e.kind != "ok":
             continue
         if e.text == "publickey":
-            keyed[e.who].append(e.ip)
+            if len(keyed[e.who]) >= 3 and not inside(e.ip) and all(inside(ip) for ip in keyed[e.who]):
+                broken.append(e)
+                out.add(("odd", e.ip, e.who), e.no, f"{e.at} {name_of(e)} 키로 로그인 성공", severity="중간", title="평소와 다른 로그인", where=f"{place}, 아이디 {name_of(e)}", actor=e.ip,
+                        why=f"그 전에는 안쪽 네트워크에서만 키로 {len(keyed[e.who])}번 들어왔는데, 처음 보는 바깥 주소에서 들어왔습니다. 키 파일이 새어 나가면 비밀번호를 틀린 흔적 없이 들어옵니다.",
+                        fix="본인이나 배포 도구가 한 일인지 확인합니다. 아니라면 `authorized_keys`에서 그 키를 지우고 새로 만듭니다. 배포에만 쓰는 키는 줄 앞에 `from=\"주소\"`를 적어 정해진 곳에서만 쓰게 합니다.", filter="", deep="token")
+            else:
+                keyed[e.who].append(e.ip)
             continue
         while recent[e.ip] and e.ts - recent[e.ip][0].ts > SOON:
             old = recent[e.ip].popleft()

@@ -155,6 +155,20 @@ jobs:
       - "127.0.0.1:6379:6379"
 ''', "포트를 연 줄 세 개가 각각 누구에게 열리는지 보세요.",
            "5행은 손님이 들어올 웹 사이트라 열어야 합니다. 15행은 `127.0.0.1`이 붙어 이 컴퓨터에서만 닿습니다. 11행은 같은 네트워크의 누구나 데이터베이스에 닿습니다."),
+    Puzzle("사진 보여 주기", "go", '''func photo(w http.ResponseWriter, r *http.Request) {
+	size := sizes[r.FormValue("size")]
+	name := r.FormValue("name")
+	id, err := strconv.Atoi(r.FormValue("id"))
+	if err != nil {
+		http.Error(w, "번호가 잘못되었습니다.", http.StatusBadRequest)
+		return
+	}
+	log.Printf("photo %d %s", id, size)
+	db.Exec("UPDATE photos SET views = views + 1 WHERE id = ?", id)
+	http.ServeFile(w, r, filepath.Join("photos", size, filepath.Clean(name)))
+}
+''', "`filepath.Clean`은 경로를 짧게 정리할 뿐입니다. `../../app.env`를 넣으면 무엇이 남을까요?",
+           "2행의 `size`는 미리 적어 둔 목록에서 꺼낸 값입니다. 4행의 `id`는 숫자로 바꿨고 10행은 `?`로 넘깁니다. 11행의 `name`은 `filepath.Clean`을 거쳐도 `../`로 시작할 수 있습니다."),
 ]
 
 
