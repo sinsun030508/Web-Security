@@ -15,6 +15,7 @@ from lab.code_check import SUFFIXES, guess_lang, is_code, suffix
 from lab.password_tool import check_hash
 from lab.pcap_files import sniff
 from lab.tools import transform
+from lab.login_log import is_login_log
 from lab.url_tool import find_addresses
 
 # (화면 이름, 제목, 설명)
@@ -32,6 +33,7 @@ TOOLS = [
     ("code_checker", "서버 코드와 설정", "코드, 서버 설정, 라이브러리 목록에서 위험한 줄을 찾습니다."),
     ("page_analyzer", "웹 페이지 소스", "HTML에 드러난 비밀 값과 위험한 스크립트를 찾습니다."),
     ("log_checker", "접속 기록", "서버 기록에서 공격한 주소를 찾습니다."),
+    ("login_log", "서버 로그인 기록", "SSH 기록에서 비밀번호를 맞히고 들어온 사람과 그 뒤에 한 일을 찾습니다."),
     ("packets_auto", "패킷 캡처", "Wireshark 캡처나 브라우저 기록(HAR)을 분석합니다."),
 ]
 CAPTURE = (b"\xd4\xc3\xb2\xa1", b"\xa1\xb2\xc3\xd4", b"\x4d\x3c\xb2\xa1", b"\xa1\xb2\x3c\x4d", b"\x0a\x0d\x0d\x0a")
@@ -60,6 +62,8 @@ def tool_for_text(text: str) -> str:
     single = "\n" not in text
     if BLOCK.search(text[:200_000].encode("utf-8", "replace")) or text.startswith("-----BEGIN "):
         return "cert_tool"
+    if is_login_log(text):
+        return "login_log"
     if is_log(text):
         return "log_checker"
     if DNS_RECORD.search(text[:20_000]):
@@ -106,6 +110,8 @@ def tool_for_file(name: str, data: bytes) -> str:
     if sniff(data) or b"\0" in data[:5000] or end in ("svg", "pdf"):
         return "file_tool"
     head = data[:20_000].decode("utf-8", "replace")
+    if is_login_log(head):
+        return "login_log"
     if is_log(head):
         return "log_checker"
     if end == "eml" or len(MAIL_HEAD.findall(head)) >= 3 and MAIL_HEAD.match(head):
