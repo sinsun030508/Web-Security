@@ -162,6 +162,14 @@ def test_http2(client):  # noqa: F811
     assert client.get(resp.location + "/talk/2?i=2").status_code == client.get(resp.location + "/talk/2?i=-1").status_code == 404
 
 
+def test_http2_header_bomb_is_cut():
+    big = Encoder()
+    data = http2.PREFACE + b"".join(
+        frame(1, 4, n * 2 + 1, big.encode([(":path", "/")] + [("x", "y" * 3000)] * 15)) for n in range(2000))
+    assert len(data) < 100_000
+    assert len(http2.read_side(data, client=True)) < 500
+
+
 def test_broken_http2_does_not_crash():
     sent, got = h2_sides()
     rng = random.Random(7)

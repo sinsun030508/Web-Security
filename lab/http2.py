@@ -13,6 +13,7 @@ PREFACE = b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n"
 DATA, HEADERS, PUSH_PROMISE, CONTINUATION = 0, 1, 5, 9
 END_HEADERS, PADDED, PRIORITY = 0x4, 0x8, 0x20
 MAX_STREAMS = 20_000
+MAX_HEADERS = 20_000_000  # 압축을 풀어 나온 헤더의 전체 크기(압축 폭탄 대비)
 
 
 @dataclass
@@ -53,7 +54,7 @@ def read_side(data, client) -> dict[int, Half]:
     """{스트림 번호: 보낸 것}. 읽을 수 없는 곳을 만나면 거기까지만 돌려준다."""
     decoder = Decoder()
     decoder.max_allowed_table_size = 1 << 20  # 상대가 허락한 크기를 따지지 않고 읽기만 한다
-    found, block, owner = {}, b"", 0
+    found, block, owner, left = {}, b"", 0, MAX_HEADERS
     for kind, flags, number, raw, end in frames(data, len(PREFACE) if client else 0):
         body = _unpad(kind, flags, raw)
         if kind == DATA and number in found:
@@ -72,6 +73,9 @@ def read_side(data, client) -> dict[int, Half]:
             except (HPACKError, IndexError, ValueError):
                 break
             block = b""
+            left -= sum(len(n) + len(v) for n, v in headers)
+            if left < 0:
+                break
             if not owner:
                 continue
             headers = [(n.decode("utf-8", "replace").lower(), v.decode("utf-8", "replace")) for n, v in headers]

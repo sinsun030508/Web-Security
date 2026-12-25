@@ -24,10 +24,10 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from lab import http2, pcap_rules, tls_decrypt
+from lab import http2, pcap_files, pcap_rules, pcap_ws, tls_decrypt
 from lab.detect import RULES
 from lab.pcap_base import (
-    HTTPS_FIX, PASSWORD_FIELD, SESSION_COOKIE, SEVERITY_ORDER, TOKEN_FIELD, WINDOW, Finding, Findings,
+    HTTPS_FIX, PASSWORD_FIELD, SESSION_COOKIE, SEVERITY_ORDER, TOKEN_FIELD, VERDICTS, WINDOW, Finding, Findings,
     burst, clean, filter_text, mask, show,
 )
 from lab.pcap_reader import ACK, SYN, CaptureError, Packet, read_packets, read_tls_keys
@@ -86,6 +86,7 @@ class Report:
     stories: list[tuple[str, list[tuple[float, Finding]]]]  # (공격자, [(시작한 때, 항목)])
     timeline: list[tuple[float, int, int]]  # (시작한 때, 보통 패킷 수, 공격에 쓰인 패킷 수)
     notes: list[str]
+    files: list[pcap_files.File]
 
     def messages_at(self, no):
         """한 패킷에 요청이 여럿 담길 수 있다(HTTP/2 등)."""
@@ -327,6 +328,34 @@ def read_http(stream, chunks) -> list[Message]:
             message.status = int(line.group(1))
             message.response_no = packet.no
             message.reply_headers, message.reply_body = headers, body
+    if found and chunks[False] and "websocket" in dict(found[-1].headers).get("upgrade", "").lower():
+        found += read_websocket(stream, chunks, found[-1])
+    return found
+
+
+def read_websocket(stream, chunks, opening) -> list[Message]:
+    """브라우저가 보낸 글 하나를 요청 하나로 다룬다. 다음 글 전까지 서버가 보낸 글을 그 답으로 본다."""
+    (sent, sent_ends), (got, got_ends) = chunks[True][0], chunks[False][0]
+    answer = got.rfind(b"HTTP/1.1 101", 0, 1_000_000)
+    if answer < 0 or not pcap_ws.UPGRADE.search(got, answer):
+        return []
+    opening.status, opening.response_no = 101, packet_at(got_ends, answer).no
+    agreed = got[answer:got.find(b"\r\n\r\n", answer)].decode("latin-1").lower()
+    start = max(sent.lower().rfind(b"\r\nupgrade: websocket"), 0)
+    talks = [(packet_at(sent_ends, start + end - 1), True, text)
+             for end, text in pcap_ws.read_side(sent[start:], "client", agreed)]
+    talks += [(packet_at(got_ends, answer + end - 1), False, text)
+              for end, text in pcap_ws.read_side(got[answer:], "server", agreed)]
+    found = []
+    for packet, mine, text in sorted(talks, key=lambda t: t[0].no):
+        if mine or not found:
+            params = (body_params("application/json", text.encode()) or [("메시지", text)]) if mine else []
+            found.append(Message(packet.no, packet.ts, opening.client, opening.server, "WS", opening.host,
+                                 opening.path, params, [], [], body=text.encode() if mine else b""))
+        if not mine:
+            m = found[-1]
+            m.response_no = m.response_no or packet.no
+            m.reply_body += text.encode() + b"\n"
     return found
 
 
@@ -448,7 +477,6 @@ def find_plaintext(m, out):
 
 # ---- 공격이 통했는지 응답으로 판정 ----
 
-VERDICTS = ("통했을 가능성 큼", "응답만으로는 알 수 없음", "막힌 것으로 보임")  # 앞쪽이 더 급하다
 LEAK_SIGNS = {
     "SQL 인젝션 징후": ("DB 오류 문구", re.compile(
         r"error in your SQL syntax|unrecognized token|SQLSTATE\[|ORA-\d{5}|unterminated quoted string"
@@ -486,7 +514,7 @@ class Bodies:
 
 def judge(rule, value, m, text, usual) -> tuple[str, str]:
     """(판정, 근거). usual은 같은 주소에 평범한 값을 보냈을 때의 응답들이다."""
-    if not m.status:
+    if not m.status and m.method != "WS":
         return VERDICTS[1], "응답이 캡처에 없음"
     if m.status in (400, 403, 406, 429):
         return VERDICTS[2], f"서버가 {m.status} 응답으로 거부함"
@@ -853,6 +881,8 @@ def analyze(data: bytes, name: str = "캡처", keylog: str = "") -> Report:
     bodies = Bodies()
     find_attacks(messages, out, bodies)
     find_personal(messages, out, bodies)
+    files = pcap_files.find_files(messages, out)
+    pcap_ws.find_hijack(messages, out)
     find_bruteforce(messages, out)
     find_path_sweep(messages, out)
     find_port_scan(packets, out)
@@ -883,7 +913,7 @@ def analyze(data: bytes, name: str = "캡처", keylog: str = "") -> Report:
         messages=messages, findings=findings,
         stories=tell_stories(findings, {p.no: p.ts for p in packets}, min(times)),
         timeline=count_over_time(packets, findings),
-        notes=tls_notes(bool(keys), opened_count))
+        notes=tls_notes(bool(keys), opened_count), files=files)
 
 
 def tls_notes(has_keys, opened) -> list[str]:
@@ -961,7 +991,7 @@ def talk(m, secrets=()) -> tuple[str, str]:
     if m.body and not form:
         sent = f"(본문 {len(m.body)}바이트)"
     asked = f"{m.method} {hide(m.url, secrets)}\n{head(m.headers)}" + (f"\n\n{sent}" if sent else "")
-    if not m.status:
+    if not m.response_no:
         return asked, "(응답이 캡처에 없습니다)"
     # 잘린 끝에 비밀 값이 반쯤 걸려도 보이지 않게, 조금 넉넉히 가린 뒤 자른다.
     full = Bodies().text(m)
@@ -971,6 +1001,8 @@ def talk(m, secrets=()) -> tuple[str, str]:
         shown += "\n…(뒤는 줄임)"
     if m.reply_body and not text:
         shown = f"(글자로 볼 수 없는 본문 {len(m.reply_body)}바이트)"
+    if m.method == "WS":
+        return asked, shown
     return asked, f"응답 {m.status}\n{head(m.reply_headers)}" + (f"\n\n{shown}" if shown else "")
 
 
@@ -1007,6 +1039,11 @@ def as_text(report: Report) -> str:
         lines += [f"   이유: {f.why}", f"   막는 법: {f.fix}", f"   Wireshark 필터: {f.filter}", ""]
     if not report.findings:
         lines += ["정해 둔 규칙에 걸린 것은 없습니다. 안전하다는 보증은 아닙니다.", ""]
+    if report.files:
+        lines.append("캡처에 담긴 파일")
+        lines += [f"   패킷 {x.no}: {'올림' if x.upload else '받음'} {x.name}, {x.kind or x.declared or '종류 모름'}, "
+                  f"{x.size}바이트, SHA-256 {x.sha256 or '(일부만 캡처됨)'}" for x in report.files]
+        lines.append("")
     if report.tls_hosts:
         lines.append("암호화되어 내용을 볼 수 없는 접속: " + ", ".join(report.tls_hosts))
     return "\n".join(lines) + "\n"

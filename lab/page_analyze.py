@@ -63,6 +63,19 @@ COMMENT_HINT = re.compile(r"password|passwd|비밀번호|todo|fixme|admin|관리
 DOM_SOURCE = re.compile(r"location\.(hash|search|href)|document\.(URL|referrer)|URLSearchParams")
 DOM_SINK = re.compile(r"\.(innerHTML|outerHTML)\s*\+?=|document\.write|insertAdjacentHTML|\beval\s*\(|\.html\s*\(")
 
+# 이 버전보다 낮으면 알려진 약점이 있다: (이름, 파일 이름, 고쳐진 버전, 약점)
+OLD_LIBRARIES = [
+    ("jQuery", r"jquery", (3, 5, 0), "HTML을 넣는 함수에서 XSS가 생기는 CVE-2020-11022"),
+    ("Lodash", r"lodash(?:\.js)?", (4, 17, 21), "`_.template`의 명령어 주입 CVE-2021-23337"),
+    ("Bootstrap", r"bootstrap(?:\.bundle)?", (3, 4, 1), "툴팁의 XSS CVE-2019-8331"),
+    ("AngularJS", r"angular(?:js)?", (2, 0, 0), "2022년 1월부터 보안 수정이 나오지 않음"),
+]
+OLD_LIBRARIES = [(name, re.compile(rf"(?:^|/){pattern}(?:[-@/.]|/v?)(\d+)\.(\d+)(?:\.(\d+))?(?![\w])", re.I), fixed, why)
+                 for name, pattern, fixed, why in OLD_LIBRARIES]
+LISTENER = re.compile(r"""addEventListener\s*\(\s*["']message["']|\bonmessage\s*=""")
+STORED_TOKEN = re.compile(
+    r"""(?:local|session)Storage\.(?:setItem\s*\(\s*["'][^"']{0,40}|["']?\w{0,20})(?:token|jwt|session|password)""", re.I)
+
 HEADERS = [
     ("Content-Security-Policy", "허용한 스크립트만 실행"),
     ("X-Frame-Options", "다른 사이트의 창 안에 넣지 못하게 함"),
@@ -181,6 +194,7 @@ class Reader(HTMLParser):
             src = attrs.get("src")
             if src:
                 page.scripts.append(clean(src, 200))
+                self.check_version(src)
                 if self.foreign(src) and not attrs.get("integrity"):
                     self.issue("낮음", "다른 사이트의 스크립트를 확인 없이 실행",
                                "그 사이트가 해킹되면 바뀐 스크립트가 이 페이지에서 그대로 실행됩니다.",
@@ -206,6 +220,21 @@ class Reader(HTMLParser):
         if target and self.insecure(target):
             self.issue("중간", "HTTPS 페이지에서 HTTP 파일을 불러옴",
                        "암호화되지 않은 파일은 중간에서 바뀔 수 있습니다.", "`https://` 주소로 바꾸세요.")
+
+    def check_version(self, src):
+        for name, pattern, fixed, why in OLD_LIBRARIES:
+            hit = pattern.search(src[:500])
+            if not hit:
+                continue
+            version = tuple(int(x or 0) for x in hit.groups())
+            if name == "Bootstrap" and version[0] == 4:
+                fixed = (4, 3, 1)
+            if version < fixed:
+                self.issue("중간", f"알려진 약점이 있는 {name} 버전",
+                           f"{'.'.join(map(str, version))} 버전에는 {why} 문제가 있습니다. "
+                           "이 페이지가 그 기능을 쓰는지에 따라 위험이 달라집니다.",
+                           "보안 수정이 나오는 다른 도구로 옮기세요." if name == "AngularJS" else
+                           f"{'.'.join(map(str, fixed))} 이상, 되도록 최신 버전으로 올리세요.")
 
     def check_input(self, found):
         if found.kind == "hidden" and re.search(
@@ -254,6 +283,23 @@ class Reader(HTMLParser):
                            "비밀 값은 서버에만 두고, 이미 공개된 값은 새로 발급하세요.",
                            source=f"{name}: 값은 가림 ({len(hit.group())}글자)",
                            line=start + code[:hit.start()].count("\n"))
+        rows = code.split("\n")
+        listener = LISTENER.search(code)
+        if listener and "origin" not in code:
+            row = code[:listener.start()].count("\n")
+            self.issue("중간", "다른 창이 보낸 메시지를 확인 없이 받음",
+                       "어느 사이트든 이 페이지를 열어 메시지를 보낼 수 있는데, 보낸 곳(`origin`)을 확인하는 코드가 안 보입니다.",
+                       "메시지를 쓰기 전에 보낸 곳이 허락한 사이트인지 확인하세요.",
+                       source=rows[row], line=start + row, deep="xss",
+                       good="addEventListener('message', (e) => {\n  if (e.origin !== 'https://my.site') return;\n  ...\n});")
+        stored = STORED_TOKEN.search(code)
+        if stored:
+            row = code[:stored.start()].count("\n")
+            self.issue("낮음", "로그인 토큰을 브라우저 저장소에 보관",
+                       "`localStorage`의 값은 페이지의 모든 스크립트가 읽을 수 있어, XSS가 하나만 있어도 토큰이 새어 나갑니다.",
+                       "서버가 `HttpOnly` 쿠키로 주면 스크립트가 읽을 수 없습니다.",
+                       source=rows[row], line=start + row, deep="xss",
+                       good="Set-Cookie: session=...; HttpOnly; Secure; SameSite=Lax")
         source, sink = DOM_SOURCE.search(code), DOM_SINK.search(code)
         if source and sink:
             row = code[:sink.start()].count("\n")
@@ -261,7 +307,7 @@ class Reader(HTMLParser):
                        f"같은 스크립트가 `{source.group()}`를 읽고 `{sink.group().strip()}`로 HTML을 만듭니다. "
                        "둘이 이어지는지는 코드를 따라가 확인해야 합니다.",
                        "글자를 넣을 때는 `innerHTML` 대신 `textContent`를 쓰세요.",
-                       source=code.split("\n")[row], line=start + row,
+                       source=rows[row], line=start + row,
                        good="box.textContent = value;", deep="xss")
 
     def close_form(self):
@@ -274,7 +320,7 @@ class Reader(HTMLParser):
         if secret and form.method == "GET":
             self.issue("높음", "비밀번호를 주소에 담아 보내는 폼",
                        "GET 폼의 값은 주소에 붙어 방문 기록과 서버 로그에 남습니다.",
-                       "`method=\"post\"`로 바꾸세요.", good='<form method="post">', **where)
+                       "`method=\"post\"`로 바꾸세요.", good=clean(as_post(self.form_tag), 300), **where)
         if secret and target.scheme == "http":
             self.issue("높음", "비밀번호가 암호화 없이 전송되는 폼",
                        "HTTP로 보내면 중간에서 패킷을 보는 사람이 비밀번호를 읽을 수 있습니다.",
@@ -285,11 +331,18 @@ class Reader(HTMLParser):
                        "다른 사이트가 로그인한 사용자 몰래 이 폼을 대신 보낼 수 있습니다. "
                        "헤더로 토큰을 보내거나 SameSite 쿠키로 막고 있다면 괜찮습니다.",
                        "추측할 수 없는 토큰을 숨은 칸에 넣고 서버에서 확인하세요.",
-                       good='<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">', deep="csrf", **where)
+                       good=clean(" ".join(self.form_tag.split()), 300)
+                       + '\n  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">', deep="csrf", **where)
         if self.foreign(form.action):
             self.issue("중간", "입력값이 다른 사이트로 전송됨",
                        f"이 폼은 {clean(target.netloc, 80)}(으)로 값을 보냅니다. 결제처럼 의도한 것인지 확인하세요.",
                        "의도하지 않았다면 내 사이트 주소로 바꾸고, CSP의 `form-action`으로 보낼 곳을 제한하세요.", **where)
+
+
+def as_post(tag):
+    """GET 폼의 여는 태그를 POST로 고친다."""
+    tag = re.sub(r"""\smethod\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)""", "", " ".join(tag.split()), flags=re.I)
+    return re.sub(r"^<form", '<form method="post"', tag, flags=re.I)
 
 
 def guess(found: Input, with_password=False) -> list[tuple[str, str, str]]:

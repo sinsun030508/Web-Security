@@ -94,13 +94,24 @@
   {% if report.tls_hosts %}<p><strong>암호화된 접속(TLS)</strong> {% for n in report.tls_hosts %}<code>{{ n }}</code> {% endfor %}</p>{% endif %}
 </section>
 
+{% if report.files %}
+<section>
+  <h2>주고받은 파일</h2>
+  <div class="pkt-table"><table>
+    <tr><th>No.</th><th></th><th>이름</th><th>실제 종류</th><th>크기</th><th>지문(SHA-256)</th></tr>
+    {% for x in report.files %}<tr><td>{{ x.no }}</td><td>{{ '올림' if x.upload else '받음' }}</td><td class="page-why">{{ x.name }}</td><td class="page-why">{{ x.kind or x.declared or '모름' }}</td><td>{{ '{:,}'.format(x.size) }}</td><td class="pkt-info">{{ x.sha256 or '일부만 캡처됨' }}</td></tr>{% endfor %}
+  </table></div>
+  <p class="card-note">악성 파일일 수 있어 내용은 저장하지 않습니다. 지문을 VirusTotal에서 검색하면 알려진 파일인지 볼 수 있습니다.</p>
+</section>
+{% endif %}
+
 {% if report.messages %}
 <section>
   <h2>HTTP 요청</h2>
   <div class="pkt-table"><table>
     <tr><th>No.</th><th>보낸 곳</th><th>요청</th><th>응답</th><th></th></tr>
     {% for m in report.messages[:100] %}
-    <tr><td>{{ m.no }}</td><td>{{ m.client }}</td><td class="pkt-info">{{ m.method }} {{ m.host }}{{ m.url }}</td><td>{{ m.status or '없음' }}</td><td><a href="{{ url_for('packets_talk', key=key, no=m.no) }}">대화</a></td></tr>
+    <tr><td>{{ m.no }}</td><td>{{ m.client }}</td><td class="pkt-info">{{ m.method }} {{ m.host }}{{ m.url }}</td><td>{{ '웹소켓' if m.method == 'WS' else m.status or '없음' }}</td><td><a href="{{ url_for('packets_talk', key=key, no=m.no) }}">대화</a></td></tr>
     {% endfor %}
   </table></div>
   {% if report.messages|length > 100 %}<p class="card-note">전체 {{ report.messages|length }}개 가운데 앞의 100개입니다.</p>{% endif %}
