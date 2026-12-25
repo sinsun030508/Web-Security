@@ -24,7 +24,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from lab import http2, pcap_files, pcap_rules, pcap_web, pcap_ws, tls_decrypt
+from lab import har, http2, pcap_files, pcap_rules, pcap_web, pcap_ws, tls_decrypt
 from lab.detect import RULES
 from lab.pcap_base import (
     HTTPS_FIX, PASSWORD_FIELD, SESSION_COOKIE, SEVERITY_ORDER, TOKEN_FIELD, VERDICTS, WINDOW, Finding, Findings,
@@ -90,6 +90,12 @@ class Report:
     timeline: list[tuple[float, int, int]]  # (시작한 때, 보통 패킷 수, 공격에 쓰인 패킷 수)
     notes: list[str]
     files: list[pcap_files.File]
+    from_browser: bool = False  # 패킷 캡처가 아니라 브라우저가 저장한 HAR
+
+    @property
+    def unit(self):
+        """번호로 세는 것의 이름."""
+        return "요청" if self.from_browser else "패킷"
 
     def messages_at(self, no):
         """한 패킷에 요청이 여럿 담길 수 있다(HTTP/2 등)."""
@@ -99,7 +105,7 @@ class Report:
     def local_only(self):
         """내 컴퓨터 안에서만 오간 통신인지."""
         return bool(self.talkers) and all(
-            ip == "::1" or ip.startswith("127.") for a, b, _n in self.talkers for ip in (a, b))
+            ip in ("::1", "localhost", har.BROWSER) or ip.startswith("127.") for a, b, _n in self.talkers for ip in (a, b))
 
     @property
     def counts(self):
@@ -883,7 +889,49 @@ def open_tls(chunks, keys):
     return result
 
 
+def check_messages(messages, packets, out) -> list[pcap_files.File]:
+    """HTTP 대화에서 문제를 찾고, 오간 파일을 돌려준다."""
+    for m in messages:
+        find_plaintext(m, out)
+    bodies = Bodies()
+    find_attacks(messages, out, bodies)
+    find_personal(messages, out, bodies)
+    files = pcap_files.find_files(messages, out)
+    pcap_ws.find_hijack(messages, out)
+    pcap_web.find_web_attacks(messages, packets, out, bodies)
+    pcap_web.find_id_sweep(messages, out)
+    find_bruteforce(messages, out)
+    find_path_sweep(messages, out)
+    pcap_rules.find_stolen_session(messages, out)
+    pcap_rules.find_cookie_flags(messages, out)
+    return files
+
+
+def analyze_har(data: bytes, name: str) -> Report:
+    entries, truncated = har.load(data)
+    messages, exact = har.read_messages(entries, Message, body_params, _parse_pairs)
+    out = Findings()
+    files = check_messages(messages, [], out)
+    for file in files:
+        if file.upload or file.no not in exact:
+            file.sha256 = ""  # 글자로 바꿔 적은 내용이라 원래 파일의 지문과 다를 수 있다
+    findings = out.sorted()[:MAX_FINDINGS]
+    for f in findings:
+        f.filter = ""  # Wireshark로 열 수 있는 파일이 아니다
+        f.evidence = [re.sub(r"패킷(?= ?\d)", "요청", line) for line in f.evidence]
+    times = {m.no: m.ts for m in reversed(messages)}
+    began = min(times.values())
+    return Report(
+        name=clean(name, 80), total=len(entries), seconds=max(times.values()) - began, truncated=truncated,
+        protocols=Counter(har.version(entry) for _ts, entry in entries).most_common(),
+        talkers=har.hosts(messages), hosts=[], names=[], tls_hosts=[], messages=messages, findings=findings,
+        stories=tell_stories(findings, times, began), timeline=count_over_time(messages, findings),
+        notes=har.notes(messages), files=files, from_browser=True)
+
+
 def analyze(data: bytes, name: str = "캡처", keylog: str = "") -> Report:
+    if har.looks_like_har(data):
+        return analyze_har(data, name)
     packets, truncated = read_packets(data)
     if not packets:
         raise CaptureError("패킷이 하나도 없는 캡처 파일입니다.")
@@ -911,19 +959,9 @@ def analyze(data: bytes, name: str = "캡처", keylog: str = "") -> Report:
         find_old_protocols(stream, chunks, out)
         pcap_rules.find_weak_tls(stream, chunks, out)
     messages.sort(key=lambda m: m.no)
-    for m in messages:
-        find_plaintext(m, out)
-    bodies = Bodies()
-    find_attacks(messages, out, bodies)
-    find_personal(messages, out, bodies)
-    files = pcap_files.find_files(messages, out)
-    pcap_ws.find_hijack(messages, out)
-    pcap_web.find_web_attacks(messages, packets, out, bodies)
-    pcap_web.find_id_sweep(messages, out)
+    files = check_messages(messages, packets, out)
     pcap_web.find_slow_requests(slow, out)
     pcap_web.find_large_upload(packets, out)
-    find_bruteforce(messages, out)
-    find_path_sweep(messages, out)
     find_port_scan(packets, out)
     find_host_sweep(packets, out)
     find_syn_flood(packets, out)
@@ -931,8 +969,6 @@ def analyze(data: bytes, name: str = "캡처", keylog: str = "") -> Report:
     queries = [(p.no, q) for p in packets if p.proto == "UDP" and p.dport == 53
                and (q := dns_query_name(p.payload))]
     find_dns_tunnel(queries, out)
-    pcap_rules.find_stolen_session(messages, out)
-    pcap_rules.find_cookie_flags(messages, out)
     pcap_rules.find_dns_spoof(packets, out)
     pcap_rules.find_rogue_dhcp(packets, out)
     pcap_rules.find_beacon(packets, out)
@@ -1085,11 +1121,11 @@ LOCAL_NOTE = ("내 컴퓨터 안에서만 오간 통신이라 지금은 밖에�
 
 def as_text(report: Report) -> str:
     lines = [f"패킷 자동 분석 보고서: {report.name}",
-             f"패킷 {report.total}개, {report.seconds:.1f}초 동안의 통신",
+             f"{report.unit} {report.total}개, {report.seconds:.1f}초 동안의 통신",
              "프로토콜: " + ", ".join(f"{name} {count}" for name, count in report.protocols),
              "발견: " + ", ".join(f"{name} {count}" for name, count in report.counts), ""]
     if report.truncated:
-        lines += ["주의: 패킷이 너무 많아 앞부분만 분석했습니다.", ""]
+        lines += [f"주의: {report.unit}이 너무 많아 앞부분만 분석했습니다.", ""]
     lines += [f"참고: {note}\n" for note in report.notes]
     if report.local_only:
         lines += [LOCAL_NOTE, ""]
@@ -1099,16 +1135,17 @@ def as_text(report: Report) -> str:
         lines.append("")
     for number, f in enumerate(report.findings, 1):
         lines += [f"{number}. [{f.severity}] {f.title}", f"   위치: {f.where}",
-                  f"   패킷: {frame_list(f.frames)}"]
+                  f"   {report.unit}: {frame_list(f.frames)}"]
         lines += [f"   판정: {f.verdict}"] if f.verdict else []
         lines += [f"   근거: {line}" for line in f.evidence]
-        lines += [f"   이유: {f.why}", f"   막는 법: {f.fix}", f"   Wireshark 필터: {f.filter}", ""]
+        lines += [f"   이유: {f.why}", f"   막는 법: {f.fix}"]
+        lines += [f"   Wireshark 필터: {f.filter}", ""] if f.filter else [""]
     if not report.findings:
         lines += ["정해 둔 규칙에 걸린 것은 없습니다. 안전하다는 보증은 아닙니다.", ""]
     if report.files:
         lines.append("캡처에 담긴 파일")
-        lines += [f"   패킷 {x.no}: {'올림' if x.upload else '받음'} {x.name}, {x.kind or x.declared or '종류 모름'}, "
-                  f"{x.size}바이트, SHA-256 {x.sha256 or '(일부만 캡처됨)'}" for x in report.files]
+        lines += [f"   {report.unit} {x.no}: {'올림' if x.upload else '받음'} {x.name}, {x.kind or x.declared or '종류 모름'}, "
+                  f"{x.size}바이트, SHA-256 {x.sha256 or '(알 수 없음)'}" for x in report.files]
         lines.append("")
     if report.tls_hosts:
         lines.append("암호화되어 내용을 볼 수 없는 접속: " + ", ".join(report.tls_hosts))
@@ -1125,7 +1162,7 @@ def watch(folder: Path, seconds=2.0, rounds=None):
     before, done = {}, {}
     while rounds is None or rounds > 0:
         now = {p: (p.stat().st_mtime_ns, p.stat().st_size) for p in folder.iterdir()
-               if p.suffix.lower() in (".pcap", ".pcapng", ".cap") and p.is_file()}
+               if p.suffix.lower() in (".pcap", ".pcapng", ".cap", ".har") and p.is_file()}
         for path, state in sorted(now.items()):
             # 아직 쓰는 중인 파일을 읽지 않도록, 한 번 쉬는 동안 그대로인 것만 분석한다.
             if before.get(path) != state or done.get(path) == state:
@@ -1156,7 +1193,7 @@ def read_keylog(path) -> str:
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="python -m lab.pcap_auto", description="패킷 자동 분석")
-    parser.add_argument("file", nargs="?", help="Wireshark에서 저장한 .pcap 또는 .pcapng 파일")
+    parser.add_argument("file", nargs="?", help="Wireshark에서 저장한 .pcap, .pcapng 또는 브라우저에서 저장한 .har 파일")
     parser.add_argument("--live", type=int, metavar="초", help="실습 사이트 통신을 이만큼 캡처한 뒤 분석")
     parser.add_argument("--port", type=int, default=5000, help="--live로 캡처할 실습 사이트 포트")
     parser.add_argument("--out", help="보고서를 저장할 텍스트 파일")

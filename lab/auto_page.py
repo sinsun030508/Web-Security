@@ -75,11 +75,11 @@ def register(app):
                 "Content-Disposition": "attachment; filename=packet-report.txt"})
         if request.args.get("format") == "html":
             items = [{"severity": f.severity, "title": f.title, "verdict": f.verdict, "why": f.why, "fix": f.fix,
-                      "place": f"{f.where}, 패킷 {frame_list(f.frames)}", "source": "\n".join(f.evidence),
+                      "place": f"{f.where}, {report.unit} {frame_list(f.frames)}", "source": "\n".join(f.evidence),
                       "bad": f.bad, "good": f.good} for f in report.findings]
             return Response(render_template(
                 "report_print.html", heading="패킷 분석 보고서", items=items, notes=report.notes,
-                about=f"{report.name}, 패킷 {report.total}개, {report.seconds:.1f}초"),
+                about=f"{report.name}, {report.unit} {report.total}개, {report.seconds:.1f}초"),
                 headers={"Content-Disposition": "attachment; filename=packet-report.html"})
         return render_template("packets_report.html", report=report, key=key, frame_list=frame_list,
                                local_note=LOCAL_NOTE, verdicts=VERDICTS,
@@ -109,6 +109,8 @@ def register(app):
     @app.get("/packets/auto/report/<key>/quiz")
     def packets_quiz(key):
         report = need(key)
+        if report.from_browser:
+            abort(404, "문제는 Wireshark로 푸는 것이라, 패킷 캡처 파일에서만 만들 수 있습니다.")
         return render_template("packets_challenge.html", key=key, name=report.name,
                                **mark(make_quiz(report), request.args))
 
@@ -137,7 +139,7 @@ def register(app):
         if not message:
             abort(404, "대화를 찾지 못했습니다. 캡처를 다시 분석해 주세요.")
         asked, answered = talk(message, secret_values(report))
-        return render_template("packets_talk.html", key=key, m=message, asked=asked, answered=answered,
+        return render_template("packets_talk.html", key=key, m=message, unit=report.unit, asked=asked, answered=answered,
                                is_html=is_html(message), count=count, i=i)
 
     def pick(report, no):
@@ -160,7 +162,7 @@ def register(app):
         address = f"{'https' if m.encrypted else 'http'}://{m.host}{m.url}"
         page = analyze_page(source, address, m.reply_headers, secret_values(report))
         return render_template("page_analyze.html", page=page, topics=TOPICS, scannable=False,
-                               note=f"패킷 {m.response_no}번에 담긴 페이지를 분석했습니다. 서버에 다시 접속하지 않았습니다.",
+                               note=f"{report.unit} {m.response_no}번에 담긴 페이지를 분석했습니다. 서버에 다시 접속하지 않았습니다.",
                                back=url_for("packets_talk", key=key, no=no, i=i or None))
 
     def capture_and_analyze(seconds, port):
