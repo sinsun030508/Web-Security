@@ -41,6 +41,7 @@ MAX_TEXT = 200_000  # 응답 하나에서 풀어 보는 글자 수
 TEXT_BUDGET = 50_000_000  # 캡처 하나에서 풀어 보는 전체 양(압축 폭탄 대비)
 MAX_VALUE = 2000  # 공격 문자열을 찾을 때 값 하나에서 보는 글자 수
 MAX_FINDINGS = 100
+MAX_STORED, MAX_PAGES = 30, 500  # 저장형 XSS를 볼 때 따라가는 값과 페이지 수
 MAX_WATCH_FILE = 200_000_000
 
 
@@ -559,6 +560,7 @@ def match_attacks(m) -> list[tuple]:
 
 def find_attacks(messages, out, bodies):
     attacks = [(m, match_attacks(m)) for m in messages]
+    watched = []  # 바로 되돌아오지 않은 XSS 값. 저장됐다가 나중에 나오는지 본다
     usual = defaultdict(list)  # 공격이 아닌 요청의 응답을 주소마다 몇 개만 둔다
     targets = {(m.server, m.host, m.path) for m, found in attacks if found}
     for m, found in attacks:
@@ -570,6 +572,8 @@ def find_attacks(messages, out, bodies):
         for name, value, rule, severity, why in found:
             deep, bad, good, fix = ATTACK_HELP[rule]
             verdict, reason = judge(rule, value, m, text, usual[m.server, m.host, m.path])
+            if rule == "XSS 징후" and verdict == VERDICTS[1] and not reason and len(watched) < MAX_STORED:
+                watched.append((m, name, value))
             reply = f" → 응답 {m.status}" if m.status else ""
             reply += f" ({reason})" if reason else ""
             item = out.add(
@@ -584,6 +588,33 @@ def find_attacks(messages, out, bodies):
             if verdict == VERDICTS[0]:
                 item.severity = "높음"
                 item.filter = f"frame.number == {m.no}"
+    if watched:
+        find_stored_xss(watched, messages, out, bodies)
+
+
+def find_stored_xss(watched, messages, out, bodies):
+    """앞에서 보낸 공격 코드가 나중에 연 페이지에 나오는지 본다(저장형 XSS)."""
+    pages = [m for m in messages if m.status == 200 and m.no > watched[0][0].no
+             and "html" in dict(m.reply_headers).get("content-type", "").lower()][:MAX_PAGES]
+    waiting = dict(enumerate(watched))
+    for page in pages:
+        text = bodies.text(page) if waiting else ""
+        plain = html.unescape(text)
+        for i, (m, name, value) in list(waiting.items()):
+            if (page.no <= m.no or page.server != m.server or value not in plain
+                    or any(value in v for _k, v in page.params)):
+                continue
+            del waiting[i]
+            item = out.items["XSS 징후", m.client, m.server, m.host, m.path, name]
+            raw = value in text
+            csp = dict(page.reply_headers).get("content-security-policy", "")
+            held = raw and re.search(r"(default|script)-src", csp) and "unsafe-inline" not in csp
+            verdict = VERDICTS[1] if held else VERDICTS[0] if raw else VERDICTS[2]
+            how = ("그대로 있지만, CSP 헤더가 실행을 막을 수 있음" if held else "그대로 나옴(저장형 XSS)" if raw
+                   else "이스케이프되어 글자로만 나옴")
+            item.evidence.append(f"나중에 {page.client}이 연 {clean(page.path)}(패킷 {page.response_no}번)에 {how}")
+            if verdict == VERDICTS[0] or item.verdict == VERDICTS[1]:
+                item.verdict = verdict
 
 
 # ---- 개인정보 ----

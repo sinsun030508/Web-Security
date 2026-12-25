@@ -7,10 +7,11 @@ from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.x509.oid import NameOID
-from test_pcap_auto import A, ATTACK, B, client, hello, ip4, pcap, send, talk_packets, tcp, titles, udp  # noqa: F401
+from test_pcap_auto import A, ATTACK, B, client, hello, ip4, pcap, post, send, talk_packets, tcp, titles, udp  # noqa: F401
 
 from lab import pcap_challenge
 from lab.pcap_auto import analyze, as_text, compare
+from lab.pcap_reader import read_packets
 
 
 def web(src, cookie="", reply="", sport=5000):
@@ -160,3 +161,49 @@ def test_challenge_page(client, given, right):  # noqa: F811
     page = client.get("/packets/challenge", query_string={"a4": given}).text
     assert ("맞았습니다" in page) == right and "practice-pass" not in page
     assert "practice-pass-3" in client.get("/packets/challenge?show=1").text
+
+
+def fragments(raw, size, number=7):
+    """IPv4 패킷 하나를 size바이트 조각으로 나눈다."""
+    head, body = raw[:20], raw[20:]
+    out = []
+    for at in range(0, len(body), size):
+        part = body[at:at + size]
+        place = at // 8 | (0x2000 if at + size < len(body) else 0)
+        out.append(head[:2] + struct.pack("!HHH", 20 + len(part), number, place) + head[8:] + part)
+    return out
+
+
+def test_ip_fragments_are_joined():
+    whole = udp(A, 5000, B, 53, b"x" * 100)
+    for order in (1, -1):
+        packets, _ = read_packets(pcap(fragments(whole, 40)[::order]))
+        assert [p.proto for p in packets] == ["IP 조각", "IP 조각", "UDP"]
+        assert packets[-1].payload == b"x" * 100 and packets[-1].dport == 53
+    packets, _ = read_packets(pcap(fragments(whole, 40)[:2]))
+    assert {p.proto for p in packets} == {"IP 조각"}
+    body = whole[20:]
+    six = [struct.pack("!IHBB", 0x60000000, 8 + len(part), 44, 64) + b"\0" * 15 + b"\1" + b"\0" * 15 + b"\2"
+           + struct.pack("!BBHI", 17, 0, at | more, 9) + part
+           for at, more, part in ((0, 1, body[:56]), (56, 0, body[56:]))]
+    assert read_packets(pcap(six))[0][1].payload == b"x" * 100
+
+
+def test_attack_split_into_fragments_is_found():
+    raws = talk_packets(b"GET /?q=<script>alert(1)</script>&pad=" + b"a" * 90 + b" HTTP/1.1\r\nHost: t\r\n\r\n")
+    raws[2:3] = fragments(raws[2], 32)
+    report = analyze(pcap(raws))
+    assert any(f.title == "XSS 시도 의심" for f in report.findings)
+
+
+def test_stored_xss_verdict():
+    def visit(shown, headers=""):
+        page = f"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n{headers}Content-Length: {len(shown)}\r\n\r\n{shown}".encode()
+        raws = talk_packets(post("body=<svg onload=x()>", "/write"), b"HTTP/1.1 302 Found\r\nLocation: /b\r\nContent-Length: 0\r\n\r\n")
+        raws += talk_packets(b"GET /b HTTP/1.1\r\nHost: t.test\r\n\r\n", page, sport=50001)
+        found, = [f for f in analyze(pcap(raws)).findings if f.title == "XSS 시도 의심"]
+        return found.verdict
+    assert visit("<p><svg onload=x()></p>") == "통했을 가능성 큼"
+    assert visit("<p>&lt;svg onload=x()&gt;</p>") == "막힌 것으로 보임"
+    assert visit("<p>없음</p>") == "응답만으로는 알 수 없음"
+    assert visit("<svg onload=x()>", "Content-Security-Policy: default-src 'self'\r\n") == "응답만으로는 알 수 없음"

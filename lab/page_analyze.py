@@ -168,6 +168,9 @@ class Page:
 
 
 def hide_keys(text):
+    text = re.sub(r"<input[^>]{0,1000}>", lambda tag: re.sub(
+        r"""(\svalue\s*=\s*)("[^"]*"|'[^']*'|[^\s>]+)""", r'\1"…"', tag.group())
+        if re.search(r"password", tag.group(), re.I) else tag.group(), text, flags=re.I)
     for name, pattern in SECRET_IN_CODE:
         text = pattern.sub(f"({name}: 값은 가림)", text)
     return text
@@ -229,6 +232,7 @@ class Reader(HTMLParser):
         attrs = {name: value or "" for name, value in reversed(attrs)}
         page = self.page
         self.note_parts(tag, attrs)
+        self.check_moves(tag, attrs)
         for name in attrs:
             if re.fullmatch(r"on[a-z]+", name):
                 self.handlers.append(self.getpos()[0])
@@ -323,7 +327,28 @@ class Reader(HTMLParser):
                            "보안 수정이 나오는 다른 도구로 옮기세요." if name == "AngularJS" else
                            f"{'.'.join(map(str, fixed))} 이상, 되도록 최신 버전으로 올리세요.")
 
+    def check_moves(self, tag, attrs):
+        """페이지를 다른 사이트로 넘기거나 상대 주소의 기준을 바꾸는 태그."""
+        if tag == "base" and self.foreign(attrs.get("href")):
+            self.issue("중간", "상대 주소의 기준이 다른 사이트임(base)",
+                       "이 뒤의 스크립트와 폼이 모두 그 사이트로 향합니다. 공격자가 끼워 넣는 태그이기도 합니다.",
+                       "의도한 것이 아니면 지우고, CSP에 `base-uri 'none'`을 더하세요.", deep="xss")
+        elif tag == "meta" and attrs.get("http-equiv", "").lower() == "refresh":
+            target = re.search(r"url\s*=\s*['\"]?([^'\"]+)", attrs.get("content", ""), re.I)
+            if target and self.foreign(target.group(1)):
+                self.issue("중간", "열면 다른 사이트로 자동 이동함", "모르는 새 피싱 사이트로 넘어갈 수 있습니다.",
+                           "의도한 이동인지 확인하고, 아니라면 태그가 어디서 들어왔는지 찾으세요.", deep="redirect")
+
     def check_input(self, found):
+        if found.kind == "password" and found.value:
+            self.issue("높음", "비밀번호가 HTML에 들어 있음",
+                       "화면에는 점으로 보여도 페이지 소스에는 비밀번호가 그대로 있습니다.",
+                       "비밀번호 칸은 비워서 보내고, 바꿀 때만 새 값을 받으세요.",
+                       source=f'<input type="password" name="{found.name}" value="(가림, {len(found.value)}글자)">',
+                       good=f'<input type="password" name="{found.name}" autocomplete="current-password">', deep="storage")
+        elif found.kind == "text" and re.search(r"passw|pwd|비밀번호", found.name, re.I):
+            self.issue("낮음", "비밀번호가 화면에 그대로 보이는 칸", "옆에서 보거나 화면을 공유할 때 비밀번호가 드러납니다.",
+                       '`type="password"`로 바꾸세요.', good=f'<input type="password" name="{found.name}">')
         if found.kind == "hidden" and re.search(
                 r"price|amount|total|discount|role|admin|permission", found.name, re.I):
             self.issue("중간", "중요한 값이 숨은 칸에 들어 있음",

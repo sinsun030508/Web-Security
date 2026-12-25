@@ -7,10 +7,12 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
+<main>
 {% if safe is defined %}
 <p><a href="{{ url_for('index') }}">처음으로</a>
   <span class="badge {{ 'safe' if safe else 'vulnerable' }}">{{ '안전한 버전' if safe else '취약한 버전' }}</span></p>
 {% endif %}
 {% block content %}{% endblock %}
+</main>
 </body>
 </html>

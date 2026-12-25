@@ -11,14 +11,14 @@
   <li><span class="fl-title">안전한 버전에 평소 값</span></li>
   <li><span class="fl-title">안전한 버전에 공격 값</span></li>
 </ol>
-<p>캡처마다 이 순서로 요청 네 개가 들어 있습니다. 2번과 4번의 응답을 비교하면 무엇이 막혔는지 보입니다.</p>
+<p>캡처마다 이 순서로 요청 네 개가 들어 있습니다. 2번과 4번의 응답을 비교하면 무엇이 막혔는지 보입니다. 저장형 XSS는 글을 저장한 뒤 페이지를 여는 요청이 하나씩 더 있습니다.</p>
 <div class="pkt-table"><table>
-  <tr><th>실습</th><th>공격 값</th><th></th><th></th></tr>
+  <tr><th>실습</th><th>공격 값</th><th>캡처 파일</th><th>보고서</th></tr>
   {% for x in labs %}
   <tr id="{{ x.key }}"><td class="page-why"><a href="{{ '/vulnerable/' ~ x.key }}">{{ x.title }}</a></td>
     <td class="pkt-info">{% for name, value in cases[x.key][2].items() %}{{ name }} = {{ value if value is string else value[0] }}{% if not loop.last %}<br>{% endif %}{% endfor %}</td>
     <td><a href="{{ url_for('packets_labs_file', name=x.key) }}">내려받기</a></td>
-    <td><form method="post" class="auto-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button name="lab" value="{{ x.key }}" aria-label="{{ x.title }} 분석하기">분석</button></form></td></tr>
+    <td><form method="post" class="auto-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button name="lab" value="{{ x.key }}" aria-label="분석: {{ x.title }}">분석</button></form></td></tr>
   {% endfor %}
 </table></div>
 <p class="card-note">Wireshark가 5000번 포트를 HTTP로 보여 주지 않으면, 패킷을 오른쪽 클릭하고 Decode As에서 HTTP를 고르세요. 따로 만든 임시 사이트에 보낸 요청이라 해결 기록과 탐지 로그는 바뀌지 않습니다.</p>

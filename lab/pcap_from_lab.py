@@ -130,4 +130,6 @@ def lab_capture(key) -> bytes:
                 token = {"csrf_token": session.get("csrf_token", "")}
         for values in (usual, attack):
             tape.talk(*send(client, method, path, {**token, **values}))
+        if key == "board":  # 저장한 글이 나중에 어떻게 나오는지 보게 페이지를 한 번 연다
+            tape.talk(*send(client, "GET", path, {}))
     return tape.data()

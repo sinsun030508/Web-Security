@@ -73,11 +73,12 @@ def test_page_diff(client):  # noqa: F811
 def test_lab_captures(key):
     before = len(detect.EVENTS)
     report = analyze(lab_capture(key))
-    assert len(report.messages) == 4 and all(200 <= m.status < 400 for m in report.messages)
-    assert [m.path.split("/")[1] for m in report.messages] == ["vulnerable"] * 2 + ["safe"] * 2
+    count = 6 if key == "board" else 4
+    assert len(report.messages) == count and all(200 <= m.status < 400 for m in report.messages)
+    assert [m.path.split("/")[1] for m in report.messages] == ["vulnerable"] * (count // 2) + ["safe"] * (count // 2)
     assert "Scanner" not in str(report.messages) and len(detect.EVENTS) == before
     verdicts = {(f.title, "안" if "/safe/" in f.where else "취"): f.verdict for f in report.findings if f.actor}
-    if key in ("search", "blacklist"):
+    if key in ("search", "blacklist", "board"):
         assert verdicts == {("XSS 시도 의심", "취"): "통했을 가능성 큼", ("XSS 시도 의심", "안"): "막힌 것으로 보임"}
     elif key != "order":  # 번호 하나를 바꾼 것만으로는 공격인지 알 수 없다
         assert verdicts

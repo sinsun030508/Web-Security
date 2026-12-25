@@ -253,3 +253,14 @@ def test_suggested_csp():
     assert "onclick" in notes[0]
     evil = analyze_page('<script src="https://a;script-src *"></script><img src="https://x y/">')
     assert "*" not in suggest_csp(evil)[0]
+
+
+def test_more_html_checks():
+    names = set(by_title(analyze_page("""<base href="https://evil.example/">
+<meta http-equiv="refresh" content="0; url=https://evil.example/a"><input type="password" name="pw" value="hunter22">
+<input name="new_password">""")))
+    assert names == {"상대 주소의 기준이 다른 사이트임(base)", "열면 다른 사이트로 자동 이동함", "비밀번호가 HTML에 들어 있음",
+                     "비밀번호가 화면에 그대로 보이는 칸"}
+    page = analyze_page('<meta http-equiv="refresh" content="5"><base href="/a/"><input type="password" name="pw" value="hunter22">')
+    assert len(page.issues) == 1 and "hunter22" not in page.issues[0].source
+    assert "hunter22" not in str([t for _n, t, _m in page.source])
