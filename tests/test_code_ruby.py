@@ -36,7 +36,7 @@ def action(body):
     ("User.where([\"name = ?\", params[:name]])", None),
     ("User.where(\"name = :name\", name: params[:name])", None),
     ("User.where(name: params[:name]).order(:id)", None),
-    ("User.find(params[:id])", None),
+    ("Item.find(params[:id])", None),
     ("User.where(\"id = #{params[:id].to_i}\")", None),
     ("User.where(\"id = #{Integer(params[:id])}\")", None),
     ("User.where(\"name = #{User.connection.quote(params[:name])}\")", None),

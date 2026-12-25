@@ -10,6 +10,7 @@ from bisect import bisect_right
 from lab.code_base import PASSWORD_WORD, Problems, is_secret
 from lab.code_go import drop_calls
 from lab.code_other import MAX_ARGS, split_args
+from lab.code_owner import SHARP_LOOKUP, find_unowned_sharp
 from lab.code_python import SQL
 from lab.pcap_base import SESSION_COOKIE
 
@@ -215,6 +216,12 @@ class SharpChecker:
             self.follow()
             self.calls()
             self.random_and_hash()
+            if self.inputs | self.safe and SHARP_LOOKUP.search(self.part) and (self.controller and re.match(r"[^\n(]*\bpublic\b", self.part) or self.part.startswith(".Map")):
+                marks = re.split(r"[;{}]", self.bare[max(0, self.begin - 500):self.begin])[-1] + self.part.split("(", 1)[0] + self.part[:200].split("\n", 1)[0]
+                head = self.text[:self.begin].rfind("class ")
+                klass = re.split(r"[;{}]", self.bare[max(0, head - 500):head])[-1] + self.bare[head:head + 200].split("{", 1)[0] if head >= 0 else ""
+                for at in find_unowned_sharp(self.part, marks + klass, self.inputs | self.safe):
+                    self.add("owner", self.begin + at, "중간")
         self.whole_file()
 
     def functions(self):

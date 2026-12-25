@@ -111,3 +111,56 @@ def find_unowned_js(text, split_args, live):
             others = re.sub(rf"\bjwt\.verify\b|{JS_INPUT}(?:\.\w+)?", " ", others)
             if not any(CHECKS.search(word) or re.match(r"can[A-Z]", word) for word in re.findall(r"[\w$]+", others)):
                 yield start + call.start()
+
+
+# 관리자만 들어오는 곳이거나, 함수에 들어오기 전에 주인을 확인하는 표시. 로그인했는지만 보는 것은 넣지 않는다.
+RAILS_GUARD = re.compile(r"\b(?:class|module)\s+[\w:]*(?:Admin|Staff|Backoffice)|<\s*[\w:]*(?:Admin|Staff|Backoffice)|\bload_and_authorize_resource\b|\bauthorize_resource\b|\bverify_authorized\b"
+                         r"|\bbefore_(?:action|filter)[^\n]*(?:admin|role|perm|staff|owner|scope|authoriz|correct|belong|mine|can_|access)", re.I)
+RAILS_LOOKUP = re.compile(r"(?<![\w.:@])(?:::)?(?:[A-Z]\w*::)*([A-Z]\w*)((?:\.(?:includes|preload|eager_load|unscoped|with_deleted)(?:\([^()\n]{0,200}\))?)*)"
+                          r"\.(?:find(?!\w)|find_by_id!?|find_by!?\(\s*(?:id|number|uuid):|where\(\s*(?:id|number):)[ (]*\s*(params__\w*(?:id|number)|\w+)\s*\)?(?!\s*[,.\w])")
+RAILS_LATER = re.compile(r"\bauthorize!?[ (]|\bcan\?|\bpolicy\b|\ballowed_to\?|\.(?:user|owner|member|account|customer)(?:_id)?\s*[!=]=|[!=]=\s*@?\w+\.(?:user|owner|member|account|customer)(?:_id)?\b", re.I)
+
+
+def rails_guards(whole):
+    """(파일 전체를 보지 않아도 되는지, 보지 않을 함수의 이름). before_action으로 부르는 함수의 확인은 다른 함수에서 할 수 있다."""
+    first = {name for row in re.findall(r"\bbefore_(?:action|filter)([^\n]*)", whole) for name in re.findall(r":(\w+)", row)}
+    return bool(RAILS_GUARD.search(whole)), first if RAILS_LATER.search(whole) else set()
+
+
+def find_unowned_ruby(part, from_url):
+    """Rails의 함수 하나에서 찾아 그 위치를 돌려준다. from_url은 값이 주소에서 왔는지 보는 함수."""
+    for call in RAILS_LOOKUP.finditer(part):
+        if not MODEL.fullmatch(call[1]) or not from_url(call[3]):
+            continue
+        made = re.search(r"(@?\w+)\s*(?:\|\|)?=\s*$", part[:call.start()])
+        others = re.sub(r"^[^\n]*\n?", "", part[:call.start()] + " " + part[call.end():], count=1)  # 함수의 이름이 적힌 첫 줄
+        others = re.sub(r"\bparams__\w+|\"[^\"\n]*\"|:\w+|\b\w+(?:_path|_url|_params)\b|\b\w+:(?!:)", " ", others)
+        if not says_who(others, {made[1].lstrip("@")} if made else set()):
+            yield call.start(1)
+
+
+def says_who(text, skip) -> bool:
+    return any(CHECKS.search(word) and word.lstrip("_") not in skip for word in re.findall(r"\w+", text))
+
+
+SHARP_GUARD = re.compile(r"\bAuthorize\([^)\n]*(?:Roles|Policy|\")|\bclass\s+\w*(?:Admin|Staff|Backoffice)\w*|\[Area\(\s*\"Admin", re.I)
+SHARP_LOOKUP = re.compile(r"\.(\w+)((?:\.(?:Include|ThenInclude|AsNoTracking|AsSplitQuery|AsTracking)\((?:[^()\n]|\([^()\n]*\)){0,200}\))*)"
+                          r"\.(?:(?:Find|FindAsync)\(\s*(?:new\s+object\[\]\s*\{\s*|\[\s*)?(\w+)\s*[\]}]?\s*(?:,\s*\w+\s*)?\)"
+                          r"|(?:First|Single)(?:OrDefault)?(?:Async)?\(\s*(\w+)\s*=>\s*\4\.\w*(?:Id|Number)\s*==\s*(\w+)\s*(?:,\s*\w+\s*)?\)"
+                          r"|Where\(\s*(\w+)\s*=>\s*\6\.\w*(?:Id|Number)\s*==\s*(\w+)\s*\)\.(?:First|Single)\w*\()")
+
+
+def find_unowned_sharp(part, before, given):
+    """ASP.NET Core의 함수 하나에서 찾아 그 위치를 돌려준다. before는 함수 위에 붙은 표시와 클래스의 머리."""
+    if SHARP_GUARD.search(before) or re.search(r"\bRequireAuthorization\(\s*[^)\s]", part[part.rfind("}") + 1:]):
+        return
+    head = re.search(r"=>|\{", part)
+    body = part[head.end():part.rfind("}")] if head and "}" in part else ""
+    shift = head.end() if head else 0
+    for call in SHARP_LOOKUP.finditer(body):
+        if not MODEL.fullmatch(call[1]) or (call[3] or call[5] or call[7]) not in given:
+            continue
+        made = re.search(r"(\w+)\s*=\s*(?:await\s+)?[\w.]*$", body[:call.start()])
+        others = re.sub(r"\"[^\"\n]*\"|\bRequireAuthorization\(\s*\)|\bApplicationUser\b", " ", body[:call.start()] + " " + body[call.end():])
+        if not says_who(others, {made[1]} if made else set()):
+            yield shift + call.start(1)

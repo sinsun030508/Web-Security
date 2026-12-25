@@ -10,6 +10,7 @@ from bisect import bisect_right
 from lab.code_base import PASSWORD_WORD, Problems, is_secret
 from lab.code_go import drop_calls
 from lab.code_other import MAX_ARGS
+from lab.code_owner import find_unowned_ruby, rails_guards
 from lab.code_python import SQL
 from lab.pcap_base import SESSION_COOKIE
 
@@ -323,11 +324,15 @@ class RubyChecker:
                     kinds = {kind for kind in CLEAN if self.level(rows[-1], kind) < 2}
                     if self.level(rows[-1]) == 2:
                         self.returns[self.function] = frozenset(kinds)
+        guarded, loaders = rails_guards(self.text) if self.web and not page else (True, set())
         for self.begin, self.end, self.function, self.inputs in parts:
             self.part = self.text[self.begin:self.end]
             self.follow()
             self.calls()
             self.shapes()
+            if not guarded and self.function not in loaders:
+                for at in find_unowned_ruby(self.part, lambda value: value.startswith("params__") or value in self.hot):
+                    self.add("owner", self.begin + at, "중간")
         if page:
             self.places()
         self.whole_file()

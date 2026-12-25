@@ -154,6 +154,7 @@ for _key, _good in {
     HELP[_key][4]["go"] = _good
 # C#의 고친 예
 for _key, _good in {
+    "owner": 'var me = User.FindFirstValue(ClaimTypes.NameIdentifier);\nvar order = await db.Orders.FirstOrDefaultAsync(o => o.Id == id && o.UserId == me);\nif (order is null) return NotFound();',
     "sqli": 'var users = db.Users.FromSqlInterpolated($"SELECT * FROM Users WHERE Name = {name}");\n// 직접 쓸 때: new SqlCommand("... WHERE Name = @name", conn)에 Parameters.AddWithValue("@name", name)',
     "cmdi": 'var info = new ProcessStartInfo("ping") { ArgumentList = { "-n", "1", address.ToString() } };  // IPAddress.TryParse로 확인한 값\nProcess.Start(info);',
     "code": 'var data = JsonSerializer.Deserialize<Order>(text);',
@@ -181,6 +182,7 @@ for _key, _good in {
 HELP["anchor"] = ("줄마다 확인하는 정규식", "루비의 `^`와 `$`는 글 전체가 아니라 한 줄의 처음과 끝입니다. 값에 줄바꿈을 넣으면 한 줄만 맞아도 통과하고, 나머지 줄에는 무엇이든 넣을 수 있습니다.",
                   "글 전체를 확인할 때는 `\\A`와 `\\z`를 씁니다.", "cmdi", {"ruby": 'return head :bad_request unless host.match?(/\\A[a-z0-9.-]+\\z/)'})
 for _key, _good in {
+    "owner": 'order = current_user.orders.find(params[:id])  # 남의 번호이면 404가 된다',
     "sqli": 'User.where(name: params[:name])\nUser.where("name LIKE ?", "%#{User.sanitize_sql_like(params[:name])}%")',
     "cmdi": 'system("ping", "-c", "1", host)  # 인자를 나눠 넘기면 셸을 거치지 않는다',
     "code": 'data = JSON.parse(text)',

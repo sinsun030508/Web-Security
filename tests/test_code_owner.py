@@ -1,3 +1,5 @@
+import time
+
 import pytest
 
 from lab.code_check import check_code
@@ -87,3 +89,84 @@ def test_express_guard_and_position():
     issue, = check_code('// 주문\napp.get("/a", f);\napp.get("/orders/:id", login, async (req, res) => {\n  ' + body + "\n});", lang="js").issues
     assert issue.line == 4 and "userId" in issue.good
     assert not [i for i in check_code("app.get(" * 3000 + "Order.findById(" * 3000, lang="js").issues if i.key == "owner"]
+
+
+def rails(body, head="class OrdersController < ApplicationController\n  before_action :authenticate_user!\n", rest=""):
+    code = head + "  def show\n" + "".join(f"    {row}\n" for row in body.split("\n")) + "  end\n" + rest + "end\n"
+    return [i.key for i in check_code(code, "orders_controller.rb").issues if i.key == "owner"]
+
+
+@pytest.mark.parametrize("body", [
+    "@order = Order.find(params[:id])",
+    "render json: Shop::Order.includes(:items).find(params[:order_id])",
+    "@user = User.find_by(id: params[:id])\nrender json: @user",
+    "id = params[:id]\nOrder.find(id).destroy\nredirect_to orders_path",
+    "@order = Order.where(id: params[:id]).first",
+])
+def test_rails_lookup_without_owner(body):
+    assert rails(body) == ["owner"]
+
+
+@pytest.mark.parametrize("body", [
+    "@order = current_user.orders.find(params[:id])",
+    "@order = Order.find(params[:id])\nauthorize @order",
+    "@order = Order.find(params[:id])\nhead :not_found unless @order.user_id == session[:user_id]",
+    "@order = Order.find_by(id: params[:id], user: current_user)",
+    "@product = Product.find(params[:id])",
+    "@order = Order.find(cart.order_id)",
+])
+def test_rails_quiet_when_checked_or_public(body):
+    assert not rails(body)
+
+
+def test_rails_guards_and_loaders():
+    body = "@order = Order.find(params[:id])"
+    assert not rails(body, "class Admin::OrdersController < ApplicationController\n")
+    assert not rails(body, "class OrdersController < ApplicationController\n  before_action :require_admin\n")
+    loader = "class OrdersController < ApplicationController\n  before_action :show, only: :edit\n"
+    assert rails(body, loader) == ["owner"]
+    assert not rails(body, loader, "  def edit\n    authorize @order\n  end\n")
+    assert not check_code("class Report\n  def show(params)\n    Order.find(params[:id])\n  end\nend\n", "report.rb").issues
+
+
+def sharp(body, marks="[HttpGet(\"{id}\")]", klass="[Authorize]\npublic class OrdersController : Controller", inputs="int id"):
+    code = f"{klass}\n{{\n    {marks}\n    public async Task<IActionResult> Show({inputs})\n    {{\n        {body}\n    }}\n\n    [Authorize(Roles = \"Admin\")]\n    public IActionResult All() => View();\n}}\n"
+    return [(i.key, i.line) for i in check_code(code, "a.cs").issues if i.key == "owner"]
+
+
+@pytest.mark.parametrize("body", [
+    "return Ok(await db.Orders.FindAsync(id));",
+    "var user = await db.Users.FindAsync(id);\n        return Ok(user);",
+    "return Ok(await db.Orders.Include(o => o.Items).FirstOrDefaultAsync(o => o.Id == id));",
+    "return Ok(db.Orders.Where(o => o.OrderId == id).Single());",
+    "return Ok(await db.Orders.FindAsync(new object[] { id }, token));",
+])
+def test_sharp_lookup_without_owner(body):
+    assert sharp(body) == [("owner", 7)]
+
+
+@pytest.mark.parametrize("body", [
+    "return Ok(await db.Orders.FirstOrDefaultAsync(o => o.Id == id && o.UserId == me));",
+    "var order = await db.Orders.FindAsync(id);\n        if (order.UserId != User.GetId()) return NotFound();\n        return Ok(order);",
+    "return Ok(await db.Products.FindAsync(id));",
+    "return Ok(await db.Orders.FindAsync(basket.OrderId));",
+])
+def test_sharp_quiet_when_checked_or_public(body):
+    assert not sharp(body)
+
+
+def test_sharp_guards_and_mapped():
+    body = "return Ok(await db.Orders.FindAsync(id));"
+    assert not sharp(body, '[HttpGet("{id}"), Authorize(Roles = "Admin")]') and not sharp(body, '[HttpGet("{id}")]\n    [Authorize(Policy = "Owner")]')
+    assert not sharp(body, klass='[Authorize(Roles = "Admin")]\npublic class OrdersController : Controller') and not sharp(body, klass="public class AdminOrdersController : Controller")
+    assert not sharp(body, klass="public class OrderReader")
+    mapped = 'var app = WebApplication.CreateBuilder(args).Build();\napp.MapGet("/orders/{id}", async (int id, ShopDb db) => { return await db.Orders.FindAsync(id); })'
+    assert [i.key for i in check_code(mapped + ".RequireAuthorization();\n", "a.cs").issues] == ["owner"]
+    assert not check_code(mapped + '.RequireAuthorization("Admin");\n', "a.cs").issues
+
+
+def test_many_lookups_are_fast():
+    began = time.perf_counter()
+    assert len(check_code("class O < ApplicationController\n" + "  def a\n    Order.find(params[:id])\n  end\n" * 2000, "a.rb").issues) == 2000
+    assert len(check_code("public class O : Controller {\n" + "  public X A(int id) { return db.Orders.Find(id); }\n" * 2000, "a.cs").issues) == 2000
+    assert time.perf_counter() - began < 10
