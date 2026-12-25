@@ -1,11 +1,12 @@
-"""배포 파일 검사: Dockerfile, docker-compose, GitHub Actions 워크플로에서 위험한 줄을 찾는다. 실행하지 않고 글자로만 읽는다."""
+"""배포 파일 검사: Dockerfile, docker-compose, GitHub Actions 워크플로에서 (쿠버네티스와 Terraform은 code_cloud.py) 위험한 줄을 찾는다. 실행하지 않고 글자로만 읽는다."""
 
 import re
 
+from lab import code_cloud
 from lab.code_base import PLACEHOLDER, Problems, is_secret
 from lab.code_conf import Out
 
-DOCKER = re.compile(r"^\s*FROM\s+(?:--platform=\S+\s+)?[\w./:@${}-]+(?:\s+AS\s+[\w.-]+)?\s*$", re.M | re.I)
+DOCKER = re.compile(r"^[ \t]*FROM\s+(?:--platform=\S+\s+)?[\w./:@${}-]+(?:\s+AS\s+[\w.-]+)?\s*$", re.M | re.I)
 COMPOSE = re.compile(r"^services\s*:\s*(?:#.*)?$", re.M)
 ACTIONS = re.compile(r"^jobs\s*:\s*(?:#.*)?$", re.M)
 ROW = re.compile(r"(\s*)((?:- )*)\s*(?:([\w./$-]+|\"[^\"\n]*\"|'[^'\n]*')\s*:(?:\s+|$))?(.*)")
@@ -204,14 +205,18 @@ def check_actions(text, out):
 
 
 def looks_like_deploy(text) -> bool:
-    return bool(DOCKER.search(text) and re.search(r"^\s*(?:RUN|COPY|CMD|ENTRYPOINT|WORKDIR|ENV|USER)\s", text, re.M) or COMPOSE.search(text) or
-                ACTIONS.search(text) and re.search(r"^\s*(?:runs-on|uses|['\"]?on['\"]?)\s*:", text, re.M))
+    return bool(code_cloud.is_kube(text) or code_cloud.is_terraform(text) or DOCKER.search(text) and re.search(r"^[ \t]*(?:RUN|COPY|CMD|ENTRYPOINT|WORKDIR|ENV|USER)\s", text, re.M) or COMPOSE.search(text) or
+                ACTIONS.search(text) and re.search(r"^[ \t]*(?:runs-on|uses|['\"]?on['\"]?)\s*:", text, re.M))
 
 
-def check(text: str) -> Problems:
+def check(text: str, terraform: bool = False) -> Problems:
     problems = Problems(text, "deploy")
     out = Out(problems, "deploy")
-    if ACTIONS.search(text):
+    if code_cloud.is_kube(text):
+        code_cloud.check_kube(text, out)
+    elif code_cloud.is_terraform(text) or terraform:
+        code_cloud.check_terraform(text, out)
+    elif ACTIONS.search(text):
         check_actions(text, out)
     elif COMPOSE.search(text):
         check_compose(text, out)

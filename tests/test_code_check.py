@@ -1,3 +1,4 @@
+import time
 import io
 import textwrap
 
@@ -196,3 +197,10 @@ def test_command_line(tmp_path, capsys):
 def test_api_key_header_value_is_hidden():
     result = check_code('fetch(url, { headers: { "X-Api-Key": "abcd1234efgh" } });\neval(req.query.a);', "a.js")
     assert result.issues and "abcd1234efgh" not in as_text([result]) + str(result.source)
+
+
+def test_many_blank_lines_are_fast():
+    began = time.perf_counter()
+    for part in ("\n", " \n", "\t", "a\n\n\n"):
+        guess_lang(part * (300_000 // len(part)))
+    assert time.perf_counter() - began < 5

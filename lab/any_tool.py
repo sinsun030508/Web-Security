@@ -65,7 +65,7 @@ COOKIES = re.compile(r"[\w.-]{1,80}=[^\s;=]{1,4000}={0,2}(?:;\s*[\w.-]{1,80}=[^\
 ADDRESS = re.compile(r"(?:[a-z][a-z0-9+.-]{1,20}|hxxps?)://|www\.|//|/\\|(?:javascript|data|vbscript|intent):|[\w-]{1,63}(?:\.[\w-]{1,63}){0,6}\.(?:com|net|org|kr|jp|cn|io|me|gg|app|dev|xyz|top|shop|site|info|biz|ly|test|example)(?:[/?#:]|\Z)", re.I)
 MARKUP = re.compile(r"<(?:!doctype|html|head|body|form|script|div|a|img|input|iframe|meta|link|svg)\b", re.I)
 TEMPLATE = re.compile(r"\{%|\{\{|<\?php|<\?=|<%")
-CODE = re.compile(r"^\s*(?:import\s+\w|from\s+[\w.]+\s+import\b|def\s+\w+\s*\(|class\s+\w+|function\b|(?:const|let|var)\s+\w|if\s*\(|return\b|@app\.|public\s+\w)|\w\([^)\n]{0,300}\)\s*;?\s*$|[;{}]\s*$", re.M)
+CODE = re.compile(r"^[ \t]*(?:import\s+\w|from\s+[\w.]+\s+import\b|def\s+\w+\s*\(|class\s+\w+|function\b|(?:const|let|var)\s+\w|if\s*\(|return\b|@app\.|public\s+\w)|\w\([^)\n]{0,300}\)\s*;?\s*$|[;{}]\s*$", re.M)
 REGEX = re.compile(r"\\[wdsbWDSB]|\(\?[:=!<P]|\[[^\]\s]{1,80}\][+*{?]|\A\^|[)\]][+*]\$?\Z")
 ENCODED = re.compile(r"%[0-9a-f]{2}|&(?:#\d{1,7}|#x[0-9a-f]{1,6}|[a-z]{2,8});", re.I)
 

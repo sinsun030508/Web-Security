@@ -6,8 +6,8 @@ from dataclasses import dataclass, field
 from lab.code_base import Problem, Problems, cover
 from lab.pcap_base import clean
 
-NGINX = re.compile(r"^\s*(?:server|location\b[^{\n]*|http|events|upstream\s+\S+)\s*\{", re.M)
-APACHE = re.compile(r"^\s*(?:<(?:VirtualHost|Directory|Location|Files|IfModule)|(?:RewriteRule|RewriteEngine|ServerName|DocumentRoot|Options|AllowOverride)\s)", re.M | re.I)
+NGINX = re.compile(r"^[ \t]*(?:server|location\b[^{\n]*|http|events|upstream\s+\S+)\s*\{", re.M)
+APACHE = re.compile(r"^[ \t]*(?:<(?:VirtualHost|Directory|Location|Files|IfModule)|(?:RewriteRule|RewriteEngine|ServerName|DocumentRoot|Options|AllowOverride)\s)", re.M | re.I)
 TOKEN = re.compile(r"\s+|#[^\n]*|\"(?:[^\"\\]|\\.)*\"|'(?:[^'\\]|\\.)*'|[{};]|(?:\$\{\w+\}|\\.|[^\s{};\"'])+(?:\{\d+,?\d*\}[^\s{};]*)*|.", re.S)
 MAX_DEPTH = 20
 HEADERS = ("Content-Security-Policy", "X-Content-Type-Options", "X-Frame-Options")

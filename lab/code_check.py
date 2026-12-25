@@ -29,12 +29,12 @@ from lab.page_analyze import marked_source
 from lab.pcap_base import SEVERITY_ORDER, clean
 
 LANGS = {"python": "파이썬", "js": "자바스크립트(Node)", "php": "PHP", "java": "자바", "go": "Go", "html": "HTML 템플릿", "conf": "서버 설정(nginx, Apache)",
-         "deploy": "배포 파일(Docker, GitHub Actions)",
+         "deploy": "배포 파일(Docker, GitHub Actions, 쿠버네티스, Terraform)",
          "deps": "라이브러리 목록(requirements.txt, package.json, pom.xml 등)"}
 SUFFIXES = {".py": "python", ".js": "js", ".mjs": "js", ".cjs": "js", ".ts": "js", ".jsx": "js", ".tsx": "js",
             ".php": "php", ".java": "java", ".go": "go",
             ".requirements": "deps", ".npmrc": "deps", "package.json": "deps", "go.mod": "deps", "composer.json": "deps", "pom.xml": "deps", "settings.xml": "deps", ".gradle": "deps", ".versions.toml": "deps",
-            ".html": "html", ".htm": "html", ".jinja": "html", ".jinja2": "html", ".j2": "html", ".conf": "conf", ".htaccess": "conf", ".yml": "deploy", ".yaml": "deploy", ".dockerfile": "deploy"}
+            ".html": "html", ".htm": "html", ".jinja": "html", ".jinja2": "html", ".j2": "html", ".conf": "conf", ".htaccess": "conf", ".yml": "deploy", ".yaml": "deploy", ".dockerfile": "deploy", ".tf": "deploy", ".tfvars": "deploy"}
 SKIP_FOLDERS = {"node_modules", "venv", "env", "vendor", "dist", "build", "target", "__pycache__", "site-packages", "bower_components"}
 MAX_CODE, MAX_FILES, MAX_UPLOADS = 400_000, 3000, 50
 MAX_ZIP_FILES, MAX_ZIP_TOTAL = 1000, 10_000_000  # 압축 하나에서 읽는 파일 수와 모두 푼 크기
@@ -248,10 +248,10 @@ def guess_lang(text: str) -> str:
         return "html"
     if re.search(r"<\?(?:php|=)|\$_(?:GET|POST|REQUEST|COOKIE)\b", text):
         return "php"
-    if re.search(r"^\s*(?:package[ \t]+\w+[ \t]*$|func[ \t]*(?:\([^()\n]{1,100}\)[ \t]*)?\w*\(|[A-Za-z_]\w{0,60}(?:[ \t]*,[ \t]*\w{1,60}){0,3}[ \t]*:=[ \t]*\S)", text, re.M):
+    if re.search(r"^[ \t]*(?:package[ \t]+\w+[ \t]*$|func[ \t]*(?:\([^()\n]{1,100}\)[ \t]*)?\w*\(|[A-Za-z_]\w{0,60}(?:[ \t]*,[ \t]*\w{1,60}){0,3}[ \t]*:=[ \t]*\S)", text, re.M):
         return "go"
-    if re.search(r"^\s*(?:import\s+[\w.]+(?:\.\*)?;|package\s+[\w.]+;)|\b(?:public|private|protected)\s+(?:static\s+|final\s+)*[\w<>\[\]]+\s+\w+\s*[({=]"
-                 r"|@(?:RequestParam|GetMapping|PostMapping)\b|^\s*String\s+\w+\s*=", text, re.M):
+    if re.search(r"^[ \t]*(?:import\s+[\w.]+(?:\.\*)?;|package\s+[\w.]+;)|\b(?:public|private|protected)\s+(?:static\s+|final\s+)*[\w<>\[\]]+\s+\w+\s*[({=]"
+                 r"|@(?:RequestParam|GetMapping|PostMapping)\b|^[ \t]*String\s+\w+\s*=", text, re.M):
         return "java"
     if re.search(r"\b(?:const|let|var)\s+[\w${\[]|=>|\brequire\s*\(|\bfunction\b\s*\w*\s*\(|\breq\.(?:body|query|params)\b|;\s*$", text, re.M):
         # 파이썬에도 `;`를 쓸 수 있으므로, 파이썬으로 읽히면 파이썬이다.
@@ -276,7 +276,7 @@ def check_code(text: str, name: str = "붙여 넣은 코드", lang: str = "") ->
         elif lang == "conf":
             found = code_conf.check(text)
         elif lang == "deploy":
-            found = code_deploy.check(text)
+            found = code_deploy.check(text, name.endswith((".tf", ".tfvars")))
         elif lang == "deps":
             found = code_deps.check(text)
         elif lang == "go":
