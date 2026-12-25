@@ -5,10 +5,10 @@
 
 import hashlib
 import re
-import zlib
 from dataclasses import dataclass
 
 from lab.pcap_base import VERDICTS, clean
+from lab.unzip import unzip
 
 MAX_FILES, MAX_UNPACK = 50, 5_000_000
 EXE = "실행 파일"
@@ -62,16 +62,11 @@ def unpack(m, limit):
     length = fields.get("content-length", "")
     if re.fullmatch(r"[0-9]{1,12}", length) and len(data) < int(length):
         whole = False
-    encoding = fields.get("content-encoding", "identity").lower()
-    if encoding in ("gzip", "deflate"):
-        unzip = zlib.decompressobj(47)
-        try:
-            data = unzip.decompress(data, limit)
-        except zlib.error:
-            return None
-        whole = whole and unzip.eof
-    elif encoding != "identity":
+    opened = unzip(data, fields.get("content-encoding", "identity").lower().strip(), limit)
+    if not opened:
         return None
+    data, finished = opened
+    whole = whole and finished
     return data, whole
 
 
@@ -135,7 +130,7 @@ def find_web_shell(m, name, data, opened, out):
     used = opened.get((m.server, re.split(r"[\\/]", name)[-1]))
     used = used if used and used.no > m.no else None
     reason = "서버에서 실행되는 코드가 들어 있음" if code else "서버에서 실행되는 확장자"
-    after = f". 뒤에 {used.client}이 패킷 {used.no}번에서 이 파일을 열어 200 응답을 받음" if used else ""
+    after = f". 뒤에 {used.client}에서 패킷 {used.no}번에서 이 파일을 열어 200 응답을 받음" if used else ""
     out.add(("shell", m.client, m.server, m.path, name), m.no, f"{clean(name)}: {reason}{after}",
             severity="높음", title="웹셸 업로드 의심", where=f"{m.client} → {m.host}{clean(m.path)}",
             why="서버에서 실행되는 파일을 올리면 공격자가 그 주소를 열어 서버에 명령을 내릴 수 있습니다.",

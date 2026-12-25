@@ -17,7 +17,7 @@ th, .sev { white-space: nowrap; } .sev { padding: .1rem .4rem; border: 1px solid
 <body>
 <h1>{{ heading }}</h1>
 <p>{{ about }}</p>
-{% for note in notes %}<p>{{ note }}</p>{% endfor %}
+{% for note in notes %}<p>{{ note|note }}</p>{% endfor %}
 <h2>요약</h2>
 {% if items %}<table><tr><th></th><th>심각도</th><th>문제</th><th>위치</th></tr>
 {% for i in items %}<tr><td>{{ loop.index }}</td><td><span class="sev s{{ ('높음', '중간', '낮음').index(i.severity) }}">{{ i.severity }}</span></td><td>{{ i.title }}</td><td>{{ i.place }}</td></tr>{% endfor %}</table>

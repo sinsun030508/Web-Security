@@ -48,6 +48,13 @@ def test_attack_and_secrets():
     assert "요청: 1" in text and "Wireshark" not in text and "hunter22x" not in text and "abcdef123456" not in text
 
 
+def test_lost_reply_is_not_called_stored():
+    attack = "<img src=x onerror=alert(1)>"
+    report = analyze(har(entry(f"https://a.test/s?q={attack}"),
+                         entry("https://a.test/help", 1, body="예: &lt;img src=x onerror=alert(1)&gt;")))
+    assert titles(report)["XSS 시도 의심"].verdict == "응답만으로는 알 수 없음"
+
+
 def test_http_password_and_form_params():
     report = analyze(har(entry("http://a.test/login", method="POST", post={
         "mimeType": "multipart/form-data", "params": [{"name": "password", "value": "hunter22x"}, {"name": "f", "fileName": "a"}]})))

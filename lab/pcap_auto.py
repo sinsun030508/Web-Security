@@ -19,18 +19,18 @@ import struct
 import sys
 import time
 import urllib.parse
-import zlib
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from lab import har, http2, pcap_files, pcap_rules, pcap_web, pcap_ws, tls_decrypt
+from lab import har, http2, pcap_files, pcap_leak, pcap_rules, pcap_web, pcap_ws, tls_decrypt
 from lab.detect import RULES
 from lab.pcap_base import (
     HTTPS_FIX, PASSWORD_FIELD, SESSION_COOKIE, SEVERITY_ORDER, TOKEN_FIELD, VERDICTS, WINDOW, Finding, Findings,
     burst, clean, filter_text, mask, show,
 )
 from lab.pcap_reader import ACK, SYN, CaptureError, Packet, read_packets, read_tls_keys
+from lab.unzip import can_read, unzip
 
 BRUTE_COUNT = 5
 SCAN_PORTS = 15
@@ -65,11 +65,12 @@ class Message:
     reply_body: bytes = b""
     encrypted: bool = False  # TLS로 암호화된 것을 키로 풀어 본 대화
     http2: bool = False
+    hidden: set[str] = field(default_factory=set)  # 비밀 값으로 밝혀져 가릴 칸의 이름
 
     @property
     def url(self):
         """주소에 담긴 비밀 값은 가리고 보여 준다."""
-        shown = "&".join(f"{k}={show(k, v)}" for k, v in self.query)
+        shown = "&".join(f"{k}={mask(v) if k in self.hidden else show(k, v)}" for k, v in self.query)
         return clean(self.path + ("?" + shown if shown else ""), 160)
 
 
@@ -508,15 +509,10 @@ class Bodies:
         if not data or self.left <= 0 or not re.match(
                 r"text/|application/(json|xml|javascript|xhtml)|$", fields.get("content-type", "").lower()):
             return ""
-        encoding = fields.get("content-encoding", "identity").lower()
-        if encoding in ("gzip", "x-gzip", "deflate"):
-            try:
-                data = zlib.decompressobj(47).decompress(data, MAX_TEXT)  # 47: gzip과 zlib 모두
-            except zlib.error:
-                return ""
-        elif encoding != "identity":
+        opened = unzip(data, fields.get("content-encoding", "identity").lower().strip(), MAX_TEXT)
+        if not opened:
             return ""
-        data = data[:MAX_TEXT]
+        data = opened[0][:MAX_TEXT]
         self.left -= len(data)
         return data.decode("utf-8", "replace")
 
@@ -578,7 +574,8 @@ def find_attacks(messages, out, bodies):
         for name, value, rule, severity, why in found:
             deep, bad, good, fix = ATTACK_HELP[rule]
             verdict, reason = judge(rule, value, m, text, usual[m.server, m.host, m.path])
-            if rule == "XSS 징후" and verdict == VERDICTS[1] and not reason and len(watched) < MAX_STORED:
+            lost = m.status == 200 and not m.reply_body  # 답을 못 봤으면 저장됐다고 짐작하지 않는다
+            if rule == "XSS 징후" and verdict == VERDICTS[1] and not reason and not lost and len(watched) < MAX_STORED:
                 watched.append((m, name, value))
             reply = f" → 응답 {m.status}" if m.status else ""
             reply += f" ({reason})" if reason else ""
@@ -618,7 +615,7 @@ def find_stored_xss(watched, messages, out, bodies):
             verdict = VERDICTS[1] if held else VERDICTS[0] if raw else VERDICTS[2]
             how = ("그대로 있지만, CSP 헤더가 실행을 막을 수 있음" if held else "그대로 나옴(저장형 XSS)" if raw
                    else "이스케이프되어 글자로만 나옴")
-            item.evidence.append(f"나중에 {page.client}이 연 {clean(page.path)}(패킷 {page.response_no}번)에 {how}")
+            item.evidence.append(f"나중에 {page.client}에서 연 {clean(page.path)}(패킷 {page.response_no}번)에 {how}")
             if verdict == VERDICTS[0] or item.verdict == VERDICTS[1]:
                 item.verdict = verdict
 
@@ -891,6 +888,7 @@ def open_tls(chunks, keys):
 
 def check_messages(messages, packets, out) -> list[pcap_files.File]:
     """HTTP 대화에서 문제를 찾고, 오간 파일을 돌려준다."""
+    pcap_leak.find_leaks(messages, out)  # 가릴 값을 먼저 정한다
     for m in messages:
         find_plaintext(m, out)
     bodies = Bodies()
@@ -990,7 +988,7 @@ def analyze(data: bytes, name: str = "캡처", keylog: str = "") -> Report:
         stories=tell_stories(findings, {p.no: p.ts for p in packets}, min(times)),
         timeline=count_over_time(packets, findings),
         files=files,
-        notes=tls_notes(bool(keys), opened_count) + ([
+        notes=tls_notes(bool(keys), opened_count) + packed_notes(messages) + ([
             "HTTP/3(QUIC) 접속이 있습니다. 아직 풀지 못하므로, 내용을 보려면 브라우저에서 QUIC을 끄고 다시 캡처하세요."]
             if pcap_web.count_quic(packets) else []))
 
@@ -1089,7 +1087,7 @@ def talk(m, secrets=()) -> tuple[str, str]:
         return "\n".join(lines)
 
     form = m.params[len(m.query):]
-    sent = "\n".join(f"{clean(k)} = {hide(show(k, v), secrets)}" for k, v in form[:100])
+    sent = "\n".join(f"{clean(k)} = {mask(v) if k in m.hidden else hide(show(k, v), secrets)}" for k, v in form[:100])
     if m.body and not form:
         sent = f"(본문 {len(m.body)}바이트)"
     asked = f"{m.method} {hide(m.url, secrets)}\n{head(m.headers)}" + (f"\n\n{sent}" if sent else "")
@@ -1112,7 +1110,19 @@ def secret_values(report) -> list[str]:
     """요청에 담겼던 비밀 값들. 응답이 되돌려 보여 줄 때도 가리는 데 쓴다."""
     found = {v for m in report.messages for k, v in m.params
              if len(v) >= 4 and (PASSWORD_FIELD.search(k) or TOKEN_FIELD.search(k))}
+    found |= {value for m in report.messages for _name, value in pcap_leak.cookies(m)}
     return sorted(found, key=len, reverse=True)[:200]
+
+
+def packed_notes(messages) -> list[str]:
+    """압축 방식을 몰라 읽지 못한 응답을 알려 준다."""
+    left = Counter(kind for m in messages if m.reply_body and not can_read(
+        kind := dict(m.reply_headers).get("content-encoding", "").lower().strip()))
+    if not left:
+        return []
+    names = ", ".join(clean(kind, 20) for kind in left)
+    more = " `pip install brotli`를 하면 br로 압축된 응답도 읽습니다." if "br" in left else ""
+    return [f"{names}(으)로 압축된 응답 {left.total()}개는 내용을 읽지 못했습니다.{more}"]
 
 
 LOCAL_NOTE = ("내 컴퓨터 안에서만 오간 통신이라 지금은 밖에서 볼 수 없습니다. "
