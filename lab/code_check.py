@@ -30,10 +30,10 @@ from lab.pcap_base import SEVERITY_ORDER, clean
 
 LANGS = {"python": "파이썬", "js": "자바스크립트(Node)", "php": "PHP", "java": "자바", "go": "Go", "html": "HTML 템플릿", "conf": "서버 설정(nginx, Apache)",
          "deploy": "배포 파일(Docker, GitHub Actions)",
-         "deps": "라이브러리 목록(requirements.txt, package.json, go.mod, composer.json)"}
+         "deps": "라이브러리 목록(requirements.txt, package.json, pom.xml 등)"}
 SUFFIXES = {".py": "python", ".js": "js", ".mjs": "js", ".cjs": "js", ".ts": "js", ".jsx": "js", ".tsx": "js",
             ".php": "php", ".java": "java", ".go": "go",
-            ".requirements": "deps", ".npmrc": "deps", "package.json": "deps", "go.mod": "deps", "composer.json": "deps",
+            ".requirements": "deps", ".npmrc": "deps", "package.json": "deps", "go.mod": "deps", "composer.json": "deps", "pom.xml": "deps", "settings.xml": "deps", ".gradle": "deps", ".versions.toml": "deps",
             ".html": "html", ".htm": "html", ".jinja": "html", ".jinja2": "html", ".j2": "html", ".conf": "conf", ".htaccess": "conf", ".yml": "deploy", ".yaml": "deploy", ".dockerfile": "deploy"}
 SKIP_FOLDERS = {"node_modules", "venv", "env", "vendor", "dist", "build", "target", "__pycache__", "site-packages", "bower_components"}
 MAX_CODE, MAX_FILES, MAX_UPLOADS = 400_000, 3000, 50
@@ -228,8 +228,10 @@ def suffix(name: str) -> str:
     """파일 종류를 정하는 이름의 끝. 확장자가 없는 이름도 있다."""
     if re.match(r"(?:docker|container)file(?:\.|$)", Path(name).name, re.I):
         return ".dockerfile"
-    if Path(name).name in ("package.json", ".npmrc", "go.mod", "composer.json"):
+    if Path(name).name in ("package.json", ".npmrc", "go.mod", "composer.json", "pom.xml", "settings.xml"):
         return Path(name).name
+    if m := re.search(r"(\.gradle)(?:\.kts)?$|(\.versions\.toml)$", name):
+        return m[1] or m[2]
     if name.lower().endswith(".txt") and re.search(r"(?:\A|[-_.])(?:requirements|constraints)[-_.]", Path(name).name, re.I) or re.search(r"(?:^|[/\\])requirements[/\\][^/\\]+\.txt$", name, re.I):
         return ".requirements"
     return ".htaccess" if name.endswith(".htaccess") else Path(name).suffix.lower()

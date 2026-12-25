@@ -1,4 +1,4 @@
-"""라이브러리 목록 검사: requirements.txt, package.json, .npmrc, go.mod, composer.json에서 위험한 줄을 찾는다. 설치하거나 인터넷에 묻지 않고 글자로만 읽는다.
+"""라이브러리 목록 검사: requirements.txt, package.json, .npmrc, go.mod, composer.json과 자바 목록에서 위험한 줄을 찾는다. 설치하거나 인터넷에 묻지 않고 글자로만 읽는다.
 
 알려진 취약점 표는 실습과 이어지는 유명한 것만 담았다. 전체는 pip-audit, npm audit, govulncheck, composer audit가 본다.
 버전은 2026-12-26에 PyPI와 npm이 공개한 권고, OSV가 모은 GitHub 권고에서 확인했다.
@@ -6,9 +6,11 @@
 
 import re
 
+from lab import code_deps_java as java
 from lab.code_base import PLACEHOLDER, Problems, cover
 from lab.code_conf import Out
 from lab.code_deploy import add_shell
+from lab.code_deps_java import number
 
 REQUIREMENT = re.compile(r"\s*([A-Za-z0-9][\w.-]{0,100})\s*(?:\[[^\]\n]{0,200}\])?\s*((?:(?:===?|~=|!=|[<>]=?)\s*[\w.*+!-]{1,60}(?:\s*,)?\s*)*)(?:;.*)?")
 OPTION = re.compile(r"\s*(-r|-c|-e|-i|-f|--[a-z-]+)(?:[=\s]+(\S+))?")
@@ -91,11 +93,14 @@ KNOWN = {
         "codeigniter4/framework": [("0", "4.7.4", "높음", "올린 파일의 이름으로 정해진 폴더 밖에 파일을 쓸 수 있습니다.", "CVE-2026-63222", "upload")],
     },
 }
+KNOWN["maven"] = KNOWN["gradle"] = java.KNOWN
 # 고친 버전이 아직 없어 다른 것으로 바꿔야 하는 패키지
-REPLACE = {"python-jose": "PyJWT", "github.com/dgrijalva/jwt-go": "github.com/golang-jwt/jwt/v5", "github.com/mholt/archiver/v3": "github.com/mholt/archives"}
-AUDIT = {"pip": "pip-audit", "npm": "npm audit", "go": "govulncheck ./...", "composer": "composer audit"}
-SHOW = {"pip": "pip show {}", "npm": "npm ls {}", "go": "go list -m {}", "composer": "composer show {}"}
-PIN = {"pip": "{}==<최신 버전>  # {} 이상", "npm": '"{}": "^{}"', "go": "go get {}@latest  # v{} 이상", "composer": '"{}": "^{}"'}
+REPLACE = {"python-jose": "PyJWT", "github.com/dgrijalva/jwt-go": "github.com/golang-jwt/jwt/v5", "github.com/mholt/archiver/v3": "github.com/mholt/archives", "log4j:log4j": "ch.qos.reload4j:reload4j"}
+AUDIT = {"pip": "pip-audit", "npm": "npm audit", "go": "govulncheck ./...", "composer": "composer audit", "maven": "mvn org.owasp:dependency-check-maven:check", "gradle": "gradle dependencyCheckAnalyze"}
+SHOW = {"pip": "pip show {}", "npm": "npm ls {}", "go": "go list -m {}", "composer": "composer show {}", "maven": "mvn dependency:tree -Dincludes={}", "gradle": "gradle dependencies"}
+PIN = {"pip": "{}==<최신 버전>  # {} 이상", "npm": '"{}": "^{}"', "go": "go get {}@latest  # v{} 이상", "composer": '"{}": "^{}"', "maven": "<!-- {} -->\n<version>{}</version>", "gradle": 'implementation("{}:{}")'}
+LOCK = {"pip": "{}==<확인한 버전>\n# 지금 설치된 버전 그대로 적기\npip freeze > requirements.txt", "npm": '"{}": "^<확인한 버전>"\n// 서버에서는 잠금 파일 그대로 설치: npm ci',
+        "composer": '"{}": "^<확인한 버전>"\n// 서버에서는 잠금 파일 그대로 설치: composer install', "maven": "<!-- {} -->\n<version>확인한 버전</version>", "gradle": 'implementation("{}:<확인한 버전>")'}
 # 계정을 빼앗기거나 만든 사람이 악성 코드를 넣어 올린 적이 있는 버전
 STOLEN = {
     "event-stream": {"3.3.6"}, "flatmap-stream": {"0.1.1"}, "ua-parser-js": {"0.7.29", "0.8.0", "1.0.0"}, "node-ipc": {"10.1.1", "10.1.2"},
@@ -116,16 +121,11 @@ POPULAR = {
         github.com/google/uuid github.com/boltdb/bolt github.com/gorilla/websocket github.com/prometheus/client_golang github.com/aws/aws-sdk-go-v2""".split(),
     "composer": """laravel/framework symfony/console symfony/http-foundation guzzlehttp/guzzle monolog/monolog phpunit/phpunit twig/twig phpmailer/phpmailer doctrine/orm
         nesbot/carbon vlucas/phpdotenv firebase/php-jwt league/flysystem ramsey/uuid predis/predis livewire/livewire""".split(),
+    "maven": java.POPULAR, "gradle": java.POPULAR,
 }
-SIMILAR_BUT_REAL = {"preact", "color", "request", "colorama", "bcryptjs", "psycopg", "opencv-python", "pymssql", "boto", "electrons", "multer", "tensorflow", "pytest"}
+SIMILAR_BUT_REAL = {"com.squareup.okhttp:okhttp", "preact", "color", "request", "colorama", "bcryptjs", "psycopg", "opencv-python", "pymssql", "boto", "electrons", "multer", "tensorflow", "pytest"}
 OTHER_NAME = {"sklearn": "scikit-learn", "cv2": "opencv-python", "pil": "pillow", "yaml": "pyyaml", "dotenv": "python-dotenv", "jwt": "pyjwt",
               "beautifulsoup": "beautifulsoup4", "crypto": "pycryptodome", "dateutil": "python-dateutil", "discord": "discord.py"}
-
-
-def number(text) -> tuple:
-    m = re.match(r"\d{1,9}(?:\.\d{1,9}){0,5}", text)
-    parts = [int(n) for n in m[0].split(".")] if m else []
-    return tuple((parts + [0, 0, 0])[:max(3, len(parts))])
 
 
 def one_apart(a: str, b: str) -> bool:
@@ -145,6 +145,8 @@ class Deps:
         return name.lower().replace("_", "-") if self.kind in ("pip", "npm") else name.lower()
 
     def pin(self, name, version):
+        if self.kind == "gradle" and name == f"{java.BOOT}:spring-boot-dependencies":
+            return f'id("{java.BOOT}") version "{version}"'
         return PIN[self.kind].format(name, version)
 
     def name(self, name, line):
@@ -156,11 +158,11 @@ class Deps:
             real = next((p for p in POPULAR[self.kind] if len(p) >= 5 and one_apart(key, p)), None)
         if real:
             self.out.add("중간", f"이름이 비슷한 다른 패키지일 수 있음: {name}", line, f"많이 쓰는 것은 `{real}`입니다. 비슷한 이름으로 악성 패키지를 올려 두고 잘못 적기를 기다리는 공격이 있습니다.",
-                         "공식 문서에서 설치할 이름을 확인하고 고칩니다.", f"{real}" if self.kind in ("pip", "go") else f'"{real}": "..."', "")
+                         "공식 문서에서 설치할 이름을 확인하고 고칩니다.", real if self.kind not in ("npm", "composer") else f'"{real}": "..."', "")
 
-    def version(self, name, spec, line, low, ceiling):
-        """low: 설치될 수 있는 가장 낮은 버전, ceiling: 이 버전부터는 설치되지 않음(정확히 고정했으면 None)"""
-        key = self.key(name)
+    def version(self, name, spec, line, low, ceiling, same=None):
+        """low: 설치될 수 있는 가장 낮은 버전, ceiling: 이 버전부터는 설치되지 않음(정확히 고정했으면 None), same: 표에서 대신 찾을 이름"""
+        key = same or self.key(name)
         stolen = STOLEN.get(key, ()) if self.kind != "pip" else ()
         if "*" in stolen or ceiling is None and spec.lstrip("=v ") in stolen:
             self.out.add("높음", f"악성 코드가 들어 있던 버전: {name} {spec}", line, "이 버전은 공격자가 악성 코드를 넣어 올린 적이 있어 저장소에서 내려졌습니다.",
@@ -175,7 +177,7 @@ class Deps:
                          f"{what} ({number_})" + (f" 적어 둔 범위에는 고친 버전도 들어 있으니, 실제로 설치된 버전을 `{check}`로 확인하세요." if reach else ""),
                          f"확인한 날까지 고친 버전이 나오지 않았으니 `{REPLACE[key]}`로 바꿉니다." if key in REPLACE else
                          f"적어도 {fixed} 이상으로 올립니다. 그 뒤에 나온 취약점도 있을 수 있으니 최신 버전이 좋고, `{AUDIT[self.kind]}`로 전체를 확인합니다.",
-                         (f"go get {REPLACE[key]}" if self.kind == "go" else f"{REPLACE[key]}==<최신 버전>") if key in REPLACE else self.pin(name, fixed), deep)
+                         {"go": "go get {}", "pip": "{}==<최신 버전>"}.get(self.kind, LOCK[self.kind] if self.kind in LOCK else "{}").format(REPLACE[key]) if key in REPLACE else self.pin(name, fixed), deep)
 
     def link(self, url, line):
         if re.search(r"(?:^|\+)(?:http|git)://", url) and not LOCAL.search(url):
@@ -190,9 +192,8 @@ class Deps:
         if self.loose:
             name, line = self.loose[0]
             more = f" 외 {len(self.loose) - 1}개" if len(self.loose) > 1 else ""
-            good = f"{name}==<확인한 버전>\n# 지금 설치된 버전 그대로 적기\npip freeze > requirements.txt" if self.kind == "pip" else f'"{name}": "^<확인한 버전>"\n// 서버에서는 잠금 파일 그대로 설치: {"npm ci" if self.kind == "npm" else "composer install"}'
             self.out.add("낮음", f"버전을 정하지 않음: {name}{more}", line, "설치할 때마다 그때의 최신 버전이 들어옵니다. 패키지가 하루만 뚫려도 그날 설치한 컴퓨터가 감염되고, 갑자기 동작이 달라지기도 합니다.",
-                         "확인한 버전을 적고, 올릴 때는 바뀐 점을 보고 올립니다.", good, "")
+                         "확인한 버전을 적고, 올릴 때는 바뀐 점을 보고 올립니다.", LOCK[self.kind].format(name), "")
 
 
 def check_requirements(text, out):
@@ -391,6 +392,8 @@ def check_npmrc(text, out, problems):
 
 
 def looks_like_deps(text) -> bool:
+    if java.is_maven(text) or java.is_gradle(text):
+        return True
     if text.lstrip()[:1] == "{":
         return bool(SECTION.search(text))
     if MODULE.search(text[:5000]) and re.search(r"^(?:go[ \t]+\d|require\b)", text, re.M):
@@ -410,6 +413,10 @@ def check(text: str) -> Problems:
             check_composer(text, out, problems)
         else:
             check_package(text, out)
+    elif text.lstrip()[:1] == "<":
+        java.check_maven(text, java.Java(Deps(out, "maven"), out, problems))
+    elif java.is_gradle(text):
+        java.check_gradle(text, java.Java(Deps(out, "gradle"), out, problems))
     elif MODULE.search(text[:5000]):
         check_go(text, out)
     elif NPMRC.search(text):
