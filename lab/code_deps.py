@@ -1,7 +1,7 @@
-"""라이브러리 목록 검사: requirements.txt, package.json, .npmrc에서 위험한 줄을 찾는다. 설치하거나 인터넷에 묻지 않고 글자로만 읽는다.
+"""라이브러리 목록 검사: requirements.txt, package.json, .npmrc, go.mod, composer.json에서 위험한 줄을 찾는다. 설치하거나 인터넷에 묻지 않고 글자로만 읽는다.
 
-알려진 취약점 표는 실습과 이어지는 유명한 것만 담았다. 전체는 pip-audit와 npm audit가 본다.
-버전은 2026-12-26에 PyPI와 npm이 공개한 권고에서 확인했다.
+알려진 취약점 표는 실습과 이어지는 유명한 것만 담았다. 전체는 pip-audit, npm audit, govulncheck, composer audit가 본다.
+버전은 2026-12-26에 PyPI와 npm이 공개한 권고, OSV가 모은 GitHub 권고에서 확인했다.
 """
 
 import re
@@ -12,9 +12,13 @@ from lab.code_deploy import add_shell
 
 REQUIREMENT = re.compile(r"\s*([A-Za-z0-9][\w.-]{0,100})\s*(?:\[[^\]\n]{0,200}\])?\s*((?:(?:===?|~=|!=|[<>]=?)\s*[\w.*+!-]{1,60}(?:\s*,)?\s*)*)(?:;.*)?")
 OPTION = re.compile(r"\s*(-r|-c|-e|-i|-f|--[a-z-]+)(?:[=\s]+(\S+))?")
-SECTION = re.compile(r'"(?:dependencies|devDependencies|optionalDependencies|peerDependencies|scripts)"\s*:\s*\{')
+SECTION = re.compile(r'"(?:dependencies|devDependencies|optionalDependencies|peerDependencies|scripts|require|require-dev)"\s*:\s*\{')
+MODULE = re.compile(r"^module[ \t]+\S+[ \t]*(?://.*)?$", re.M)
+GO_ROW = re.compile(r"\s*(?:require\s+)?([\w.~-]+(?:/[\w.~-]+)*)\s+v(\d[\w.+-]{0,100})\s*(?://.*)?")
+GO_REPLACE = re.compile(r"\s*(?:replace\s+)?(\S{1,300})(?:\s+v\S{1,100})?\s+=>\s+(\S{1,300})(?:\s+v(\S{1,100}))?\s*(?://.*)?")
+COMPOSER = re.compile(r'"(?:require|require-dev)"\s*:\s*\{')
 NPMRC = re.compile(r"^\s*(?:(?:@[\w.-]+:)?registry|strict-ssl|//[^\s=]+:_\w+|_auth\w*)\s*=", re.M | re.I)
-TOKEN = re.compile(r'\\.|"((?:[^"\\\n]|\\.)*)"(\s*:)?|[{}\[\]]')
+TOKEN = re.compile(r'\\.|"((?:[^"\\\n]|\\.)*)"(\s*:)?|[{}\[\]]|\b(?:true|false)\b')
 LOCAL = re.compile(r"http://(?:localhost|127\.0\.0\.1|\[::1\])(?=[:/]|$)", re.I)
 COMMIT = re.compile(r"[@#][0-9a-f]{40}\b")
 GIT = re.compile(r"(?:git\+|git:|github:|gitlab:|bitbucket:|ssh:)|\.git(?:[#@]|$)|^[\w.-]+/[\w.-]+(?:#.*)?$")
@@ -53,21 +57,65 @@ KNOWN = {
         "express-fileupload": [("0", "1.1.9", "높음", "올리는 파일의 이름으로 모든 객체의 값을 바꿀 수 있습니다.", "CVE-2020-7699", "proto")],
         "jquery": [("1.0.3", "3.5.0", "중간", "걸러 낸 HTML도 `.html()`에 넣으면 스크립트로 바뀔 수 있습니다.", "CVE-2020-11023", "xss")],
     },
+    "go": {
+        "github.com/dgrijalva/jwt-go": [("0", "4", "높음", "토큰을 받을 곳(`aud`)의 확인을 건너뛸 수 있습니다.", "CVE-2020-26160", "jwt")],
+        "github.com/gin-gonic/gin": [("0", "1.7.7", "높음", "`X-Forwarded-For` 머리글로 접속 주소를 속일 수 있습니다.", "CVE-2020-28483", "xff")],
+        "github.com/gin-contrib/cors": [("0", "1.6.0", "높음", "별표를 넣은 주소가 비슷한 이름의 다른 사이트까지 허락합니다.", "CVE-2019-25211", "cors")],
+        "github.com/labstack/echo/v4": [("0", "4.15.3", "높음", "주소의 `/`를 `%2F`로 적으면 로그인 확인을 건너뛰고 정적 파일을 읽을 수 있습니다.", "CVE-2026-55677", "pathbypass")],
+        "github.com/gofiber/fiber/v2": [("0", "2.52.5", "높음", "공격자가 정한 번호로 세션이 만들어집니다(세션 고정).", "CVE-2024-38513", "fixation")],
+        "github.com/go-chi/chi/v5": [("0", "5.3.0", "중간", "`RealIP` 미들웨어를 쓰면 머리글로 접속 주소를 속일 수 있습니다.", "CVE-2026-72816", "xff")],
+        "github.com/jackc/pgx/v4": [("0", "4.18.2", "높음", "4GB가 넘는 값을 보내면 SQL 인젝션이 됩니다.", "CVE-2024-27304", "sqli")],
+        "github.com/jackc/pgx/v5": [("5.0.0", "5.5.4", "높음", "4GB가 넘는 값을 보내면 SQL 인젝션이 됩니다.", "CVE-2024-27304", "sqli")],
+        "github.com/mholt/archiver/v3": [("0", "3.5.2", "높음", "조작한 ZIP을 풀면 폴더 밖의 파일을 덮어쓸 수 있습니다.", "CVE-2025-3445", "zipslip")],
+        "github.com/go-git/go-git/v5": [("0", "5.13.0", "높음", "저장소 주소에 `git` 명령의 옵션을 끼워 넣을 수 있습니다.", "CVE-2025-21613", "cmdi")],
+        "google.golang.org/grpc": [("0", "1.79.3", "중간", "맨 앞의 `/`를 뺀 경로로 막아 둔 기능을 부를 수 있습니다. 경로로 권한을 확인하는 gRPC 서버만 해당합니다.", "CVE-2026-33186", "pathbypass")],
+    },
+    "composer": {
+        "laravel/framework": [(low, fixed, "높음", "글자가 아닌 값을 보내 API 토큰 확인을 지나칠 수 있습니다. `token` 방식의 인증을 쓸 때만 해당합니다.", "CVE-2026-114509", "access")
+                   for low, fixed in (("0", "10.50.4"), ("11.0.0", "11.56.1"), ("12.0.0", "12.68.0"), ("13.0.0", "13.27.0"))],
+        "facade/ignition": [(low, fixed, "높음", "디버그 모드를 켠 사이트에서 로그인 없이 코드가 실행됩니다.", "CVE-2021-3129", "errors")
+                   for low, fixed in (("0", "1.6.15"), ("1.7.0", "1.16.14"), ("2.0.0", "2.4.2"), ("2.5.0", "2.5.2"))],
+        "phpunit/phpunit": [(low, fixed, "높음", "`vendor` 폴더가 웹에서 열리면 요청으로 보낸 PHP 코드가 실행됩니다.", "CVE-2017-9841", "cmdi")
+                   for low, fixed in (("4.8.19", "4.8.28"), ("5.0.10", "5.6.3"))],
+        "phpmailer/phpmailer": [("5.0.0", "5.2.20", "높음", "보내는 사람의 주소에 옵션을 끼워 넣어 서버에서 코드를 실행할 수 있습니다.", "CVE-2016-10045", "cmdi")],
+        "guzzlehttp/guzzle": [(low, fixed, "중간", "다른 사이트로 이동할 때 로그인 정보를 함께 보낼 수 있습니다.", "CVE-2022-31090", "refleak")
+                   for low, fixed in (("0", "6.5.8"), ("7.0.0", "7.4.5"))],
+        "twig/twig": [("1.15.1", "3.26.0", "높음", "공격자가 템플릿을 쓸 수 있으면 서버에서 코드가 실행됩니다.", "CVE-2026-46633", "ssti")],
+        "smarty/smarty": [(low, fixed, "높음", "공격자가 템플릿을 쓸 수 있으면 서버에서 코드가 실행됩니다.", "CVE-2024-35226", "ssti")
+                   for low, fixed in (("3.0.0", "4.5.3"), ("5.0.0", "5.1.1"))],
+        "symfony/http-foundation": [(low, fixed, "높음", "`/`로 시작하지 않게 읽히는 주소로 접근 제한을 지나칠 수 있습니다.", "CVE-2025-64500", "pathbypass")
+                   for low, fixed in (("0", "5.4.50"), ("6.0.0", "6.4.29"), ("7.0.0", "7.3.7"))],
+        "firebase/php-jwt": [("0", "6.0.0", "높음", "공개 키로 서명을 위조한 토큰을 받아들일 수 있습니다.", "CVE-2021-46743", "jwt")],
+        "dompdf/dompdf": [("0", "2.0.2", "높음", "조작한 SVG로 서버의 객체를 되살려 코드 실행까지 이어질 수 있습니다.", "CVE-2023-23924", "deserialize")],
+        "livewire/livewire": [("3.0.0", "3.6.4", "높음", "로그인 없이 요청 하나로 서버에서 명령이 실행될 수 있습니다.", "CVE-2025-54068", "deserialize")],
+        "codeigniter4/framework": [("0", "4.7.4", "높음", "올린 파일의 이름으로 정해진 폴더 밖에 파일을 쓸 수 있습니다.", "CVE-2026-63222", "upload")],
+    },
 }
 # 고친 버전이 아직 없어 다른 것으로 바꿔야 하는 패키지
-REPLACE = {"python-jose": "PyJWT"}
+REPLACE = {"python-jose": "PyJWT", "github.com/dgrijalva/jwt-go": "github.com/golang-jwt/jwt/v5", "github.com/mholt/archiver/v3": "github.com/mholt/archives"}
+AUDIT = {"pip": "pip-audit", "npm": "npm audit", "go": "govulncheck ./...", "composer": "composer audit"}
+SHOW = {"pip": "pip show {}", "npm": "npm ls {}", "go": "go list -m {}", "composer": "composer show {}"}
+PIN = {"pip": "{}==<최신 버전>  # {} 이상", "npm": '"{}": "^{}"', "go": "go get {}@latest  # v{} 이상", "composer": '"{}": "^{}"'}
 # 계정을 빼앗기거나 만든 사람이 악성 코드를 넣어 올린 적이 있는 버전
 STOLEN = {
     "event-stream": {"3.3.6"}, "flatmap-stream": {"0.1.1"}, "ua-parser-js": {"0.7.29", "0.8.0", "1.0.0"}, "node-ipc": {"10.1.1", "10.1.2"},
     "coa": {"2.0.3", "2.0.4", "2.1.1", "2.1.3", "3.0.1", "3.1.3"}, "rc": {"1.2.9", "1.3.9", "2.3.9"}, "chalk": {"5.6.1"}, "debug": {"4.4.2"},
     "axios": {"1.14.1", "0.30.4"}, "eslint-config-prettier": {"8.10.1", "9.1.1", "10.1.6", "10.1.7"}, "@solana/web3.js": {"1.95.6", "1.95.7"},
+    "github.com/boltdb-go/bolt": {"*"}, "intercom/intercom-php": {"5.0.2"},  # *는 이름부터 가짜인 것
 }
+# 만든 사람이 관리를 그만두고 대신 쓸 것을 알려 준 패키지
+LEFT = {"swiftmailer/swiftmailer": "symfony/mailer", "fzaninotto/faker": "fakerphp/faker"}
 POPULAR = {
     "pip": """requests flask django numpy pandas scipy matplotlib urllib3 cryptography setuptools sqlalchemy pillow pyyaml jinja2 werkzeug beautifulsoup4 selenium
         tensorflow scikit-learn opencv-python fastapi uvicorn gunicorn celery pytest psycopg2 pymysql paramiko python-dateutil python-dotenv certifi colorama
         aiohttp pydantic boto3 discord.py openai transformers""".split(),
     "npm": """express lodash react react-dom axios chalk commander moment webpack typescript eslint prettier jquery mongoose dotenv nodemon jsonwebtoken bcrypt
         cross-env body-parser cookie-parser socket.io multer sequelize passport puppeteer electron tailwindcss next-auth node-fetch uuid""".split(),
+    "go": """github.com/gin-gonic/gin github.com/gorilla/mux github.com/sirupsen/logrus github.com/stretchr/testify github.com/spf13/cobra github.com/spf13/viper github.com/labstack/echo
+        github.com/gofiber/fiber github.com/go-chi/chi github.com/golang-jwt/jwt github.com/go-sql-driver/mysql github.com/lib/pq github.com/jackc/pgx github.com/redis/go-redis
+        github.com/google/uuid github.com/boltdb/bolt github.com/gorilla/websocket github.com/prometheus/client_golang github.com/aws/aws-sdk-go-v2""".split(),
+    "composer": """laravel/framework symfony/console symfony/http-foundation guzzlehttp/guzzle monolog/monolog phpunit/phpunit twig/twig phpmailer/phpmailer doctrine/orm
+        nesbot/carbon vlucas/phpdotenv firebase/php-jwt league/flysystem ramsey/uuid predis/predis livewire/livewire""".split(),
 }
 SIMILAR_BUT_REAL = {"preact", "color", "request", "colorama", "bcryptjs", "psycopg", "opencv-python", "pymssql", "boto", "electrons", "multer", "tensorflow", "pytest"}
 OTHER_NAME = {"sklearn": "scikit-learn", "cv2": "opencv-python", "pil": "pillow", "yaml": "pyyaml", "dotenv": "python-dotenv", "jwt": "pyjwt",
@@ -93,35 +141,41 @@ class Deps:
     def __init__(self, out, kind):
         self.out, self.kind, self.loose = out, kind, []
 
+    def key(self, name):
+        return name.lower().replace("_", "-") if self.kind in ("pip", "npm") else name.lower()
+
     def pin(self, name, version):
-        return f"{name}==<최신 버전>  # {version} 이상" if self.kind == "pip" else f'"{name}": "^{version}"'
+        return PIN[self.kind].format(name, version)
 
     def name(self, name, line):
-        key = name.lower().replace("_", "-")
+        key = self.key(name)
+        if self.kind == "go":
+            key = re.sub(r"/v\d+$", "", key)
         real = OTHER_NAME.get(key) if self.kind == "pip" else None
         if not real and key not in POPULAR[self.kind] and key not in SIMILAR_BUT_REAL:
             real = next((p for p in POPULAR[self.kind] if len(p) >= 5 and one_apart(key, p)), None)
         if real:
             self.out.add("중간", f"이름이 비슷한 다른 패키지일 수 있음: {name}", line, f"많이 쓰는 것은 `{real}`입니다. 비슷한 이름으로 악성 패키지를 올려 두고 잘못 적기를 기다리는 공격이 있습니다.",
-                         "공식 문서에서 설치할 이름을 확인하고 고칩니다.", f"{real}" if self.kind == "pip" else f'"{real}": "..."', "")
+                         "공식 문서에서 설치할 이름을 확인하고 고칩니다.", f"{real}" if self.kind in ("pip", "go") else f'"{real}": "..."', "")
 
     def version(self, name, spec, line, low, ceiling):
         """low: 설치될 수 있는 가장 낮은 버전, ceiling: 이 버전부터는 설치되지 않음(정확히 고정했으면 None)"""
-        key = name.lower().replace("_", "-")
-        if self.kind == "npm" and ceiling is None and spec.lstrip("=v ") in STOLEN.get(key, ()):
+        key = self.key(name)
+        stolen = STOLEN.get(key, ()) if self.kind != "pip" else ()
+        if "*" in stolen or ceiling is None and spec.lstrip("=v ") in stolen:
             self.out.add("높음", f"악성 코드가 들어 있던 버전: {name} {spec}", line, "이 버전은 공격자가 악성 코드를 넣어 올린 적이 있어 저장소에서 내려졌습니다.",
-                         "다른 버전으로 바꾸고, 설치한 적이 있다면 그 컴퓨터에 있던 비밀번호와 토큰을 모두 새로 발급받습니다.", "npm install " + name + "@latest", "")
+                         "다른 버전으로 바꾸고, 설치한 적이 있다면 그 컴퓨터에 있던 비밀번호와 토큰을 모두 새로 발급받습니다.", "go get github.com/boltdb/bolt" if "*" in stolen else ("npm install {}@latest" if self.kind == "npm" else "composer require {}").format(name), "")
             return
         for start, fixed, severity, what, number_, deep in KNOWN[self.kind].get(key, ()):
             if not number(start) <= low < number(fixed):
                 continue
             reach = ceiling is not None and number(fixed) < ceiling
-            check = f"pip show {name}" if self.kind == "pip" else f"npm ls {name}"
+            check = SHOW[self.kind].format(name)
             self.out.add("낮음" if reach else severity, f"알려진 취약점이 있는 버전: {name} {spec}", line,
                          f"{what} ({number_})" + (f" 적어 둔 범위에는 고친 버전도 들어 있으니, 실제로 설치된 버전을 `{check}`로 확인하세요." if reach else ""),
                          f"확인한 날까지 고친 버전이 나오지 않았으니 `{REPLACE[key]}`로 바꿉니다." if key in REPLACE else
-                         f"적어도 {fixed} 이상으로 올립니다. 그 뒤에 나온 취약점도 있을 수 있으니 최신 버전이 좋고, `{'pip-audit' if self.kind == 'pip' else 'npm audit'}`로 전체를 확인합니다.",
-                         f"{REPLACE[key]}==<최신 버전>" if key in REPLACE else self.pin(name, fixed), deep)
+                         f"적어도 {fixed} 이상으로 올립니다. 그 뒤에 나온 취약점도 있을 수 있으니 최신 버전이 좋고, `{AUDIT[self.kind]}`로 전체를 확인합니다.",
+                         (f"go get {REPLACE[key]}" if self.kind == "go" else f"{REPLACE[key]}==<최신 버전>") if key in REPLACE else self.pin(name, fixed), deep)
 
     def link(self, url, line):
         if re.search(r"(?:^|\+)(?:http|git)://", url) and not LOCAL.search(url):
@@ -136,7 +190,7 @@ class Deps:
         if self.loose:
             name, line = self.loose[0]
             more = f" 외 {len(self.loose) - 1}개" if len(self.loose) > 1 else ""
-            good = f"{name}==<확인한 버전>\n# 지금 설치된 버전 그대로 적기\npip freeze > requirements.txt" if self.kind == "pip" else f'"{name}": "^<확인한 버전>"\n// 서버에서는 잠금 파일 그대로 설치: npm ci'
+            good = f"{name}==<확인한 버전>\n# 지금 설치된 버전 그대로 적기\npip freeze > requirements.txt" if self.kind == "pip" else f'"{name}": "^<확인한 버전>"\n// 서버에서는 잠금 파일 그대로 설치: {"npm ci" if self.kind == "npm" else "composer install"}'
             self.out.add("낮음", f"버전을 정하지 않음: {name}{more}", line, "설치할 때마다 그때의 최신 버전이 들어옵니다. 패키지가 하루만 뚫려도 그날 설치한 컴퓨터가 감염되고, 갑자기 동작이 달라지기도 합니다.",
                          "확인한 버전을 적고, 올릴 때는 바뀐 점을 보고 올립니다.", good, "")
 
@@ -186,8 +240,8 @@ def check_requirements(text, out):
 
 
 def read_json(text):
-    """(앞의 이름들, 이름, 글자 값, 줄 번호). 깨진 JSON도 읽을 수 있는 데까지 읽는다."""
-    stack, key, line, seen = [], None, 1, 0
+    """(앞의 이름들, 이름, 글자나 참거짓 값, 줄 번호). 목록에 든 글자의 이름은 빈 글이다. 깨진 JSON도 읽을 수 있는 데까지 읽는다."""
+    stack, opened, key, line, seen = [], [], None, 1, 0
     for m in TOKEN.finditer(text):
         line, seen = line + text.count("\n", seen, m.start()), m.start()
         sign = m[0]
@@ -195,16 +249,20 @@ def read_json(text):
             continue
         if sign in ("{", "["):
             stack.append(key)
+            opened.append(sign)
             key = None
         elif sign in ("}", "]"):
             if stack:
                 stack.pop()
+                opened.pop()
             key = None
         elif m[2]:
             key = m[1][:300]
         elif key is not None:
-            yield tuple(stack[1:4]), key, m[1][:5000], line
+            yield tuple(stack[1:4]), key, sign if m[1] is None else m[1][:5000], line
             key = None
+        elif opened and opened[-1] == "[" and m[1] is not None:
+            yield tuple(stack[1:4]), "", m[1][:5000], line
 
 
 def check_package(text, out):
@@ -212,7 +270,7 @@ def check_package(text, out):
     for path, name, value, line in read_json(text):
         if path == ("scripts",):
             check_script(name, value, line, out)
-        elif path and len(path) == 1 and path[0] in ("dependencies", "devDependencies", "optionalDependencies"):
+        elif name and len(path) == 1 and path[0] in ("dependencies", "devDependencies", "optionalDependencies"):
             deps.name(name, line)
             if "://" in value or GIT.search(value):
                 deps.link(value, line)
@@ -240,6 +298,82 @@ def check_script(name, command, line, out):
         out.add("높음", "디버거를 바깥에 엶", line, "디버거에 접속한 사람은 서버에서 아무 코드나 실행할 수 있습니다.", "내 컴퓨터에서만 접속하게 하고, 서비스에서는 켜지 않습니다.", f'"{name}": "node --inspect=127.0.0.1:9229 server.js"', "errors")
 
 
+def check_go(text, out):
+    deps, rows, block, moved, forks = Deps(out, "go"), [], "", {}, []
+    for line, row in enumerate(text.split("\n"), 1):
+        row = row[:1000].rstrip()
+        if m := re.fullmatch(r"(\w+)\s*\(\s*(?://.*)?", row):
+            block = m[1]
+        elif row.strip() == ")":
+            block = ""
+        elif (block == "replace" or not block and row.startswith("replace")) and (m := GO_REPLACE.fullmatch(row)):
+            local = m[2].startswith((".", "/"))
+            moved[m[1]] = m[3] if m[2] == m[1] else None
+            if not local and m[2] != m[1]:
+                forks.append((m[1], m[2], line))
+        elif (block == "require" or not block and row.startswith("require")) and (m := GO_ROW.fullmatch(row)):
+            rows.append((m[1], m[2], line))
+    for name, version, line in rows:
+        deps.name(name, line)
+        version = moved.get(name, version)
+        if version:  # 다른 저장소로 바꿔 쓰면 버전으로는 알 수 없다
+            deps.version(name, "v" + version, line, number(version), None)
+    if forks:
+        name, to, line = forks[0]
+        more = f" 외 {len(forks) - 1}개" if len(forks) > 1 else ""
+        out.add("낮음", f"다른 저장소의 코드로 바꿔 씀: {name}{more}", line, f"`{name}` 대신 `{to}`의 코드가 들어갑니다. 고치려고 일부러 바꾸는 일도 많지만, 원래 저장소의 보안 수정은 저절로 따라오지 않습니다.",
+                "누가 관리하는 저장소인지 확인하고, 고친 것이 원래 저장소에 들어갔으면 이 줄을 지웁니다.", f"go mod edit -dropreplace={name}", "")
+
+
+def newest_range(text):
+    """Composer의 버전 범위 가운데 가장 높은 쪽: (가장 낮은 버전, 설치되지 않는 버전 또는 None). 알 수 없으면 None."""
+    found = []
+    for part in re.split(r"\s*\|\|?\s*", text.strip()):
+        m = re.fullmatch(r"([\^~=v]{0,2})\s*(\d[\w.-]{0,60}?)(\.[*x])?(?:@\w+)?", part)
+        if not m:
+            return None
+        low, sign, size = number(m[2]), m[1].strip("=v"), len(re.match(r"[\d.]+", m[2])[0].strip(".").split("."))
+        if m[3] or sign == "~":
+            keep = max(size if m[3] else size - 1, 1)
+            top = (*low[:keep - 1], low[keep - 1] + 1, 0, 0)
+        elif sign == "^":
+            top = (low[0] + 1, 0, 0) if low[0] else (0, low[1] + 1, 0)
+        else:
+            top = None
+        found.append((low, top))
+    return max(found, key=lambda pair: pair[0])
+
+
+def check_composer(text, out, problems):
+    deps = Deps(out, "composer")
+    for path, name, value, line in read_json(text):
+        where = path[0] if path else ""
+        if where == "scripts":
+            check_script(name or path[-1], value, line, out)
+        elif len(path) == 1 and where in ("require", "require-dev") and "/" in name:
+            deps.name(name, line)
+            if name in LEFT:
+                out.add("낮음", f"더는 관리하지 않는 패키지: {name}", line, "새 취약점이 나와도 고친 버전이 나오지 않습니다.", f"`{LEFT[name]}`로 바꿉니다.", f"composer remove {name}\ncomposer require {LEFT[name]}", "")
+            if name == "roave/security-advisories":  # 취약한 버전의 설치를 막는 패키지라 늘 최신을 쓴다
+                continue
+            if re.match(r"dev-|.*@dev\b", value) or value.strip() in ("", "*", "@dev") or re.fullmatch(r">=?\s*[\d.]+", value.strip()):
+                deps.loose.append((name, line))
+            elif found := newest_range(value):
+                deps.version(name, value.strip(), line, *found)
+        elif where == "repositories" and name == "url":
+            if value.startswith("http://") and not LOCAL.match(value):
+                deps.link(value, line)
+        elif path == ("config",) and (name, value) in (("secure-http", "false"), ("disable-tls", "true")):
+            out.add("높음", "암호화하지 않은 주소에서도 설치함", line, "같은 네트워크의 공격자가 중간에서 악성 패키지로 바꿔 보낼 수 있고, 설치하는 순간 실행됩니다.", "이 줄을 지웁니다. 사설 저장소라면 `cafile`로 그 인증서를 등록합니다.", '"cafile": "company-ca.pem"', "")
+        elif path == ("config",) and (name, value) == ("allow-plugins", "true"):
+            out.add("중간", "모든 플러그인의 코드를 실행함", line, "Composer 플러그인은 설치하는 동안 코드를 실행합니다. 새로 들어온 라이브러리의 플러그인도 묻지 않고 실행됩니다.", "쓰는 플러그인의 이름만 적습니다.", '"allow-plugins": { "phpstan/extension-installer": true }', "")
+        elif where == "config" and len(path) > 1 and (path[1] in ("github-oauth", "gitlab-oauth", "gitlab-token", "bearer") or path[1] == "http-basic" and name == "password") and not PLACEHOLDER.match(value):
+            problems.secrets.add(value)
+            out.add("높음", "저장소 토큰을 파일에 적음", line, "이 파일은 저장소에 함께 올라갑니다. 볼 수 있는 사람은 누구나 이 토큰을 쓸 수 있습니다.",
+                    "`auth.json`이나 `COMPOSER_AUTH` 환경 변수에 두고, 이미 올린 토큰은 폐기하고 새로 발급받습니다.", "composer config --global --auth github-oauth.github.com <새 토큰>", "")
+    deps.finish()
+
+
 def check_npmrc(text, out, problems):
     for line, row in enumerate(problems.rows, 1):
         m = re.fullmatch(r"\s*([^=\s#;][^=\s]{0,300})\s*=\s*(\S.*?)\s*", row[:3000])
@@ -259,6 +393,8 @@ def check_npmrc(text, out, problems):
 def looks_like_deps(text) -> bool:
     if text.lstrip()[:1] == "{":
         return bool(SECTION.search(text))
+    if MODULE.search(text[:5000]) and re.search(r"^(?:go[ \t]+\d|require\b)", text, re.M):
+        return True
     rows = [r for r in (re.sub(r"(?:^|\s)#.*", "", row[:2000]).strip() for row in text.split("\n")[:300]) if r]
     if rows and NPMRC.match(rows[0]):
         return True
@@ -270,7 +406,12 @@ def check(text: str) -> Problems:
     problems = Problems(text, "deps")
     out = Out(problems, "deps")
     if text.lstrip()[:1] == "{":
-        check_package(text, out)
+        if COMPOSER.search(text):
+            check_composer(text, out, problems)
+        else:
+            check_package(text, out)
+    elif MODULE.search(text[:5000]):
+        check_go(text, out)
     elif NPMRC.search(text):
         check_npmrc(text, out, problems)
     else:

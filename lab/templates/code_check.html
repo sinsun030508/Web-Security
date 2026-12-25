@@ -56,7 +56,7 @@
   <form method="post" enctype="multipart/form-data">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <textarea name="code" rows="10" aria-label="검사할 코드" spellcheck="false" placeholder='db.execute(f"SELECT * FROM users WHERE name = &#39;{name}&#39;")'></textarea>
-    <p class="auto-form"><input type="file" name="files" multiple accept=".py,.js,.mjs,.cjs,.ts,.jsx,.tsx,.php,.java,.go,.html,.htm,.jinja,.jinja2,.j2,.conf,.htaccess,.yml,.yaml,Dockerfile,.dockerfile,.txt,.json,.npmrc,.zip" aria-label="코드 파일(여러 개 가능)">
+    <p class="auto-form"><input type="file" name="files" multiple accept=".py,.js,.mjs,.cjs,.ts,.jsx,.tsx,.php,.java,.go,.html,.htm,.jinja,.jinja2,.j2,.conf,.htaccess,.yml,.yaml,Dockerfile,.dockerfile,.txt,.json,.mod,.npmrc,.zip" aria-label="코드 파일(여러 개 가능)">
       <select name="lang" aria-label="언어"><option value="">언어 자동</option>{% for key, name in langs.items() %}<option value="{{ key }}">{{ name }}</option>{% endfor %}</select></p>
     <p class="auto-form"><button>검사하기</button> <button class="ghost" name="format" value="txt">결과를 텍스트로 받기</button> <button class="ghost" name="format" value="html">인쇄용 HTML로 받기</button></p>
   </form>
@@ -73,9 +73,9 @@
 
 <section>
   <h2>직접 찾아보기</h2>
-  <p class="lead">짧은 코드를 읽고 공격할 수 있는 줄을 고르는 문제 13개입니다. 비슷하지만 안전한 줄이 섞여 있습니다.</p>
+  <p class="lead">짧은 코드를 읽고 공격할 수 있는 줄을 고르는 문제 14개입니다. 비슷하지만 안전한 줄이 섞여 있습니다.</p>
   <p><a class="lab-cta" href="{{ url_for('code_quiz', number=1) }}">취약한 줄 찾기</a></p>
-  <p class="lead">취약한 코드를 고쳐서 내면 채점해 주는 문제도 10개 있습니다.</p>
+  <p class="lead">취약한 코드를 고쳐서 내면 채점해 주는 문제도 20개 있습니다.</p>
   <p><a class="lab-cta" href="{{ url_for('code_practice', number=1) }}">직접 고쳐 보기</a></p>
 </section>
 
@@ -92,7 +92,7 @@
   <ul class="checklist">
     <li><strong>높음</strong> 사용자가 보낸 값이 위험한 함수에 그대로 닿거나, 비밀 값이 코드에 적혀 있습니다.</li>
     <li><strong>중간</strong> 위험한 방식이지만 값이 어디서 오는지는 직접 확인해야 합니다.</li>
-    <li>라이브러리의 알려진 취약점은 유명한 것만 봅니다. 전체는 <code>pip-audit</code>와 <code>npm audit</code>로 확인하세요.</li>
+    <li>라이브러리의 알려진 취약점은 유명한 것만 봅니다. 전체는 <code>pip-audit</code>, <code>npm audit</code>, <code>govulncheck</code>, <code>composer audit</code>로 확인하세요.</li>
     <li>함수나 파일을 여러 번 거친 흐름과, 권한 확인을 빠뜨린 것 같은 논리 문제는 거의 찾지 못합니다.</li>
   </ul>
 </section>
