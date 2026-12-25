@@ -5,12 +5,16 @@
 
 import ast
 import re
+import warnings
 from dataclasses import dataclass, field, replace
 
 from lab import code_fix, regex_check
 from lab.code_base import PASSWORD_WORD, RANDOM_NAME, Problems, is_secret
 from lab.code_owner import find_unowned
 from lab.pcap_base import SESSION_COOKIE
+
+# 검사하는 코드의 작은 문법 경고(잘못된 \ 등)가 서버 창에 쌓이지 않게 한다. 이름 없는 글을 읽을 때만 해당한다.
+warnings.filterwarnings("ignore", category=SyntaxWarning, module="<unknown>")
 
 MAX_PARTS = 200  # 고친 코드를 만들 때 따라가는 조각 수
 FIXED, UNKNOWN, INPUT = 0, 1, 2  # 코드에 적힌 값, 어디서 왔는지 모르는 값, 사용자가 보낸 값

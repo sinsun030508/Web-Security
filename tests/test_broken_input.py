@@ -1,0 +1,43 @@
+"""예제를 무작위로 망가뜨려 넣어도 오류 없이 답하고, 비밀 값은 끝까지 가리는지 본다."""
+
+import random
+import subprocess
+import sys
+
+import pytest
+from test_pcap_auto import client, send  # noqa: F401
+
+from lab import case_study2, case_study4, dns_tool, header_tool, log_check, login_log, port_tool
+
+SECRET = "Zq7CanaryX9k2Lm4"
+JUNK = ["\0", "\x1b[31m", "%", "%s", "{{7*7}}", "<script>", '"', "'", "\\", "[", "]", "(", ")", "::", "-1", "9" * 20, "\u2028", "٣", "²", "=", ";", "\r", "\t", " " * 50]
+CASES = {
+    "/tools/dns": ([s[1] for s in dns_tool.SAMPLES.values()], ""),
+    "/tools/headers": ([s[1] for s in header_tool.SAMPLES.values()], f"\nSet-Cookie: session={SECRET}; Path=/"),
+    "/tools/ports": ([s[1] for s in port_tool.SAMPLES.values()], ""),
+    "/logs/login": ([login_log.sample_login_log(), case_study4.CLUES[1][2]],
+                    f"\nDec 28 09:20:00 web1 sudo:   kim : TTY=pts/0 ; PWD=/ ; USER=root ; COMMAND=/usr/bin/mysql -p{SECRET} > /etc/shadow"),
+    "/logs/file": ([log_check.sample_log()], f'\n203.0.113.90 - - [02/Mar/2026:09:01:00 +0900] "GET /x?token={SECRET}&q=<script> HTTP/1.1" 200 1 "-" "x"'),
+    "/code": ([case_study2.CODE, case_study4.CONF], f'\nSECRET_KEY = "{SECRET}"\n'),
+}
+
+
+def broken(text, dice):
+    for _ in range(dice.randint(1, 8)):
+        at, end = dice.randrange(len(text) + 1), dice.randint(1, 20)
+        text = dice.choice([text[:at] + dice.choice(JUNK) + text[at:], text[:at] + text[at + end:], text[:at] + text[at - end:at] + text[at:]])
+    return text
+
+
+@pytest.mark.parametrize("path", CASES)
+def test_broken_samples(client, path):  # noqa: F811
+    client.application.config["PROPAGATE_EXCEPTIONS"] = True
+    dice, (samples, secret) = random.Random(7), CASES[path]
+    for _ in range(60):
+        page = send(client, path, **{"code" if path == "/code" else "text": broken(dice.choice(samples), dice) + secret})
+        assert page.status_code == 200 and "<script>" not in page.text and SECRET not in page.text
+
+
+def test_checked_code_does_not_print_warnings():
+    run = subprocess.run([sys.executable, "-c", "from lab.code_check import check_code; check_code('x = \"\\\\i\"', lang='python')"], capture_output=True, text=True)
+    assert run.returncode == 0 and "SyntaxWarning" not in run.stderr
