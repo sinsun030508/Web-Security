@@ -1,59 +1,95 @@
 {% extends "base.html" %}
-{% block title %}코드 살펴보기{% endblock %}
+{% block title %}서버 코드 검사{% endblock %}
 {% block content %}
 <div class="deep">
-<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
-<h1>코드 살펴보기</h1>
-<p class="lead">Flask 같은 파이썬 웹 코드나 HTML 템플릿을 넣으면 위험한 줄과 까닭, 고친 코드를 보여 줍니다. 코드를 실행하지 않고 읽기만 합니다.</p>
-{% if error %}<div class="callout warn" role="alert"><p>{{ error }}</p></div>{% endif %}
-{% if reports is not none %}
-<section>
-  <h2>{% if total %}고칠 곳 {{ total }}군데{% else %}눈에 띄는 문제 없음{% endif %}</h2>
-  {% for note in notes %}<p class="card-note">{{ note }}</p>{% endfor %}
-  {% if reports|length > 1 %}
-  <div class="pkt-table"><table>
-    <tr><th>파일</th><th>고칠 곳</th></tr>
-    {% for r in reports %}<tr><td class="page-why">{% if loop.index <= limit %}<a href="#f{{ loop.index }}">{{ r.name }}</a>{% else %}{{ r.name }}{% endif %}</td><td>{{ r.issues|length }}</td></tr>{% endfor %}
-  </table></div>
+<p><a class="back" href="{{ url_for('index') }}">← 처음으로</a></p>
+
+<div class="deep-hero">
+  <p class="kicker">도구와 점검</p>
+  {% if results or notes %}
+  <h1>문제 {{ total }}가지를 찾았습니다</h1>
+  {% if not notes %}<p>파일 {{ results|length }}개를 검사했습니다.</p>{% endif %}
+  <div class="deep-chips">{% for name, n in counts %}<span class="chip">{{ name }} {{ n }}</span>{% endfor %}</div>
+  {% else %}
+  <h1>서버 코드 검사</h1>
+  <p>서버 코드를 읽어 취약한 줄, 까닭, 고친 코드를 보여 줍니다. 코드를 실행하지 않습니다.</p>
   {% endif %}
-  {% if not total %}<p>정해 둔 위험한 모양을 찾지 못했습니다.</p>{% endif %}
-  <div class="callout"><p>다른 함수나 파일을 거친 값, 로그인과 주인 확인이 빠진 곳은 찾지 못합니다. 고친 코드는 예시이니 이름과 폴더를 내 코드에 맞게 바꾸세요.</p></div>
-</section>
-{% for r in reports[:limit] if r.issues %}
-<section id="f{{ loop.index }}">
-  {% if r.name %}<h2>{{ r.name }}</h2>{% endif %}
-  {% for i in r.issues[:limit] %}
+</div>
+
+{% if error %}<div class="callout warn" role="alert"><p>{{ error }}</p></div>{% endif %}
+
+{% for note in notes %}<p class="card-note">{{ note }}</p>{% endfor %}
+{% if notes and not results %}<p>알려진 모양의 문제는 찾지 못했습니다. 안전하다는 보증은 아닙니다.</p>{% endif %}
+{% for r in results %}
+<section>
+  <h2>{{ r.name }} <span class="level">{{ r.lang_name }}</span></h2>
+  {% if r.error %}<div class="callout warn" role="alert"><p>{{ r.error }}</p></div>
+  {% elif not r.issues %}<p>알려진 모양의 문제는 찾지 못했습니다. 안전하다는 보증은 아닙니다.</p>{% endif %}
+  {% for i in r.issues %}
   <article class="finding">
-    <h3><span class="sev sev-{{ i.severity }}">{{ i.severity }}</span> {{ i.title }} <small>{{ i.line }}번째 줄</small></h3>
-    <p>{{ i.why|note }}{% if i.flow %} {{ i.flow }}{% endif %}</p>
+    <h3><span class="sev sev-{{ i.severity }}">{{ i.severity }}</span> {{ i.title }}</h3>
+    <p class="demo-code-label">{{ i.line }}행</p>
+    <p>{{ i.why|note }}</p>
+    <p><strong>고치는 법</strong> {{ i.fix|note }}</p>
     <div class="compare">
-      <div class="panel bad"><h4><span class="tag">문제</span></h4><pre>{{ i.code }}</pre></div>
-      <div class="panel good"><h4><span class="tag">고친 코드</span></h4><pre>{{ i.good }}</pre></div>
+      <div class="panel bad"><h4><span class="tag">문제</span></h4><pre>{{ i.source }}</pre></div>
+      {% if i.good %}<div class="panel good"><h4><span class="tag">고친 코드</span></h4><pre>{{ i.good }}</pre></div>{% endif %}
     </div>
-    {% if i.deep in topics %}<p><a href="{{ url_for('deep_topic', key=i.deep) }}">{{ topics[i.deep][0] }} →</a></p>{% endif %}
+    {% if i.deep %}<p><a class="back" href="{{ url_for('deep_topic', key=i.deep) }}">{{ topics[i.deep][0] }} 읽기</a></p>{% endif %}
   </article>
   {% endfor %}
-  {% if r.issues|length > limit %}<p class="card-note">앞의 {{ limit }}군데만 자세히 적었습니다.</p>{% endif %}
-  <details{% if reports|length == 1 %} open{% endif %}><summary>코드에서 보기</summary>
-  <div class="source" tabindex="0" role="region" aria-label="문제 줄을 표시한 코드 {{ r.name }}"><table>
-    {% for no, text, marks in r.source[:2000] %}
+  {% if r.source %}
+  <details><summary>소스에서 보기</summary>
+  <p class="card-note">색칠한 줄이 문제가 되는 줄입니다. 비밀 값은 가렸습니다.</p>
+  <div class="source" tabindex="0" role="region" aria-label="{{ r.name }}의 문제 줄을 표시한 소스"><table>
+    {% for no, text, marks in r.source %}
     {% if not no %}<tr class="gap"><td></td><td>⋯</td></tr>
     {% else %}<tr{% if marks %} class="mark"{% endif %}><td>{{ no }}</td><td><code>{{ text }}</code>{% for i in marks %}<br><span class="sev sev-{{ i.severity }}">{{ i.severity }}</span> <strong>{{ i.title }}</strong>{% endfor %}</td></tr>{% endif %}
     {% endfor %}
-  </table></div>
-  </details>
+  </table></div></details>
+  {% endif %}
 </section>
 {% endfor %}
-{% endif %}
+
 <section>
-  <h2>{{ '다른 코드 살펴보기' if reports is not none else '코드 넣기' }}</h2>
+  <h2>{{ '다른 코드 검사' if results else '코드 넣기' }}</h2>
   <form method="post" enctype="multipart/form-data">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <label>코드 붙여 넣기 <textarea name="code" rows="12" spellcheck="false" autocomplete="off"></textarea></label>
-    <label>또는 파일(.py, .html, .js)이나 폴더를 압축한 .zip <input type="file" name="file" accept=".py,.html,.htm,.jinja,.jinja2,.j2,.js,.zip"></label>
-    <p class="auto-form"><button>살펴보기</button> <button name="sample" value="1">취약한 예시로 해 보기</button></p>
+    <textarea name="code" rows="10" aria-label="검사할 코드" spellcheck="false" placeholder='db.execute(f"SELECT * FROM users WHERE name = &#39;{name}&#39;")'></textarea>
+    <p class="auto-form"><input type="file" name="files" multiple accept=".py,.js,.mjs,.cjs,.ts,.jsx,.tsx,.php,.java,.html,.htm,.jinja,.jinja2,.j2,.zip" aria-label="코드 파일(여러 개 가능)">
+      <select name="lang" aria-label="언어"><option value="">언어 자동</option>{% for key, name in langs.items() %}<option value="{{ key }}">{{ name }}</option>{% endfor %}</select></p>
+    <p class="auto-form"><button>검사하기</button> <button class="ghost" name="format" value="txt">결과를 텍스트로 받기</button> <button class="ghost" name="format" value="html">인쇄용 HTML로 받기</button></p>
   </form>
-  <p class="card-note">폴더째 보려면 명령으로 <code>python -m lab.code_check 폴더</code>를 쓸 수도 있습니다. 넣은 코드는 이 컴퓨터 안에서만 읽고 저장하지 않습니다. 코드에 적힌 비밀번호와 키는 가려서 보여 줍니다.</p>
+  <p class="card-note">붙여 넣거나 파일을 고릅니다. 폴더를 압축한 <code>.zip</code>도 됩니다. 한 번에 50개, 모두 합쳐 5MB까지 됩니다. 이 컴퓨터 안에서만 읽고 저장하지 않습니다.</p>
+</section>
+
+<section>
+  <h2>취약한 예제로 해 보기</h2>
+  <form method="post" class="auto-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {% for key in samples %}<button class="ghost" name="sample" value="{{ key }}">{{ langs[key] }} 예제</button>{% endfor %}
+  </form>
+</section>
+
+<section>
+  <h2>직접 찾아보기</h2>
+  <p class="lead">짧은 코드를 읽고 공격할 수 있는 줄을 고르는 문제 10개입니다. 비슷하지만 안전한 줄이 섞여 있습니다.</p>
+  <p><a class="lab-cta" href="{{ url_for('code_quiz', number=1) }}">취약한 줄 찾기</a></p>
+</section>
+
+<section>
+  <h2>프로젝트 폴더 통째로 검사</h2>
+  <p class="lead">실습 사이트 폴더에서 명령으로 실행합니다. 설치한 라이브러리 폴더는 건너뜁니다.</p>
+  <code class="sqlbox">.venv\Scripts\python -m lab.code_check C:\내프로젝트 --out 보고서.txt</code>
+</section>
+
+<section>
+  <h2>심각도와 한계</h2>
+  <ul class="checklist">
+    <li><strong>높음</strong> 사용자가 보낸 값이 위험한 함수에 그대로 닿거나, 비밀 값이 코드에 적혀 있습니다.</li>
+    <li><strong>중간</strong> 위험한 방식이지만 값이 어디서 오는지는 직접 확인해야 합니다.</li>
+    <li>함수나 파일을 여러 번 거친 흐름과, 권한 확인을 빠뜨린 것 같은 논리 문제는 찾지 못합니다.</li>
+  </ul>
 </section>
 </div>
 {% endblock %}

@@ -3,6 +3,9 @@
 import bisect
 import re
 
+from lab.code_base import Problem, Problems, cover
+from lab.pcap_base import clean
+
 OPENERS = re.compile(r"(\{#)|(<!--)|(\{%-?\s{0,9}(?:raw|verbatim)\s{0,9}-?%\})")
 CLOSERS = (re.compile(r"#\}"), re.compile("-->"), re.compile(r"\{%-?\s{0,9}end(?:raw|verbatim)\s{0,9}-?%\}"))
 OUTPUT = re.compile(r"\{\{-?((?:[^{}\"']|\"[^\"]*\"|'[^']*'){1,1000}?)-?\}\}")
@@ -96,3 +99,22 @@ def find_js(text: str, offset: int = 0) -> list[tuple]:
         found.append(("중간", "스크립트가 값을 HTML로 넣음", offset + m.start(), offset + m.end(), "값에 사용자가 쓴 글이 들어 있으면 `<img onerror=...>` 같은 태그가 실행됩니다(DOM XSS).",
                       f"element.textContent = {m.group(2).strip().removesuffix(')')};", "xss"))
     return found
+
+
+FIX = {"xss": "값은 템플릿의 자동 이스케이프에 맡기고, 스크립트에는 `tojson`으로 넘깁니다.", "csrf": "폼마다 토큰을 넣고 서버에서 확인합니다."}
+
+
+def add_found(out: Problems, rows):
+    """찾은 위치를 줄 번호로 바꿔 다른 언어의 검사 결과와 같은 모양으로 담는다."""
+    starts = [0]
+    for row in out.rows:
+        starts.append(starts[-1] + len(row) + 1)
+    for severity, title, start, _end, why, good, deep in rows:
+        line = bisect.bisect(starts, start)
+        out.found[title, line] = Problem(severity, title, line, clean(cover(out.rows[line - 1].strip()[:2000]), 200), why, FIX[deep], good, deep, deep)
+
+
+def check(text: str) -> Problems:
+    out = Problems(text, "html")
+    add_found(out, find(text))
+    return out

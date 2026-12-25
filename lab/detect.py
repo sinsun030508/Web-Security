@@ -47,8 +47,8 @@ def register(app):
         # 점검 기능이 보낸 요청과 로그 화면 자체는 기록하지 않는다.
         if request.headers.get("User-Agent") == SCANNER_USER_AGENT:
             return
-        # /tools·/deep·/packets·/page 는 일부러 공격 문자열을 넣어 보고 보여 주는 곳이라 기록하지 않는다.
-        if request.path.startswith(("/logs", "/static", "/captures", "/tools", "/deep", "/packets", "/page")):
+        # /tools·/deep·/packets·/page·/code 는 일부러 공격 문자열을 넣어 보고 보여 주는 곳이라 기록하지 않는다.
+        if request.path.startswith(("/logs", "/static", "/captures", "/tools", "/deep", "/packets", "/page", "/code")):
             return
         values = list(request.args.items()) + list(request.form.items())
         inspect(request.method, request.path, [(k, v) for k, v in values if k != "csrf_token"])

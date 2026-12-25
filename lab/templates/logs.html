@@ -3,7 +3,7 @@
 {% block content %}
 <p><a href="{{ url_for('index') }}">처음으로</a></p>
 <h1>공격 탐지 로그</h1>
-<p>실습하는 동안 들어온 요청 중, 공격에 흔한 패턴이 발견된 것을 기록합니다. 실제 서비스의 침입 탐지(IDS)나 웹 방화벽(WAF)이 하는 일을 아주 단순하게 흉내 낸 것입니다. <a href="{{ url_for('logs', clear=1) }}">기록 지우기</a></p>
+<p>실습하는 동안 들어온 요청 중, 공격에 흔한 패턴이 발견된 것을 기록합니다. 실제 서비스의 침입 탐지(IDS)나 웹 방화벽(WAF)이 하는 일을 아주 단순하게 흉내 낸 것입니다. <a href="{{ url_for('logs', clear=1) }}">기록 지우기</a> · <a href="{{ url_for('log_checker') }}">서버 접속 기록 파일 분석하기</a></p>
 {% if not events %}
 <p class="result">아직 기록이 없습니다. <a href="/vulnerable/search?q=%3Cscript%3E">검색에 &lt;script&gt;</a>를 넣거나 로그인에 <code>admin' --</code>를 넣은 뒤 이 페이지를 새로 고쳐 보세요.</p>
 {% else %}

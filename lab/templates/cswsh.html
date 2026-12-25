@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}실시간 채팅{% endblock %}
+{% block content %}
+<h1>실시간 채팅</h1>
+{% include "mission.html" %}
+<p>채팅 사이트는 <code>https://chat.example</code>입니다. alice는 로그인해 있고, 브라우저는 연결에 쿠키를 함께 보냅니다(흉내). 연결을 여는 페이지의 주소를 적어 보세요.</p>
+<form method="get">
+  <label>Origin <input name="origin" value="{{ origin }}" placeholder="https://chat.example" autocomplete="off" spellcheck="false"></label>
+  <button>연결</button>
+</form>
+{% if result %}<p class="result">{{ result }}</p>{% endif %}
+{% include "lesson.html" %}
+{% endblock %}

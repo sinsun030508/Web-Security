@@ -17,7 +17,7 @@ from flask import abort, render_template, request
 from markupsafe import escape
 from werkzeug.security import check_password_hash
 
-from . import deep_more, deep_more17, learn
+from . import deep_more, deep_more17, deep_more18, learn
 from .more_labs import CURRENT_USER, is_internal_path
 from .more_labs2 import (fake_ping, fake_shell, fetch_internal, is_public_http_url,
                          is_valid_host)
@@ -218,8 +218,10 @@ TOPICS.update(deep_more.TOPICS)
 DEMO_META.update(deep_more.DEMO_META)
 TOPICS.update(deep_more17.TOPICS)
 DEMO_META.update(deep_more17.DEMO_META)
-MORE_PAGES = {**deep_more.PAGES, **deep_more17.PAGES}
-MORE_DEMOS = {**deep_more.DEMOS, **deep_more17.DEMOS}
+TOPICS.update(deep_more18.TOPICS)
+DEMO_META.update(deep_more18.DEMO_META)
+MORE_PAGES = {**deep_more.PAGES, **deep_more17.PAGES, **deep_more18.PAGES}
+MORE_DEMOS = {**deep_more.DEMOS, **deep_more17.DEMOS, **deep_more18.DEMOS}
 
 
 def register(app, query):

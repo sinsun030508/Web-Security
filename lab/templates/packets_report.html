@@ -87,7 +87,7 @@
 <section>
   <h2>통신 요약</h2>
   <div class="pkt-table"><table>
-    <tr><th>{{ '응답' if report.unit == '줄' else '프로토콜' }}</th><th>{{ report.unit }} 수</th></tr>
+    <tr><th>프로토콜</th><th>{{ report.unit }} 수</th></tr>
     {% for name, count in report.protocols %}<tr><td>{{ name }}</td><td>{{ count }}</td></tr>{% endfor %}
   </table></div>
   <div class="pkt-table"><table>

@@ -1,0 +1,24 @@
+import pytest
+from test_pcap_auto import client, send  # noqa: F401
+
+from lab.code_quiz import PUZZLES, answers
+
+ANSWERS = [6, 9, 6, 8, 3, 8, 5, 5, 6, 5]
+
+
+@pytest.mark.parametrize("number", range(1, len(PUZZLES) + 1))
+def test_one_answer_each(client, number):  # noqa: F811
+    """문제마다 답이 하나이고, 헷갈리게 넣은 안전한 줄은 답이 아니다."""
+    assert [i.line for i in answers(PUZZLES[number - 1])] == [ANSWERS[number - 1]]
+    path = f"/code/quiz/{number}"
+    fresh = client.get(path).text
+    assert "해설" not in fresh and 'class="mark"' not in fresh
+    assert "맞았습니다" in send(client, path, line=ANSWERS[number - 1]).text
+    wrong = send(client, path, line=1).text
+    assert "1행은 괜찮습니다" in wrong and "해설" in wrong
+
+
+def test_edges(client):  # noqa: F811
+    assert client.get("/code/quiz/0").status_code == client.get("/code/quiz/99").status_code == 404
+    assert "고르지 않았습니다" in send(client, "/code/quiz/1").text
+    assert "/code/quiz/1" in client.get("/code").text

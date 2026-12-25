@@ -1891,3 +1891,118 @@ if clean == "/admin" or clean.startswith("/admin/"):
 )
 
 LABS += [PREDICTID, PATHBYPASS]
+
+MORE18 = "lab/more_labs18.py"
+
+WEAKJWT = Lesson(
+    key="weakjwt",
+    title="JWT 약한 비밀키: 서명까지 똑같이",
+    level="고급",
+    mission="서버의 비밀키를 맞혀, 서버가 받아들이는 admin 토큰을 만드세요.",
+    hint="화면의 단어 목록을 하나씩 비밀키로 넣어 보세요.",
+    answer="비밀키 `changeme`, role `admin`",
+    summary="토큰 서명은 확인하지만 비밀키가 흔한 단어인 것이 문제입니다. 키를 맞히면 누구나 서버처럼 서명합니다.",
+    vulnerable=Snippet(
+        file=MORE18,
+        code='''WEAK_KEY = "changeme"''',
+        marks={1: "**문제가 있는 곳입니다.** 단어 목록에 있는 키는 금방 맞힙니다."},
+    ),
+    flow=[
+        "공격자가 로그인해 자기 토큰을 받습니다.",
+        "내 컴퓨터에서 흔한 단어로 서명해 보며 같은 것을 찾습니다.",
+        "role을 admin으로 바꿔 그 키로 서명합니다.",
+        "서버는 서명이 맞으니 관리자로 믿습니다.",
+    ],
+    fixed=Snippet(
+        file=MORE18,
+        code='''STRONG_KEY = secrets.token_hex(32)''',
+        marks={1: "긴 난수 키를 씁니다. 실제 서비스에서는 코드 밖에 두고 주기적으로 바꿉니다."},
+    ),
+)
+
+UNICODENAME = Lesson(
+    key="unicodename",
+    title="유니코드 우회: 검사 뒤에 바뀌는 이름",
+    level="중급",
+    mission="`admin` 가입은 막혀 있습니다. 그래도 `admin`으로 저장되게 하세요.",
+    hint="폭이 넓은 전각 글자는 저장할 때 보통 글자로 바뀝니다.",
+    answer="`ａｄｍｉｎ`(전각 글자)",
+    summary="이름을 검사한 다음에 글자를 정리하는 것이 문제입니다. 검사할 때와 저장할 때의 값이 달라집니다.",
+    vulnerable=Snippet(
+        file=MORE18,
+        code='''if name.lower() == RESERVED:
+    return TAKEN
+stored = unicodedata.normalize("NFKC", name).lower()''',
+        marks={1: "정리하기 전의 글자를 검사합니다.", 3: "**문제가 있는 곳입니다.** 검사 뒤에 값이 바뀝니다."},
+    ),
+    flow=[
+        "공격자가 `admin`으로 가입하면 거절됩니다.",
+        "전각 글자로 같은 모양의 이름을 적습니다.",
+        "검사는 다른 글자라고 보고 통과시킵니다.",
+        "저장할 때 `admin`으로 바뀝니다.",
+    ],
+    fixed=Snippet(
+        file=MORE18,
+        code='''stored = unicodedata.normalize("NFKC", name).casefold()
+if stored == RESERVED:
+    return TAKEN''',
+        marks={1: "먼저 정리하고, 그 값으로 검사와 저장을 모두 합니다."},
+    ),
+)
+
+MAILHEADER = Lesson(
+    key="mailheader",
+    title="메일 헤더 주입: 몰래 받는 사람",
+    level="중급",
+    mission="문의 메일이 내 주소에도 가게 만드세요.",
+    hint="제목에 줄바꿈(`%0d%0a`)을 넣고 `Bcc:`를 써 보세요.",
+    answer="`hi%0d%0aBcc: me@evil.example`",
+    summary="입력값을 메일 헤더에 그대로 붙이는 것이 문제입니다. 줄바꿈 하나로 새 헤더가 생깁니다.",
+    vulnerable=Snippet(
+        file=MORE18,
+        code=r'''return f"To: {SUPPORT}\nSubject: {subject}"''',
+        marks={1: "**문제가 있는 곳입니다.** 제목 안의 줄바꿈이 헤더의 끝이 됩니다."},
+    ),
+    flow=[
+        "공격자가 문의 양식의 제목에 줄바꿈을 넣습니다.",
+        "다음 줄에 `Bcc:`와 주소를 씁니다.",
+        "서버가 그대로 메일을 만듭니다.",
+        "메일 서버가 추가된 주소에도 보냅니다.",
+    ],
+    fixed=Snippet(
+        file=MORE18,
+        code=r'''if "\r" in subject or "\n" in subject:
+    return None''',
+        marks={1: "헤더에 들어갈 값에 줄바꿈이 있으면 거절합니다."},
+    ),
+)
+
+CSWSH = Lesson(
+    key="cswsh",
+    title="웹소켓 가로채기: 어디서 온 연결인가",
+    level="고급",
+    mission="다른 사이트에서 연 연결로 alice의 대화 기록을 받으세요.",
+    hint="연결을 연 페이지의 주소(Origin)를 채팅 사이트가 아닌 것으로 적어 보세요.",
+    answer="`https://evil.example` 같은 다른 주소",
+    summary="쿠키만 보고 실시간 연결을 받아 주는 것이 문제입니다. 남의 사이트가 연 연결도 내 것으로 처리됩니다.",
+    vulnerable=Snippet(
+        file=MORE18,
+        code='''def open_socket_unsafe(origin: str) -> str:
+    return HISTORY''',
+        marks={2: "**문제가 있는 곳입니다.** Origin을 보지 않고 기록을 보냅니다."},
+    ),
+    flow=[
+        "피해자가 채팅 사이트에 로그인해 있습니다.",
+        "공격자 페이지를 엽니다.",
+        "그 페이지의 스크립트가 채팅 서버에 연결하고, 쿠키가 함께 갑니다.",
+        "서버가 보낸 기록을 공격자 스크립트가 읽습니다.",
+    ],
+    fixed=Snippet(
+        file=MORE18,
+        code='''if origin != CHAT_ORIGIN:
+    return REFUSED''',
+        marks={1: "Origin이 내 사이트와 정확히 같을 때만 연결합니다. SameSite 쿠키와 별도 토큰도 함께 씁니다."},
+    ),
+)
+
+LABS += [WEAKJWT, UNICODENAME, MAILHEADER, CSWSH]

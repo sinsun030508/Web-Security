@@ -1,0 +1,295 @@
+"""자바스크립트(Node), PHP, 자바 코드 검사: 함수에 넘기는 값을 떼어 내 바깥에서 온 값이 섞였는지 본다.
+
+문법 전체를 읽지는 않으므로 파이썬 검사보다 거칠다. 변수 이름으로 흐름을 따라가고, 함수의 경계는 보지 않는다.
+"""
+
+import re
+from bisect import bisect_right
+
+from lab.code_base import PASSWORD_WORD, Problems, is_secret
+from lab.code_python import SQL
+from lab.pcap_base import SESSION_COOKIE
+
+MAX_ARGS = 3000
+PIECES = {
+    "js": r"//[^\n]*|/\*.*?\*/|" r'"(?:\\.|[^"\\\n])*"|' r"'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`",
+    "php": r"//[^\n]*|\#(?!\[)[^\n]*|/\*.*?\*/|" r'"(?:\\.|[^"\\])*"|' r"'(?:\\.|[^'\\])*'",
+    "java": r"//[^\n]*|/\*.*?\*/|" r'"(?:\\.|[^"\\\n])*"|' r"'(?:\\.|[^'\\\n])*'",
+}
+PIECES = {lang: re.compile(pattern, re.S) for lang, pattern in PIECES.items()}
+SOURCE = {
+    "js": r"\b(?:req|request|ctx|ctx\.request)\.(?:query|body|params|headers|cookies|url|originalUrl)\b",
+    "php": r"\$_(?:GET|POST|REQUEST|COOKIE|FILES)\b|\$_SERVER\s*\[\s*['\"](?:HTTP_|REQUEST_URI|QUERY_STRING|PHP_SELF)|php://input",
+    "java": r"\.get(?:Parameter|Header|QueryString|Cookies|InputStream|Reader)\s*\(",
+}
+SOURCE = {lang: re.compile(pattern) for lang, pattern in SOURCE.items()}
+NAME = {"js": r"[A-Za-z_$][\w$]*", "php": r"\$[A-Za-z_]\w*", "java": r"[A-Za-z_]\w*"}
+ASSIGN = {
+    "js": r"(?:\b(?:const|let|var)\s+)?(?<![\w$.])([A-Za-z_$][\w$]*)\s*\+?=(?![=>])\s*",
+    "php": r"(\$[A-Za-z_]\w*)\s*\.?=(?![=>])\s*",
+    "java": r"(?:\b[A-Z][\w<>\[\]]*\s+)?(?<![\w.])([A-Za-z_]\w*)\s*\+?=(?!=)\s*",
+}
+ASSIGN = {lang: re.compile(pattern) for lang, pattern in ASSIGN.items()}
+UNPACK = re.compile(r"\b(?:const|let|var)\s*\{([^{}]{1,500})\}\s*=\s*([^;\n]{1,300})")
+SPRING = re.compile(r"@(?:RequestParam|PathVariable|RequestHeader|CookieValue)\b(?:\s*\([^)]{0,200}\))?\s+(?:final\s+)?String\s+(\w+)")
+# 이 함수를 거치면 그 쓰임새에서는 안전하다. 숫자로 바꾸면 어디서나 안전하다.
+NUMBER = re.compile(r"^\s*(?:parseInt|parseFloat|Number|intval|floatval|Integer\.parseInt|Long\.parseLong|UUID\.fromString|"
+                    r"count|strlen)\s*\([^;]*\)\s*$|^\s*\((?:int|integer|float|bool)\)|^\s*\+\s*req\b|\.length\s*$")
+CLEAN = {
+    "html": re.compile(r"\b(?:htmlspecialchars|htmlentities|escapeHtml|escapeHTML|sanitizeHtml|DOMPurify\.sanitize|forHtml|escapeHtml4|"
+                       r"_\.escape|validator\.escape|strip_tags)\s*\("),
+    "cmd": re.compile(r"\b(?:escapeshellarg)\s*\("),
+    "path": re.compile(r"\b(?:basename|path\.basename)\s*\("),
+    "url": re.compile(r"\b(?:encodeURIComponent|urlencode|rawurlencode)\s*\("),
+    "nosql": re.compile(r"\bString\s*\(|\.toString\s*\("),
+    "sql": re.compile(r"\b(?:mysqli_real_escape_string|real_escape_string|quote|mysql\.escape|connection\.escape|pool\.escape)\s*\("),
+}
+
+# (문제, 함수 이름, 몇 번째 값(None이면 전부), 쓰임새, 모르는 값도 알릴지)
+CALLS = {
+    "js": [
+        ("sqli", r"\.(?:query|execute|raw|\$queryRawUnsafe|\$executeRawUnsafe)", 0, "sql", True),
+        ("cmdi", r"(?<![\w.$])(?:exec|execSync)|\b(?:child_process|cp|childProcess)\.(?:exec|execSync)", 0, "cmd", True),
+        ("code", r"(?<![\w.$])eval|\bnew\s+Function|\bvm\.runIn(?:New|This)Context", None, "", True),
+        ("deserialize", r"\bserialize\.unserialize|(?<![\w.$])unserialize", 0, "", True),
+        ("xss", r"\bres(?:ponse)?(?:\.status\s*\(\s*\d+\s*\))?\.(?:send|write|end)", 0, "html", False),
+        ("redirect", r"\bres(?:ponse)?\.redirect", -1, "url", False),
+        ("traversal", r"\.sendFile|\.download|\b(?:readFile|readFileSync|createReadStream|writeFile|writeFileSync|unlink|unlinkSync)", 0, "path", False),
+        ("ssrf", r"(?<![\w.$])(?:fetch|axios|got|needle)|\b(?:axios|got|http|https|superagent)\.(?:get|post|put|request)", 0, "", False),
+        ("nosql", r"\.(?:find|findOne|findOneAndUpdate|updateOne|updateMany|deleteOne|deleteMany|countDocuments)", 0, "nosql", False),
+    ],
+    "php": [
+        ("sqli", r"->\s*(?:query|exec|prepare|multi_query)|(?<![\w>$])(?:mysql_query|pg_query)", 0, "sql", True),
+        ("sqli", r"(?<![\w>$])mysqli_(?:query|multi_query|prepare)", 1, "sql", True),
+        ("cmdi", r"(?<![\w>$:])(?:exec|shell_exec|system|passthru|popen|proc_open)", 0, "cmd", True),
+        ("code", r"(?<![\w>$:])(?:eval|assert|create_function)", None, "", True),
+        ("deserialize", r"(?<![\w>$:])unserialize", 0, "", True),
+        ("traversal", r"(?<![\w>$:])(?:file_get_contents|fopen|readfile|file|unlink|file_put_contents|scandir)", 0, "path", False),
+        ("upload", r"(?<![\w>$:])move_uploaded_file", 1, "", False),
+        ("ssrf", r"(?<![\w>$:])curl_init", 0, "", False),
+    ],
+    "java": [
+        ("sqli", r"\.(?:executeQuery|executeUpdate|execute|prepareStatement|createQuery|createNativeQuery|queryForObject|queryForList)", 0, "sql", True),
+        ("cmdi", r"\.exec|\bnew\s+ProcessBuilder", None, "cmd", True),
+        ("xss", r"(?:getWriter\s*\(\s*\)|\bout|\bwriter)\.(?:print|println|write)", 0, "html", False),
+        ("redirect", r"\.sendRedirect", 0, "url", False),
+        ("traversal", r"\bnew\s+(?:File|FileInputStream|FileReader|FileOutputStream)|\bPaths\.get|\bPath\.of", None, "path", False),
+        ("ssrf", r"\bnew\s+URL|\bURI\.create", 0, "", False),
+    ],
+}
+CALLS = {lang: [(key, re.compile(rf"(?:{pattern})\s*\("), *rest) for key, pattern, *rest in rows] for lang, rows in CALLS.items()}
+
+# 모양만으로 알 수 있는 것: (문제, 심각도, 모양)
+SHAPES = {
+    "js": [
+        ("tls", "중간", r"(?<!\.)rejectUnauthorized\s*:\s*false\b|\brejectUnauthorized\s*=\s*false\b|NODE_TLS_REJECT_UNAUTHORIZED[\"'\]]{0,2}\s*=\s*[\"']?0"),
+        ("jwt", "높음", r"algorithms?\s*:\s*\[?\s*[\"']none[\"']"),
+        ("cors", "중간", r"\bcors\s*\(\s*\{(?=[^}]{0,300}credentials\s*:\s*true)(?=[^}]{0,300}origin\s*:\s*(?:true|[\"']\*[\"']))"),
+        ("cookie", "중간", r"httpOnly\s*:\s*false"),
+        ("mass", "중간", r"Object\.assign\s*\(\s*(?!\{)[\w.$]+\s*,\s*req\.body\s*[,)]|\bnew\s+[A-Z]\w*\s*\(\s*req\.body\s*\)|"
+                       r"\.(?:create|insertOne|insertMany|update|findByIdAndUpdate)\s*\((?:[^()]{0,100},)?\s*(?:\.\.\.)?req\.body\s*[,)]"),
+        ("proto", "중간", r"\b(?:_|lodash|\$)\.(?:merge|defaultsDeep|extend)\s*\([^;]{0,200}\breq\.(?:body|query)\b"),
+        ("token", "중간", r"(?i:token|secret|session|otp|nonce|password)\w{0,20}\s*[:=][^;\n]{0,80}Math\.random\s*\("),
+        ("errors", "중간", r"\bres(?:\.status\s*\(\s*\d+\s*\))?\.(?:send|json|end)\s*\([^;\n]{0,80}\.stack\b"),
+    ],
+    "php": [
+        ("debug", "중간", r"display_errors[\"']?\s*,\s*[\"']?(?:1|on|true)\b"),
+        ("tls", "중간", r"CURLOPT_SSL_VERIFY(?:PEER|HOST)\s*(?:,|=>)\s*(?:0|false)\b"),
+        ("token", "중간", r"(?i:token|secret|session|otp|nonce|password)\w{0,20}\s*=[^;\n]{0,80}\b(?:rand|mt_rand|uniqid)\s*\("),
+        ("mass", "중간", r"\bextract\s*\(\s*\$_(?:GET|POST|REQUEST|COOKIE)|(?:::|->)(?:create|update|fill)\s*\(\s*\$request->all\s*\("),
+    ],
+    "java": [
+        ("deserialize", "중간", r"\bnew\s+ObjectInputStream\s*\("),
+        ("token", "중간", r"(?i:token|secret|session|otp|nonce|password)\w{0,20}\s*=[^;\n]{0,80}(?:new\s+Random\s*\(|Math\.random\s*\()"),
+        ("csrf", "낮음", r"\.csrf\s*\(\s*\)\s*\.disable\s*\(|csrf\s*->\s*csrf\.disable\s*\(|AbstractHttpConfigurer::disable"),
+    ],
+}
+SHAPES = {lang: [(key, severity, re.compile(pattern, re.I if lang == "php" else 0)) for key, severity, pattern in rows]
+          for lang, rows in SHAPES.items()}
+HASHES = re.compile(r"\b(?:md5|sha1|hash|crc32)\s*\(|createHash\s*\(|MessageDigest\.getInstance\s*\(", re.I)
+FAST_HASH = re.compile(r"\b(?:md5|sha-?1|sha-?256|sha-?512)\b", re.I)
+SECRET_LINE = re.compile(r"""([\w$-]{1,60})["']?\]?\s{0,9}(?::|=>|=)\s{0,9}["']([^"'\n]{6,300})["']|"""
+                         r"""\bdefine\s*\(\s*["'](\w{1,60})["']\s*,\s*["']([^"'\n]{6,300})["']""")
+FIXED_START = re.compile(r"""^\s*["'`](?:/[^/\\"'`$]|https?://[^/"'`$]+/|Location:\s*(?:/[^/\\"'$]|https?://[^/"'$]+/))""", re.I)
+
+
+def split_args(text, start):
+    """여는 괄호 다음부터 짝이 맞는 닫는 괄호까지를 쉼표로 나눈다. 글자 안의 괄호와 쉼표는 세지 않는다."""
+    depth, quote, pieces, begin = 1, "", [], start
+    pos, end = start, min(len(text), start + MAX_ARGS)
+    while pos < end:
+        c = text[pos]
+        if quote:
+            if c == "\\":
+                pos += 1
+            elif c == quote:
+                quote = ""
+        elif c in "\"'`":
+            quote = c
+        elif c in "([{":
+            depth += 1
+        elif c in ")]}":
+            depth -= 1
+            if not depth:
+                break
+        elif c == "," and depth == 1:
+            pieces.append(text[begin:pos])
+            begin = pos + 1
+        pos += 1
+    return [p for p in [*pieces, text[begin:pos]] if p.strip()]
+
+
+class Checker:
+    def __init__(self, text, lang):
+        self.lang, self.out = lang, Problems(text, lang)
+        # 주석은 같은 길이의 빈칸으로 바꿔 줄 번호를 지킨다.
+        self.text = PIECES[lang].sub(
+            lambda m: m.group() if m.group()[0] in "\"'`" else re.sub(r"[^\n]", " ", m.group()), text)
+        self.starts = [0] + [m.end() for m in re.finditer("\n", self.text)]
+        self.name = re.compile(r"(?<![\w$.>])" + NAME[lang])
+        # 바깥에서 온 변수 → 이미 처리한 쓰임새, SQL 문장을 담은 변수, 숫자만 담는 변수
+        self.hot, self.sql, self.numbers = {}, set(), set()
+        self.follow()
+        self.calls()
+        self.shapes()
+
+    def line(self, position):
+        return bisect_right(self.starts, position)
+
+    def live(self, text):
+        """글자로 적힌 부분을 지우고, 변수로 바뀌는 부분만 남긴다."""
+        def keep(match):
+            word = match.group()
+            if self.lang == "js" and word[0] == "`":
+                return "''" + " ".join(f"+({part})" for part in re.findall(r"\$\{([^{}]*)\}", word))
+            if self.lang == "php" and word[0] == '"':
+                inside = re.findall(r"\{?(\$[A-Za-z_]\w*(?:\[[^\]\"]*\]|->\w+)?)", word)
+                return "''" + "".join(f" . {part}" for part in inside)
+            return "''"
+        return PIECES[self.lang].sub(keep, text)
+
+    def level(self, text, kind="") -> int:
+        """2: 사용자가 보낸 값이 섞임, 1: 어디서 왔는지 모르는 값을 이어 붙임, 0: 고정된 값."""
+        if NUMBER.search(text):
+            return 0
+        # 처리한 부분은 빼고 나머지를 본다.
+        if kind in CLEAN:
+            for match in reversed(list(CLEAN[kind].finditer(text))):
+                size = sum(len(a) + 1 for a in split_args(text, match.end()))
+                text = text[:match.start()] + "0" + text[match.end() + size:]
+        source = SOURCE[self.lang].search(text)
+        live = self.live(text)
+        if source and (self.lang != "js" or SOURCE["js"].search(live)):
+            return 2
+        names = [n for n in self.name.findall(live)]
+        if any(n in self.hot and kind not in self.hot[n] for n in names):
+            return 2
+        glue = {"js": r"''\s*\+|\+\s*''", "php": r"''\s*\.|\.\s*''", "java": r"''\s*\+|\+\s*''"}[self.lang]
+        moving = [n for n in names if n not in self.hot and n not in self.numbers and not n.isupper()]
+        return 1 if moving and re.search(glue, live) else 0
+
+    def follow(self):
+        rows = [(m.group(1), self.text[m.end():m.end() + MAX_ARGS]) for m in ASSIGN[self.lang].finditer(self.text)]
+        rows = [(name, self.until_end(rest)) for name, rest in rows]
+        self.numbers = {name for name, right in rows if NUMBER.search(right)} - {
+            name for name, right in rows if not NUMBER.search(right)}
+        if self.lang == "java":
+            self.hot.update({name: frozenset() for name in SPRING.findall(self.text)})
+        if self.lang == "js":
+            for inside, right in UNPACK.findall(self.text):
+                if SOURCE["js"].search(right):
+                    for part in inside.split(","):
+                        name = re.split(r"[:=]", part.replace("...", ""))
+                        self.hot[(name[1] if ":" in part and len(name) > 1 else name[0]).strip()] = frozenset()
+        for _ in range(4):  # 변수에서 변수로 옮겨 가는 것을 몇 번 따라간다
+            before = dict(self.hot)
+            for name, right in rows:
+                if self.level(right) == 2:
+                    done = frozenset(kind for kind in CLEAN if self.level(right, kind) < 2)
+                    self.hot[name] = self.hot[name] & done if name in self.hot else done
+                    if SQL.search(right):
+                        self.sql.add(name)
+            if before == self.hot:
+                break
+
+    def until_end(self, text):
+        """이 문장의 끝까지. 세미콜론이 없으면 줄이 이어지는지 본다."""
+        out, rows = [], text.split("\n")[:15]
+        for row, after in zip(rows, [*rows[1:], ""]):
+            bare = PIECES[self.lang].sub("''", row)
+            if ";" in bare:
+                out.append(row[:row.rfind(";")])
+                break
+            out.append(row)
+            goes_on = re.search(r"[+(\[{,.?:&|=]\s*$", bare) or re.match(r"\s*[+.?:&|]", after)
+            if self.lang == "js" and not goes_on and row.count("`") % 2 == 0:
+                break
+        return "\n".join(out)
+
+    def calls(self):
+        for key, pattern, index, kind, unsure in CALLS[self.lang]:
+            for match in pattern.finditer(self.text):
+                before = self.text[max(0, match.start() - 20):match.start()]
+                if re.search(r"\bfunction\s+$", before):
+                    continue
+                args = split_args(self.text, match.end())
+                if not args or index is not None and index >= len(args):
+                    continue
+                value = ",".join(args) if index is None else args[index]
+                if key == "nosql" and ("=>" in value or re.search(r"\bfunction\b", value)):
+                    continue  # 배열의 find
+                if key == "nosql":
+                    value = re.sub(r"([{,]\s*)[\w$]+\s*:", r"\1", value)  # { id: ... }의 id는 변수가 아니라 항목 이름
+                if key == "traversal" and any(re.search(r"\broot\s*:", a) for a in args[1:]):
+                    continue
+                if key in ("redirect", "ssrf") and FIXED_START.match(value):
+                    continue
+                level = self.level(value, kind)
+                if key == "sqli" and not SQL.search(value) and value.strip() not in self.sql:
+                    continue
+                if key == "cmdi" and self.lang == "java" and match.group().startswith("new") and level < 2:
+                    continue
+                if key in ("code", "deserialize") and level == 0 and self.name.search(self.live(value)):
+                    level = 1
+                self.report(key, match.start(), level, unsure)
+        if self.lang == "php":
+            for match in re.finditer(r"(?<![\w$>])(?:echo|print)\b([^;]{1,1000})|<\?=(.{1,1000}?)(?:\?>|;)", self.text, re.S):
+                for part in re.split(r"(?<!\w),(?![^()]*\))", match.group(1) or match.group(2)):
+                    self.report("xss", match.start(), self.level(part, "html"), False)
+            for match in re.finditer(r"(?<![\w$>])(?:include|require)(?:_once)?\b([^;]{1,500});", self.text):
+                self.report("traversal", match.start(), self.level(match.group(1), "path"), False)
+            for match in re.finditer(r"(?<![\w$>])header\s*\(\s*([\"']Location:[^;]{1,500});", self.text, re.I):
+                if not FIXED_START.match(match.group(1)):
+                    self.report("redirect", match.start(), self.level(match.group(1), "url"), False)
+
+    def report(self, key, position, level, unsure):
+        if level == 2:
+            self.out.add(key, self.line(position), "높음")
+        elif level == 1 and unsure:
+            self.out.add(key, self.line(position), "중간", unsure=True)
+
+    def shapes(self):
+        for key, severity, pattern in SHAPES[self.lang]:
+            for match in pattern.finditer(self.text):
+                self.out.add(key, self.line(match.start()), severity)
+        for match in HASHES.finditer(self.text):
+            line = self.text[match.start():].split(";", 1)[0][:300]
+            if FAST_HASH.search(line) and PASSWORD_WORD.search(re.sub(r"\$|_", " ", line)):
+                self.out.add("storage", self.line(match.start()), "중간")
+        if self.lang == "js":
+            for match in re.finditer(r"\bres\.cookie\s*\(", self.text):
+                args = split_args(self.text, match.end())
+                if args and SESSION_COOKIE.search(args[0]) and len(args) in (2, 3) and "httpOnly" not in args[-1]:
+                    if len(args) == 2 or args[2].lstrip().startswith("{"):
+                        self.out.add("cookie", self.line(match.start()), "중간")
+        if self.lang == "java" and "disallow-doctype-decl" not in self.text and "ACCESS_EXTERNAL_DTD" not in self.text:
+            for match in re.finditer(r"\b(?:DocumentBuilderFactory|SAXParserFactory|XMLInputFactory)\.newInstance\s*\(", self.text):
+                self.out.add("xxe", self.line(match.start()), "중간")
+        for match in SECRET_LINE.finditer(self.text):
+            name, value = match.group(1) or match.group(3), match.group(2) or match.group(4)
+            if is_secret(name.lstrip("$"), value):
+                self.out.add("secret", self.line(match.start()), "높음")
+
+
+def check(text: str, lang: str) -> Problems:
+    return Checker(text, lang).out

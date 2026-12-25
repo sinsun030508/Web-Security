@@ -1,143 +1,193 @@
-import ast
 import io
-import random
-from pathlib import Path
+import textwrap
 
 import pytest
-from test_pcap_auto import client  # noqa: F401
+from test_pcap_auto import client, send  # noqa: F401
 
-from lab.code_check import SAMPLE, read_code
-
-LAB = Path(__file__).parent.parent / "lab"
-
-
-def route(body, args=""):
-    lines = "\n".join("    " + line for line in body.split("\n"))
-    return read_code(f'@app.route("/x")\ndef view({args}):\n{lines}\n')
+from lab import code_check
+from lab.code_check import SAMPLES, as_text, check_code, guess_lang
 
 
-def titles(body, args=""):
-    return [(i.severity, i.title) for i in route(body, args).issues]
+def found(code, lang="python"):
+    result = check_code(textwrap.dedent(code), lang=lang)
+    assert not result.error, result.error
+    return {(i.key, i.severity) for i in result.issues}
 
 
-def test_sample():
-    found = {(i.line, i.title): i for i in read_code(SAMPLE).issues}
-    assert sorted(line for line, _t in found) == [5, 12, 13, 25, 26, 31, 32, 37]
-    assert found[12, "SQL 인젝션"].good == 'db.execute("SELECT name FROM items WHERE name LIKE ?", (f"%{word}%",))'
-    assert found[25, "명령어 주입"].good.startswith('subprocess.run(["ping", "-c", "1", host])')
-    assert "escape(word)" in found[13, "XSS"].good and "escape(len" not in found[13, "XSS"].good
+def in_route(body):
+    return "from flask import *\nimport os, subprocess, requests, pickle\n@app.route('/x/<name>')\ndef view(name):\n" + textwrap.indent(
+        textwrap.dedent(body).strip(), "    ")
 
 
-@pytest.mark.parametrize("code", [
-    "db.execute(\"SELECT * FROM t WHERE a = '%s'\" % request.args['a'])",
-    "db.execute(\"SELECT * FROM t WHERE a = '{}'\".format(request.args['a']))",
-    "db.execute(\"SELECT * FROM t WHERE a = '{a}'\".format(a=request.args['a']))",
-    "db.execute(\"SELECT * FROM t WHERE a = '\" + request.args['a'] + \"'\")",
-    "sql = 'SELECT * FROM t WHERE a = '\nsql += request.args['a']\ndb.execute(sql)",
-])
-def test_every_way_of_building_sql_gets_the_same_fix(code):
-    issue, = route(code).issues
-    assert issue.title == "SQL 인젝션" and issue.good == "db.execute(\"SELECT * FROM t WHERE a = ?\", (request.args['a'],))"
+BAD_PYTHON = {
+    "sqli": ["""q = request.args["q"]; db.execute(f"SELECT * FROM t WHERE a = '{q}'")""",
+             """db.execute("SELECT * FROM t WHERE a = '%s'" % name)""",
+             """sql = "SELECT * FROM t WHERE a = '{}'".format(request.form.get("a", "").strip())\ndb.execute(sql)""",
+             """sql = "SELECT * FROM t WHERE 1=1"\nif request.args.get("a"):\n    sql += " AND a = '" + request.args["a"] + "'"\ndb.execute(sql)"""],
+    "cmdi": ["""os.system("ping " + request.args["h"])""", """subprocess.run(f"ping {name}", shell=True)"""],
+    "code": ["eval(request.args['x'])"],
+    "deserialize": ["pickle.loads(request.data)", "import yaml\nyaml.load(request.data, Loader=yaml.Loader)"],
+    "ssti": ["""render_template_string("hi " + name)"""],
+    "xss": ["""return f"<p>{name}</p>" """, "Markup(request.args['x'])"],
+    "traversal": ["""open("files/" + name)""", """send_file(os.path.join("files", request.args["f"]))"""],
+    "upload": ["""f = request.files["f"]\nf.save(os.path.join("up", f.filename))"""],
+    "redirect": ["""return redirect(request.args.get("next"))"""],
+    "ssrf": ["""requests.get(request.args["url"])""", """requests.get("http://" + name + "/a")"""],
+    "mass": ["""User(**request.json)"""],
+}
+SAFE_PYTHON = [
+    """db.execute("SELECT * FROM t WHERE a = ?", (request.args["q"],))""",
+    """ids = request.args.getlist("id"); marks = ",".join("?" for _ in ids)\ndb.execute(f"SELECT * FROM t WHERE id IN ({marks})", ids)""",
+    """n = int(request.args["n"]); db.execute(f"SELECT * FROM t LIMIT {n}")""",
+    """ORDER = {"a": "name"}\ncol = ORDER.get(request.args["o"], "name"); db.execute(f"SELECT * FROM t ORDER BY {col}")""",
+    """col = request.args["o"]\nif col not in ("name", "price"):\n    abort(400)\ndb.execute(f"SELECT * FROM t ORDER BY {col}")""",
+    """subprocess.run(["ping", "-c", "1", name])""",
+    """import shlex\nsubprocess.run("ping " + shlex.quote(name), shell=True)""",
+    """from markupsafe import escape\nreturn f"<p>{escape(name)}</p>" """,
+    """from werkzeug.utils import secure_filename\nopen("files/" + secure_filename(name))""",
+    """send_from_directory("files", name)""", """return redirect(url_for("index", q=name))""", """return redirect("/user/" + name)""",
+    """requests.get("https://api.example.com/items/" + name)""", """return render_template("a.html", q=name)""",
+    """app.config["SECRET_KEY"] = os.environ["SECRET_KEY"]\npassword = request.form["password"]\npassword_label = "비밀번호" """,
+]
 
 
-def test_column_name_needs_a_list():
-    issue, = route("db.execute(f\"SELECT * FROM t ORDER BY {request.args['by']}\")").issues
-    assert "ALLOWED_NAMES" in issue.good and "?" not in issue.good.split("\n")[-1]
+@pytest.mark.parametrize("key,body", [(k, b) for k, rows in BAD_PYTHON.items() for b in rows])
+def test_python_input_reaches_danger(key, body):
+    assert (key, "높음") in found(in_route(body))
 
 
-@pytest.mark.parametrize("body,expected", [
-    ("return request.args['a']", ("높음", "XSS")),
-    ("return render_template_string('<p>' + request.args['a'])", ("높음", "템플릿 인젝션(SSTI)")),
-    ("return send_file('files/' + request.args['a'])", ("높음", "경로 조작")),
-    ("return requests.get(request.args['url']).text", ("높음", "SSRF")),
-    ("requests.get('https://a.test/x', verify=False)", ("중간", "인증서 확인을 끔")),
-    ("f = request.files['f']\nf.save('up/' + f.filename)", ("높음", "올린 파일의 이름을 그대로 씀")),
-    ("pickle.loads(request.data)", ("높음", "안전하지 않은 역직렬화")),
-    ("eval(request.form['a'])", ("높음", "글자를 코드로 실행")),
-    ("jwt.decode(token, options={'verify_signature': False})", ("높음", "JWT 서명을 확인하지 않음")),
-    ("r.set_cookie('session', x, httponly=True)", ("중간", "로그인 쿠키의 보호 속성 빠짐")),
-    ("subprocess.run(f\"ls {request.args['a']}\", shell=True)", ("높음", "명령어 주입")),
-])
-def test_dangerous(body, expected):
-    assert titles(body) == [expected]
+@pytest.mark.parametrize("body", SAFE_PYTHON)
+def test_python_safe_code_is_quiet(body):
+    assert found(in_route(body)) == set()
 
 
-@pytest.mark.parametrize("body", [
-    "return escape(request.args['a'])", "return {'a': request.args['a']}", "return f\"{int(request.args['a'])}\"",
-    "return render_template('a.html', a=request.args['a'])", "return redirect(url_for('home'))",
-    "return redirect('/user/' + request.args['a'])", "return PRICES[request.args['a']]", "return NAMES.get(request.args['a'], '')",
-    "requests.get('https://api.test/v1/' + request.args['a'])", "subprocess.run(['ping', request.args['a']])",
-    "f = request.files['f']\nf.save(os.path.join(UP, secure_filename(f.filename)))", "open(safe_join(UP, request.args['a']))",
-    "db.execute('SELECT * FROM t WHERE a = ?', (request.args['a'],))", "TABLE = 'users'\ndb.execute(f'SELECT * FROM {TABLE}')",
-    "r.set_cookie('session', x, httponly=True, samesite='Lax')", "password = os.environ['PASSWORD']", "color = random.choice(COLORS)",
-])
-def test_safe_code_is_quiet(body):
-    assert titles(body) == []
+def test_python_unknown_source_is_only_a_warning():
+    code = """
+    def find(db, name):
+        return db.execute(f"SELECT * FROM t WHERE a = '{name}'")
+    def query(db, sql, args=()):
+        return db.execute(sql, args)
+    """
+    result = check_code(textwrap.dedent(code), lang="python")
+    assert [(i.key, i.severity, i.line) for i in result.issues] == [("sqli", "중간", 3)]
+    assert "확인하세요" in result.issues[0].why
+    # 검사 함수를 거친 값은 얼마나 엄격한지 몰라서 '확인 필요'로 남긴다.
+    checked = "if not is_ok(name):\n    abort(400)\ndb.execute(f\"SELECT * FROM t WHERE a = '{name}'\")"
+    assert found(in_route(checked)) == {("sqli", "중간")}
 
 
-def test_checked_value_is_only_a_note():
-    issue, = route("to = request.args['next']\nif not is_internal_path(to):\n    abort(400)\nreturn redirect(to)").issues
-    assert issue.severity == "낮음" and "4번째 줄" in issue.flow
-    issue, = route("to = request.args['next']\nif not to:\n    return ''\nreturn redirect(to)").issues
-    assert issue.severity == "중간"
-    assert titles("a = request.args['a']\nif x:\n    a = 'b'\ndb.execute('SELECT ' + a)") == [("높음", "SQL 인젝션")]
+def test_python_settings_and_secrets():
+    code = '''
+    import hashlib, random, jwt, tarfile, requests
+    API_KEY = "a8f5f167f44f4964e6c998dee827110c"
+    URL = "postgres://shop:hunter22@db/shop"
+    CONFIG = {"password": "hunter2hunter2", "password_hint": "8글자 이상"}
+    token = "".join(random.choice("abc") for _ in range(8))
+    dice = random.randint(1, 6)
+    h = hashlib.sha256(password.encode())
+    etag = hashlib.md5(body)
+    jwt.decode(t, options={"verify_signature": False})
+    requests.get(URL, verify=False)
+    tarfile.open("a.tar").extractall("x")
+    resp.set_cookie("session", v); resp.set_cookie("theme", v)
+    app.run(debug=True)
+    '''
+    result = check_code(textwrap.dedent(code), lang="python")
+    assert sorted((i.line, i.key) for i in result.issues) == [
+        (3, "secret"), (4, "secret"), (5, "secret"), (6, "token"), (8, "storage"), (10, "jwt"), (11, "tls"), (12, "zipslip"),
+        (13, "cookie"), (14, "debug")]
+    text = as_text([result]) + str(result.source)
+    assert "a8f5f167" not in text and "hunter2" not in text
 
 
-def test_route_and_function_values():
-    assert not read_code('@app.get("/<int:n>")\ndef v(n):\n    db.execute(f"SELECT {n}")').issues
-    assert read_code('@app.get("/<n>")\ndef v(n):\n    db.execute(f"SELECT {n}")').issues[0].severity == "높음"
-    assert read_code('def find(n):\n    db.execute(f"SELECT {n}")').issues[0].severity == "중간"
+JS = "const { exec } = require('child_process');\n"
 
 
-def test_secrets_are_masked():
-    report = read_code('SECRET_KEY = "hunter2-hunter2"\nconnect(password="p4ssw0rd!")\n')
-    assert [i.title for i in report.issues] == ["코드에 적힌 비밀 값"] * 2
-    assert "hunter2" not in str(report) and "p4ssw0rd" not in str(report)
-    report = read_code('가 = 1; API_KEY = "it\\"s-mine" ; b = 2\nTOKEN = ("abc"\n  "defgh")\nif x == "abcdefgh":\n    pass\n')
-    text = str(report)
-    assert len(report.issues) == 2 and "mine" not in text and "defgh" not in text and "; b = 2" in text and "가 = 1" in text
-    assert [no for no, _t, _m in report.source] == [1, 2, 3, 4, 5]
+def test_javascript():
+    assert found(SAMPLES["js"], "js") >= {("sqli", "높음"), ("nosql", "높음"), ("cmdi", "높음"), ("xss", "높음"), ("redirect", "높음")}
+    for code in ('db.query("SELECT * FROM t WHERE a = ?", [req.query.q]);', 'const m = /a(b)/.exec(req.query.q);',
+                 'res.redirect("/user/" + req.params.id);', 'const n = parseInt(req.query.n, 10);\ndb.query(`SELECT * FROM t LIMIT ${n}`);',
+                 'res.sendFile(req.params.name, { root: "files" });', 'items.find(i => i.id === req.params.id);',
+                 '// db.query("SELECT * FROM t WHERE a = " + req.query.q)\nconst u = "http://x"; // exec(req.query.q)',
+                 'User.findOne({ id: String(req.body.id) });', 'fetch(`https://api.example.com/items/${req.params.id}`);',
+                 'const q = "req.query.q"; res.send(q);', 'res.cookie("sid", v, { httpOnly: true });', 'res.cookie("sid", v, cookieOptions);'):
+        assert found(JS + code, "js") == set(), code
+    for key, code in (("sqli", 'let sql = "SELECT * FROM t WHERE a = \'"\n  + req.query.q + "\'";\ndb.query(sql);'),
+                      ("mass", "User.create(req.body);"), ("proto", "_.merge(config, req.body);"), ("tls", "new Agent({ rejectUnauthorized: false })"),
+                      ("cors", "app.use(cors({ origin: true, credentials: true }));"), ("token", "const token = Math.random().toString(36);"),
+                      ("storage", 'crypto.createHash("md5").update(password)'), ("traversal", 'fs.readFile("files/" + req.query.f, done);')):
+        assert key in {k for k, _s in found(JS + code, "js")}, code
+    assert not found("strictSsl: secure ? !!options.rejectUnauthorized : false; a = process.env.NODE_TLS_REJECT_UNAUTHORIZED !== '0'", "js")
 
 
-def test_labs_are_the_answer_sheet():
-    """실습의 취약한 함수에서는 찾고, 안전한 함수에서는 확인을 거쳤다는 메모보다 센 것이 없어야 한다."""
-    found = {}
-    for path in LAB.glob("*.py"):
-        code = path.read_text(encoding="utf-8")
-        if not code.strip():
-            continue
-        functions = [n for n in ast.walk(ast.parse(code)) if isinstance(n, ast.FunctionDef)]
-        for issue in read_code(code).issues:
-            inside = [n for n in functions if n.lineno <= issue.line <= n.end_lineno]
-            name = max(inside, key=lambda n: n.lineno).name if inside else ""
-            found.setdefault(name, set()).add((issue.severity, issue.title))
-    for name in ("vulnerable_login", "vulnerable_filter", "vulnerable_union", "blind"):
-        assert ("높음", "SQL 인젝션") in found[name]
-    assert ("중간", "오픈 리다이렉트") in found["vulnerable_redirect"]
-    assert not [name for name, issues in found.items() if "safe_" in name[:5] and any(s != "낮음" for s, _t in issues)]
+def test_php_and_java():
+    assert found(SAMPLES["php"], "php") == {("sqli", "높음"), ("xss", "높음"), ("traversal", "높음"), ("upload", "높음")}
+    for code in ('$s = $db->prepare("SELECT * FROM t WHERE a = ?"); $s->execute([$_GET["a"]]);', '$n = (int)$_GET["n"]; $db->query("SELECT * FROM t LIMIT $n");',
+                 'system("ping " . escapeshellarg($_GET["h"]));', 'include "pages/home.php";', 'header("Location: /home");',
+                 "# $db->query(\"SELECT * FROM t WHERE a = $_GET[a]\");"):
+        assert found("<?php\n" + code, "php") == set(), code
+    # 용도가 다른 처리는 안전하지 않다.
+    assert found('<?php $n = htmlspecialchars($_GET["n"]); system("ping " . $n);', "php") == {("cmdi", "높음")}
+    assert found('<?php $password = "hunter2hunter2"; $h = md5($_POST["password"]);', "php") == {("secret", "높음"), ("storage", "중간")}
+    java = '''
+    String name = request.getParameter("name");
+    ResultSet r = st.executeQuery("SELECT * FROM t WHERE a = '" + name + "'");
+    out.println("<p>" + name);
+    Runtime.getRuntime().exec("ping " + name);
+    new ObjectInputStream(in).readObject();
+    '''
+    assert found(java, "java") == {("sqli", "높음"), ("xss", "높음"), ("cmdi", "높음"), ("deserialize", "중간")}
+    assert found('PreparedStatement s = c.prepareStatement("SELECT * FROM t WHERE a = ?"); s.setString(1, request.getParameter("a"));', "java") == set()
 
 
-def test_broken_code_does_not_crash():
-    dice = random.Random(3)
-    pieces = SAMPLE.split("\n")
-    for _ in range(400):
-        lines = pieces[:]
-        for _ in range(dice.randint(1, 4)):
-            i = dice.randrange(len(lines))
-            lines[i] = dice.choice([lines[i][:dice.randrange(len(lines[i]) + 1)], "", dice.choice(pieces), lines[i].replace("(", "", 1)])
-        try:
-            read_code("\n".join(lines))
-        except ValueError:
-            pass
-    for code in ("", "def f(:", "(" * 5000, "x = " + "-" * 50000 + "1", "a\0b", "x = " + "1+" * 20000 + "1"):
-        with pytest.raises(ValueError):
-            read_code(code)
+def test_every_problem_has_help_and_topic():
+    from lab.code_base import HELP
+    from lab.deep import TOPICS
+    for key, (title, why, fix, deep, _good) in HELP.items():
+        assert title and why and fix and (not deep or deep in TOPICS), key
+
+
+def test_fixed_examples_are_clean():
+    """보여 주는 고친 코드가 다시 문제로 잡히면 안 된다."""
+    from lab.code_base import HELP
+    for key, (*_rest, good) in HELP.items():
+        for lang, code in good.items():
+            code = "def f():\n" + textwrap.indent(code, "    ") if lang == "python" else code
+            assert key not in {k for k, _s in found(code, lang)}, (key, lang)
+
+
+def test_language_guess_and_errors():
+    assert {lang: guess_lang(code) for lang, code in SAMPLES.items()} == {lang: lang for lang in SAMPLES}
+    assert guess_lang("public class A { String b = c.getParameter(); }") == "java"
+    assert "2행" in check_code("a = 1\nb = = 2", lang="python").error
+    assert check_code("(" * 5000, lang="python").error and check_code("x" * 500_000).error
+    assert not check_code("    a = 1\n    b = 2", lang="python").error  # 함수 안쪽만 잘라 붙인 코드
+    for text in ("", "`" * 999, "exec(" * 999, "$_GET" * 999, '"' * 999, "\x00"):
+        for lang in ("js", "php", "java", "python"):
+            check_code(text, lang=lang)
 
 
 def test_page(client):  # noqa: F811
-    def send(**data):
-        return client.post("/tools/code", data={"csrf_token": client.token, **data})
-    page = send(sample="1").text
-    assert "고칠 곳 8군데" in page and "my-shop-key" not in page
-    assert "SQL 인젝션" in send(file=(io.BytesIO(SAMPLE.encode()), "a.py")).text
-    assert send(code="def f(:").status_code == 400 and client.get("/tools/code").status_code == 200
+    page = send(client, "/code", sample="python").text
+    assert "SQL 문장에 값을 이어 붙임" in page and "소스에서 보기" in page and "my-shop-2024" not in page
+    page = send(client, "/code", code="x = eval(input())  # <script>alert(1)</script>").text
+    assert "글자를 코드로 실행함" in page and "<script>alert" not in page
+    page = send(client, "/code", files=[(io.BytesIO(b"<?php echo $_GET['a'];"), "a.php"), (io.BytesIO(b"a = 1"), "b.py")]).text
+    assert "a.php" in page and "b.py" in page and "문제 1가지" in page
+    assert "붙여 넣거나 파일을 골라" in send(client, "/code", code=" ").text
+    text = send(client, "/code", code="eval(input())", format="txt")
+    assert "attachment" in text.headers["Content-Disposition"] and "[높음]" in text.text
+    assert "<h1>서버 코드 검사 보고서</h1>" in send(client, "/code", code="eval(input())", format="html").text
+    assert "아직 기록이 없습니다" in client.get("/logs").text or "/code" not in client.get("/logs").text
+
+
+def test_command_line(tmp_path, capsys):
+    (tmp_path / "node_modules").mkdir()
+    (tmp_path / "node_modules" / "x.js").write_text("eval(req.query.a)", "utf-8")
+    (tmp_path / "app.py").write_text("eval(input())", "utf-8")
+    (tmp_path / "ok.min.js").write_text("eval(req.query.a)", "utf-8")
+    assert code_check.main([str(tmp_path)]) == 0
+    out = capsys.readouterr().out
+    assert "파일 1개, 높음 1" in out and "app.py:1" in out
+    assert code_check.main([str(tmp_path), "--out", str(tmp_path / "r.txt")]) == 0 and "eval" in (tmp_path / "r.txt").read_text("utf-8")
+    assert code_check.main([str(tmp_path / "none")]) == 1

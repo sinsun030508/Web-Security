@@ -1,0 +1,486 @@
+"""파이썬 코드 검사: 문법 트리를 따라가며 바깥에서 온 값이 위험한 함수에 닿는지 본다.
+
+코드를 실행하지 않고 읽기만 한다. 함수 하나 안의 흐름만 따라가므로, 다른 함수나 파일을 거친 값은 '확인 필요'로 본다.
+"""
+
+import ast
+import re
+from dataclasses import dataclass, field, replace
+
+from lab import code_fix
+from lab.code_base import PASSWORD_WORD, RANDOM_NAME, Problems, is_secret
+from lab.pcap_base import SESSION_COOKIE
+
+MAX_PARTS = 200  # 고친 코드를 만들 때 따라가는 조각 수
+FIXED, UNKNOWN, INPUT = 0, 1, 2  # 코드에 적힌 값, 어디서 왔는지 모르는 값, 사용자가 보낸 값
+
+
+@dataclass(frozen=True)
+class Value:
+    level: int = FIXED
+    built: bool = False  # 글자를 이어 붙여 만든 값
+    text: str = ""  # 값 안에서 코드에 적혀 있는 글자
+    lead: str = ""  # 값의 맨 앞에 고정된 글자
+    safe: frozenset = frozenset()  # 이미 처리해서 안전한 쓰임새
+    parts: tuple = field(default=(), compare=False)  # 이어 붙인 조각들. 고친 코드를 만들 때 쓴다
+
+
+OPAQUE = Value(UNKNOWN)
+REQUEST = re.compile(r"(?:^|\.)request\.(?:args|form|values|json|data|cookies|headers|files|query_params|path_params|GET|POST|FILES|"
+                     r"COOKIES|META|body|get_json|get_data|query_string|url|full_path|referrer|user_agent)\b|^sys\.argv\b|^input$")
+NUMBERS = {"int", "float", "bool", "len", "uuid.UUID", "round", "ord", "hash", "id"}
+CLEANERS = {"escape": "html", "html.escape": "html", "markupsafe.escape": "html", "flask.escape": "html", "bleach.clean": "html",
+            "django.utils.html.escape": "html", "shlex.quote": "cmd", "werkzeug.utils.secure_filename": "path",
+            "os.path.basename": "path", "flask.url_for": "url", "url_for": "url", "secure_filename": "path",
+            "django.urls.reverse": "url", "urllib.parse.quote": "url"}
+PASSING = {"str", "bytes", "repr", "json.loads", "os.path.join", "os.path.abspath", "os.path.normpath", "pathlib.Path", "Path",
+           "urllib.parse.unquote", "urllib.parse.unquote_plus", "urllib.parse.urljoin", "base64.b64decode", "list", "dict", "sorted",
+           "tuple", "sqlalchemy.text", "io.BytesIO", "io.StringIO"}
+TEXT_METHODS = {"strip", "lstrip", "rstrip", "lower", "upper", "title", "replace", "format", "join", "decode", "encode", "split", "get",
+                "getlist", "get_json", "get_data", "read", "to_dict", "removeprefix", "removesuffix", "format_map", "partition", "rsplit",
+                "splitlines", "items", "values", "json", "copy", "pop", "resolve", "joinpath"}
+SQL = re.compile(r"\b(?:select\b.{0,300}\bfrom|insert\s+into|update\b.{0,200}\bset|delete\s+from|drop\s+table|where|order\s+by)\b", re.I | re.S)
+SHELL = {"os.system", "os.popen", "subprocess.getoutput", "subprocess.getstatusoutput", "commands.getoutput"}
+RUNNERS = {"subprocess.run", "subprocess.call", "subprocess.Popen", "subprocess.check_output", "subprocess.check_call",
+           "asyncio.create_subprocess_shell"}
+REVIVERS = {"pickle.loads", "pickle.load", "cPickle.loads", "dill.loads", "dill.load", "marshal.loads", "marshal.load",
+            "jsonpickle.decode", "yaml.unsafe_load", "yaml.full_load", "joblib.load", "pandas.read_pickle"}
+FETCHERS = re.compile(r"^(?:requests|httpx)\.(?:get|post|put|patch|delete|head|options|request|stream)$|^urllib\.request\.urlopen$")
+FILES = {"open", "io.open", "flask.send_file", "send_file", "os.remove", "os.unlink", "shutil.rmtree", "os.listdir", "os.rename",
+         "shutil.copy", "shutil.move", "starlette.responses.FileResponse", "fastapi.responses.FileResponse", "FileResponse"}
+REDIRECTS = {"flask.redirect", "redirect", "django.shortcuts.redirect", "django.http.HttpResponseRedirect", "HttpResponseRedirect",
+             "fastapi.responses.RedirectResponse", "RedirectResponse", "starlette.responses.RedirectResponse"}
+RAW_HTML = {"markupsafe.Markup", "flask.Markup", "Markup", "django.utils.safestring.mark_safe", "mark_safe"}
+HTML_REPLIES = {"flask.make_response", "make_response", "django.http.HttpResponse", "HttpResponse", "fastapi.responses.HTMLResponse",
+                "HTMLResponse", "starlette.responses.HTMLResponse", "flask.Response"}
+RANDOMS = re.compile(r"^random\.(?:random|randint|randrange|choice|choices|sample|getrandbits|uniform)$")
+ROUTES = {"route", "get", "post", "put", "patch", "delete", "websocket"}
+
+
+def join(values, built=False) -> Value:
+    """여러 값을 합친 값. 하나라도 사용자가 보낸 것이면 전체가 그렇다."""
+    values = list(values)
+    moving = [v for v in values if v.level]
+    safe = frozenset.intersection(*(v.safe for v in moving)) if moving else frozenset()
+    text = " ".join(v.text for v in values if v.text)[:2000]
+    return Value(max((v.level for v in values), default=FIXED), bool(moving) and (built or any(v.built for v in moving)), text,
+                 values[0].lead if values else "", safe)
+
+
+def names(node) -> str:
+    """a.b.c 모양을 글자로. 사이에 호출이나 [ ]가 있으면 건너뛴다."""
+    parts = []
+    while True:
+        if isinstance(node, ast.Attribute):
+            parts.append(node.attr)
+            node = node.value
+        elif isinstance(node, (ast.Call, ast.Subscript)):
+            node = node.func if isinstance(node, ast.Call) else node.value
+        elif isinstance(node, ast.Name):
+            return ".".join([node.id, *reversed(parts)])
+        else:
+            return ".".join(["?", *reversed(parts)])
+
+
+class Checker:
+    def __init__(self, tree, text):
+        self.out, self.text = Problems(text, "python"), text
+        self.alias = {}
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                self.alias.update({a.asname: a.name for a in node.names if a.asname})
+            elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
+                self.alias.update({a.asname or a.name: f"{node.module}.{a.name}" for a in node.names})
+        self.target, self.function, self.routed = "", "", False
+        self.block(tree.body, {})
+
+    def name(self, node):
+        root, dot, rest = names(node).partition(".")
+        return self.alias.get(root, root) + dot + rest
+
+    # ---- 값이 어디서 왔는지 ----
+
+    def value(self, node, env) -> Value:
+        if node is None:
+            return Value()
+        if isinstance(node, ast.Constant):
+            text = node.value if isinstance(node.value, str) else ""
+            return Value(text=text[:2000], lead=text[:200])
+        if isinstance(node, ast.Name):
+            return env.get(node.id, Value() if node.id.isupper() else OPAQUE)
+        if isinstance(node, ast.JoinedStr):
+            return join((self.value(v, env) for v in node.values), built=True)
+        if isinstance(node, ast.FormattedValue):
+            return self.value(node.value, env)
+        if isinstance(node, ast.BinOp):
+            both = [self.value(node.left, env), self.value(node.right, env)]
+            glued = isinstance(node.op, (ast.Add, ast.Mod)) and any(v.text for v in both)
+            return join(both, built=glued)
+        if isinstance(node, ast.BoolOp):
+            return join(self.value(v, env) for v in node.values)
+        if isinstance(node, ast.IfExp):
+            return join((self.value(node.body, env), self.value(node.orelse, env)))
+        if isinstance(node, (ast.List, ast.Tuple, ast.Set)):
+            return join(self.value(v, env) for v in node.elts)
+        if isinstance(node, ast.Dict):
+            return join(self.value(v, env) for v in node.values)
+        if isinstance(node, (ast.ListComp, ast.SetComp, ast.GeneratorExp)):
+            inner = dict(env)
+            for part in node.generators:
+                self.bind(part.target, self.value(part.iter, inner), inner)
+            return self.value(node.elt, inner)
+        if isinstance(node, (ast.Compare, ast.Lambda)) or isinstance(node, ast.UnaryOp):
+            return Value()
+        if isinstance(node, (ast.Await, ast.Starred, ast.NamedExpr)):
+            return self.value(node.value, env)
+        if isinstance(node, ast.Subscript):
+            return self.value(node.value, env)  # 허용 목록[입력값]은 목록에 적힌 값이다
+        if isinstance(node, ast.Attribute):
+            if REQUEST.search(self.name(node)):
+                return Value(INPUT)
+            base = self.value(node.value, env)
+            return base if base.level != FIXED else OPAQUE
+        if isinstance(node, ast.Call):
+            return self.call_value(node, env)
+        return OPAQUE
+
+    def call_value(self, node, env):
+        name = self.name(node.func)
+        if name in NUMBERS:
+            return Value()
+        args = [self.value(a, env) for a in node.args] + [self.value(k.value, env) for k in node.keywords]
+        if name in CLEANERS:
+            done = join(args)
+            return Value(done.level, done.built, done.text, done.lead, done.safe | {CLEANERS[name]})
+        if REQUEST.search(name):
+            return Value(INPUT)
+        if name in PASSING:
+            return join(args, built=name in ("os.path.join", "urllib.parse.urljoin"))
+        if isinstance(node.func, ast.Attribute) and node.func.attr in TEXT_METHODS:
+            base = self.value(node.func.value, env)
+            if node.func.attr in ("format", "join", "format_map"):
+                return join([base, *args], built=node.func.attr != "join" or any(a.level for a in args))
+            if base.level == FIXED and node.func.attr == "get":
+                return join(args[1:])  # 허용 목록.get(입력값, 기본값)
+            return join([base, *args]) if node.func.attr in ("replace", "joinpath") else base
+        return OPAQUE
+
+    def parts(self, node, env) -> tuple:
+        """문자열을 이어 붙인 조각들: 코드에 적힌 글은 str, 나머지는 노드."""
+        if isinstance(node, ast.Constant):
+            return (str(node.value),)
+        if isinstance(node, ast.Name):
+            return getattr(env.get(node.id), "parts", ()) or (node,)
+        if isinstance(node, ast.JoinedStr):
+            return tuple(p for v in node.values for p in self.parts(v.value if isinstance(v, ast.FormattedValue) else v, env))[:MAX_PARTS]
+        if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+            return (self.parts(node.left, env) + self.parts(node.right, env))[:MAX_PARTS]
+        if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Mod):
+            values = node.right.elts if isinstance(node.right, ast.Tuple) else [node.right]
+            return self.fill(node, node.left, r"%[sdr]", lambda _marks: values, env)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "format":
+            named = {k.arg: k.value for k in node.keywords}
+
+            def pick(marks):
+                order = [int(m[1:-1]) if m[1:-1].isdecimal() else n for n, m in enumerate(marks)]
+                return [named.get(m[1:-1]) or (node.args[n] if n < len(node.args) else None) for m, n in zip(marks, order)]
+            return self.fill(node, node.func.value, r"\{\w{0,40}\}", pick, env)
+        return (node,)
+
+    def fill(self, node, form, mark, pick, env):
+        texts = self.parts(form, env)
+        if not all(isinstance(t, str) for t in texts):
+            return (node,)
+        text = "".join(texts)
+        values, gaps = pick(re.findall(mark, text)), re.split(mark, text)
+        if len(gaps) != len(values) + 1 or not all(values):
+            return (node,)
+        out = [gaps[0]]
+        for value, gap in zip(values, gaps[1:]):
+            out += [*self.parts(value, env), gap]
+        return tuple(out[:MAX_PARTS])
+
+    def tailor(self, key, node, made, env):
+        """이 코드에 맞춘 고친 줄."""
+        return code_fix.tailor(key, node, self.parts(made, env), lambda piece: self.value(piece, env).level != FIXED)
+
+    def bind(self, target, value, env):
+        if isinstance(target, ast.Name):
+            env[target.id] = value
+        elif isinstance(target, (ast.Tuple, ast.List)):
+            for item in target.elts:
+                self.bind(item, value, env)
+        elif isinstance(target, ast.Starred):
+            self.bind(target.value, value, env)
+
+    # ---- 문장을 차례로 ----
+
+    def block(self, body, env):
+        for node in body:
+            self.statement(node, env)
+
+    def branch(self, bodies, env):
+        """갈라졌다 합쳐지는 곳에서는 더 위험한 쪽 값을 남긴다."""
+        ends = []
+        for body, start in bodies:
+            self.block(body, start)
+            if not (body and leaves(body)):
+                ends.append(start)
+        for key in {k for end in ends for k in end}:
+            seen = [end[key] for end in ends if key in end]
+            env[key] = max(seen, key=lambda v: (v.level, v.built, -len(v.safe)))
+
+    def statement(self, node, env):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            return self.define(node, env)
+        if isinstance(node, ast.ClassDef):
+            return self.block(node.body, dict(env))
+        if isinstance(node, (ast.If, ast.While)):
+            self.expression(node.test, env)
+            inside, outside = self.narrow(node.test, env)
+            self.branch([(node.body, inside), (node.orelse, outside)], env)
+            if isinstance(node, ast.If) and leaves(node.body) and not node.orelse:
+                env.update(outside)
+            return None
+        if isinstance(node, (ast.For, ast.AsyncFor)):
+            self.expression(node.iter, env)
+            inside = dict(env)
+            self.bind(node.target, self.value(node.iter, env), inside)
+            return self.branch([(node.body, inside), (node.orelse, dict(env))], env)
+        if isinstance(node, (ast.With, ast.AsyncWith)):
+            for item in node.items:
+                self.expression(item.context_expr, env)
+                if item.optional_vars is not None:
+                    self.bind(item.optional_vars, self.value(item.context_expr, env), env)
+            return self.block(node.body, env)
+        if isinstance(node, (ast.Try, getattr(ast, "TryStar", ast.Try))):
+            self.block(node.body, env)
+            for handler in node.handlers:
+                self.block(handler.body, dict(env))
+            self.block(node.orelse, env)
+            return self.block(node.finalbody, env)
+        if isinstance(node, ast.Match):
+            self.expression(node.subject, env)
+            return self.branch([(case.body, dict(env)) for case in node.cases] + [([], dict(env))], env)
+        if isinstance(node, (ast.Assign, ast.AnnAssign, ast.AugAssign)):
+            return self.assign(node, env)
+        if isinstance(node, ast.Return) and node.value is not None:
+            self.returned(node, env)
+        for child in ast.iter_child_nodes(node):
+            if isinstance(child, ast.expr):
+                self.expression(child, env)
+        return None
+
+    def assign(self, node, env):
+        targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+        if node.value is None:
+            return
+        words = [names(t).rsplit(".", 1)[-1] for t in targets]
+        words += [t.slice.value for t in targets
+                  if isinstance(t, ast.Subscript) and isinstance(t.slice, ast.Constant) and isinstance(t.slice.value, str)]
+        self.target = " ".join(words)
+        self.expression(node.value, env)
+        self.target = ""
+        if isinstance(node.value, ast.Constant):
+            for word in words:
+                self.setting(word, node.value)
+        value = self.value(node.value, env)
+        parts = self.parts(node.value, env)
+        if isinstance(node, ast.AugAssign):
+            value = join((self.value(node.target, env), value), built=True)
+            parts = (self.parts(node.target, env) + parts)[:MAX_PARTS]
+        # 글이 섞인 값만 조각으로 펼친다. 그대로 옮긴 값은 이름으로 두는 편이 읽기 쉽다.
+        value = replace(value, parts=parts if any(isinstance(p, str) for p in parts) else ())
+        for target in targets:
+            self.bind(target, value, env)
+
+    def setting(self, word, constant):
+        value = constant.value
+        if isinstance(value, str) and is_secret(word, value):
+            self.out.add("secret", constant.lineno, "높음")
+        elif word == "DEBUG" and value is True:
+            self.out.add("debug", constant.lineno, "중간")
+        elif word == "WTF_CSRF_ENABLED" and value is False:
+            self.out.add("csrf", constant.lineno, "중간")
+        elif word == "SESSION_COOKIE_HTTPONLY" and value is False:
+            self.out.add("cookie", constant.lineno, "중간")
+
+    def define(self, node, env):
+        inner = dict(env)
+        routed = False
+        for mark in node.decorator_list:
+            self.expression(mark, env)
+            routed |= isinstance(mark, ast.Call) and isinstance(mark.func, ast.Attribute) and mark.func.attr in ROUTES
+            if self.name(mark).endswith("csrf_exempt"):
+                self.out.add("csrf", mark.lineno, "낮음")
+        spec = node.args
+        for arg in [*spec.posonlyargs, *spec.args, *spec.kwonlyargs, spec.vararg, spec.kwarg]:
+            if arg is not None:
+                kind = ast.unparse(arg.annotation) if arg.annotation else ""
+                number = re.fullmatch(r"(?:int|float|bool|UUID|uuid\.UUID)(?:\s*\|\s*None)?", kind)
+                # FastAPI처럼 주소와 본문의 값을 인자로 받는 함수. Request, Session 같은 객체는 제외한다.
+                plain = not kind or re.match(r"(?:str|bytes|dict|list|Optional\[str)", kind)
+                inner[arg.arg] = Value() if number else Value(INPUT) if routed and plain else OPAQUE
+        for default in [*spec.defaults, *spec.kw_defaults]:
+            if default is not None:
+                self.expression(default, env)
+        before = self.function, self.routed
+        self.function, self.routed = node.name, routed or self.routed
+        self.block(node.body, inner)
+        self.function, self.routed = before
+
+    def narrow(self, test, env):
+        """`if x not in 허용목록: return`처럼 확인한 뒤의 값을 (참일 때, 거짓일 때)로 나눈다."""
+        yes, no = dict(env), dict(env)
+        flip = isinstance(test, ast.UnaryOp) and isinstance(test.op, ast.Not)
+        inner = test.operand if flip else test
+        good = no if flip else yes
+        if isinstance(inner, ast.BoolOp) and isinstance(inner.op, ast.And) and not flip:
+            for part in inner.values:
+                yes.update({k: v for k, v in self.narrow(part, env)[0].items() if v != env.get(k)})
+            return yes, no
+        if isinstance(inner, ast.BoolOp) and isinstance(inner.op, ast.Or) and not flip:
+            for part in inner.values:  # 하나라도 틀리면 나가므로, 남은 길에서는 모두 확인된 값이다
+                no.update({k: v for k, v in self.narrow(part, env)[1].items() if v != env.get(k)})
+            return yes, no
+        if isinstance(inner, ast.Compare) and len(inner.ops) == 1 and isinstance(inner.left, ast.Name):
+            if isinstance(inner.ops[0], (ast.NotIn, ast.NotEq)):
+                good = yes if flip else no
+            elif not isinstance(inner.ops[0], (ast.In, ast.Eq)):
+                return yes, no
+            if self.value(inner.comparators[0], env).level != INPUT:
+                good[inner.left.id] = Value()
+        elif isinstance(inner, ast.Call):
+            # 형식을 확인하는 함수를 거쳤다. 얼마나 엄격한지는 모르므로 '확인 필요'로만 낮춘다.
+            for arg in [*inner.args, getattr(inner.func, "value", None)]:
+                if isinstance(arg, ast.Name) and env.get(arg.id, OPAQUE).level == INPUT:
+                    good[arg.id] = OPAQUE
+        return yes, no
+
+    # ---- 위험한 함수 ----
+
+    def expression(self, node, env):
+        """식 안의 모든 호출을 본다. 함수 안에서 이름이 새로 묶이는 곳은 그 이름의 값을 따로 둔다."""
+        if isinstance(node, (ast.ListComp, ast.SetComp, ast.GeneratorExp, ast.DictComp)):
+            env = dict(env)
+            for part in node.generators:
+                self.bind(part.target, self.value(part.iter, env), env)
+        elif isinstance(node, ast.Lambda):
+            env = {**env, **{a.arg: OPAQUE for a in node.args.args}}
+        elif isinstance(node, ast.NamedExpr):
+            self.bind(node.target, self.value(node.value, env), env)
+        elif isinstance(node, ast.Call):
+            self.call(node, env)
+        elif isinstance(node, ast.Dict):
+            for key, value in zip(node.keys, node.values):
+                if isinstance(key, ast.Constant) and isinstance(key.value, str) and isinstance(value, ast.Constant):
+                    self.setting(key.value, value)
+        for child in ast.iter_child_nodes(node):
+            if isinstance(child, ast.expr):
+                self.expression(child, env)
+            elif isinstance(child, (ast.keyword, ast.comprehension)):
+                for part in ast.iter_child_nodes(child):
+                    if isinstance(part, ast.expr):
+                        self.expression(part, env)
+
+    def report(self, key, node, value, only_input=False, kind="", good=""):
+        """사용자가 보낸 값이면 높음, 어디서 왔는지 모르면 중간."""
+        if kind and kind in value.safe:
+            return
+        if value.level == INPUT:
+            self.out.add(key, node.lineno, "높음", good=good)
+        elif value.level == UNKNOWN and not only_input:
+            self.out.add(key, node.lineno, "중간", unsure=True, good=good)
+
+    def call(self, node, env):
+        name, options = self.name(node.func), {k.arg: k.value for k in node.keywords if k.arg}
+        last = name.rsplit(".", 1)[-1]
+        first = self.value(node.args[0], env) if node.args else Value()
+        flag = {k: v.value for k, v in options.items() if isinstance(v, ast.Constant)}
+
+        if last in ("execute", "executemany", "executescript", "query", "raw", "read_sql", "read_sql_query") or name == "sqlalchemy.text":
+            if (first.built and SQL.search(first.text)) or (first.level == INPUT and last not in ("raw", "query")):
+                self.report("sqli", node, first, good=self.tailor("sqli", node, node.args[0], env))
+        elif name in SHELL or name in RUNNERS and (flag.get("shell") is True or name.endswith("_shell")):
+            if first.level == UNKNOWN and not first.built:
+                self.out.add("cmdi", node.lineno, "낮음", unsure=True)
+            else:
+                self.report("cmdi", node, first, kind="cmd", good=self.tailor("cmdi", node, node.args[0], env) if node.args else "")
+        elif name in ("eval", "exec", "builtins.eval", "builtins.exec"):
+            self.report("code", node, first)
+        elif name in REVIVERS or (name == "yaml.load" and "Safe" not in " ".join(
+                names(a) for a in [*node.args[1:], *options.values()])):
+            self.report("deserialize", node, first)
+        elif name in ("flask.render_template_string", "render_template_string", "jinja2.Template") or last == "from_string":
+            if first.built or first.level == INPUT:
+                self.report("ssti", node, first, good=self.tailor("ssti", node, node.args[0], env))
+        elif name in RAW_HTML:
+            self.report("xss", node, first, only_input=not first.built, kind="html")
+        elif name in HTML_REPLIES and "<" in first.text:
+            self.report("xss", node, first, only_input=True, kind="html")
+        elif name in FILES:
+            self.report("traversal", node, first, only_input=True, kind="path")
+        elif last in ("read_text", "read_bytes", "write_text", "write_bytes", "unlink") and isinstance(node.func, ast.Attribute):
+            self.report("traversal", node, self.value(node.func.value, env), only_input=True, kind="path")
+        elif last == "save" and "filename" in ast.unparse(node):
+            self.report("upload", node, first, only_input=True, kind="path")
+        elif name in REDIRECTS:
+            if not re.match(r"/[^/\\]|https?://[^/]+/", first.lead):
+                self.report("redirect", node, first, only_input=True, kind="url")
+        elif FETCHERS.match(name):
+            where = self.value(node.args[-1] if name.endswith((".request", ".stream")) and len(node.args) > 1 else
+                               node.args[0] if node.args else options.get("url"), env)
+            if not re.match(r"https?://[^/]+/", where.lead):
+                self.report("ssrf", node, where, only_input=True)
+            if flag.get("verify") is False:
+                self.out.add("tls", node.lineno, "중간")
+        elif re.match(r"hashlib\.(?:md5|sha1|sha224|sha256|sha512|new)$", name):
+            if PASSWORD_WORD.search(" ".join(ast.unparse(a) for a in node.args)):
+                self.out.add("storage", node.lineno, "중간")
+        elif RANDOMS.match(name):
+            if RANDOM_NAME.search(self.target or self.function):
+                self.out.add("token", node.lineno, "중간")
+        elif last == "run" and flag.get("debug") is True:
+            self.out.add("debug", node.lineno, "높음")
+        elif name == "jwt.decode":
+            text = " ".join(ast.unparse(v) for v in options.values())
+            if flag.get("verify") is False or re.search(r"['\"]verify_signature['\"]:\s*False|['\"]none['\"]", text, re.I):
+                self.out.add("jwt", node.lineno, "높음")
+        elif last == "extractall" and "filter" not in options and re.search(r"\btar", ast.unparse(node.func), re.I):
+            self.out.add("zipslip", node.lineno, "중간")
+        elif last == "XMLParser" and flag.get("resolve_entities") is True:
+            self.out.add("xxe", node.lineno, "높음")
+        elif last == "set_cookie":
+            if first.text and SESSION_COOKIE.search(first.text) and flag.get("httponly") is not True and "httponly" not in options:
+                self.out.add("cookie", node.lineno, "중간")
+        elif last == "CORS" and flag.get("supports_credentials") is True:
+            if "origins" not in options and "resources" not in options or flag.get("origins") == "*":
+                self.out.add("cors", node.lineno, "중간")
+        elif last == "add_middleware" and flag.get("allow_credentials") is True and "'*'" in ast.unparse(options.get("allow_origins", node)):
+            self.out.add("cors", node.lineno, "중간")
+        elif name == "setattr" and len(node.args) == 3:
+            self.report("mass", node, self.value(node.args[1], env), only_input=True)
+        for keyword in node.keywords:
+            if keyword.arg is None and last not in ("render_template", "dict", "url_for"):
+                self.report("mass", node, self.value(keyword.value, env), only_input=True)
+            elif keyword.arg and isinstance(keyword.value, ast.Constant):
+                self.setting(keyword.arg, keyword.value)
+
+    def returned(self, node, env):
+        made = node.value.elts[0] if isinstance(node.value, ast.Tuple) and node.value.elts else node.value
+        value = self.value(made, env)
+        if self.routed and "<" in value.text and value.built:
+            self.report("xss", node, value, only_input=True, kind="html", good=self.tailor("xss", node, made, env))
+        if "traceback.format_exc" in ast.unparse(node.value):
+            self.out.add("errors", node.lineno, "중간")
+
+
+def leaves(body) -> bool:
+    """이 블록이 끝까지 가지 않고 나가는지."""
+    last = body[-1]
+    return isinstance(last, (ast.Return, ast.Raise, ast.Continue, ast.Break)) or (
+        isinstance(last, ast.Expr) and isinstance(last.value, ast.Call) and names(last.value.func) in ("abort", "flask.abort", "sys.exit"))
+
+
+def check(text: str) -> Problems:
+    return Checker(ast.parse(text), text).out

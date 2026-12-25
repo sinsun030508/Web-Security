@@ -19,17 +19,21 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from lab.more_labs15 import register as register_more_labs15
 from lab.more_labs16 import register as register_more_labs16
 from lab.more_labs17 import register as register_more_labs17
+from lab.more_labs18 import register as register_more_labs18
 from lab import (
     capture, deep, detect, learn, lessons, more_labs, more_labs2, more_labs3,
     more_labs4, more_labs5, more_labs6, more_labs7, more_labs8, more_labs9, more_labs10, more_labs11, more_labs12, more_labs13, more_labs14, quiz, scan_page, tools,
 )
 from lab.auto_page import register as register_auto_page
+from lab.code_check import register as register_code_check
+from lab.code_quiz import register as register_code_quiz
 from lab.db import create_db
 from lab.filter_helper import register as register_filter_helper
+from lab.harden import register as register_harden
+from lab.log_check import register as register_log_check
 from lab.missions import Missions
 from lab.token_tool import register as register_token_tool
 from lab.mail_check import register as register_mail_check
-from lab.code_check import register as register_code_check
 from lab.page_analyze import register as register_page_analyzer
 from lab.page_site import register as register_page_site
 from lab.pcap_challenge import register as register_packet_challenge
@@ -84,9 +88,9 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
     @app.before_request
     def allow_larger_uploads():
         # 본문을 읽기 전(CSRF 확인보다 먼저)에 정해야 적용된다.
-        if request.path.endswith("/upload"):
+        if request.path.endswith("/upload") or request.path == "/code":
             request.max_content_length = MAX_UPLOAD
-        elif request.path in ("/packets/auto", "/tools/mail", "/tools/code"):
+        elif request.path in ("/packets/auto", "/tools/mail", "/logs/file"):
             request.max_content_length = MAX_CAPTURE
     app.add_template_filter(format_note, "note")
     app.add_template_global(csrf_token)
@@ -315,6 +319,7 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
     more_labs13.register(app, query, missions)
     more_labs14.register(app, query, missions)
     register_more_labs17(app, query, missions)
+    register_more_labs18(app, query, missions)
     scan_page.register(app)
     learn.register(app)
     detect.register(app)
@@ -330,6 +335,9 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
     register_token_tool(app)
     register_mail_check(app)
     register_code_check(app)
+    register_code_quiz(app)
+    register_log_check(app)
+    register_harden(app)
 
     @app.after_request
     def security_headers(response):
