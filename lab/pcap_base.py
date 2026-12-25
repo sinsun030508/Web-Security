@@ -35,6 +35,15 @@ def clean(text: str, limit: int = 120) -> str:
     return text[:limit] + "…" if len(text) > limit else text
 
 
+def duration(seconds: float) -> str:
+    if seconds < 120:
+        return f"{seconds:.1f}초"
+    if seconds < 7200:
+        return f"{seconds / 60:.0f}분"
+    hours, minutes = divmod(int(seconds) // 60, 60)
+    return f"{hours}시간 {minutes}분" if hours < 48 else f"{hours // 24}일 {hours % 24}시간"
+
+
 def mask(value: str) -> str:
     """비밀 값은 있다는 사실과 길이만 남긴다."""
     return f"{'*' * min(len(value), 8)}({len(value)}글자)" if value else "(빈 값)"

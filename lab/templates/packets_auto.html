@@ -27,11 +27,11 @@
 </section>
 
 <section>
-  <h2>캡처 파일 분석</h2>
-  <p class="lead">Wireshark에서 저장한 <code>.pcapng</code>나 <code>.pcap</code>, 또는 브라우저에서 저장한 <code>.har</code> 파일을 올립니다. 20MB까지 됩니다.</p>
+  <h2>파일 분석</h2>
+  <p class="lead">Wireshark에서 저장한 <code>.pcapng</code>나 <code>.pcap</code>, 브라우저에서 저장한 <code>.har</code>, 웹 서버의 접속 기록(<code>access.log</code>)을 올립니다. 20MB까지 됩니다.</p>
   <form method="post" enctype="multipart/form-data" class="auto-form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <input type="file" name="file" accept=".pcap,.pcapng,.cap,.har" aria-label="캡처 파일" required>
+    <input type="file" name="file" accept=".pcap,.pcapng,.cap,.har,.log,.txt,.gz" aria-label="캡처나 접속 기록 파일" required>
     <button>분석하기</button>
     <details class="keys"><summary>HTTPS도 풀어 보기: TLS 키 기록 넣기 (선택)</summary>
       <input type="file" name="keys" accept=".log,.txt,.keys" aria-label="TLS 키 기록 파일">
@@ -49,15 +49,20 @@ Start-Process msedge</pre>
     </ol>
     <p class="card-note">브라우저가 직접 적은 기록이라 TLS 키 없이도 HTTPS 내용을 볼 수 있습니다. 쿠키가 들어 있을 수 있으니 남에게 주지 마세요.</p>
   </details>
+  <details><summary>웹 서버 접속 기록으로 하기</summary>
+    <p>nginx나 Apache는 보통 <code>/var/log</code> 아래의 <code>access.log</code>, IIS는 <code>C:\inetpub\logs\LogFiles</code>에 있습니다. <code>.gz</code>로 줄인 파일도 됩니다.</p>
+    <p class="card-note">방문자별로 무엇을 어떤 순서로 했는지와 막을 주소를 알려 줍니다. 본문은 기록되지 않으므로 POST로 보낸 공격은 보이지 않습니다.</p>
+  </details>
   <p class="card-note">파일은 이 컴퓨터에서만 읽고 저장하지 않습니다. 본인 통신이나 허락받은 네트워크의 캡처만 쓰세요.</p>
 </section>
 
 <section>
-  <h2>연습용 공격 캡처</h2>
-  <p class="lead">포트 스캔부터 비밀번호 대입, SQL 인젝션까지 담은 가짜 캡처입니다.</p>
+  <h2>연습용 예제</h2>
+  <p class="lead">포트 스캔부터 비밀번호 대입, SQL 인젝션까지 담은 가짜 캡처와, 여러 방문자 사이에 공격이 섞인 가짜 접속 기록입니다.</p>
   <form method="post" class="auto-form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <button name="sample" value="1">예제 분석하기</button>
+    <button name="sample" value="1">예제 캡처 분석하기</button>
+    <button name="sample" value="log">예제 접속 기록 분석하기</button>
     <a class="tolab" href="{{ url_for('attack_capture') }}">파일 내려받기</a>
   </form>
   <p class="card-note">같은 파일을 Wireshark에서 열고, 보고서에 나온 필터를 넣어 직접 확인해 보세요.</p>
@@ -90,7 +95,7 @@ Start-Process msedge</pre>
   <ul class="checklist">
     <li>암호화 없이 지나간 비밀번호, Basic 인증, 로그인 쿠키, FTP·메일·텔넷 로그인, 주민등록번호·카드 번호</li>
     <li>SQL 인젝션, XSS, 템플릿 인젝션, 경로 조작, 명령어 주입과 그 공격이 통했는지</li>
-    <li>비밀번호 대입, 숨은 페이지 찾기, 포트 스캔, 켜진 컴퓨터 훑기, SYN 플러드</li>
+    <li>비밀번호 대입, 숨은 페이지와 <code>.env</code>·<code>.git</code> 같은 파일 찾기, 포트 스캔, 켜진 컴퓨터 훑기, SYN 플러드</li>
     <li>세션 탈취, ARP 스푸핑, DNS 위조, 가짜 DHCP 서버</li>
     <li>DNS·핑에 숨긴 데이터, 악성 프로그램처럼 일정한 간격의 접속</li>
     <li>오래된 TLS 버전, 약한 암호, 잘못된 인증서, 쿠키 보호 속성</li>

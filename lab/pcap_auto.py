@@ -23,11 +23,11 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from lab import har, http2, pcap_files, pcap_leak, pcap_rules, pcap_web, pcap_ws, tls_decrypt
+from lab import access_log, har, http2, pcap_files, pcap_leak, pcap_rules, pcap_web, pcap_ws, tls_decrypt
 from lab.detect import RULES
 from lab.pcap_base import (
     HTTPS_FIX, PASSWORD_FIELD, SESSION_COOKIE, SEVERITY_ORDER, TOKEN_FIELD, VERDICTS, WINDOW, Finding, Findings,
-    burst, clean, filter_text, mask, show,
+    burst, clean, duration, filter_text, mask, show,
 )
 from lab.pcap_reader import ACK, SYN, CaptureError, Packet, read_packets, read_tls_keys
 from lab.unzip import can_read, unzip
@@ -43,6 +43,7 @@ MAX_VALUE = 2000  # 공격 문자열을 찾을 때 값 하나에서 보는 글�
 MAX_FINDINGS = 100
 MAX_STORED, MAX_PAGES = 30, 500  # 저장형 XSS를 볼 때 따라가는 값과 페이지 수
 MAX_WATCH_FILE = 200_000_000
+MAX_UNPACKED = 100_000_000
 
 
 @dataclass
@@ -91,12 +92,7 @@ class Report:
     timeline: list[tuple[float, int, int]]  # (시작한 때, 보통 패킷 수, 공격에 쓰인 패킷 수)
     notes: list[str]
     files: list[pcap_files.File]
-    from_browser: bool = False  # 패킷 캡처가 아니라 브라우저가 저장한 HAR
-
-    @property
-    def unit(self):
-        """번호로 세는 것의 이름."""
-        return "요청" if self.from_browser else "패킷"
+    unit: str = "패킷"  # 번호로 세는 것: 패킷(캡처), 요청(브라우저의 HAR), 줄(접속 기록)
 
     def messages_at(self, no):
         """한 패킷에 요청이 여럿 담길 수 있다(HTTP/2 등)."""
@@ -651,16 +647,22 @@ def find_personal(messages, out, bodies):
                             filter=f"frame.number == {no}")
 
 
-def find_bruteforce(messages, out):
+LOGIN_PATH = re.compile(r"log-?in|sign-?in|session|auth|xmlrpc\.php", re.I)
+
+
+def find_bruteforce(messages, out, no_body=False):
+    """no_body: 본문이 없는 접속 기록이면 주소로 로그인 요청을 짐작하고, 그만큼 많이 몰렸을 때만 알린다."""
+    need = BRUTE_COUNT * 2 if no_body else BRUTE_COUNT
     groups = defaultdict(list)
     for m in messages:
-        if m.method == "POST" and any(PASSWORD_FIELD.search(k) for k, _ in m.params):
+        if m.method == "POST" and (LOGIN_PATH.search(m.path) if no_body else
+                                   any(PASSWORD_FIELD.search(k) for k, _ in m.params)):
             groups[m.client, m.server, m.host, m.path].append(m)
     for (client, server, host, path), tries in groups.items():
         tries.sort(key=lambda m: m.no)
-        if not burst([(m.ts, m.no) for m in tries], BRUTE_COUNT):
+        if not burst([(m.ts, m.no) for m in tries], need):
             continue
-        evidence = [f"로그인 시도 {len(tries)}번, 걸린 시간 {tries[-1].ts - tries[0].ts:.1f}초"]
+        evidence = [f"로그인 시도 {len(tries)}번, 걸린 시간 {duration(tries[-1].ts - tries[0].ts)}"]
         usual = tries[0].status
         changed = next((i for i, m in enumerate(tries) if m.status != usual), 0)
         # 계속 같던 응답이 바뀌면 성공했을 수 있다. 429는 시도가 막혔다는 뜻이라 뺀다.
@@ -672,7 +674,7 @@ def find_bruteforce(messages, out):
                 out.add(("brute", client, server, host, path), m.no, line,
                         severity="높음", title="비밀번호 대입 공격 의심", actor=client,
                         where=f"{client} → {host}{clean(path)}",
-                        why=f"{WINDOW}초 안에 같은 곳으로 로그인을 {BRUTE_COUNT}번 이상 시도했습니다.",
+                        why=f"{WINDOW}초 안에 같은 곳으로 로그인을 {need}번 이상 시도했습니다.",
                         fix="실패 횟수를 세어 잠시 막고, 2단계 인증을 붙입니다.", deep="brute",
                         filter=f'ip.addr == {client} && http.request.method == "POST"'
                         if ":" not in client else
@@ -886,9 +888,10 @@ def open_tls(chunks, keys):
     return result
 
 
-def check_messages(messages, packets, out) -> list[pcap_files.File]:
+def check_messages(messages, packets, out, no_body=False) -> list[pcap_files.File]:
     """HTTP 대화에서 문제를 찾고, 오간 파일을 돌려준다."""
-    pcap_leak.find_leaks(messages, out)  # 가릴 값을 먼저 정한다
+    if not no_body:
+        pcap_leak.find_leaks(messages, out)  # 가릴 값을 먼저 정한다
     for m in messages:
         find_plaintext(m, out)
     bodies = Bodies()
@@ -898,11 +901,44 @@ def check_messages(messages, packets, out) -> list[pcap_files.File]:
     pcap_ws.find_hijack(messages, out)
     pcap_web.find_web_attacks(messages, packets, out, bodies)
     pcap_web.find_id_sweep(messages, out)
-    find_bruteforce(messages, out)
+    find_bruteforce(messages, out, no_body)
     find_path_sweep(messages, out)
     pcap_rules.find_stolen_session(messages, out)
     pcap_rules.find_cookie_flags(messages, out)
     return files
+
+
+def plain_findings(out, unit) -> list[Finding]:
+    """패킷이 아닌 기록에서 찾은 문제. Wireshark로 열 수 없으므로 필터를 뺀다."""
+    findings = out.sorted()[:MAX_FINDINGS]
+    for f in findings:
+        f.filter = ""
+        f.evidence = [re.sub(r"패킷(?= ?\d)", unit, line) for line in f.evidence]
+    return findings
+
+
+def analyze_log(data: bytes, name: str) -> Report:
+    messages, notes, truncated = access_log.read_messages(data, Message, _parse_pairs)
+    out = Findings()
+    check_messages(messages, [], out, no_body=True)
+    findings = plain_findings(out, "줄")
+    times = {m.no: m.ts for m in messages}
+    began = min(times.values())
+    return Report(
+        name=clean(name, 80), total=len(messages), seconds=max(times.values()) - began, truncated=truncated,
+        protocols=access_log.statuses(messages), talkers=access_log.talkers(messages), hosts=[], names=[], tls_hosts=[],
+        messages=messages, findings=findings, stories=tell_stories(findings, times, began),
+        timeline=count_over_time(messages, findings), notes=notes, files=[], unit="줄")
+
+
+def open_gzip(data: bytes) -> bytes:
+    """Wireshark와 웹 서버는 파일을 gzip으로 줄여 두기도 한다."""
+    if data[:2] != b"\x1f\x8b":
+        return data
+    opened = unzip(data, "gzip", MAX_UNPACKED)
+    if not opened or not opened[1]:
+        raise CaptureError("압축이 깨졌거나, 풀면 100MB가 넘는 파일입니다.")
+    return opened[0]
 
 
 def analyze_har(data: bytes, name: str) -> Report:
@@ -913,10 +949,7 @@ def analyze_har(data: bytes, name: str) -> Report:
     for file in files:
         if file.upload or file.no not in exact:
             file.sha256 = ""  # 글자로 바꿔 적은 내용이라 원래 파일의 지문과 다를 수 있다
-    findings = out.sorted()[:MAX_FINDINGS]
-    for f in findings:
-        f.filter = ""  # Wireshark로 열 수 있는 파일이 아니다
-        f.evidence = [re.sub(r"패킷(?= ?\d)", "요청", line) for line in f.evidence]
+    findings = plain_findings(out, "요청")
     times = {m.no: m.ts for m in reversed(messages)}
     began = min(times.values())
     return Report(
@@ -924,12 +957,15 @@ def analyze_har(data: bytes, name: str) -> Report:
         protocols=Counter(har.version(entry) for _ts, entry in entries).most_common(),
         talkers=har.hosts(messages), hosts=[], names=[], tls_hosts=[], messages=messages, findings=findings,
         stories=tell_stories(findings, times, began), timeline=count_over_time(messages, findings),
-        notes=har.notes(messages), files=files, from_browser=True)
+        notes=har.notes(messages), files=files, unit="요청")
 
 
 def analyze(data: bytes, name: str = "캡처", keylog: str = "") -> Report:
+    data = open_gzip(data)
     if har.looks_like_har(data):
         return analyze_har(data, name)
+    if access_log.looks_like_log(data):
+        return analyze_log(data, name)
     packets, truncated = read_packets(data)
     if not packets:
         raise CaptureError("패킷이 하나도 없는 캡처 파일입니다.")
@@ -1131,8 +1167,8 @@ LOCAL_NOTE = ("내 컴퓨터 안에서만 오간 통신이라 지금은 밖에�
 
 def as_text(report: Report) -> str:
     lines = [f"패킷 자동 분석 보고서: {report.name}",
-             f"{report.unit} {report.total}개, {report.seconds:.1f}초 동안의 통신",
-             "프로토콜: " + ", ".join(f"{name} {count}" for name, count in report.protocols),
+             f"{report.unit} {report.total}개, {duration(report.seconds)} 동안의 통신",
+             ("응답: " if report.unit == "줄" else "프로토콜: ") + ", ".join(f"{name} {count}" for name, count in report.protocols),
              "발견: " + ", ".join(f"{name} {count}" for name, count in report.counts), ""]
     if report.truncated:
         lines += [f"주의: {report.unit}이 너무 많아 앞부분만 분석했습니다.", ""]
@@ -1141,7 +1177,7 @@ def as_text(report: Report) -> str:
         lines += [LOCAL_NOTE, ""]
     for actor, steps in report.stories:
         lines.append(f"{actor}의 행동 순서")
-        lines += [f"   {at:.1f}초  {f.title}" + (f" - {f.verdict}" if f.verdict else "") for at, f in steps]
+        lines += [f"   {duration(at)}  {f.title}" + (f" - {f.verdict}" if f.verdict else "") for at, f in steps]
         lines.append("")
     for number, f in enumerate(report.findings, 1):
         lines += [f"{number}. [{f.severity}] {f.title}", f"   위치: {f.where}",
@@ -1205,7 +1241,7 @@ def read_keylog(path) -> str:
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="python -m lab.pcap_auto", description="패킷 자동 분석")
-    parser.add_argument("file", nargs="?", help="Wireshark에서 저장한 .pcap, .pcapng 또는 브라우저에서 저장한 .har 파일")
+    parser.add_argument("file", nargs="?", help="Wireshark에서 저장한 .pcap, .pcapng 브라우저에서 저장한 .har, 웹 서버의 접속 기록")
     parser.add_argument("--live", type=int, metavar="초", help="실습 사이트 통신을 이만큼 캡처한 뒤 분석")
     parser.add_argument("--port", type=int, default=5000, help="--live로 캡처할 실습 사이트 포트")
     parser.add_argument("--out", help="보고서를 저장할 텍스트 파일")

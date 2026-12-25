@@ -7,7 +7,7 @@
 <div class="deep-hero">
   <p class="kicker">패킷 분석 보고서</p>
   <h1>{% if report.findings %}확인할 문제 {{ report.findings|length }}가지{% else %}규칙에 걸린 문제 없음{% endif %}</h1>
-  <p>{{ report.name }} · {{ report.unit }} {{ report.total }}개 · {{ '%.1f'|format(report.seconds) }}초</p>
+  <p>{{ report.name }} · {{ report.unit }} {{ report.total }}개 · {{ report.seconds|duration }}</p>
 </div>
 
 {% if report.truncated %}<div class="callout warn"><p>{{ report.unit }}이 너무 많아 앞의 {{ report.total }}개만 분석했습니다.</p></div>{% endif %}
@@ -20,7 +20,7 @@
   <a class="tolab" href="{{ url_for('packets_report', key=key, format='txt') }}">텍스트로 내려받기</a>
   <a class="tolab" href="{{ url_for('packets_report', key=key, format='html') }}">인쇄용 HTML로 내려받기</a>
 </p>
-<p>{% if not report.from_browser %}<a class="lab-cta ghost" href="{{ url_for('packets_quiz', key=key) }}">이 캡처로 문제 풀기</a>{% endif %}
+<p>{% if report.unit == '패킷' %}<a class="lab-cta ghost" href="{{ url_for('packets_quiz', key=key) }}">이 캡처로 문제 풀기</a>{% endif %}
    {% if report.findings %}<a class="lab-cta ghost" href="{{ url_for('packets_rules', key=key) }}">막는 규칙 만들기</a>{% endif %}
    {% if has_pages %}<a class="lab-cta ghost" href="{{ url_for('packets_pages', key=key) }}">담긴 페이지 모두 분석</a>{% endif %}</p>
 
@@ -33,28 +33,28 @@
     <line class="grid" x1="0" x2="680" y1="20" y2="20"/><text x="0" y="14">{{ ns.peak }}개</text>
     {% for at, normal, bad in report.timeline %}
     {% set x = loop.index0 * 17 + 1 %}{% set n = normal * 105 / ns.peak %}{% set b = bad * 105 / ns.peak %}
-    <g><title>{{ '%.1f'|format(at) }}초부터: 보통 {{ normal }}개, 공격 {{ bad }}개</title>
+    <g><title>{{ at|duration }}부터: 보통 {{ normal }}개, 공격 {{ bad }}개</title>
       <rect class="hit" x="{{ x - 1 }}" y="20" width="17" height="105"/>
       {% if normal %}<rect class="normal" x="{{ x }}" y="{{ '%.1f'|format(125 - n) }}" width="15" height="{{ '%.1f'|format(n) }}"/>{% endif %}
       {% if bad %}<rect class="bad" x="{{ x }}" y="{{ '%.1f'|format(125 - n - b) }}" width="15" height="{{ '%.1f'|format([b - (2 if normal else 0), 1]|max) }}"/>{% endif %}</g>
     {% endfor %}
     <line class="axis" x1="0" x2="680" y1="125.5" y2="125.5"/>
-    <text x="0" y="143">0초</text><text x="680" y="143" text-anchor="end">{{ '%.1f'|format(report.seconds) }}초</text>
+    <text x="0" y="143">0초</text><text x="680" y="143" text-anchor="end">{{ report.seconds|duration }}</text>
   </svg>
   <details><summary>표로 보기</summary><div class="pkt-table"><table>
     <tr><th>시작한 때</th><th>보통 {{ report.unit }}</th><th>공격에 쓰인 {{ report.unit }}</th></tr>
-    {% for at, normal, bad in report.timeline if normal + bad %}<tr><td>{{ '%.1f'|format(at) }}초</td><td>{{ normal }}</td><td>{{ bad }}</td></tr>{% endfor %}
+    {% for at, normal, bad in report.timeline if normal + bad %}<tr><td>{{ at|duration }}</td><td>{{ normal }}</td><td>{{ bad }}</td></tr>{% endfor %}
   </table></div></details>
 </section>
 {% endif %}
-{% for actor, steps in report.stories %}
+{% for actor, steps in report.stories[:10] %}
 <section>
   <h2><code>{{ actor }}</code>의 행동 순서</h2>
   <ol class="flow">
     {% for at, f in steps %}
     <li><span class="fl-title"><a href="#f{{ report.findings.index(f) }}">{{ f.title }}</a></span>
       {% if f.verdict %}<span class="verdict v{{ verdicts.index(f.verdict) }}">{{ f.verdict }}</span>{% endif %}<br>
-      <span class="demo-hint">{{ '%.1f'|format(at) }}초 · {{ report.unit }} {{ f.frames[0] }}번부터 · {{ f.where }}</span></li>
+      <span class="demo-hint">{{ at|duration }} · {{ report.unit }} {{ f.frames[0] }}번부터 · {{ f.where }}</span></li>
     {% endfor %}
   </ol>
 </section>
@@ -87,7 +87,7 @@
 <section>
   <h2>통신 요약</h2>
   <div class="pkt-table"><table>
-    <tr><th>프로토콜</th><th>{{ report.unit }} 수</th></tr>
+    <tr><th>{{ '응답' if report.unit == '줄' else '프로토콜' }}</th><th>{{ report.unit }} 수</th></tr>
     {% for name, count in report.protocols %}<tr><td>{{ name }}</td><td>{{ count }}</td></tr>{% endfor %}
   </table></div>
   <div class="pkt-table"><table>

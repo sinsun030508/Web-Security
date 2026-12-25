@@ -39,7 +39,7 @@ def test_attack_and_secrets():
         entry(f"https://a.test/s?q={attack}", 1, body=f"<p>{attack}</p>",
               replied=[("content-encoding", "br"), ("set-cookie", "session=abcdef123456\nx=1")])), "a.har")
     found = titles(report)
-    assert report.from_browser and [m.no for m in report.messages] == [1, 2] and report.messages[0].path == "/s"
+    assert report.unit == "요청" and [m.no for m in report.messages] == [1, 2] and report.messages[0].path == "/s"
     # 본문은 이미 압축이 풀려 있으므로 br이라고 적혀 있어도 읽는다
     assert found["XSS 시도 의심"].verdict == "통했을 가능성 큼"
     assert "비밀번호가 암호화 없이 전송됨" not in found and report.protocols == [("HTTP/2", 2)]
