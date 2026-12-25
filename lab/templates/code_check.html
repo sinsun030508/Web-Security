@@ -12,7 +12,7 @@
   <div class="deep-chips">{% for name, n in counts %}<span class="chip">{{ name }} {{ n }}</span>{% endfor %}</div>
   {% else %}
   <h1>서버 코드 검사</h1>
-  <p>서버 코드와 템플릿, 웹 서버 설정과 배포 파일을 읽어 취약한 줄, 까닭, 고친 코드를 보여 줍니다. 코드를 실행하지 않습니다.</p>
+  <p>서버 코드와 템플릿, 웹 서버 설정, 배포 파일, 라이브러리 목록을 읽어 취약한 줄, 까닭, 고친 코드를 보여 줍니다. 코드를 실행하지 않습니다.</p>
   {% endif %}
 </div>
 
@@ -56,7 +56,7 @@
   <form method="post" enctype="multipart/form-data">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <textarea name="code" rows="10" aria-label="검사할 코드" spellcheck="false" placeholder='db.execute(f"SELECT * FROM users WHERE name = &#39;{name}&#39;")'></textarea>
-    <p class="auto-form"><input type="file" name="files" multiple accept=".py,.js,.mjs,.cjs,.ts,.jsx,.tsx,.php,.java,.html,.htm,.jinja,.jinja2,.j2,.conf,.htaccess,.yml,.yaml,Dockerfile,.dockerfile,.zip" aria-label="코드 파일(여러 개 가능)">
+    <p class="auto-form"><input type="file" name="files" multiple accept=".py,.js,.mjs,.cjs,.ts,.jsx,.tsx,.php,.java,.html,.htm,.jinja,.jinja2,.j2,.conf,.htaccess,.yml,.yaml,Dockerfile,.dockerfile,.txt,.json,.npmrc,.zip" aria-label="코드 파일(여러 개 가능)">
       <select name="lang" aria-label="언어"><option value="">언어 자동</option>{% for key, name in langs.items() %}<option value="{{ key }}">{{ name }}</option>{% endfor %}</select></p>
     <p class="auto-form"><button>검사하기</button> <button class="ghost" name="format" value="txt">결과를 텍스트로 받기</button> <button class="ghost" name="format" value="html">인쇄용 HTML로 받기</button></p>
   </form>
@@ -92,6 +92,7 @@
   <ul class="checklist">
     <li><strong>높음</strong> 사용자가 보낸 값이 위험한 함수에 그대로 닿거나, 비밀 값이 코드에 적혀 있습니다.</li>
     <li><strong>중간</strong> 위험한 방식이지만 값이 어디서 오는지는 직접 확인해야 합니다.</li>
+    <li>라이브러리의 알려진 취약점은 유명한 것만 봅니다. 전체는 <code>pip-audit</code>와 <code>npm audit</code>로 확인하세요.</li>
     <li>함수나 파일을 여러 번 거친 흐름과, 권한 확인을 빠뜨린 것 같은 논리 문제는 찾지 못합니다.</li>
   </ul>
 </section>

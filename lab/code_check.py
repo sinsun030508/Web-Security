@@ -22,16 +22,18 @@ from pathlib import Path, PurePosixPath
 
 from flask import Response, render_template, request
 
-from lab import code_conf, code_deploy, code_other, code_python, code_template
+from lab import code_conf, code_deploy, code_deps, code_other, code_python, code_template
 from lab.code_base import Problem
 from lab.deep import TOPICS
 from lab.page_analyze import marked_source
 from lab.pcap_base import SEVERITY_ORDER, clean
 
 LANGS = {"python": "파이썬", "js": "자바스크립트(Node)", "php": "PHP", "java": "자바", "html": "HTML 템플릿", "conf": "서버 설정(nginx, Apache)",
-         "deploy": "배포 파일(Docker, GitHub Actions)"}
+         "deploy": "배포 파일(Docker, GitHub Actions)",
+         "deps": "라이브러리 목록(requirements.txt, package.json)"}
 SUFFIXES = {".py": "python", ".js": "js", ".mjs": "js", ".cjs": "js", ".ts": "js", ".jsx": "js", ".tsx": "js",
             ".php": "php", ".java": "java",
+            ".requirements": "deps", ".npmrc": "deps", "package.json": "deps",
             ".html": "html", ".htm": "html", ".jinja": "html", ".jinja2": "html", ".j2": "html", ".conf": "conf", ".htaccess": "conf", ".yml": "deploy", ".yaml": "deploy", ".dockerfile": "deploy"}
 SKIP_FOLDERS = {"node_modules", "venv", "env", "vendor", "dist", "build", "target", "__pycache__", "site-packages", "bower_components"}
 MAX_CODE, MAX_FILES, MAX_UPLOADS = 400_000, 3000, 50
@@ -151,6 +153,17 @@ server {
     ports:
       - "5432:5432"
 ''',
+    "deps": '''# 쇼핑몰 서버
+--index-url http://pypi.company.example/simple
+--extra-index-url https://pypi.org/simple
+Flask==3.1.3
+PyYAML==5.3
+python-jose==3.3.0
+reqeusts==2.32.4
+gunicorn
+shop-tools @ git+https://github.com/example/shop-tools@main
+Pillow>=13.0.0,<14   # 안전: 고친 버전부터, 다음 큰 버전 전까지
+''',
     "php": '''<?php
 $db = new mysqli("localhost", "shop", "pw", "shop");
 $name = $_POST["name"];
@@ -180,10 +193,16 @@ def suffix(name: str) -> str:
     """파일 종류를 정하는 이름의 끝. 확장자가 없는 이름도 있다."""
     if re.match(r"(?:docker|container)file(?:\.|$)", Path(name).name, re.I):
         return ".dockerfile"
+    if Path(name).name in ("package.json", ".npmrc"):
+        return Path(name).name
+    if re.fullmatch(r"(?:.*[-_.])?(?:requirements|constraints)(?:[-_.].*)?\.txt", Path(name).name, re.I) or re.search(r"(?:^|[/\\])requirements[/\\][^/\\]+\.txt$", name, re.I):
+        return ".requirements"
     return ".htaccess" if name.endswith(".htaccess") else Path(name).suffix.lower()
 
 
 def guess_lang(text: str) -> str:
+    if code_deps.looks_like_deps(text):
+        return "deps"
     if code_conf.looks_like_conf(text):
         return "conf"
     if code_deploy.looks_like_deploy(text):
@@ -219,6 +238,8 @@ def check_code(text: str, name: str = "붙여 넣은 코드", lang: str = "") ->
             found = code_conf.check(text)
         elif lang == "deploy":
             found = code_deploy.check(text)
+        elif lang == "deps":
+            found = code_deps.check(text)
         elif lang == "html":
             found = code_template.check(text)
         else:
@@ -264,7 +285,7 @@ def read_zip(data: bytes) -> tuple[list[Checked], list[str]]:
                     continue
                 if SECRET_FILES.fullmatch(path.name):
                     notes.append(secret_note(str(path)))
-                if not is_code(path.name):
+                if not is_code(str(path)):
                     continue
                 if seen >= MAX_ZIP_FILES or total >= MAX_ZIP_TOTAL:
                     notes.append(f"파일이 많아 앞의 {seen}개만 검사했습니다.")
@@ -291,7 +312,7 @@ def find_files(root: Path):
     for folder, folders, files in os.walk(root):
         folders[:] = sorted(f for f in folders if not skipped([f]))
         for name in sorted(files):
-            if is_code(name):
+            if is_code(str(Path(folder, name))):
                 yield Path(folder, name)
 
 
