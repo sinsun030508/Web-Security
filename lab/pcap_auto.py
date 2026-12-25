@@ -6,17 +6,23 @@ Wireshark에서 사람이 하던 일(필터 걸기, Follow Stream, 공격 문자
 
 실행: python -m lab.pcap_auto 파일.pcapng        (파일 분석)
       python -m lab.pcap_auto --live 30          (실습 사이트 통신을 30초 캡처한 뒤 분석)
+      python -m lab.pcap_auto --watch 폴더        (새 캡처 파일이 생길 때마다 분석)
 """
 
 import argparse
 import base64
+import html
+import ipaddress
 import json
 import re
 import struct
 import sys
+import time
 import urllib.parse
+import zlib
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from lab.detect import RULES
 from lab.pcap_reader import ACK, SYN, CaptureError, Packet, read_packets
@@ -29,8 +35,13 @@ WINDOW = 60  # 초. 이 시간 안에 몰린 시도를 한 묶음으로 본다
 BRUTE_COUNT = 5
 SCAN_PORTS = 15
 SWEEP_COUNT = 20
+HOST_COUNT = 15
+FLOOD_COUNT, FLOOD_SECONDS = 100, 10
+MAX_TEXT = 200_000  # 응답 하나에서 풀어 보는 글자 수
+TEXT_BUDGET = 50_000_000  # 캡처 하나에서 풀어 보는 전체 양(압축 폭탄 대비)
 MAX_VALUE = 2000  # 공격 문자열을 찾을 때 값 하나에서 보는 글자 수
 MAX_FINDINGS = 100
+MAX_WATCH_FILE = 200_000_000
 
 
 @dataclass
@@ -44,6 +55,8 @@ class Finding:
     frames: list[int] = field(default_factory=list)
     evidence: list[str] = field(default_factory=list)
     deep: str = ""  # 이어서 볼 공격 심화 편
+    actor: str = ""  # 공격으로 보이는 통신을 보낸 주소
+    verdict: str = ""  # 응답까지 보고 내린 판정: VERDICTS 중 하나
     bad: str = ""  # 문제가 되는 코드와
     good: str = ""  # 고친 코드
 
@@ -62,8 +75,10 @@ class Message:
     headers: list[tuple[str, str]]
     query: list[tuple[str, str]]
     status: int = 0
-    set_cookies: list[str] = field(default_factory=list)
     response_no: int = 0
+    body: bytes = b""
+    reply_headers: list[tuple[str, str]] = field(default_factory=list)
+    reply_body: bytes = b""
 
     @property
     def url(self):
@@ -84,6 +99,10 @@ class Report:
     tls_hosts: list[str]
     messages: list[Message]
     findings: list[Finding]
+    stories: list[tuple[str, list[tuple[float, Finding]]]]  # (공격자, [(시작한 때, 항목)])
+
+    def message(self, no):
+        return next((m for m in self.messages if m.no == no), None)
 
     @property
     def local_only(self):
@@ -207,7 +226,14 @@ def http_messages(chunks, start_line, methods=()):
                 line.group(1) in (b"204", b"304") or methods[index:index + 1] == ["HEAD"])
             if not line.group(1).startswith(b"1"):
                 index += 1
-            body, pos = (b"", body_start) if no_body else _read_body(data, body_start, dict(headers))
+            fields = dict(headers)
+            if no_body or start_line is STATUS_LINE and line.group(1).startswith(b"1"):
+                body, pos = b"", body_start
+            elif (start_line is STATUS_LINE and "content-length" not in fields
+                  and "transfer-encoding" not in fields):
+                body, pos = data[body_start:], len(data)  # 길이가 없으면 연결이 끝날 때까지가 본문
+            else:
+                body, pos = _read_body(data, body_start, fields)
             yield line, headers, body, packet_at(ends, max(pos, body_start) - 1)
             pos = max(pos, body_start)
 
@@ -288,16 +314,16 @@ def read_http(stream, chunks) -> list[Message]:
             packet.no, packet.ts, stream.client[0], "%s:%d" % stream.server,
             line.group(1).decode(), clean(fields.get("host") or stream.server[0]),
             urllib.parse.unquote(path), query + body_params(fields.get("content-type", ""), body),
-            headers, query))
+            headers, query, body=body))
     # 1xx는 중간 안내라 요청의 답이 아니다.
     replies = [r for r in http_messages(chunks[False], STATUS_LINE, [m.method for m in found])
                if r[0].group(1)[:1] != b"1"]
     # 응답은 요청 순서대로 온다. 중간이 빠진 캡처는 짝이 어긋날 수 있어 맞추지 않는다.
     if len(chunks[True]) == 1 and len(chunks[False]) == 1:
-        for message, (line, headers, _body, packet) in zip(found, replies):
+        for message, (line, headers, body, packet) in zip(found, replies):
             message.status = int(line.group(1))
             message.response_no = packet.no
-            message.set_cookies = [v for k, v in headers if k == "set-cookie"]
+            message.reply_headers, message.reply_body = headers, body
     return found
 
 
@@ -390,19 +416,20 @@ class Findings:
             item.frames.append(frame)
         if evidence and evidence not in item.evidence and len(item.evidence) < 5:
             item.evidence.append(evidence)
+        return item
 
     def sorted(self):
         return sorted(self.items.values(),
                       key=lambda f: (SEVERITY_ORDER.index(f.severity), f.frames[0]))
 
 
-def burst(events, need, key=lambda e: e):
-    """시간순 (시각, 값) 목록에서 WINDOW초 안에 서로 다른 값이 need개 이상 몰렸는지 본다."""
+def burst(events, need, window=WINDOW):
+    """시간순 (시각, 값) 목록에서 window초 안에 서로 다른 값이 need개 이상 몰렸는지 본다."""
     seen, start = Counter(), 0
     for ts, value in events:
-        seen[key(value)] += 1
-        while ts - events[start][0] > WINDOW:
-            old = key(events[start][1])
+        seen[value] += 1
+        while ts - events[start][0] > window:
+            old = events[start][1]
             seen[old] -= 1
             if not seen[old]:
                 del seen[old]
@@ -462,23 +489,143 @@ def filter_text(text):
     return clean(text, 80).replace("\\", "\\\\").replace('"', '\\"')
 
 
-def find_attacks(m, out):
+# ---- 공격이 통했는지 응답으로 판정 ----
+
+VERDICTS = ("통했을 가능성 큼", "응답만으로는 알 수 없음", "막힌 것으로 보임")  # 앞쪽이 더 급하다
+LEAK_SIGNS = {
+    "SQL 인젝션 징후": ("DB 오류 문구", re.compile(
+        r"error in your SQL syntax|unrecognized token|SQLSTATE\[|ORA-\d{5}|unterminated quoted string"
+        r"|Unclosed quotation mark|near \"[^\"]{0,40}\": syntax error|no such column", re.I)),
+    "경로 조작 징후": ("시스템 파일 내용", re.compile(
+        r"root:[^:\s]{0,20}:0:0:|\[boot loader\]|\[extensions\]|-----BEGIN [A-Z ]{0,20}PRIVATE KEY")),
+    "명령어 주입 징후": ("명령 실행 결과", re.compile(
+        r"uid=\d+\([\w-]+\) gid=\d+|root:[^:\s]{0,20}:0:0:")),
+}
+
+
+class Bodies:
+    """응답 본문을 글자로 풀어 준다. 압축은 정해진 양까지만 푼다."""
+
+    def __init__(self):
+        self.left = TEXT_BUDGET
+
+    def text(self, m) -> str:
+        data, fields = m.reply_body, dict(m.reply_headers)
+        if not data or self.left <= 0 or not re.match(
+                r"text/|application/(json|xml|javascript|xhtml)|$", fields.get("content-type", "").lower()):
+            return ""
+        encoding = fields.get("content-encoding", "identity").lower()
+        if encoding in ("gzip", "x-gzip", "deflate"):
+            try:
+                data = zlib.decompressobj(47).decompress(data, MAX_TEXT)  # 47: gzip과 zlib 모두
+            except zlib.error:
+                return ""
+        elif encoding != "identity":
+            return ""
+        data = data[:MAX_TEXT]
+        self.left -= len(data)
+        return data.decode("utf-8", "replace")
+
+
+def judge(rule, value, m, text, usual) -> tuple[str, str]:
+    """(판정, 근거). usual은 같은 주소에 평범한 값을 보냈을 때의 응답들이다."""
+    if not m.status:
+        return VERDICTS[1], "응답이 캡처에 없음"
+    if m.status in (400, 403, 406, 429):
+        return VERDICTS[2], f"서버가 {m.status} 응답으로 거부함"
+    if rule == "XSS 징후" and value and text:
+        if "html" in dict(m.reply_headers).get("content-type", "").lower() and value in text:
+            csp = dict(m.reply_headers).get("content-security-policy", "")
+            if re.search(r"(default|script)-src", csp) and "unsafe-inline" not in csp:
+                return VERDICTS[1], "공격 코드가 응답에 그대로 있지만, CSP 헤더가 실행을 막을 수 있음"
+            return VERDICTS[0], "공격 코드가 응답 HTML에 그대로 들어 있음"
+        if value in html.unescape(text):
+            return VERDICTS[2], "공격 코드가 이스케이프되어 글자로만 나옴"
+    if rule == "템플릿 인젝션 징후":
+        sum_ = re.search(r"\{\{\s*(\d{1,6})\s*\*\s*(\d{1,6})\s*\}\}", value)
+        # 입력을 그대로 되돌려 주는 페이지는, 평소 응답과 비교할 수 있을 때만 판단한다.
+        if sum_ and (usual or sum_.group() not in html.unescape(text)):
+            answer = re.compile(rf"\b{int(sum_.group(1)) * int(sum_.group(2))}\b")
+            if answer.search(text) and not any(answer.search(t) for t in usual):
+                return VERDICTS[0], f"{clean(sum_.group())}의 계산 결과가 응답에 나옴"
+    if rule in LEAK_SIGNS:
+        name, sign = LEAK_SIGNS[rule]
+        # 원래 그 문구가 있는 페이지(설명 글 등)를 성공으로 오해하지 않게, 보낸 값과 평소 응답은 뺀다.
+        hit = sign.search(html.unescape(text))
+        if hit and hit.group() not in value and not any(sign.search(html.unescape(t)) for t in usual):
+            return VERDICTS[0], f"응답에서 찾은 것: {name}"
+    return VERDICTS[1], ""
+
+
+def match_attacks(m) -> list[tuple]:
     """요청의 입력값과 경로에서 공격 문자열을 찾는다. 규칙은 공격 탐지 로그(/logs)와 같다."""
+    found = []
     for name, value in [*m.params, ("주소 경로", m.path)]:
         for rule, pattern, severity, why in RULES:
             if name == "주소 경로" and rule == "명령어 주입 징후":
                 continue  # 경로의 ;는 정상 주소에도 쓰인다
-            if not pattern.search(value[:MAX_VALUE]):
-                continue
+            if pattern.search(value[:MAX_VALUE]):
+                found.append((name, value, rule, severity, why))
+                break
+    return found
+
+
+def find_attacks(messages, out, bodies):
+    attacks = [(m, match_attacks(m)) for m in messages]
+    usual = defaultdict(list)  # 공격이 아닌 요청의 응답을 주소마다 몇 개만 둔다
+    targets = {(m.server, m.host, m.path) for m, found in attacks if found}
+    for m, found in attacks:
+        place = m.server, m.host, m.path
+        if not found and place in targets and len(usual[place]) < 3:
+            usual[place].append(bodies.text(m))
+    for m, found in attacks:
+        text = bodies.text(m) if found else ""
+        for name, value, rule, severity, why in found:
             deep, bad, good, fix = ATTACK_HELP[rule]
+            verdict, reason = judge(rule, value, m, text, usual[m.server, m.host, m.path])
             reply = f" → 응답 {m.status}" if m.status else ""
-            out.add((rule, m.client, m.server, m.host, m.path, name), m.no,
-                    f"{clean(name)} = {show(name, value)}{reply}",
-                    severity=severity, title=rule.replace(" 징후", " 시도 의심"),
-                    where=f"{m.client} → {m.method} {m.host}{clean(m.path)}",
-                    why=why + " 요청이 있었다는 뜻이며, 공격이 통했는지는 응답 내용까지 봐야 압니다.",
-                    fix=fix, filter=f"frame.number == {m.no}", deep=deep, bad=bad, good=good)
-            break
+            reply += f" ({reason})" if reason else ""
+            item = out.add(
+                (rule, m.client, m.server, m.host, m.path, name), m.no,
+                f"{clean(name)} = {show(name, value)}{reply}",
+                severity=severity, title=rule.replace(" 징후", " 시도 의심"),
+                where=f"{m.client} → {m.method} {m.host}{clean(m.path)}", why=why,
+                fix=fix, filter=f"frame.number == {m.no}", deep=deep, bad=bad, good=good,
+                actor=m.client, verdict=verdict)
+            if VERDICTS.index(verdict) < VERDICTS.index(item.verdict):
+                item.verdict = verdict
+            if verdict == VERDICTS[0]:
+                item.severity = "높음"
+                item.filter = f"frame.number == {m.no}"
+
+
+# ---- 개인정보 ----
+
+RESIDENT_NO = re.compile(r"(?<![\d-])\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])-[1-8]\d{6}(?![\d-])")
+CARD_NO = re.compile(r"(?<![\d-])[3-6]\d{3}([- ]?)\d{4}\1\d{4}\1\d{4}(?![\d-])")
+
+
+def is_card(number: str) -> bool:
+    """카드 번호의 마지막 자리 검사(룬 알고리즘). 아무 숫자나 카드로 보지 않게 한다."""
+    digits = [int(c) for c in number if c.isdigit()][::-1]
+    return sum(d if i % 2 == 0 else d * 2 - 9 * (d > 4) for i, d in enumerate(digits)) % 10 == 0
+
+
+def find_personal(messages, out, bodies):
+    for m in messages:
+        sent = "\n".join(v[:MAX_VALUE] for _k, v in m.params)
+        for side, no, text in (("요청", m.no, sent), ("응답", m.response_no, bodies.text(m))):
+            for name, numbers in (
+                    ("주민등록번호", {n.group() for n in RESIDENT_NO.finditer(text)}),
+                    ("카드 번호", {n.group() for n in CARD_NO.finditer(text) if is_card(n.group())})):
+                if numbers:
+                    out.add(("personal", m.server, m.host, m.path), no,
+                            f"{side}에 {name} 모양의 숫자 {len(numbers)}개(값은 가림)",
+                            severity="높음", title="개인정보가 암호화 없이 전송됨",
+                            where=f"{m.method} {m.host}{clean(m.path)}",
+                            why="주민등록번호나 카드 번호로 보이는 값이 HTTP로 지나가, 중간에서 그대로 읽을 수 있습니다.",
+                            fix=HTTPS_FIX + " 화면에는 뒷자리를 가려서 보냅니다.",
+                            filter=f"frame.number == {no}")
 
 
 def find_bruteforce(messages, out):
@@ -500,7 +647,7 @@ def find_bruteforce(messages, out):
         for m in tries:
             for line in evidence:
                 out.add(("brute", client, server, host, path), m.no, line,
-                        severity="높음", title="비밀번호 대입 공격 의심",
+                        severity="높음", title="비밀번호 대입 공격 의심", actor=client,
                         where=f"{client} → {host}{clean(path)}",
                         why=f"{WINDOW}초 안에 같은 곳으로 로그인을 {BRUTE_COUNT}번 이상 시도했습니다.",
                         fix="실패 횟수를 세어 잠시 막고, 2단계 인증을 붙입니다.", deep="brute",
@@ -521,7 +668,7 @@ def find_path_sweep(messages, out):
         if burst([(m.ts, m.path) for m in misses], SWEEP_COUNT):
             for m in misses:
                 out.add(("sweep", client, server, host), m.no, clean(m.path),
-                        severity="중간", title="숨은 페이지 찾기 의심", where=f"{client} → {host}",
+                        severity="중간", title="숨은 페이지 찾기 의심", actor=client, where=f"{client} → {host}",
                         why=f"{WINDOW}초 안에 없는 주소를 {SWEEP_COUNT}가지 이상 요청했습니다. "
                             "관리자 페이지나 백업 파일을 자동으로 찾는 도구가 이렇게 움직입니다.",
                         fix="백업·설정 파일을 웹 폴더에 두지 않고, 404가 몰리는 주소는 속도를 제한합니다.",
@@ -544,11 +691,70 @@ def find_port_scan(packets, out):
         ip = "ipv6" if ":" in src else "ip"
         for p in syns:
             out.add(("scan", src, dst), p.no, f"두드린 포트 {len(ports)}개, 열려 있다고 답한 포트: {answer}",
-                    severity="높음", title="포트 스캔 의심", where=f"{src} → {dst}",
+                    severity="높음", title="포트 스캔 의심", actor=src, where=f"{src} → {dst}",
                     why=f"{WINDOW}초 안에 한 컴퓨터의 포트 {SCAN_PORTS}개 이상에 연결을 시도했습니다. "
                         "공격 전에 열린 문을 찾는 단계에서 자주 보입니다.",
                     fix="쓰지 않는 포트는 닫고, 방화벽에서 필요한 주소만 허용합니다.",
                     filter=f"{ip}.src == {src} && {ip}.dst == {dst} && "
+                           "tcp.flags.syn == 1 && tcp.flags.ack == 0")
+
+
+def find_host_sweep(packets, out):
+    """한 컴퓨터가 네트워크의 여러 컴퓨터를 차례로 두드리는지 본다."""
+    asked = defaultdict(list)
+    for p in packets:
+        if p.proto in ("ARP", "ICMP") and p.asks and p.src != p.dst:
+            asked[p.src, p.proto].append(p)
+        # 웹 서핑도 여러 서버에 접속하므로, TCP는 내부 네트워크 주소만 본다.
+        elif (p.proto == "TCP" and p.flags & SYN and not p.flags & ACK
+              and ipaddress.ip_address(p.dst).is_private):
+            asked[p.src, f"TCP {p.dport}번 포트"].append(p)
+    for (src, how), knocks in asked.items():
+        if not burst([(p.ts, p.dst) for p in knocks], HOST_COUNT):
+            continue
+        ip = "ipv6" if ":" in src else "ip"
+        where = {"ARP": f"arp.opcode == 1 && arp.src.proto_ipv4 == {src}",
+                 "ICMP": f"{'icmpv6.type == 128' if ip == 'ipv6' else 'icmp.type == 8'} && {ip}.src == {src}",
+                 }.get(how, f"tcp.flags.syn == 1 && tcp.flags.ack == 0 && {ip}.src == {src}"
+                            f" && tcp.dstport == {knocks[0].dport}")
+        count = len({p.dst for p in knocks})
+        for p in knocks:
+            out.add(("hosts", src, how), p.no, f"{how}로 물어본 주소 {count}개",
+                    severity="중간", title="켜진 컴퓨터 훑기 의심", where=src, actor=src,
+                    why=f"{WINDOW}초 안에 주소 {HOST_COUNT}개 이상에 차례로 말을 걸었습니다. 공격할 컴퓨터를 "
+                        "고르는 첫 단계와 같습니다. 공유기나 관리 프로그램도 이렇게 움직일 수 있습니다.",
+                    fix="이 주소가 어떤 장치인지 확인하고, 네트워크를 나눠 서로 닿지 않게 합니다.",
+                    filter=where)
+
+
+def find_syn_flood(packets, out):
+    """연결을 열어만 놓고 마치지 않는 요청이 한 포트에 몰리는지 본다."""
+    half = {}
+    for p in packets:
+        if p.proto == "TCP":
+            key = p.src, p.sport, p.dst, p.dport
+            if p.flags & SYN and not p.flags & ACK:
+                half.setdefault(key, p)
+            elif p.flags & ACK and not p.flags & SYN:
+                half.pop(key, None)  # 보낸 쪽이 마지막 ACK까지 보냈으면 정상 연결
+    groups = defaultdict(list)
+    for (_src, _sport, dst, dport), p in half.items():
+        groups[dst, dport].append(p)
+    for (dst, dport), syns in groups.items():
+        syns.sort(key=lambda p: p.no)
+        if not burst([(p.ts, p.no) for p in syns], FLOOD_COUNT, FLOOD_SECONDS):
+            continue
+        sources = Counter(p.src for p in syns)
+        ip = "ipv6" if ":" in dst else "ip"
+        for p in syns:
+            out.add(("flood", dst, dport), p.no,
+                    f"끝맺지 않은 연결 {len(syns)}개, 보낸 주소 {len(sources)}개",
+                    severity="높음", title="SYN 플러드(서비스 방해) 의심", where=f"{dst}:{dport}",
+                    actor=next(iter(sources)) if len(sources) == 1 else "",
+                    why=f"{FLOOD_SECONDS}초 안에 연결 요청 {FLOOD_COUNT}개 이상이 끝맺지 않은 채 몰렸습니다. "
+                        "서버의 대기 자리를 채워 다른 사람이 접속하지 못하게 하는 공격입니다.",
+                    fix="SYN 쿠키를 켜고, 방화벽이나 CDN에서 연결 속도를 제한합니다.",
+                    filter=f"{ip}.dst == {dst} && tcp.dstport == {dport} && "
                            "tcp.flags.syn == 1 && tcp.flags.ack == 0")
 
 
@@ -587,20 +793,31 @@ def find_dns_tunnel(queries, out):
                         filter=f'dns.qry.name contains "{filter_text(base)}"')
 
 
+# 포트 → (이름, 비밀번호를 보내는 명령, 바꿀 것)
+PLAIN_LOGINS = {
+    21: ("FTP", re.compile(rb"(?:^|\r\n)PASS ([^\r\n]+)", re.I), "SFTP나 FTPS로 바꿉니다."),
+    110: ("POP3", re.compile(rb"(?:^|\r\n)PASS ([^\r\n]+)", re.I), "POP3S(995번 포트)를 씁니다."),
+    143: ("IMAP", re.compile(rb"(?:^|\r\n)[\w.]+ LOGIN [^\r\n ]+ ([^\r\n]+)", re.I), "IMAPS(993번 포트)를 씁니다."),
+}
+PLAIN_LOGINS[25] = PLAIN_LOGINS[587] = (
+    "SMTP", re.compile(rb"(?:^|\r\n)AUTH (?:PLAIN |LOGIN\b)([^\r\n]*)", re.I),
+    "STARTTLS를 필수로 하거나 465번 포트(SMTPS)를 씁니다.")
+
+
 def find_old_protocols(stream, chunks, out):
-    """FTP·POP3·텔넷처럼 원래 암호화가 없는 프로토콜과 오래된 TLS."""
+    """FTP·메일·텔넷처럼 암호화 없이 쓰일 수 있는 프로토콜과 오래된 TLS."""
     server = "%s:%d" % stream.server
     port = stream.server[1]
-    if port in (21, 110):
+    if port in PLAIN_LOGINS:
+        name, command, fix = PLAIN_LOGINS[port]
         for data, ends in chunks[True]:
-            for hit in re.finditer(rb"(?:^|\r\n)PASS ([^\r\n]+)", data):
-                no = packet_at(ends, hit.start(1)).no
-                name = "FTP" if port == 21 else "POP3"
-                out.add(("pass", server), no, f"PASS {mask(hit.group(1).decode('utf-8', 'replace'))}",
+            for hit in command.finditer(data):
+                no = packet_at(ends, hit.end() - 1).no
+                out.add(("pass", server), no, f"{name} 로그인 명령(값은 가림)",
                         severity="높음", title=f"{name} 비밀번호가 암호화 없이 전송됨", where=server,
-                        why=f"{name}는 비밀번호를 그대로 보냅니다.",
-                        fix="SFTP나 FTPS로 바꿉니다." if port == 21 else "POP3S(995번 포트)를 씁니다.",
-                        filter=f"frame.number == {no}")
+                        why=f"이 연결에서는 {name}가 비밀번호를 암호화 없이 보냅니다. "
+                            "Base64로 보여도 누구나 되돌릴 수 있습니다.",
+                        fix=fix, filter=f"frame.number == {no}")
     if port == 23 and chunks[True]:
         out.add(("telnet", server), chunks[True][0][1][0][1].no, "",
                 severity="높음", title="텔넷 사용", where=server,
@@ -645,10 +862,14 @@ def analyze(data: bytes, name: str = "캡처") -> Report:
     messages.sort(key=lambda m: m.no)
     for m in messages:
         find_plaintext(m, out)
-        find_attacks(m, out)
+    bodies = Bodies()
+    find_attacks(messages, out, bodies)
+    find_personal(messages, out, bodies)
     find_bruteforce(messages, out)
     find_path_sweep(messages, out)
     find_port_scan(packets, out)
+    find_host_sweep(packets, out)
+    find_syn_flood(packets, out)
     find_arp_spoof(packets, out)
     queries = [(p.no, q) for p in packets if p.proto == "UDP" and p.dport == 53
                and (q := dns_query_name(p.payload))]
@@ -656,6 +877,7 @@ def analyze(data: bytes, name: str = "캡처") -> Report:
 
     http_frames = {m.no for m in messages} | {m.response_no for m in messages}
     times = [p.ts for p in packets]
+    findings = out.sorted()[:MAX_FINDINGS]
     talkers = Counter(tuple(sorted((p.src, p.dst))) for p in packets if p.src)
     return Report(
         name=clean(name, 80), total=len(packets), seconds=max(times) - min(times),
@@ -664,7 +886,69 @@ def analyze(data: bytes, name: str = "캡처") -> Report:
         talkers=[(a, b, n) for (a, b), n in talkers.most_common(10)],
         names=list(dict.fromkeys(q for _no, q in queries))[:30],
         tls_hosts=[h for h, _n in tls_hosts.most_common(30)],
-        messages=messages, findings=out.sorted()[:MAX_FINDINGS])
+        messages=messages, findings=findings,
+        stories=tell_stories(findings, {p.no: p.ts for p in packets}, min(times)))
+
+
+def tell_stories(findings, times, began):
+    """공격자마다 무엇을 어떤 순서로 했는지 시간순으로 묶는다."""
+    actors = defaultdict(list)
+    for f in findings:
+        if f.actor:
+            actors[f.actor].append((times[min(f.frames)] - began, f))
+    return [(actor, sorted(steps, key=lambda s: s[0])) for actor, steps in
+            sorted(actors.items(), key=lambda item: min(s[0] for s in item[1]))]
+
+
+# ---- 요청과 응답 대화 보기 ----
+
+SECRET_TEXT = re.compile(
+    r"""([\w-]{0,40}(?:pass|pwd|token|secret|session|api_?key)[\w-]{0,40}["']?(?:\s*[:=]\s*|\s+value=)["']?)"""
+    r"""([^"'&\s<>,;]{4,})""", re.I)
+
+
+def talk(m, secrets=()) -> tuple[str, str]:
+    """요청과 응답을 이어서 보여 준다(Follow Stream). 비밀 값과 개인정보는 가린다."""
+    def head(headers):
+        lines = []
+        for name, value in headers:
+            if name in ("cookie", "set-cookie"):
+                value = re.sub(r"=([^;]*)", lambda v: "=" + mask(v.group(1)), value, count=0 if name == "cookie" else 1)
+            elif name in ("authorization", "proxy-authorization") or TOKEN_FIELD.search(name):
+                value = mask(value)
+            lines.append(f"{name}: {clean(hide(value), 300)}")
+        return "\n".join(lines)
+
+    def hide(text):
+        for secret in secrets:
+            text = text.replace(secret, "****").replace(html.escape(secret), "****")
+        text = SECRET_TEXT.sub(lambda v: v.group(1) + "****", text)
+        text = RESIDENT_NO.sub("******-*******", text)
+        return CARD_NO.sub(lambda v: "****-****-****-****" if is_card(v.group()) else v.group(), text)
+
+    form = m.params[len(m.query):]
+    sent = "\n".join(f"{clean(k)} = {hide(show(k, v))}" for k, v in form[:100])
+    if m.body and not form:
+        sent = f"(본문 {len(m.body)}바이트)"
+    asked = f"{m.method} {hide(m.url)}\n{head(m.headers)}" + (f"\n\n{sent}" if sent else "")
+    if not m.status:
+        return asked, "(응답이 캡처에 없습니다)"
+    # 잘린 끝에 비밀 값이 반쯤 걸려도 보이지 않게, 조금 넉넉히 가린 뒤 자른다.
+    full = Bodies().text(m)
+    text = hide(full[:5000])
+    shown = "\n".join(clean(line, 500) for line in text[:4000].splitlines())
+    if len(full) > 4000:
+        shown += "\n…(뒤는 줄임)"
+    if m.reply_body and not text:
+        shown = f"(글자로 볼 수 없는 본문 {len(m.reply_body)}바이트)"
+    return asked, f"응답 {m.status}\n{head(m.reply_headers)}" + (f"\n\n{shown}" if shown else "")
+
+
+def secret_values(report) -> list[str]:
+    """요청에 담겼던 비밀 값들. 응답이 되돌려 보여 줄 때도 가리는 데 쓴다."""
+    found = {v for m in report.messages for k, v in m.params
+             if len(v) >= 4 and (PASSWORD_FIELD.search(k) or TOKEN_FIELD.search(k))}
+    return sorted(found, key=len, reverse=True)[:200]
 
 
 LOCAL_NOTE = ("내 컴퓨터 안에서만 오간 통신이라 지금은 밖에서 볼 수 없습니다. "
@@ -680,9 +964,14 @@ def as_text(report: Report) -> str:
         lines += ["주의: 패킷이 너무 많아 앞부분만 분석했습니다.", ""]
     if report.local_only:
         lines += [LOCAL_NOTE, ""]
+    for actor, steps in report.stories:
+        lines.append(f"{actor}의 행동 순서")
+        lines += [f"   {at:.1f}초  {f.title}" + (f" - {f.verdict}" if f.verdict else "") for at, f in steps]
+        lines.append("")
     for number, f in enumerate(report.findings, 1):
         lines += [f"{number}. [{f.severity}] {f.title}", f"   위치: {f.where}",
                   f"   패킷: {frame_list(f.frames)}"]
+        lines += [f"   판정: {f.verdict}"] if f.verdict else []
         lines += [f"   근거: {line}" for line in f.evidence]
         lines += [f"   이유: {f.why}", f"   막는 법: {f.fix}", f"   Wireshark 필터: {f.filter}", ""]
     if not report.findings:
@@ -697,15 +986,56 @@ def frame_list(frames) -> str:
     return f"{text} 외 {len(frames) - 8}개" if len(frames) > 8 else text
 
 
+def watch(folder: Path, seconds=2.0, rounds=None):
+    """폴더에 캡처 파일이 새로 생기거나 바뀌면 옆에 '이름.report.txt' 보고서를 만든다."""
+    before, done = {}, {}
+    while rounds is None or rounds > 0:
+        now = {p: (p.stat().st_mtime_ns, p.stat().st_size) for p in folder.iterdir()
+               if p.suffix.lower() in (".pcap", ".pcapng", ".cap") and p.is_file()}
+        for path, state in sorted(now.items()):
+            # 아직 쓰는 중인 파일을 읽지 않도록, 한 번 쉬는 동안 그대로인 것만 분석한다.
+            if before.get(path) != state or done.get(path) == state:
+                continue
+            done[path] = state
+            result = path.with_name(path.name + ".report.txt")
+            if result.exists() and result.stat().st_mtime_ns >= state[0]:
+                continue  # 지난번에 이미 분석한 파일
+            try:
+                if state[1] > MAX_WATCH_FILE:
+                    raise CaptureError("파일이 200MB보다 큽니다.")
+                report = analyze(path.read_bytes(), path.name)
+                result.write_text(as_text(report), encoding="utf-8")
+            except (CaptureError, OSError) as exc:
+                print(f"{path.name}: 분석하지 못했습니다. {exc}", flush=True)
+                continue
+            counts = ", ".join(f"{name} {count}" for name, count in report.counts)
+            print(f"{path.name}: {counts} → {result.name}", flush=True)
+        before = now
+        if rounds is not None:
+            rounds -= 1
+        time.sleep(seconds)
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="python -m lab.pcap_auto", description="패킷 자동 분석")
     parser.add_argument("file", nargs="?", help="Wireshark에서 저장한 .pcap 또는 .pcapng 파일")
     parser.add_argument("--live", type=int, metavar="초", help="실습 사이트 통신을 이만큼 캡처한 뒤 분석")
     parser.add_argument("--port", type=int, default=5000, help="--live로 캡처할 실습 사이트 포트")
     parser.add_argument("--out", help="보고서를 저장할 텍스트 파일")
+    parser.add_argument("--watch", metavar="폴더", help="이 폴더에 새 캡처 파일이 생길 때마다 분석")
     args = parser.parse_args(argv)
-    if bool(args.file) == bool(args.live):
-        parser.error("파일 이름과 --live 중 하나를 정해 주세요.")
+    if sum(map(bool, (args.file, args.live, args.watch))) != 1:
+        parser.error("파일 이름, --live, --watch 중 하나를 정해 주세요.")
+    if args.watch:
+        folder = Path(args.watch)
+        if not folder.is_dir():
+            print(f"폴더가 없습니다: {folder}", file=sys.stderr)
+            return 1
+        print(f"{folder} 폴더를 지켜봅니다. 끝내려면 Ctrl+C를 누르세요.", flush=True)
+        try:
+            watch(folder)
+        except KeyboardInterrupt:
+            return 0
     try:
         if args.live:
             from lab.live_capture import capture_loopback

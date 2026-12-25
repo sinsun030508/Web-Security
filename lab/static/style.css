@@ -188,3 +188,6 @@ td a { white-space: nowrap; }
 .auto-form button { background: var(--accent); color: #fff; border: none; border-radius: 8px; padding: .5rem 1rem; font-weight: 600; cursor: pointer; }
 .auto-form button:hover { background: #372fb5; }
 .deep .tolab { color: var(--accent); }
+.verdict { display: inline-block; padding: .05rem .5rem; border-radius: 999px; font-size: .8rem; font-weight: 600; }
+.verdict.v0 { background: #fdf1ef; color: #b3261e; } .verdict.v1 { background: #eef1f5; color: #45505f; }
+.verdict.v2 { background: #eef9f1; color: #13713f; }

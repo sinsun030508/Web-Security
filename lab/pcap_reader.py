@@ -28,6 +28,7 @@ class Packet:
     seq: int = 0
     payload: bytes = b""
     mac: str = ""  # ARP에서 주장한 MAC 주소
+    asks: bool = False  # ARP나 핑으로 "거기 있나요?"라고 묻는 패킷
 
 
 FIN, SYN, RST, ACK = 1, 2, 4, 16
@@ -154,6 +155,7 @@ def _decode_arp(p, raw):
         return
     p.proto = "ARP"
     p.mac = raw[8:14].hex(":")
+    p.asks = raw[7] == 1
     p.src, p.dst = str(ipaddress.IPv4Address(raw[14:18])), str(ipaddress.IPv4Address(raw[24:28]))
 
 
@@ -199,3 +201,4 @@ def _decode_transport(p, kind, raw):
         p.proto = "UDP"
     elif kind in (1, 58):
         p.proto = "ICMP"
+        p.asks = raw[0] == (8 if kind == 1 else 128)

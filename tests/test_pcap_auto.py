@@ -1,14 +1,16 @@
+import gzip
 import io
 import random
 import struct
 import time
+import urllib.parse
 from pathlib import Path
 
 import pytest
 
 from lab import live_capture, pcap_auto
 from lab.app import create_app
-from lab.pcap_auto import analyze, as_text
+from lab.pcap_auto import analyze, as_text, secret_values, talk
 from lab.pcap_reader import CaptureError
 
 ATTACK = Path("lab/captures/sample-attack.pcap").read_bytes()
@@ -50,7 +52,7 @@ def pcapng(raws, link=101):
     return out
 
 
-def talk(request, response=b"", port=80, sport=50000, start=100):
+def talk_packets(request, response=b"", port=80, sport=50000, start=100):
     """핸드셰이크와 요청, 응답."""
     return [tcp(A, sport, B, port, 2, start), tcp(B, port, A, sport, 18, 900),
             tcp(A, sport, B, port, 24, start + 1, request)] + (
@@ -70,10 +72,10 @@ def test_attack_sample_finds_everything_with_right_packets():
     assert set(found) == {
         "비밀번호가 암호화 없이 전송됨", "Basic 인증 정보가 암호화 없이 전송됨", "ARP 스푸핑 의심",
         "포트 스캔 의심", "비밀번호 대입 공격 의심", "SQL 인젝션 시도 의심", "XSS 시도 의심",
-        "명령어 주입 시도 의심", "로그인 쿠키가 암호화 없이 전송됨", "경로 조작 시도 의심"}
+        "명령어 주입 시도 의심", "로그인 쿠키가 암호화 없이 전송됨", "경로 조작 시도 의심", "켜진 컴퓨터 훑기 의심"}
     # Wireshark(tshark -Y http.request)가 보여 주는 번호와 같아야 한다.
     assert found["비밀번호가 암호화 없이 전송됨"].frames[0] == 14
-    assert found["SQL 인젝션 시도 의심"].frames == [124]
+    assert found["SQL 인젝션 시도 의심"].frames == [140]
     assert "22, 80" in found["포트 스캔 의심"].evidence[0]
     assert "302로 바뀜" in found["비밀번호 대입 공격 의심"].evidence[1]
 
@@ -85,10 +87,12 @@ def test_normal_login_is_not_an_attack():
 
 def test_report_never_contains_secret_values():
     text = as_text(analyze(ATTACK))
+    report = analyze(ATTACK)
+    text += "".join("".join(talk(m, secret_values(report))) for m in report.messages)
     for secret in ("practice-pass", "practice-session-id", "letmein"):
         assert secret not in text
     url = b"GET /x?password=topsecret&token=abcdef HTTP/1.1\r\nHost: t.test\r\n\r\n"
-    report = analyze(pcap(talk(url)))
+    report = analyze(pcap(talk_packets(url)))
     assert "topsecret" not in as_text(report) + report.messages[0].url
     assert "abcdef" not in report.messages[0].url
     assert "비밀번호가 주소(URL)에 들어 있음" in {f.title for f in report.findings}
@@ -102,12 +106,12 @@ def test_report_never_contains_secret_values():
     lambda raws: pcap([b"\x08\0" + b"\0" * 18 + r for r in raws], link=276),
 ])
 def test_file_formats(make):
-    found = titles(make(talk(post("id=a&pw=b"), b"HTTP/1.1 200 OK\r\n\r\n")))
+    found = titles(make(talk_packets(post("id=a&pw=b"), b"HTTP/1.1 200 OK\r\n\r\n")))
     assert found["비밀번호가 암호화 없이 전송됨"].frames == [3]
 
 
 def test_pcapng_time_unit():
-    assert analyze(pcapng(talk(post("a=b")))).seconds == pytest.approx(4)
+    assert analyze(pcapng(talk_packets(post("a=b")))).seconds == pytest.approx(4)
 
 
 def test_reassembles_out_of_order_retransmitted_and_wrapping_segments():
@@ -120,7 +124,7 @@ def test_reassembles_out_of_order_retransmitted_and_wrapping_segments():
 
 
 def test_reused_port_is_a_new_connection():
-    raws = talk(post("a=1", "/one")) + talk(post("b=2", "/two"), start=70000)
+    raws = talk_packets(post("a=1", "/one")) + talk_packets(post("b=2", "/two"), start=70000)
     assert [m.path for m in analyze(pcap(raws)).messages] == ["/one", "/two"]
 
 
@@ -131,7 +135,7 @@ def test_keepalive_responses_pair_with_requests():
               b"HTTP/1.1 304 Not Modified\r\nContent-Length: 50\r\n\r\n"
               b"HTTP/1.1 201 Created\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n0\r\n\r\n"
               b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n")
-    assert [m.status for m in analyze(pcap(talk(ask, answer))).messages] == [200, 304, 201, 404]
+    assert [m.status for m in analyze(pcap(talk_packets(ask, answer))).messages] == [200, 304, 201, 404]
 
 
 @pytest.mark.parametrize("kind,body", [
@@ -141,19 +145,19 @@ def test_keepalive_responses_pair_with_requests():
 ])
 def test_attacks_in_json_and_multipart(kind, body):
     raw = f"POST /a HTTP/1.1\r\nHost: t\r\nContent-Type: {kind}\r\nContent-Length: {len(body)}\r\n\r\n{body}"
-    assert "SQL 인젝션 시도 의심" in titles(pcap(talk(raw.encode())))
+    assert "SQL 인젝션 시도 의심" in titles(pcap(talk_packets(raw.encode())))
 
 
 def test_few_logins_or_slow_logins_are_not_bruteforce():
     def tries(count):
-        return [r for i in range(count) for r in talk(post("id=a&pw=b"), sport=5000 + i)]
+        return [r for i in range(count) for r in talk_packets(post("id=a&pw=b"), sport=5000 + i)]
     assert "비밀번호 대입 공격 의심" not in titles(pcap(tries(4)))
     assert "비밀번호 대입 공격 의심" in titles(pcap(tries(5)))
     assert "비밀번호 대입 공격 의심" not in titles(pcap(tries(8), step=10))
 
 
 def test_path_sweep():
-    raws = [r for i in range(20) for r in talk(
+    raws = [r for i in range(20) for r in talk_packets(
         f"GET /p{i} HTTP/1.1\r\nHost: t\r\n\r\n".encode(),
         b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n", sport=5000 + i)]
     assert "숨은 페이지 찾기 의심" in titles(pcap(raws))
@@ -169,7 +173,7 @@ def test_dns_tunnel():
 
 
 def test_ftp_and_telnet():
-    found = titles(pcap(talk(b"USER a\r\nPASS hunter2\r\n", port=21) + talk(b"ls\r\n", port=23)))
+    found = titles(pcap(talk_packets(b"USER a\r\nPASS hunter2\r\n", port=21) + talk_packets(b"ls\r\n", port=23)))
     assert {"FTP 비밀번호가 암호화 없이 전송됨", "텔넷 사용"} == set(found)
 
 
@@ -183,11 +187,11 @@ def hello(kind, version, extensions=b""):
 
 def test_tls_name_and_version():
     sni = struct.pack("!HHHBH", 0, 14, 12, 0, 9) + b"shop.test"
-    old = analyze(pcap(talk(hello(1, 0x303, sni), hello(2, 0x301), port=443)))
+    old = analyze(pcap(talk_packets(hello(1, 0x303, sni), hello(2, 0x301), port=443)))
     assert old.tls_hosts == ["shop.test"]
     assert [f.title for f in old.findings] == ["오래된 TLS 버전"]
     new = hello(2, 0x303, struct.pack("!HHH", 43, 2, 0x304))
-    assert not analyze(pcap(talk(hello(1, 0x303, sni), new, port=443))).findings
+    assert not analyze(pcap(talk_packets(hello(1, 0x303, sni), new, port=443))).findings
 
 
 @pytest.mark.parametrize("data", [b"", b"hello world", b"\x1f\x8b123", pcap([]), ATTACK[:10]])
@@ -198,7 +202,7 @@ def test_bad_files_explain_themselves(data):
 
 def test_damaged_files_never_crash():
     rng = random.Random(1)
-    ng = pcapng(talk(post("id=a&pw=b"), b"HTTP/1.1 200 OK\r\n\r\n") * 3)
+    ng = pcapng(talk_packets(post("id=a&pw=b"), b"HTTP/1.1 200 OK\r\n\r\n") * 3)
     for source in (ATTACK, ng):
         for _ in range(150):
             data = bytearray(source[:rng.randrange(30, len(source))])
@@ -215,6 +219,139 @@ def test_large_scan_is_fast():
     began = time.monotonic()
     assert "포트 스캔 의심" in titles(pcap(raws, step=0.0001))
     assert time.monotonic() - began < 20
+
+
+# ---- 공격이 통했는지 판정 ----
+
+def ask(value, body, *headers, kind="text/html", status="200 OK", path="/s", sport=50000):
+    query = urllib.parse.urlencode({"q": value})
+    head = "".join(f"{h}\r\n" for h in (f"Content-Type: {kind}", f"Content-Length: {len(body)}", *headers))
+    return talk_packets(f"GET {path}?{query} HTTP/1.1\r\nHost: t\r\n\r\n".encode(),
+                        f"HTTP/1.1 {status}\r\n{head}\r\n".encode() + body, sport=sport)
+
+
+def verdict(*packets):
+    found = [f for f in analyze(pcap(sum(packets, []))).findings if f.verdict]
+    assert len(found) == 1
+    return found[0].verdict
+
+
+YES, UNKNOWN, BLOCKED = pcap_auto.VERDICTS
+XSS = "<script>alert(1)</script>"
+SQL = "' OR '1'='1"
+DB_ERROR = b'near "x": syntax error'
+
+
+def test_xss_verdict():
+    echo = f"<p>{XSS}</p>".encode()
+    assert verdict(ask(XSS, echo)) == YES
+    assert verdict(ask(XSS, gzip.compress(echo), "Content-Encoding: gzip")) == YES
+    assert verdict(ask(XSS, echo, "Content-Security-Policy: default-src 'self'")) == UNKNOWN
+    assert verdict(ask(XSS, b"<p>&lt;script&gt;alert(1)&lt;/script&gt;</p>")) == BLOCKED
+    assert verdict(ask(XSS, echo, kind="application/json")) != YES
+    assert verdict(ask(XSS, b"no", status="403 Forbidden")) == BLOCKED
+    assert verdict(ask(XSS, b"nothing")) == UNKNOWN
+
+
+def test_leak_verdicts_ignore_pages_that_always_say_so():
+    assert verdict(ask(SQL, DB_ERROR)) == YES
+    assert verdict(ask(SQL, b"near &#34;x&#34;: syntax error")) == YES  # 화면에 안전하게 표시된 오류
+    # 평소에도 그 문구가 있는 페이지(설명 글)라면 성공이라고 하지 않는다.
+    assert verdict(ask("shoes", DB_ERROR), ask(SQL, DB_ERROR, sport=50001)) == UNKNOWN
+    assert verdict(ask("../../etc/passwd", b"root:x:0:0:root", kind="text/plain")) == YES
+    assert verdict(ask("; id", b"uid=33(www-data) gid=33(www-data)")) == YES
+
+
+def test_template_verdict():
+    assert verdict(ask("{{7*7}}", b"<p>49</p>")) == YES
+    assert verdict(ask("{{7*7}}", b"<p>{{7*7}} 49</p>")) == UNKNOWN
+    assert verdict(ask("a", b"{{7*7}}"), ask("{{7*7}}", b"{{7*7}} 49", sport=50001)) == YES
+    assert verdict(ask("a", b"49"), ask("{{7*7}}", b"49", sport=50001)) == UNKNOWN
+
+
+def test_strongest_verdict_wins_and_missing_response_is_unknown():
+    assert verdict(ask(XSS, b"x", status="403 Forbidden"), ask(XSS, XSS.encode(), sport=50001)) == YES
+    assert verdict(talk_packets(b"GET /?q=%3Cscript%3E HTTP/1.1\r\nHost: t\r\n\r\n")) == UNKNOWN
+
+
+def test_compressed_bomb_is_bounded():
+    bomb = gzip.compress(b"a" * 50_000_000)
+    began = time.monotonic()
+    report = analyze(pcap([p for i in range(20) for p in ask(
+        XSS, bomb[:50_000], "Content-Encoding: gzip", sport=5000 + i)]))
+    assert report.findings and time.monotonic() - began < 10
+
+
+def test_story_is_in_time_order():
+    (actor, steps), = analyze(ATTACK).stories
+    assert actor == "10.0.0.66"
+    assert [f.title for _at, f in steps][:3] == ["켜진 컴퓨터 훑기 의심", "포트 스캔 의심", "비밀번호 대입 공격 의심"]
+    assert [at for at, _f in steps] == sorted(at for at, _f in steps)
+
+
+# ---- 새 탐지 ----
+
+def test_personal_data():
+    body = "900101-1234567 / 4111-1111-1111-1111".encode()
+    report = analyze(pcap(ask("x", body)))
+    found, = report.findings
+    assert found.title == "개인정보가 암호화 없이 전송됨" and len(found.evidence) == 2
+    shown = as_text(report) + "".join(talk(report.messages[0]))
+    assert "1234567" not in shown and "4111" not in shown
+    assert not analyze(pcap(ask("x", b"991301-1234567 1234-5678-1234-5678 4111-1111-1111-1112"))).findings
+
+
+def test_syn_flood_but_not_finished_connections():
+    flood = [tcp(f"10.1.0.{i % 200}", 2000 + i, B, 80, 2, 1) for i in range(150)]
+    assert "SYN 플러드(서비스 방해) 의심" in titles(pcap(flood))
+    normal = [p for i in range(150) for p in (tcp(A, 2000 + i, B, 80, 2, 1), tcp(A, 2000 + i, B, 80, 16, 2))]
+    assert not titles(pcap(normal))
+
+
+def test_host_sweep_but_not_web_browsing():
+    title = "켜진 컴퓨터 훑기 의심"
+    assert title in titles(pcap([tcp(A, 1, f"10.0.0.{i}", 445, 2, 1) for i in range(30, 50)]))
+    assert title not in titles(pcap([tcp(A, 1, f"8.8.{i}.8", 443, 2, 1) for i in range(30, 50)]))
+    arp = [b"\xff" * 12 + b"\x08\x06" + struct.pack("!HHBBH", 1, 0x800, 6, 4, 1) + b"\2" * 6 + ip4(A)
+           + bytes(6) + ip4(f"10.0.0.{i}") for i in range(30, 50)]
+    assert title in titles(pcap(arp, link=1))
+
+
+@pytest.mark.parametrize("port,data,name", [
+    (587, b"EHLO a\r\nAUTH PLAIN AGEAaHVudGVyMg==\r\n", "SMTP"),
+    (25, b"AUTH LOGIN\r\naHVudGVyMg==\r\n", "SMTP"),
+    (143, b"a1 LOGIN alice hunter2\r\n", "IMAP"),
+])
+def test_mail_logins(port, data, name):
+    report = analyze(pcap(talk_packets(data, port=port)))
+    assert [f.title for f in report.findings] == [f"{name} 비밀번호가 암호화 없이 전송됨"]
+    assert "hunter2" not in as_text(report) and "aHVu" not in as_text(report)
+
+
+def test_talk_hides_secrets_everywhere():
+    form = "user=alice&password=topsecret1&memo=hello"
+    head = b"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nSet-Cookie: session=cookievalue; HttpOnly\r\n\r\n"
+    page = b"alice topsecret1 <input name=\"csrf_token\" value=\"abcdef123\"> {\"api_key\": \"k-998877\"}"
+    report = analyze(pcap(talk_packets(post(form), head + page)))
+    text = "\n".join(talk(report.messages[0], secret_values(report)))
+    assert "memo = hello" in text and "HttpOnly" in text and "alice" in text
+    for secret in ("topsecret1", "cookievalue", "abcdef123", "k-998877"):
+        assert secret not in text
+
+
+def test_watch_folder(tmp_path, capsys):
+    (tmp_path / "a.pcap").write_bytes(ATTACK)
+    (tmp_path / "bad.pcapng").write_bytes(b"nope")
+    (tmp_path / "note.txt").write_text("x")
+    pcap_auto.watch(tmp_path, seconds=0, rounds=1)
+    assert not list(tmp_path.glob("*.report.txt"))  # 쓰는 중일 수 있어 한 번 더 본다
+    pcap_auto.watch(tmp_path, seconds=0, rounds=4)
+    assert "포트 스캔 의심" in (tmp_path / "a.pcap.report.txt").read_text("utf-8")
+    out = capsys.readouterr().out
+    assert out.count("a.pcap:") == 1 and out.count("bad.pcapng:") == 1
+    pcap_auto.watch(tmp_path, seconds=0, rounds=3)
+    assert "a.pcap:" not in capsys.readouterr().out  # 이미 보고서가 있으면 다시 하지 않는다
+    assert pcap_auto.main(["--watch", str(tmp_path / "none")]) == 1
 
 
 # ---- 화면 ----
@@ -239,6 +376,11 @@ def test_upload_shows_report_and_text(client):
     assert resp.status_code == 302
     page = client.get(resp.location).text
     assert "내캡처.pcap" in page and "비밀번호 대입 공격 의심" in page
+    assert "통했을 가능성 큼" in page and "의 행동 순서" in page
+    talked = client.get(resp.location + "/talk/148")
+    assert talked.status_code == 200 and "&lt;script&gt;alert(1)" in talked.text
+    assert client.get(resp.location + "/talk/1").status_code == 404
+    assert "<script>alert(1)" not in talked.text
     assert "<script>alert(1)" not in page and "practice-pass" not in page
     text = client.get(resp.location + "?format=txt")
     assert text.mimetype == "text/plain" and "SQL 인젝션 시도 의심" in text.text

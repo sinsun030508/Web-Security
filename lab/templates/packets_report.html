@@ -19,11 +19,26 @@
   <a class="tolab" href="{{ url_for('packets_report', key=key, format='txt') }}">텍스트로 내려받기</a>
 </p>
 
+{% for actor, steps in report.stories %}
+<section>
+  <h2><code>{{ actor }}</code>의 행동 순서</h2>
+  <ol class="flow">
+    {% for at, f in steps %}
+    <li><span class="fl-title"><a href="#f{{ report.findings.index(f) }}">{{ f.title }}</a></span>
+      {% if f.verdict %}<span class="verdict v{{ verdicts.index(f.verdict) }}">{{ f.verdict }}</span>{% endif %}<br>
+      <span class="demo-hint">{{ '%.1f'|format(at) }}초 · 패킷 {{ f.frames[0] }}번부터 · {{ f.where }}</span></li>
+    {% endfor %}
+  </ol>
+</section>
+{% endfor %}
+
+{% if report.findings %}<h2>문제별 설명</h2>{% endif %}
 {% for f in report.findings %}
-<article class="finding">
+<article class="finding" id="f{{ loop.index0 }}">
   <h3><span class="sev sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title }}</h3>
   <p><strong>위치</strong> <code>{{ f.where }}</code><br>
-     <strong>패킷</strong> {{ frame_list(f.frames) }}번</p>
+     <strong>패킷</strong> {{ frame_list(f.frames) }}번
+     {% if f.verdict %}<br><strong>판정</strong> <span class="verdict v{{ verdicts.index(f.verdict) }}">{{ f.verdict }}</span>{% endif %}</p>
   {% if f.evidence %}<code class="sqlbox">{{ f.evidence|join('\n') }}</code>{% endif %}
   <p>{{ f.why|note }}</p>
   <p><strong>막는 법</strong> {{ f.fix }}</p>
@@ -34,6 +49,7 @@
   </div>
   {% endif %}
   <p class="card-note">Wireshark에서 확인: <code>{{ f.filter }}</code></p>
+  {% if f.frames[0] in talks %}<p><a class="back" href="{{ url_for('packets_talk', key=key, no=f.frames[0]) }}">패킷 {{ f.frames[0] }}번 대화 보기</a></p>{% endif %}
   {% if f.deep %}<p><a class="back" href="{{ url_for('deep_topic', key=f.deep) }}">이 공격 자세히 배우기</a></p>{% endif %}
 </article>
 {% else %}
@@ -58,9 +74,9 @@
 <section>
   <h2>HTTP 요청</h2>
   <div class="pkt-table"><table>
-    <tr><th>No.</th><th>보낸 곳</th><th>요청</th><th>응답</th></tr>
+    <tr><th>No.</th><th>보낸 곳</th><th>요청</th><th>응답</th><th></th></tr>
     {% for m in report.messages[:100] %}
-    <tr><td>{{ m.no }}</td><td>{{ m.client }}</td><td class="pkt-info">{{ m.method }} {{ m.host }}{{ m.url }}</td><td>{{ m.status or '없음' }}</td></tr>
+    <tr><td>{{ m.no }}</td><td>{{ m.client }}</td><td class="pkt-info">{{ m.method }} {{ m.host }}{{ m.url }}</td><td>{{ m.status or '없음' }}</td><td><a href="{{ url_for('packets_talk', key=key, no=m.no) }}">대화</a></td></tr>
     {% endfor %}
   </table></div>
   {% if report.messages|length > 100 %}<p class="card-note">전체 {{ report.messages|length }}개 가운데 앞의 100개입니다.</p>{% endif %}

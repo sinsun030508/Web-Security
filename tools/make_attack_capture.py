@@ -7,7 +7,7 @@ import base64
 from pathlib import Path
 from urllib.parse import urlencode
 
-from scapy.all import ARP, DNS, DNSQR, IP, TCP, UDP, Ether, Raw, wrpcap
+from scapy.all import ARP, DNS, DNSQR, ICMP, IP, TCP, UDP, Ether, Raw, wrpcap
 
 ATTACKER, VICTIM, SERVER, ROUTER = "10.0.0.66", "10.0.0.5", "10.0.0.20", "10.0.0.1"
 MACS = {ip: f"02:00:00:00:00:{ip.rsplit('.', 1)[1]:0>2}" for ip in (ATTACKER, VICTIM, SERVER, ROUTER)}
@@ -27,7 +27,8 @@ class Builder:
         packet.time = self.clock
         self.packets.append(packet)
 
-    def http(self, client, method, path, form=None, headers=(), status="200 OK", split=False):
+    def http(self, client, method, path, form=None, headers=(), status="200 OK", split=False,
+             answer="ok"):
         """연결 → 요청 → 응답 → 종료. split이면 요청을 두 패킷에 나눠 담는다."""
         self.port += 1
         port, cseq, sseq = self.port, 1000, 9000
@@ -45,7 +46,9 @@ class Builder:
         if form:
             lines += ["Content-Type: application/x-www-form-urlencoded", f"Content-Length: {len(body)}"]
         data = "\r\n".join(lines).encode() + b"\r\n\r\n" + body
-        reply = f"HTTP/1.1 {status}\r\nContent-Type: text/plain\r\nContent-Length: 2\r\n\r\nok".encode()
+        content = answer.encode()
+        reply = (f"HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\n"
+                 f"Content-Length: {len(content)}\r\n\r\n").encode() + content
         up("S", cseq, 0)
         down("SA", sseq, cseq + 1)
         up("A", cseq + 1, sseq + 1)
@@ -76,7 +79,9 @@ def build():
     # 공유기 IP를 공격자가 자기 것이라고 속인다
     b.arp(ROUTER, MACS[ROUTER])
     b.arp(ROUTER, MACS[ATTACKER])
-    # 공격자: 포트 스캔 → 비밀번호 대입 → 공격 문자열
+    # 공격자: 켜진 컴퓨터 훑기 → 포트 스캔 → 비밀번호 대입 → 공격 문자열
+    for last in range(10, 26):
+        b.stamp(Ether(src=MACS[ATTACKER], dst=MACS[ROUTER]) / IP(src=ATTACKER, dst=f"10.0.0.{last}") / ICMP())
     for port in (21, 22, 23, 25, 53, 80, 110, 135, 139, 143, 443, 445, 993, 1433, 3306, 3389, 5432, 8080):
         b.add(ATTACKER, SERVER, TCP(sport=40000, dport=port, flags="S", seq=1))
         flags = "SA" if port in (22, 80) else "RA"
@@ -85,9 +90,12 @@ def build():
         b.http(ATTACKER, "POST", "/login", {"username": "admin", "password": word},
                status="302 Found" if number == 5 else "401 Unauthorized")
     b.http(ATTACKER, "POST", "/login", {"username": "admin' --", "password": "x"}, status="302 Found")
-    b.http(ATTACKER, "GET", "/search?" + urlencode({"q": "<script>alert(1)</script>"}))
-    b.http(ATTACKER, "GET", "/files?" + urlencode({"name": "../secret/config.txt"}))
-    b.http(ATTACKER, "GET", "/ping?" + urlencode({"host": "127.0.0.1; whoami"}))
+    script = "<script>alert(1)</script>"
+    b.http(ATTACKER, "GET", "/search?" + urlencode({"q": script}), answer=f"<p>검색어: {script}</p>")
+    b.http(ATTACKER, "GET", "/files?" + urlencode({"name": "../../etc/passwd"}),
+           answer="root:x:0:0:root:/root:/bin/sh\npractice:x:1000:1000::/home/practice:/bin/sh\n")
+    b.http(ATTACKER, "GET", "/ping?" + urlencode({"host": "127.0.0.1; whoami"}),
+           status="400 Bad Request", answer="올바른 주소가 아닙니다.")
 
     out = Path(__file__).resolve().parent.parent / "lab" / "captures" / "sample-attack.pcap"
     wrpcap(str(out), b.packets)

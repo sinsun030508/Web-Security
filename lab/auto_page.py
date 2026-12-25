@@ -10,7 +10,7 @@ from threading import Lock, Thread
 from flask import Response, abort, redirect, render_template, request, url_for
 
 from lab import live_capture
-from lab.pcap_auto import LOCAL_NOTE, analyze, as_text, frame_list
+from lab.pcap_auto import LOCAL_NOTE, VERDICTS, analyze, as_text, frame_list, secret_values, talk
 from lab.pcap_reader import CaptureError
 
 SAMPLE = Path(__file__).parent / "captures" / "sample-attack.pcap"
@@ -63,7 +63,17 @@ def register(app):
             return Response(as_text(report), content_type="text/plain; charset=utf-8", headers={
                 "Content-Disposition": "attachment; filename=packet-report.txt"})
         return render_template("packets_report.html", report=report, key=key, frame_list=frame_list,
-                               local_note=LOCAL_NOTE)
+                               local_note=LOCAL_NOTE, verdicts=VERDICTS,
+                               talks={m.no for m in report.messages})
+
+    @app.get("/packets/auto/report/<key>/talk/<int:no>")
+    def packets_talk(key, no):
+        report = reports.get(key)
+        message = report and report.message(no)
+        if not message:
+            abort(404, "대화를 찾지 못했습니다. 캡처를 다시 분석해 주세요.")
+        asked, answered = talk(message, secret_values(report))
+        return render_template("packets_talk.html", key=key, m=message, asked=asked, answered=answered)
 
     def capture_and_analyze(seconds, port):
         try:
