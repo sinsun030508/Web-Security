@@ -92,6 +92,10 @@
     <tr><th>주고받은 두 주소</th><th>패킷 수</th></tr>
     {% for a, b, count in report.talkers %}<tr><td class="pkt-info">{{ a }} ↔ {{ b }}</td><td>{{ count }}</td></tr>{% endfor %}
   </table></div>
+  <div class="pkt-table"><table>
+    <tr><th>주소</th><th>어디</th><th>보낸 양</th><th>받은 양</th><th>접속을 받은 포트</th></tr>
+    {% for ip, where, sent, got, ports in report.hosts %}<tr><td>{{ ip }}</td><td>{{ where }}</td><td>{{ sent|filesizeformat }}</td><td>{{ got|filesizeformat }}</td><td class="page-why">{{ ports|join(', ') or '없음' }}</td></tr>{% endfor %}
+  </table></div>
   {% if report.names %}<p><strong>찾아본 이름(DNS)</strong> {% for n in report.names %}<code>{{ n }}</code> {% endfor %}</p>{% endif %}
   {% if report.tls_hosts %}<p><strong>암호화된 접속(TLS)</strong> {% for n in report.tls_hosts %}<code>{{ n }}</code> {% endfor %}</p>{% endif %}
 </section>

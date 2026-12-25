@@ -12,9 +12,11 @@ from flask import Response, abort, redirect, render_template, request, url_for
 from lab import live_capture
 from lab.deep import TOPICS
 from lab.page_analyze import analyze_page
+from lab.lessons import LABS
 from lab.pcap_auto import LOCAL_NOTE, VERDICTS, Bodies, analyze, compare, as_text, frame_list, secret_values, talk
 from lab.pcap_block import attackers, nftables, suricata, windows
 from lab.pcap_challenge import mark
+from lab.pcap_from_lab import CASES, lab_capture
 from lab.pcap_quiz import make_quiz
 from lab.pcap_reader import CaptureError
 
@@ -73,6 +75,24 @@ def register(app):
         return render_template("packets_report.html", report=report, key=key, frame_list=frame_list,
                                local_note=LOCAL_NOTE, verdicts=VERDICTS,
                                talks={m.no for m in report.messages})
+
+    @app.get("/packets/labs")
+    def packets_labs():
+        return render_template("packets_labs.html", labs=[x for x in LABS if x.key in CASES], cases=CASES)
+
+    @app.post("/packets/labs")
+    def packets_labs_analyze():
+        name = request.form.get("lab", "")
+        if name not in CASES:
+            abort(404)
+        return redirect(url_for("packets_report", key=keep(analyze(lab_capture(name), f"lab-{name}.pcap"))))
+
+    @app.get("/packets/labs/<name>.pcap")
+    def packets_labs_file(name):
+        if name not in CASES:
+            abort(404)
+        return Response(lab_capture(name), content_type="application/vnd.tcpdump.pcap", headers={
+            "Content-Disposition": f"attachment; filename=lab-{name}.pcap"})
 
     def need(key):
         return reports.get(key) or abort(404, "보고서가 없습니다. 캡처를 다시 분석해 주세요.")

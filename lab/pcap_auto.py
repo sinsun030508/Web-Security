@@ -80,6 +80,7 @@ class Report:
     truncated: bool
     protocols: list[tuple[str, int]]
     talkers: list[tuple[str, str, int]]
+    hosts: list[tuple[str, str, int, int, list[int]]]  # (주소, 어디, 보낸 바이트, 받은 바이트, 열린 포트)
     names: list[str]
     tls_hosts: list[str]
     messages: list[Message]
@@ -887,6 +888,7 @@ def analyze(data: bytes, name: str = "캡처", keylog: str = "") -> Report:
     files = pcap_files.find_files(messages, out)
     pcap_ws.find_hijack(messages, out)
     pcap_web.find_web_attacks(messages, packets, out, bodies)
+    pcap_web.find_id_sweep(messages, out)
     pcap_web.find_slow_requests(slow, out)
     pcap_web.find_large_upload(packets, out)
     find_bruteforce(messages, out)
@@ -914,6 +916,7 @@ def analyze(data: bytes, name: str = "캡처", keylog: str = "") -> Report:
         truncated=truncated,
         protocols=Counter(label(p, http_frames, tls_frames) for p in packets).most_common(),
         talkers=[(a, b, n) for (a, b), n in talkers.most_common(10)],
+        hosts=host_summary(packets),
         names=list(dict.fromkeys(q for _no, q in queries))[:30],
         tls_hosts=[h for h, _n in tls_hosts.most_common(30)],
         messages=messages, findings=findings,
@@ -923,6 +926,29 @@ def analyze(data: bytes, name: str = "캡처", keylog: str = "") -> Report:
         notes=tls_notes(bool(keys), opened_count) + ([
             "HTTP/3(QUIC) 접속이 있습니다. 아직 풀지 못하므로, 내용을 보려면 브라우저에서 QUIC을 끄고 다시 캡처하세요."]
             if pcap_web.count_quic(packets) else []))
+
+
+def host_summary(packets, limit=20):
+    """주소마다 오간 내용의 양과, 접속을 받아 준 TCP 포트."""
+    sent, got, ports = Counter(), Counter(), defaultdict(set)
+    for p in packets:
+        if not p.src:
+            continue
+        sent[p.src] += len(p.payload)
+        got[p.dst] += len(p.payload)
+        if p.proto == "TCP" and p.flags & SYN and p.flags & ACK:
+            ports[p.src].add(p.sport)
+    busy = sorted({*sent, *got}, key=lambda ip: (-len(ports[ip]), -sent[ip] - got[ip], ip))
+    return [(ip, place(ip), sent[ip], got[ip], sorted(ports[ip])[:20]) for ip in busy[:limit]]
+
+
+def place(ip) -> str:
+    address = ipaddress.ip_address(ip)
+    if address.is_loopback:
+        return "내 컴퓨터"
+    if address.is_multicast or ip.endswith(".255"):
+        return "여럿에게 보내는 주소"
+    return "인터넷" if address.is_global else "안쪽 네트워크"
 
 
 def tls_notes(has_keys, opened) -> list[str]:

@@ -7,9 +7,11 @@ from pathlib import Path
 import pytest
 from test_pcap_auto import ATTACK, client, pcap, post, talk_packets  # noqa: F401
 
+from lab import detect
 from lab.pcap_auto import analyze
 from lab.pcap_block import RULES, attackers, nftables, suricata, windows
 from lab.pcap_challenge import mark
+from lab.pcap_from_lab import CASES, lab_capture
 from lab.pcap_quiz import make_quiz
 
 
@@ -65,3 +67,41 @@ def test_page_diff(client):  # noqa: F811
     assert fixed < page.index("CSRF 토큰이 없는 폼") < added < page.index("글자를 코드로 실행함") < same < page.index("HTML 안에 스크립트가")
     assert "두 칸에 모두" in client.post("/page/diff", data={"csrf_token": client.token}).text
     assert client.get("/page/diff").status_code == 200
+
+
+@pytest.mark.parametrize("key", CASES)
+def test_lab_captures(key):
+    before = len(detect.EVENTS)
+    report = analyze(lab_capture(key))
+    assert len(report.messages) == 4 and all(200 <= m.status < 400 for m in report.messages)
+    assert [m.path.split("/")[1] for m in report.messages] == ["vulnerable"] * 2 + ["safe"] * 2
+    assert "Scanner" not in str(report.messages) and len(detect.EVENTS) == before
+    verdicts = {(f.title, "안" if "/safe/" in f.where else "취"): f.verdict for f in report.findings if f.actor}
+    if key in ("search", "blacklist"):
+        assert verdicts == {("XSS 시도 의심", "취"): "통했을 가능성 큼", ("XSS 시도 의심", "안"): "막힌 것으로 보임"}
+    elif key != "order":  # 번호 하나를 바꾼 것만으로는 공격인지 알 수 없다
+        assert verdicts
+    assert ("통했을 가능성 큼" in [v for (_t, side), v in verdicts.items() if side == "안"]) is False
+
+
+def test_lab_capture_pages(client):  # noqa: F811
+    assert client.get("/packets/labs").text.count(">내려받기<") == len(CASES)
+    assert client.get("/packets/labs/search.pcap").data[:4] == b"\xd4\xc3\xb2\xa1"
+    assert client.get("/packets/labs/nope.pcap").status_code == 404
+    resp = client.post("/packets/labs", data={"csrf_token": client.token, "lab": "search"})
+    assert "XSS 시도 의심" in client.get(resp.location).text
+    assert client.post("/packets/labs", data={"csrf_token": client.token, "lab": "x"}).status_code == 404
+
+
+def test_id_sweep_and_hosts():
+    def visit(name, count):
+        raws = []
+        for n in range(count):
+            raws += talk_packets(f"GET /order?{name}={1000 + n} HTTP/1.1\r\nHost: t.test\r\n\r\n".encode(),
+                                 b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok", sport=50000 + n)
+        return analyze(pcap(raws))
+    found, = visit("id", 12).findings
+    assert found.title == "번호를 바꿔 가며 자료 열기 의심" and len(found.frames) == 12
+    assert visit("id", 5).findings == visit("page", 12).findings == []
+    server = visit("id", 2).hosts[0]
+    assert server[0] == "10.0.0.20" and server[1] == "안쪽 네트워크" and server[4] == [80]

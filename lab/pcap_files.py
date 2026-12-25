@@ -21,6 +21,9 @@ DOUBLE_NAME = re.compile(r"\.(png|jpe?g|gif|pdf|docx?|xlsx?|pptx?|hwpx?|txt)\s*\
 SERVER_NAME = re.compile(r"\.(php\d?|phtml|phar|jspx?|aspx?|ashx|cgi)(\.|$)", re.I)
 SERVER_CODE = re.compile(rb"<\?(php|=)|<%[@=!\s]|\$_(GET|POST|REQUEST)\s*\[", re.I)
 
+PAGE_NAME = re.compile(r"\.(html?|xhtml|svg|xml)$", re.I)
+ACTIVE = re.compile(rb"<script|\son\w{3,20}\s*=|javascript:", re.I)
+
 
 @dataclass
 class File:
@@ -79,6 +82,12 @@ def find_files(messages, out) -> list[File]:
             files.append(File(m.no, True, clean(name), clean(declared, 60), sniff(data), len(data),
                               hashlib.sha256(data).hexdigest()))
             find_web_shell(m, name, data, messages, out)
+            if PAGE_NAME.search(name) and ACTIVE.search(data[:200_000]):
+                out.add(("active", m.client, m.server, m.path, name), m.no, f"{clean(name)}: 스크립트가 든 {clean(declared) or '파일'}",
+                        severity="중간", title="스크립트가 든 페이지 업로드", where=f"{m.client} → {m.host}{clean(m.path)}",
+                        why="올린 파일을 사이트가 HTML이나 SVG로 다시 보여 주면, 여는 사람의 브라우저에서 스크립트가 실행됩니다.",
+                        fix="HTML과 SVG는 받지 않거나, 내려받기(`Content-Disposition: attachment`)로만 줍니다.",
+                        filter=f"frame.number == {m.no}", deep="upload", actor=m.client, verdict=VERDICTS[1])
         head = unpack(m, 16) if m.status == 200 and m.reply_body else None
         if not head:
             continue

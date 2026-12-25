@@ -9,7 +9,7 @@ import re
 import urllib.parse
 from collections import defaultdict
 
-from lab.pcap_base import VERDICTS, clean, filter_text, show
+from lab.pcap_base import VERDICTS, burst, clean, filter_text, show
 from lab.pcap_reader import ACK, SYN
 
 TOOLS = re.compile(r"\b(sqlmap|nikto|nmap|gobuster|dirbuster|feroxbuster|ffuf|wfuzz|hydra|masscan|nuclei|"
@@ -29,6 +29,7 @@ CLOUD_ANSWER = re.compile(r"\b(ami-id|instance-id|local-ipv4|security-credential
 CLOUD = {"169.254.169.254", "metadata.google.internal", "100.100.100.200"}
 SLOW_COUNT, SLOW_SECONDS = 20, 10
 UPLOAD_BYTES = 5_000_000
+ID_COUNT = 10
 
 
 def _verdict(m):
@@ -61,6 +62,29 @@ def find_web_attacks(messages, packets, out, bodies):
         _operators(m, out, common)
         _cors(m, out)
         _leaks(m, bodies, out, common)
+
+
+def find_id_sweep(messages, out):
+    """주소의 번호만 바꿔 가며 남의 자료를 여는지(IDOR) 본다."""
+    groups = defaultdict(list)
+    for m in messages:
+        for name, value in m.query:
+            if re.fullmatch(r"[0-9]{1,18}", value) and not re.search(r"page|offset|limit|size|^p$|^_|time|^t$|^v$", name, re.I):
+                groups[m.client, m.server, m.host, m.path, name].append((m, value))
+    for (client, server, host, path, name), found in groups.items():
+        found.sort(key=lambda item: item[0].no)
+        if not burst([(m.ts, v) for m, v in found], ID_COUNT):
+            continue
+        opened = {v for m, v in found if m.status == 200}
+        for m, _value in found:
+            out.add(("ids", client, server, path, name), m.no,
+                    f"{clean(name)} 값 {len({v for _m, v in found})}가지 가운데 {len(opened)}가지가 200 응답",
+                    severity="중간", title="번호를 바꿔 가며 자료 열기 의심", where=f"{client} → {host}{clean(path)}",
+                    actor=client, why="짧은 시간에 번호만 바꿔 여러 자료를 열었습니다. 남의 주문이나 글을 훑는 모습일 수 있고, "
+                    "목록을 넘겨 본 것일 수도 있습니다.",
+                    fix="자료마다 요청한 사람의 것인지 서버에서 확인하고, 추측하기 어려운 번호를 씁니다.",
+                    filter=f'http.request.uri contains "{filter_text(name)}="', deep="access", verdict=VERDICTS[1],
+                    bad='SELECT * FROM orders WHERE id = ?', good='SELECT * FROM orders WHERE id = ? AND owner = ?')
 
 
 def _tool(m, out, common):
