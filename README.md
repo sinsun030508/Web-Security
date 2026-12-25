@@ -112,6 +112,10 @@ macOS와 Linux에서는 `py` 대신 `python3`, `.venv\Scripts\python` 대신 `.v
 
 연습용 캡처 파일은 [`tools/make_sample_capture.py`](tools/make_sample_capture.py)로 다시 만들 수 있습니다(자동 분석용 `sample-attack.pcap`은 [`tools/make_attack_capture.py`](tools/make_attack_capture.py), 실제 네트워크를 건드리지 않고 가짜 패킷을 조립). 두 스크립트는 `scapy`가 필요하며, [`requirements-dev.txt`](requirements-dev.txt)에 들어 있습니다.
 
+## 점검 스캐너 (`/scan`)
+
+내 컴퓨터(127.0.0.1) 주소만 점검합니다. 페이지의 입력 칸을 찾아 하나씩 시험 값을 넣고, 점수·등급, OWASP 분류, 근거(보낸 요청과 받은 응답), 관련 실습을 보여 줍니다. 보고서는 글(txt)이나 JSON으로 내려받을 수 있습니다. POST 폼의 값은 보내지 않습니다.
+
 페이지에 나오는 해설은 [`lab/lessons.py`](lab/lessons.py)에, 코드는 [`lab/app.py`](lab/app.py), [`lab/more_labs.py`](lab/more_labs.py), [`lab/scan_page.py`](lab/scan_page.py), [`lab/templates`](lab/templates)에 있습니다.
 
 > 모든 계정, 주문, 비밀 파일은 연습용 가짜 값입니다.

@@ -1,5 +1,6 @@
 from pathlib import Path
 
+import json
 import re
 
 import pytest
@@ -1739,3 +1740,21 @@ def test_deep_demo_batch21(client, key, payload, bad, good):
     r = client.post(f"/deep/{key}", data={"payload": payload, "csrf_token": _csrf(client)}).text
     assert bad in r.split("취약</span> 결과")[1].split("</pre>")[0]
     assert good in r.split("안전</span> 결과")[1].split("</pre>")[0]
+
+
+def test_scanner_probes_form_inputs_and_shows_evidence(live_server):
+    base = live_server
+    for key, title in [("ssti", "템플릿 인젝션 가능"), ("files", "경로 조작 가능"),
+                       ("cmdinj", "명령어 주입 가능")]:
+        found = client_get(f"{base}/scan", {"url": f"{base}/vulnerable/{key}"})
+        assert title in found, key
+        assert "근거 보기" in found
+        assert title not in client_get(f"{base}/scan", {"url": f"{base}/safe/{key}"}), key
+
+
+def test_scanner_json_report_has_score(live_server):
+    base = live_server
+    data = json.loads(client_get(f"{base}/scan", {"url": f"{base}/vulnerable/search", "format": "json"}))
+    assert data["grade"] in ("D", "F") and data["score"] < 100
+    xss = [f for f in data["findings"] if f["check"] == "xss"]
+    assert xss[0]["param"] == "q" and "<xss-77>" in xss[0]["evidence"]
