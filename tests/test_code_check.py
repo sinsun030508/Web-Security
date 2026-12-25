@@ -191,3 +191,8 @@ def test_command_line(tmp_path, capsys):
     assert "파일 1개, 높음 1" in out and "app.py:1" in out
     assert code_check.main([str(tmp_path), "--out", str(tmp_path / "r.txt")]) == 0 and "eval" in (tmp_path / "r.txt").read_text("utf-8")
     assert code_check.main([str(tmp_path / "none")]) == 1
+
+
+def test_api_key_header_value_is_hidden():
+    result = check_code('fetch(url, { headers: { "X-Api-Key": "abcd1234efgh" } });\neval(req.query.a);', "a.js")
+    assert result.issues and "abcd1234efgh" not in as_text([result]) + str(result.source)
