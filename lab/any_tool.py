@@ -11,6 +11,7 @@ from flask import redirect, render_template, request, url_for
 
 from lab.access_log import LINE, PYTHON_LINE
 from lab.cert_tool import BLOCK
+from lab.command_tool import is_command
 from lab.code_check import SUFFIXES, guess_lang, is_code, suffix
 from lab.password_tool import check_hash
 from lab.pcap_files import sniff
@@ -24,6 +25,7 @@ TOOLS = [
     ("url_tool", "주소", "링크를 열지 않고 진짜로 가는 곳을 봅니다. 받은 문자를 통째로 넣어도 됩니다."),
     ("mail_check", "의심스러운 메일", "보낸 사람을 속였는지, 링크와 첨부 파일이 위험한지 봅니다."),
     ("dns_tool", "메일 도메인 설정", "남이 내 도메인 이름으로 메일을 보낼 수 있는지 SPF, DKIM, DMARC로 봅니다."),
+    ("command_tool", "수상한 명령", "붙여 넣으라는 PowerShell이나 셸 명령을 실행하지 않고 풀어서 무엇을 하는지 봅니다."),
     ("file_tool", "파일", "진짜 종류, 사진에 남은 위치 정보, 숨은 스크립트를 찾습니다."),
     ("token_tool", "쿠키와 JWT", "토큰을 풀어 내용과 약한 점을 보여 줍니다."),
     ("request_tool", "HTTP 요청", "요청이나 curl 명령에 담긴 비밀 값과 공격을 찾습니다."),
@@ -75,6 +77,8 @@ def tool_for_text(text: str) -> str:
         return "dns_tool"
     if RESPONSE.search(text[:20_000]):
         return "header_tool"
+    if is_command(text):
+        return "command_tool"
     if REQUEST.match(text):
         return "request_tool"
     if len(MAIL_HEAD.findall(text[:20_000])) >= 3 and MAIL_HEAD.match(text):
