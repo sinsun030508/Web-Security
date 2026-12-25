@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}결제 알림 받기{% endblock %}
+{% block content %}
+<h1>결제 알림 받기</h1>
+{% include "mission.html" %}
+<p>쇼핑몰은 결제 창(<code>https://pay.example</code>)이 <code>paid</code> 메시지를 보내면 완료로 표시합니다. 메시지를 보낸 곳을 적어 보세요(흉내).</p>
+<form method="get">
+  <label>보낸 곳(origin) <input name="origin" value="{{ origin }}" placeholder="https://pay.example" autocomplete="off" spellcheck="false"></label>
+  <button>paid 보내기</button>
+</form>
+{% if result %}<p class="result">{{ result }}</p>{% endif %}
+{% include "lesson.html" %}
+{% endblock %}

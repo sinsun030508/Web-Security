@@ -2006,3 +2006,61 @@ CSWSH = Lesson(
 )
 
 LABS += [WEAKJWT, UNICODENAME, MAILHEADER, CSWSH]
+
+MORE19 = "lab/more_labs19.py"
+
+XPATH = Lesson(
+    key="xpath",
+    title="XPath 인젝션: XML 로그인 우회",
+    level="중급",
+    mission="비밀번호를 모르는 채로 로그인하세요.",
+    hint="비밀번호 칸에서 따옴표로 값을 끝내고, 항상 참인 조건을 붙여 보세요.",
+    answer="이름 `admin`, 비밀번호 `' or '1'='1`",
+    summary="XML에서 사용자를 찾는 검색식에 입력값을 이어 붙이는 것이 문제입니다. 따옴표 하나로 조건이 바뀝니다.",
+    vulnerable=Snippet(
+        file=MORE19,
+        code='''return f"//user[name='{name}' and password='{password}']"''',
+        marks={1: "**문제가 있는 곳입니다.** 입력의 따옴표가 검색식의 일부가 됩니다."},
+    ),
+    flow=[
+        "공격자가 비밀번호 칸에 따옴표와 `or` 조건을 넣습니다.",
+        "서버가 그대로 이어 붙여 검색식을 만듭니다.",
+        "조건이 항상 참이 되어 사용자가 골라집니다.",
+        "비밀번호 없이 로그인됩니다.",
+    ],
+    fixed=Snippet(
+        file=MORE19,
+        code='''if user["name"] == name and user["password"] == password:''',
+        marks={1: "값을 검색식에 넣지 않고 비교합니다. 실제로는 XPath 변수를 쓰고 비밀번호는 해시로 둡니다."},
+    ),
+)
+
+POSTMESSAGE = Lesson(
+    key="postmessage",
+    title="postMessage 검증 누락: 가짜 결제 완료",
+    level="고급",
+    mission="결제 사이트가 아닌 곳에서 보낸 메시지로 결제 완료를 표시하세요.",
+    hint="보낸 곳 주소에 `pay.example`이라는 글자가 있는지만 봅니다.",
+    answer="`https://pay.example.evil.example`",
+    summary="다른 창이 보낸 메시지의 출처를 느슨하게 확인하는 것이 문제입니다. 비슷한 이름의 사이트도 통과합니다.",
+    vulnerable=Snippet(
+        file=MORE19,
+        code='''if "pay.example" not in origin or data != "paid":
+    return IGNORED''',
+        marks={1: "**문제가 있는 곳입니다.** 글자가 들어 있기만 하면 통과합니다."},
+    ),
+    flow=[
+        "공격자가 비슷한 이름의 사이트를 만듭니다.",
+        "그 페이지에서 쇼핑몰 창을 열고 결제 완료 메시지를 보냅니다.",
+        "쇼핑몰이 글자만 확인하고 믿습니다.",
+        "돈을 내지 않았는데 완료로 보입니다.",
+    ],
+    fixed=Snippet(
+        file=MORE19,
+        code='''if origin != PAY_ORIGIN or data != "paid":
+    return IGNORED''',
+        marks={1: "전체 주소가 같아야 합니다. 그리고 결제 여부는 서버에서 다시 확인합니다."},
+    ),
+)
+
+LABS += [XPATH, POSTMESSAGE]
