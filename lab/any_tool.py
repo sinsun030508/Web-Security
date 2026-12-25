@@ -17,6 +17,7 @@ from lab.password_tool import check_hash
 from lab.pcap_files import sniff
 from lab.tools import transform
 from lab.login_log import is_login_log
+from lab.perm_tool import is_perm_list
 from lab.port_tool import is_port_list
 from lab.startup_tool import is_startup_list
 from lab.url_tool import find_addresses
@@ -39,6 +40,7 @@ TOOLS = [
     ("page_analyzer", "웹 페이지 소스", "HTML에 드러난 비밀 값과 위험한 스크립트를 찾습니다."),
     ("log_checker", "접속 기록", "서버 기록에서 공격한 주소를 찾습니다."),
     ("port_tool", "열린 포트", "ss, netstat, docker ps의 결과에서 바깥에 열린 위험한 포트를 찾습니다."),
+    ("perm_tool", "서버 권한", "ls -l, SUID 목록, sudo 규칙, 계정 목록에서 너무 넓게 열린 권한을 찾습니다."),
     ("login_log", "서버 로그인 기록", "SSH나 윈도우의 기록에서 비밀번호를 맞히고 들어온 사람과 그 뒤에 한 일을 찾습니다."),
     ("together", "여러 기록 함께", "접속 기록, 로그인 기록, 패킷을 합쳐 같은 주소가 한 일을 시간표로 봅니다."),
     ("packets_auto", "패킷 캡처", "Wireshark 캡처나 브라우저 기록(HAR)을 분석합니다."),
@@ -69,6 +71,8 @@ def tool_for_text(text: str) -> str:
     single = "\n" not in text
     if BLOCK.search(text[:200_000].encode("utf-8", "replace")) or text.startswith("-----BEGIN "):
         return "cert_tool"
+    if is_perm_list(text):
+        return "perm_tool"
     if is_startup_list(text):
         return "startup_tool"
     if is_login_log(text):
