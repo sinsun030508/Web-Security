@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}패킷 분석 보고서{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('packets_auto') }}">← 다른 캡처 분석</a></p>
+
+<div class="deep-hero">
+  <p class="kicker">패킷 분석 보고서</p>
+  <h1>{% if report.findings %}확인할 문제 {{ report.findings|length }}가지{% else %}규칙에 걸린 문제 없음{% endif %}</h1>
+  <p>{{ report.name }} · 패킷 {{ report.total }}개 · {{ '%.1f'|format(report.seconds) }}초</p>
+</div>
+
+{% if report.truncated %}<div class="callout warn"><p>패킷이 너무 많아 앞의 {{ report.total }}개만 분석했습니다.</p></div>{% endif %}
+
+{% if report.local_only and report.findings %}<div class="callout"><p>{{ local_note }}</p></div>{% endif %}
+
+<p>
+  {% for name, count in report.counts if count %}<span class="sev sev-{{ name }}">{{ name }} {{ count }}</span> {% endfor %}
+  <a class="tolab" href="{{ url_for('packets_report', key=key, format='txt') }}">텍스트로 내려받기</a>
+</p>
+
+{% for f in report.findings %}
+<article class="finding">
+  <h3><span class="sev sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title }}</h3>
+  <p><strong>위치</strong> <code>{{ f.where }}</code><br>
+     <strong>패킷</strong> {{ frame_list(f.frames) }}번</p>
+  {% if f.evidence %}<code class="sqlbox">{{ f.evidence|join('\n') }}</code>{% endif %}
+  <p>{{ f.why|note }}</p>
+  <p><strong>막는 법</strong> {{ f.fix }}</p>
+  {% if f.bad %}
+  <div class="compare">
+    <div class="panel bad"><h3><span class="tag">취약</span></h3><pre>{{ f.bad }}</pre></div>
+    <div class="panel good"><h3><span class="tag">안전</span></h3><pre>{{ f.good }}</pre></div>
+  </div>
+  {% endif %}
+  <p class="card-note">Wireshark에서 확인: <code>{{ f.filter }}</code></p>
+  {% if f.deep %}<p><a class="back" href="{{ url_for('deep_topic', key=f.deep) }}">이 공격 자세히 배우기</a></p>{% endif %}
+</article>
+{% else %}
+<p>정해 둔 규칙에 걸린 통신이 없습니다. 안전하다는 보증은 아니며, 암호화된 내용은 검사하지 못합니다.</p>
+{% endfor %}
+
+<section>
+  <h2>통신 요약</h2>
+  <div class="pkt-table"><table>
+    <tr><th>프로토콜</th><th>패킷 수</th></tr>
+    {% for name, count in report.protocols %}<tr><td>{{ name }}</td><td>{{ count }}</td></tr>{% endfor %}
+  </table></div>
+  <div class="pkt-table"><table>
+    <tr><th>주고받은 두 주소</th><th>패킷 수</th></tr>
+    {% for a, b, count in report.talkers %}<tr><td class="pkt-info">{{ a }} ↔ {{ b }}</td><td>{{ count }}</td></tr>{% endfor %}
+  </table></div>
+  {% if report.names %}<p><strong>찾아본 이름(DNS)</strong> {% for n in report.names %}<code>{{ n }}</code> {% endfor %}</p>{% endif %}
+  {% if report.tls_hosts %}<p><strong>암호화된 접속(TLS)</strong> {% for n in report.tls_hosts %}<code>{{ n }}</code> {% endfor %}</p>{% endif %}
+</section>
+
+{% if report.messages %}
+<section>
+  <h2>HTTP 요청</h2>
+  <div class="pkt-table"><table>
+    <tr><th>No.</th><th>보낸 곳</th><th>요청</th><th>응답</th></tr>
+    {% for m in report.messages[:100] %}
+    <tr><td>{{ m.no }}</td><td>{{ m.client }}</td><td class="pkt-info">{{ m.method }} {{ m.host }}{{ m.url }}</td><td>{{ m.status or '없음' }}</td></tr>
+    {% endfor %}
+  </table></div>
+  {% if report.messages|length > 100 %}<p class="card-note">전체 {{ report.messages|length }}개 가운데 앞의 100개입니다.</p>{% endif %}
+</section>
+{% endif %}
+</div>
+{% endblock %}

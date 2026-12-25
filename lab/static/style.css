@@ -182,3 +182,9 @@ td a { white-space: nowrap; }
 .pkt-detail p { margin: .25rem 0; font-size: .9rem; }
 .pkt-layer { display: inline-block; min-width: 5.5rem; font-weight: 600; color: var(--accent); }
 .search-result { overflow-wrap: anywhere; }
+/* 패킷 자동 분석 */
+.auto-form { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; margin: 1rem 0 .3rem; }
+.auto-form input[type=file] { width: auto; flex: 1 1 16rem; min-width: 0; max-width: 100%; margin: 0; border: 1px solid var(--line); border-radius: 8px; }
+.auto-form button { background: var(--accent); color: #fff; border: none; border-radius: 8px; padding: .5rem 1rem; font-weight: 600; cursor: pointer; }
+.auto-form button:hover { background: #372fb5; }
+.deep .tolab { color: var(--accent); }

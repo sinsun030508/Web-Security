@@ -79,8 +79,14 @@ macOS와 Linux에서는 `py` 대신 `python3`, `.venv\Scripts\python` 대신 `.v
 - **공격 탐지 로그(/logs):** 실습 중 들어온 요청에서 공격 패턴을 찾아 기록합니다(IDS/WAF 흉내). 탐지가 왜 완전한 방어가 아닌지도 설명합니다.
 - **진행 상황 저장:** 푼 도전 과제는 `instance/progress.json`에 저장되어 서버를 다시 켜도 유지됩니다. 첫 페이지에서 "해결 기록 지우기"로 초기화할 수 있습니다.
 - **Wireshark 튜토리얼:** "Wireshark로 패킷 분석하기" 페이지에서 화면 구성, 표시 필터, Follow Stream, TCP 핸드셰이크, HTTP/HTTPS 비교, 공격 요청 찾기를 단계별로 다룹니다. Wireshark만 설치하면 바로 따라 할 수 있도록 연습용 캡처 파일 [`lab/captures/sample-login.pcap`](lab/captures/sample-login.pcap)을 함께 제공합니다(가짜 패킷). HTTPS로 켜려면 `.venv\Scripts\python -m lab --https`를 실행하고 <https://127.0.0.1:5443>을 엽니다.
+- **패킷 자동 분석(/packets/auto):** Wireshark에서 저장한 `.pcap`·`.pcapng` 파일을 올리면 암호화 없이 지나간 비밀번호·쿠키, 공격 문자열, 비밀번호 대입, 포트 스캔, ARP 스푸핑 등을 찾아 패킷 번호, Wireshark 필터, 막는 법과 함께 보여 줍니다. Wireshark가 설치돼 있으면 버튼 한 번으로 이 실습 사이트의 통신을 캡처해 바로 분석합니다(루프백의 실습 사이트 포트만). 비밀번호는 가려서 보여 주고 캡처는 저장하지 않습니다. 명령으로도 쓸 수 있습니다.
 
-연습용 캡처 파일은 [`tools/make_sample_capture.py`](tools/make_sample_capture.py)로 다시 만들 수 있습니다(실제 네트워크를 건드리지 않고 가짜 패킷을 조립). 이 스크립트는 `scapy`가 필요하며, [`requirements-dev.txt`](requirements-dev.txt)에 들어 있습니다.
+  ```powershell
+  .venv\Scripts\python -m lab.pcap_auto 내캡처.pcapng
+  .venv\Scripts\python -m lab.pcap_auto --live 30 --out 보고서.txt
+  ```
+
+연습용 캡처 파일은 [`tools/make_sample_capture.py`](tools/make_sample_capture.py)로 다시 만들 수 있습니다(자동 분석용 `sample-attack.pcap`은 [`tools/make_attack_capture.py`](tools/make_attack_capture.py), 실제 네트워크를 건드리지 않고 가짜 패킷을 조립). 두 스크립트는 `scapy`가 필요하며, [`requirements-dev.txt`](requirements-dev.txt)에 들어 있습니다.
 
 페이지에 나오는 해설은 [`lab/lessons.py`](lab/lessons.py)에, 코드는 [`lab/app.py`](lab/app.py), [`lab/more_labs.py`](lab/more_labs.py), [`lab/scan_page.py`](lab/scan_page.py), [`lab/templates`](lab/templates)에 있습니다.
 

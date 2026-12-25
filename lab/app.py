@@ -20,6 +20,7 @@ from lab import (
     capture, deep, detect, learn, lessons, more_labs, more_labs2, more_labs3,
     more_labs4, more_labs5, more_labs6, more_labs7, more_labs8, more_labs9, more_labs10, more_labs11, more_labs12, more_labs13, more_labs14, quiz, scan_page, tools,
 )
+from lab.auto_page import register as register_auto_page
 from lab.db import create_db
 from lab.missions import Missions
 
@@ -56,6 +57,7 @@ MAX_ROWS = 1000
 # 요청 본문 크기 제한(넘으면 413). 파일 업로드만 더 크게 허용한다.
 MAX_BODY = 500_000
 MAX_UPLOAD = 5_000_000
+MAX_CAPTURE = 20_000_000
 
 
 def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
@@ -74,6 +76,8 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
         # 본문을 읽기 전(CSRF 확인보다 먼저)에 정해야 적용된다.
         if request.path.endswith("/upload"):
             request.max_content_length = MAX_UPLOAD
+        elif request.path == "/packets/auto":
+            request.max_content_length = MAX_CAPTURE
     app.add_template_filter(format_note, "note")
     app.add_template_global(csrf_token)
     if progress_path == "":
@@ -138,7 +142,7 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
 
     @app.errorhandler(413)
     def too_large(_error):
-        return "입력이나 파일이 너무 큽니다. (파일은 5MB까지)", 413, {"Content-Type": "text/plain; charset=utf-8"}
+        return "입력이나 파일이 너무 큽니다. (파일은 5MB, 캡처 파일은 20MB까지)", 413, {"Content-Type": "text/plain; charset=utf-8"}
 
     @app.before_request
     def check_csrf_token():
@@ -279,6 +283,11 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
         folder = os.path.join(app.root_path, "captures")
         return send_from_directory(folder, "sample-login.pcap", as_attachment=True)
 
+    @app.get("/captures/sample-attack.pcap")
+    def attack_capture():
+        folder = os.path.join(app.root_path, "captures")
+        return send_from_directory(folder, "sample-attack.pcap", as_attachment=True)
+
     more_labs.register(app, query, missions)
     more_labs2.register(app, query, missions)
     more_labs3.register(app, query, missions)
@@ -300,6 +309,7 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
     quiz.register(app)
     deep.register(app, query)
     capture.register(app)
+    register_auto_page(app)
 
     @app.after_request
     def security_headers(response):

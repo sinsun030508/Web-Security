@@ -14,7 +14,7 @@ from lab.missions import SCANNER_USER_AGENT
 
 # (이름, 정규식, 심각도, 설명)
 RULES = [
-    ("SQL 인젝션 징후", re.compile(r"union\s+select|or\s+1\s*=\s*1|'\s*--|--\s|substr\s*\(", re.I),
+    ("SQL 인젝션 징후", re.compile(r"union\s+select|\bor\s+(['\"]?)\w+\1\s*=|'\s*--|--\s|substr\s*\(", re.I),
      "높음", "SQL 명령에 쓰이는 표현이 입력값에 들어 있습니다."),
     ("XSS 징후", re.compile(r"<script|onerror\s*=|onload\s*=|<svg|<img[^>]*=", re.I),
      "높음", "스크립트를 실행하려는 HTML이 입력값에 들어 있습니다."),

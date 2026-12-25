@@ -473,7 +473,7 @@ def test_index_groups_labs_by_level(client):
     # 첫 화면은 심화 편과 같은 카드 디자인으로, 난이도별로 묶여 나와야 한다
     from lab import lessons
     html = client.get("/").text
-    assert "deep-hero" in html and html.count('class="card"') == len(lessons.LABS) + 7
+    assert "deep-hero" in html and html.count('class="card"') == len(lessons.LABS) + 8
     for lvl in ("초급", "중급", "고급"):
         assert f"<h2>{lvl}</h2>" in html
     # 모든 실습 제목이 카드로 나와야 한다
