@@ -8,7 +8,7 @@
 {% if tried %}<p class="result" role="status">{{ items|length }}문제 중 {{ tried }}개를 풀어 <strong>{{ score }}개</strong> 맞혔습니다.</p>{% endif %}
 <form method="get">
   {% for i in items %}{% set n = loop.index0 %}
-  <fieldset class="quiz-q{{ (' quiz-ok' if i.right else ' quiz-no') if i.picked }}">
+  <fieldset id="q{{ loop.index }}" class="quiz-q{{ (' quiz-ok' if i.right else ' quiz-no') if i.picked }}">
     <legend>{{ loop.index }}. {{ i.ask }}</legend>
     <code class="sqlbox">{{ i.shown }}{% if i.bytes %}
 내용의 시작: {{ i.bytes }}{% endif %}</code>
