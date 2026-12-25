@@ -8,7 +8,7 @@ import re
 import warnings
 from dataclasses import dataclass, field, replace
 
-from lab import code_fix, regex_check
+from lab import code_django, code_fix, regex_check
 from lab.code_base import PASSWORD_WORD, RANDOM_NAME, Problems, is_secret
 from lab.code_owner import find_unowned
 from lab.pcap_base import SESSION_COOKIE
@@ -27,10 +27,16 @@ class Value:
     text: str = ""  # 값 안에서 코드에 적혀 있는 글자
     lead: str = ""  # 값의 맨 앞에 고정된 글자
     safe: frozenset = frozenset()  # 이미 처리해서 안전한 쓰임새
+    shape: str = field(default="", compare=False)  # 값의 종류: 이 파일의 요청 모델 이름, "file"(올린 파일), "http"(요청을 보내는 객체)
     parts: tuple = field(default=(), compare=False)  # 이어 붙인 조각들. 고친 코드를 만들 때 쓴다
 
 
 OPAQUE = Value(UNKNOWN)
+CLIENTS = {"httpx.AsyncClient", "httpx.Client", "requests.Session", "requests.session", "aiohttp.ClientSession"}
+SENDERS = {"get", "post", "put", "patch", "delete", "head", "options", "request", "stream"}
+NUMBER_TYPE = re.compile(r"(?:int|float|bool|complex|(?:uuid\.)?UUID[1-7]?|(?:datetime\.)?(?:date|datetime|time|timedelta)|(?:decimal\.)?Decimal|(?:Positive|Negative|NonNegative)(?:Int|Float)|EmailStr|IPvAnyAddress|(?:typing\.)?Literal\[.*\])", re.S)
+TEXT_TYPE = re.compile(r"(?:str|bytes|dict|list|set|Dict|List|Set|Any|HttpUrl|AnyUrl|AnyHttpUrl|SecretStr)\b")
+FROM_URL = Value(INPUT, safe=frozenset({"path", "url", "keys"}))  # 주소의 한 칸. /가 들어갈 수 없다
 REQUEST = re.compile(r"(?:^|\.)request\.(?:args|form|values|json|data|cookies|headers|files|query_params|path_params|GET|POST|FILES|"
                      r"COOKIES|META|body|get_json|get_data|query_string|url|full_path|referrer|user_agent)\b|^sys\.argv\b|^input$")
 NUMBERS = {"int", "float", "bool", "len", "uuid.UUID", "round", "ord", "hash", "id"}
@@ -97,6 +103,12 @@ class Checker:
                 self.alias.update({a.asname: a.name for a in node.names if a.asname})
             elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
                 self.alias.update({a.asname or a.name: f"{node.module}.{a.name}" for a in node.names})
+        self.models = {}  # 요청 본문의 모양: {모델: {항목: 타입}}
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ClassDef) and any(names(b).rsplit(".", 1)[-1] in ("BaseModel", "SQLModel", *self.models) for b in node.bases):
+                old = {k: v for b in node.bases for k, v in self.models.get(names(b), {}).items()}
+                self.models[node.name] = old | {row.target.id: ast.unparse(row.annotation) for row in node.body if isinstance(row, ast.AnnAssign) and isinstance(row.target, ast.Name)}
+        self.view = False  # Django의 화면 클래스 안인지
         self.target, self.function, self.routed = "", "", False
         self.block(tree.body, {})
 
@@ -129,7 +141,9 @@ class Checker:
         if isinstance(node, (ast.List, ast.Tuple, ast.Set)):
             return join(self.value(v, env) for v in node.elts)
         if isinstance(node, ast.Dict):
-            return join(self.value(v, env) for v in node.values)
+            made = join(self.value(v, env) for v in node.values)
+            keys = [self.value(v if k is None else k, env) for k, v in zip(node.keys, node.values)]
+            return made if any(k.level == INPUT for k in keys) else replace(made, safe=made.safe | {"keys"})  # 항목의 이름은 코드가 정했다
         if isinstance(node, (ast.ListComp, ast.SetComp, ast.GeneratorExp)):
             inner = dict(env)
             for part in node.generators:
@@ -144,7 +158,13 @@ class Checker:
         if isinstance(node, ast.Attribute):
             if REQUEST.search(self.name(node)):
                 return Value(INPUT)
+            if self.view and self.name(node) == "self.kwargs":
+                return FROM_URL
             base = self.value(node.value, env)
+            if base.shape in self.models:
+                return self.typed(self.models[base.shape].get(node.attr, ""), True)
+            if base.shape == "file":
+                return Value(INPUT) if node.attr == "filename" else OPAQUE
             return base if base.level != FIXED else OPAQUE
         if isinstance(node, ast.Call):
             return self.call_value(node, env)
@@ -154,6 +174,8 @@ class Checker:
         name = self.name(node.func)
         if name in NUMBERS:
             return Value()
+        if name in CLIENTS and not any(k.arg == "base_url" for k in node.keywords):
+            return Value(UNKNOWN, shape="http")
         args = [self.value(a, env) for a in node.args] + [self.value(k.value, env) for k in node.keywords]
         if name in CLEANERS:
             done = join(args)
@@ -164,6 +186,8 @@ class Checker:
             return join(args, built=name in ("os.path.join", "urllib.parse.urljoin"))
         if isinstance(node.func, ast.Attribute) and node.func.attr in TEXT_METHODS:
             base = self.value(node.func.value, env)
+            if base.shape:
+                return OPAQUE
             if node.func.attr in ("format", "join", "format_map"):
                 return join([base, *args], built=node.func.attr != "join" or any(a.level for a in args))
             if base.level == FIXED and node.func.attr == "get":
@@ -241,7 +265,10 @@ class Checker:
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             return self.define(node, env)
         if isinstance(node, ast.ClassDef):
-            return self.block(node.body, dict(env))
+            before, self.view = self.view, any(re.search(r"View(?:Set)?$", names(b)) for b in node.bases)
+            self.block(node.body, dict(env))
+            self.view = before
+            return None
         if isinstance(node, (ast.If, ast.While)):
             self.expression(node.test, env)
             inside, outside = self.narrow(node.test, env)
@@ -315,6 +342,41 @@ class Checker:
         elif word == "SESSION_COOKIE_HTTPONLY" and value is False:
             self.out.add("cookie", constant.lineno, "중간")
 
+    def typed(self, kind, given) -> Value:
+        """타입을 적은 인자의 값. given은 요청에서 온다는 뜻이다."""
+        kind = re.sub(r"\s*\|\s*None\b|\bNone\s*\|\s*", "", kind.strip("'\""))
+        while m := re.fullmatch(r"(?:typing\.)?(?:Optional|Union)\[(.*?)(?:,\s*None)?\]", kind, re.S):
+            kind = m[1]
+        kind = kind.strip()
+        if NUMBER_TYPE.fullmatch(kind):
+            return Value()
+        if kind.rsplit(".", 1)[-1] == "UploadFile":
+            return Value(UNKNOWN, shape="file")
+        if given and kind in self.models:
+            return Value(INPUT, shape=kind)
+        return Value(INPUT) if given and (not kind or TEXT_TYPE.match(kind)) else OPAQUE
+
+    def argument(self, arg, default, routed) -> Value:
+        """FastAPI처럼 주소와 본문의 값을 인자로 받는 함수. Request, Session 같은 객체는 제외한다."""
+        kind, note = arg.annotation, default
+        if isinstance(kind, ast.Subscript) and names(kind).rsplit(".", 1)[-1] == "Annotated" and isinstance(kind.slice, ast.Tuple):
+            note = next((n for n in kind.slice.elts[1:] if isinstance(n, ast.Call)), default)
+            kind = kind.slice.elts[0]
+        where = names(note.func).rsplit(".", 1)[-1] if isinstance(note, ast.Call) else ""
+        if where and where not in ("Query", "Path", "Body", "Form", "Header", "Cookie", "File"):
+            return OPAQUE  # Depends(...)
+        return self.typed(ast.unparse(kind) if kind else "", routed)
+
+    def is_view(self, node) -> bool:
+        """주소에 이어진 Django 함수로 보이는지: request를 먼저 받고 화면이나 응답을 돌려준다."""
+        plain = [a.arg for a in node.args.args if a.arg not in ("self", "cls")]
+        if len(plain) < 2 or plain[0] != "request" or node.name.startswith("_"):
+            return False
+        if self.view:
+            return node.name in SENDERS or node.name in ("retrieve", "update", "partial_update", "destroy")
+        made = [n.value for n in ast.walk(node) if isinstance(n, ast.Return) and isinstance(n.value, ast.Call)]
+        return node.args.args[0].arg == "request" and any(names(m.func).rsplit(".", 1)[-1] in ("render", "redirect", "HttpResponse", "JsonResponse", "HttpResponseRedirect", "FileResponse", "TemplateResponse", "Response") for m in made)
+
     def define(self, node, env):
         inner = dict(env)
         routed = False
@@ -324,13 +386,13 @@ class Checker:
             if self.name(mark).endswith("csrf_exempt"):
                 self.out.add("csrf", mark.lineno, "낮음")
         spec = node.args
-        for arg in [*spec.posonlyargs, *spec.args, *spec.kwonlyargs, spec.vararg, spec.kwarg]:
+        plain, view = [*spec.posonlyargs, *spec.args], not routed and self.is_view(node)
+        defaults = dict(zip([a.arg for a in plain[len(plain) - len(spec.defaults):]], spec.defaults)) | {a.arg: d for a, d in zip(spec.kwonlyargs, spec.kw_defaults)}
+        for arg in [*plain, *spec.kwonlyargs, spec.vararg, spec.kwarg]:
             if arg is not None:
-                kind = ast.unparse(arg.annotation) if arg.annotation else ""
-                number = re.fullmatch(r"(?:int|float|bool|UUID|uuid\.UUID)(?:\s*\|\s*None)?", kind)
-                # FastAPI처럼 주소와 본문의 값을 인자로 받는 함수. Request, Session 같은 객체는 제외한다.
-                plain = not kind or re.match(r"(?:str|bytes|dict|list|Optional\[str)", kind)
-                inner[arg.arg] = Value() if number else Value(INPUT) if routed and plain else OPAQUE
+                inner[arg.arg] = self.argument(arg, defaults.get(arg.arg), routed)
+                if view and arg.arg not in ("self", "request", "pk") and not arg.annotation and arg.arg not in defaults and arg not in (spec.vararg, spec.kwarg) and not arg.arg.endswith("id"):
+                    inner[arg.arg] = FROM_URL
         for default in [*spec.defaults, *spec.kw_defaults]:
             if default is not None:
                 self.expression(default, env)
@@ -427,9 +489,19 @@ class Checker:
         first = self.value(node.args[0], env) if node.args else Value()
         flag = {k: v.value for k, v in options.items() if isinstance(v, ast.Constant)}
 
-        if last in ("execute", "executemany", "executescript", "query", "raw", "read_sql", "read_sql_query") or name == "sqlalchemy.text":
+        if last in ("execute", "executemany", "executescript", "query", "raw", "read_sql", "read_sql_query") or last == "text" and isinstance(node.func, (ast.Name, ast.Attribute)) and first.built:
             if (first.built and SQL.search(first.text)) or (first.level == INPUT and last not in ("raw", "query")):
                 self.report("sqli", node, first, good=self.tailor("sqli", node, node.args[0], env))
+        elif last == "RawSQL" and node.args:
+            if first.built or first.level == INPUT:
+                self.report("sqli", node, first, good=code_django.GOOD["sqli"])
+        elif last == "extra" and {"where", "select", "tables", "order_by"} & set(options) and isinstance(node.func, ast.Attribute):
+            made = join(self.value(options[k], env) for k in ("where", "select", "tables") if k in options)
+            if made.built or made.level == INPUT:
+                self.report("sqli", node, made, good=code_django.GOOD["sqli"])
+        elif last == "format_html" and node.args:
+            if first.built or first.level == INPUT:
+                self.report("xss", node, first, kind="html", good=code_django.GOOD["xss"])
         elif name in SHELL or name in RUNNERS and (flag.get("shell") is True or name.endswith("_shell")):
             if first.level == UNKNOWN and not first.built:
                 self.out.add("cmdi", node.lineno, "낮음", unsure=True)
@@ -456,7 +528,7 @@ class Checker:
         elif name in REDIRECTS:
             if not re.match(r"/[^/\\]|https?://[^/]+/", first.lead):
                 self.report("redirect", node, first, only_input=True, kind="url")
-        elif FETCHERS.match(name):
+        elif FETCHERS.match(name) or last in SENDERS and isinstance(node.func, ast.Attribute) and self.value(node.func.value, env).shape == "http":
             where = self.value(node.args[-1] if name.endswith((".request", ".stream")) and len(node.args) > 1 else
                                node.args[0] if node.args else options.get("url"), env)
             if not re.match(r"https?://[^/]+/", where.lead):
@@ -464,7 +536,7 @@ class Checker:
             if flag.get("verify") is False:
                 self.out.add("tls", node.lineno, "중간")
         elif re.match(r"hashlib\.(?:md5|sha1|sha224|sha256|sha512|new)$", name):
-            if PASSWORD_WORD.search(" ".join(ast.unparse(a) for a in node.args)):
+            if PASSWORD_WORD.search(" ".join(ast.unparse(a) for a in node.args).replace("surrogatepass", "")):
                 self.out.add("storage", node.lineno, "중간")
         elif RANDOMS.match(name):
             if RANDOM_NAME.search(self.target or self.function):
@@ -491,10 +563,10 @@ class Checker:
         elif last == "add_middleware" and flag.get("allow_credentials") is True and "'*'" in ast.unparse(options.get("allow_origins", node)):
             self.out.add("cors", node.lineno, "중간")
         elif name == "setattr" and len(node.args) == 3:
-            self.report("mass", node, self.value(node.args[1], env), only_input=True)
+            self.report("mass", node, self.value(node.args[1], env), only_input=True, kind="keys")
         for keyword in node.keywords:
             if keyword.arg is None and last not in ("render_template", "dict", "url_for"):
-                self.report("mass", node, self.value(keyword.value, env), only_input=True)
+                self.report("mass", node, self.value(keyword.value, env), only_input=True, kind="keys")
             elif keyword.arg and isinstance(keyword.value, ast.Constant):
                 self.setting(keyword.arg, keyword.value)
 
@@ -560,4 +632,5 @@ def check(text: str) -> Problems:
     out = Checker(tree, text).out
     find_slow_regex(tree, out)
     find_unowned(tree, out)
+    code_django.check(tree, out)
     return out

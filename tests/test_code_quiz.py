@@ -3,7 +3,7 @@ from test_pcap_auto import client, send  # noqa: F401
 
 from lab.code_quiz import PUZZLES, answers
 
-ANSWERS = [6, 9, 6, 8, 3, 8, 5, 5, 6, 5, 4, 9, 11, 11, 9, 6, 15]
+ANSWERS = [6, 9, 6, 8, 3, 8, 5, 5, 6, 5, 4, 9, 11, 11, 9, 6, 15, 24]
 
 
 @pytest.mark.parametrize("number", range(1, len(PUZZLES) + 1))

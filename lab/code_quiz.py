@@ -216,6 +216,37 @@ end
 }
 ''', "검증 규칙마다 무엇을 막아 주는지 보세요. `string|max:50`은 따옴표를 막을까요?",
            "8행의 `sort`는 `in:`으로 두 값 가운데 하나만 통과하고, 9행의 `size`는 `integer`로 숫자만 통과합니다. 7행은 `?`로 값을 따로 넘깁니다. 15행의 `word`는 50자가 안 되는 글이면 무엇이든 통과하므로 `'`로 시작하는 SQL이 그대로 들어갑니다."),
+    Puzzle("주문 끝낸 화면", "js", '''"use client";
+import { useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
+
+const PAGES = { home: "/", orders: "/orders" };
+
+export default function Done({ order }) {
+  const params = useSearchParams();
+  const [memo, setMemo] = useState(order.memo);
+
+  useEffect(() => {
+    const onMessage = (event) => {
+      if (event.origin !== "https://pay.shop.example") return;
+      setMemo(event.data.memo);
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, []);
+
+  return (
+    <main>
+      <h1>{params.get("name")}님, 고맙습니다</h1>
+      <p>{memo}</p>
+      <div dangerouslySetInnerHTML={{ __html: order.gift }} />
+      <a href={PAGES[params.get("next")] ?? "/"}>계속하기</a>
+    </main>
+  );
+}
+''', "React가 알아서 이스케이프하는 곳은 어디까지일까요? 이름부터 위험하다고 알려 주는 속성을 찾아보세요.",
+           "24행은 선물 메시지를 이스케이프하지 않고 HTML로 넣습니다. 메시지에 `<img src=x onerror=...>`를 적어 선물하면 받는 사람의 화면에서 실행됩니다. 22행과 23행은 `{ }` 안이라 React가 글자로 바꿉니다. "
+           "13행은 보낸 곳을 확인하고, 25행은 주소에서 온 값을 표에서 고르는 데만 씁니다."),
 ]
 
 

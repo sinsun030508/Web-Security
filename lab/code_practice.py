@@ -708,6 +708,56 @@ end
     }
 }
 '''),
+    Task("검색과 주문 보기", "js", "Next.js로 만든 주문 API와 로그인 뒤에 돌아갈 곳을 정하는 코드입니다. `auth()`는 로그인한 사용자의 정보를 돌려줍니다. 고칠 곳이 세 군데입니다.", '''import { NextResponse } from "next/server";
+import { auth } from "@/auth";
+import { prisma } from "@/db";
+
+export async function GET(request, { params }) {
+  const { id } = await params;
+  const order = await prisma.order.findUnique({ where: { id } });
+  return NextResponse.json(order);
+}
+
+export async function POST(request) {
+  const session = await auth();
+  const { word } = await request.json();
+  const rows = await prisma.$queryRawUnsafe(
+    `SELECT id, memo FROM orders WHERE user_id = '${session.user.id}' AND memo LIKE '%${word}%'`);
+  return NextResponse.json(rows);
+}
+
+export async function PUT(request) {
+  const next = request.nextUrl.searchParams.get("next");
+  return NextResponse.redirect(new URL(next, request.url));
+}
+''', ((r"prisma\.order\.find", "주문을 찾지 않습니다."), (r"\$queryRaw|findMany", "주문을 검색하지 않습니다."), (r"\bword\b[\s\S]*\bword\b", "`word`로 검색하지 않습니다."), (r"redirect\(", "다른 페이지로 보내지 않습니다."), (r"[\"']next[\"']", "`next`를 읽지 않습니다.")),
+         "주문은 `auth()`로 얻은 사용자의 번호를 조건에 함께 넣어 찾으세요. 검색은 괄호 없는 `$queryRaw` 뒤에 백틱을 바로 붙이면 값이 따로 넘어갑니다. `new URL(next, ...)`은 `next`가 다른 사이트의 주소면 그대로 그 사이트로 갑니다. 갈 곳을 표에서 고르세요.", '''import { NextResponse } from "next/server";
+import { auth } from "@/auth";
+import { prisma } from "@/db";
+
+const PAGES = { home: "/", orders: "/orders" };
+
+export async function GET(request, { params }) {
+  const session = await auth();
+  const { id } = await params;
+  const order = await prisma.order.findFirst({ where: { id, userId: session.user.id } });
+  return order ? NextResponse.json(order) : NextResponse.json({}, { status: 404 });
+}
+
+export async function POST(request) {
+  const session = await auth();
+  const { word } = await request.json();
+  const like = `%${word}%`;
+  const rows = await prisma.$queryRaw`SELECT id, memo FROM orders WHERE user_id = ${session.user.id} AND memo LIKE ${like}`;
+  return NextResponse.json(rows);
+}
+
+export async function PUT(request) {
+  const next = request.nextUrl.searchParams.get("next");
+  const page = Object.hasOwn(PAGES, next) ? PAGES[next] : "/";
+  return NextResponse.redirect(new URL(page, request.url));
+}
+'''),
 ]
 
 

@@ -38,6 +38,7 @@ GOOD = {
     "svelte": "<p>{comment.text}</p>\n<!-- HTML을 허용해야 하면 -->\n{@html DOMPurify.sanitize(html)}",
     "angular": '<p>{{ comment.text }}</p>\n<div [innerHTML]="html"></div>  <!-- bypassSecurityTrustHtml 없이 넣으면 Angular가 위험한 태그를 지운다 -->',
     "link": 'const safe = /^https?:\\/\\//.test(url) ? url : "/";\n<a href={safe}>열기</a>',
+    "vuelink": 'const next = computed(() => (/^https?:\\/\\//.test(url.value) ? url.value : "/"));\n<a :href="next">열기</a>',
     "move": 'const pages = { home: "/", orders: "/orders" };\nlocation.href = Object.hasOwn(pages, next) ? pages[next] : "/";',
     "redirect": 'const pages = { home: "/", orders: "/orders" };\nredirect(Object.hasOwn(pages, next) ? pages[next] : "/");',
     "xss": 'return NextResponse.json({ word });  // JSON으로 보내고 화면에서 {word}로 그린다',
@@ -142,7 +143,7 @@ class Front:
         for m in LINK.finditer(self.text):
             value = m[1] or m[2]
             if self.from_url(value) and not re.match(r"\s*[\w$.]+\(", CLIENT_SOURCE.sub("", value)) and not FIXED_START.match(value) and not re.match(r"\s*`[^`$]", value) and not re.match(r"\s*['\"]", value):
-                self.add("link", m.start(), "중간", good=GOOD["link"])
+                self.add("link", m.start(), "중간", good=GOOD["link" if m[1] else "vuelink"])
         for m in MOVE.finditer(self.text):
             value = m[1] or m[2]
             if self.from_url(value) and not FIXED_START.match(value) and not re.match(r"\s*(?:`(?:\?|/[^/$]|https?:)|['\"][?#])", value) and not re.search(r"\b\w*(?:[sS]afe|[vV]alid|[sS]anitiz|[iI]nternal)\w*\(", value):
@@ -356,6 +357,9 @@ class Server(Checker):
                     continue
                 if key == "sqli" and re.match(r"\.\s*(?:where|andWhere|orWhere|orderBy|having|addSelect)", m[0]) and not re.search(r"[`'\"]", value):
                     continue
+                made = key in ("redirect", "ssrf") and re.match(r"\s*new\s+URL\s*\(", value)
+                if made:  # new URL(갈 곳, 우리 주소)에서는 갈 곳만 본다
+                    value = (split_args(value, made.end()) or [""])[0]
                 self.report(key, m.start(), self.level(value, kind), False)
         for m in HTML_ANSWER.finditer(self.text):
             args = split_args(self.text, m.end())

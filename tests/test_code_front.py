@@ -143,3 +143,19 @@ def test_large_files_are_fast(piece):
         start = time.time()
         check_code(text, name, "js")
         assert time.time() - start < 5, name
+
+
+def test_picking_from_a_table_is_safe():
+    text = f'{ROUTE}export async function GET(request) {{\n  const next = request.nextUrl.searchParams.get("next");\n  const page = PAGES[next] ?? "/";\n  return NextResponse.redirect(new URL(page, request.url));\n}}\n'
+    assert not only(text) and "redirect" in only(text.replace("PAGES[next]", "next"))
+    assert not only('app.get("/go", (req, res) => res.redirect(PAGES[req.query.next] || "/"));', "a.js")
+    assert "redirect" in only('app.get("/go", (req, res) => res.redirect(req.query["next"]));', "a.js")
+
+
+def test_vue_link_gets_a_vue_answer():
+    issue, = check_code('<template>\n<a :href="$route.query.next">go</a>\n</template>\n', "a.vue").issues
+    assert ':href="next"' in issue.good and "{safe}" not in issue.good
+
+
+def test_unfinished_url_is_not_an_error():
+    assert not check_code(f"{ROUTE}export async function GET(request) {{\n  redirect(new URL());\n  redirect(new URL(\n}}\n", "a.ts").error

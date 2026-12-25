@@ -12,6 +12,7 @@ OWNED = r"(?:orders?|invoices?|payments?|receipts?|messages?|address(?:es)?|card
 MODEL = re.compile(rf"(?:[A-Z][A-Za-z]{{0,30}})?{OWNED}", re.I)
 BY_NUMBER = re.compile(rf"\s*(?:select\b.{{1,300}}?\bfrom|delete\s+from|update)\s+[\"`]?(?:\w{{1,40}}[._])?{OWNED}\b[^;]{{0,400}}?"
                        r"\bwhere\s+(?:\w{1,40}\.)?\w{0,40}(?:id|no|num|number)\s*=\s*(?:\?|%s|:\w{1,40}|\$1)\s*(?:limit\s+1\s*)?;?\s*", re.I | re.S)
+DJANGO_GOOD = "order = get_object_or_404(Order, pk=order_id, user=request.user)  # 남의 번호이면 404가 된다"
 CHECKS = re.compile(r"user|owner|member|session|role|admin|perm|current|claims|identity|^g$|auth|account|customer|login|"
                     r"can_|allow|check|verify|belong|mine|staff", re.I)
 GUARD = re.compile(r"admin|role|perm|staff|owner|scope", re.I)
@@ -24,22 +25,59 @@ def dotted(node) -> str:
 def lookups(function, given):
     """주소에서 받은 값(given)만으로 자료 하나를 찾는 호출. (호출, 사용자 이름으로 세지 않을 마디)"""
     for call in ast.walk(function):
-        if not isinstance(call, ast.Call) or not isinstance(call.func, (ast.Attribute, ast.Name)) or not call.args:
+        if not isinstance(call, ast.Call) or not isinstance(call.func, (ast.Attribute, ast.Name)) or not call.args and not isinstance(call.func, ast.Attribute):
             continue
-        name, first = dotted(call.func), call.args[0]
+        name, first = dotted(call.func), call.args[0] if call.args else None
         values = [*call.args[1:], *(k.value for k in call.keywords)]
         last = name.rsplit(".", 1)[-1]
-        if last == "execute" and isinstance(first, ast.Constant) and isinstance(first.value, str) and BY_NUMBER.fullmatch(first.value[:2000]):
+        found = django_lookup(call) or orm_lookup(call)
+        if found:
+            model, values = found
+        elif last == "execute" and isinstance(first, ast.Constant) and isinstance(first.value, str) and BY_NUMBER.fullmatch(first.value[:2000]):
             model = first
         elif re.fullmatch(r"\w+\.query\.(?:get|get_or_404)", name) and MODEL.fullmatch(name.split(".")[0]):
             model, values = call.func.value.value, call.args
+            if not values:
+                continue
         elif (last in ("get", "get_or_404") and re.search(r"(?:^|\.)(?:db|session)\.\w+$", name) or last == "get_object_or_404") and (
                 isinstance(first, ast.Name) and MODEL.fullmatch(first.id)):
             model = first
         else:
             continue
         if len(values) == 1 and {n.id for n in ast.walk(values[0]) if isinstance(n, ast.Name)} & given:
-            yield call, {model, *ast.walk(call.func)}
+            yield call, {model, *ast.walk(call.func), *(n for n in ast.walk(call) if isinstance(n, ast.Name) and n.id == getattr(model, "id", ""))}
+
+
+def django_lookup(call):
+    """`Order.objects.get(id=번호)`나 `Order.objects.filter(pk=번호).first()`."""
+    func = call.func
+    if isinstance(func, ast.Attribute) and func.attr in ("first", "get", "delete", "update") and not call.args and isinstance(func.value, ast.Call) and (
+            isinstance(func.value.func, ast.Attribute) and func.value.func.attr == "filter"):
+        call = func.value
+    elif not (isinstance(func, ast.Attribute) and func.attr == "get"):
+        return None
+    manager = call.func.value
+    if not (isinstance(manager, ast.Attribute) and manager.attr == "objects" and isinstance(manager.value, ast.Name) and MODEL.fullmatch(manager.value.id)):
+        return None
+    if len(call.keywords) == 1 and not call.args and call.keywords[0].arg in ("id", "pk"):
+        return manager.value, [call.keywords[0].value]
+    return None
+
+
+def orm_lookup(call):
+    """SQLAlchemy의 `query(Order).filter(Order.id == 번호)`와 `select(Order).where(Order.id == 번호)`."""
+    func = call.func
+    if not isinstance(func, ast.Attribute) or func.attr not in ("filter", "where", "filter_by") or not isinstance(func.value, ast.Call):
+        return None
+    start = func.value
+    if dotted(start.func).rsplit(".", 1)[-1] not in ("query", "select") or len(start.args) != 1 or not isinstance(start.args[0], ast.Name) or not MODEL.fullmatch(start.args[0].id):
+        return None
+    if func.attr == "filter_by":
+        return (start.args[0], [call.keywords[0].value]) if len(call.keywords) == 1 and call.keywords[0].arg == "id" else None
+    test = call.args[0] if len(call.args) == 1 else None
+    if isinstance(test, ast.Compare) and len(test.ops) == 1 and isinstance(test.ops[0], ast.Eq) and dotted(test.left) == f"{start.args[0].id}.id":
+        return start.args[0], test.comparators
+    return None
 
 
 def asks_who(function, given, skip) -> bool:
@@ -56,12 +94,28 @@ def asks_who(function, given, skip) -> bool:
     return False
 
 
+def guarded(node) -> bool:
+    """Django 화면 클래스에 권한을 보는 곳이 있는지. 로그인만 보는 것은 세지 않는다."""
+    words = [n.id if isinstance(n, ast.Name) else n.attr if isinstance(n, ast.Attribute) else n.name for part in [*node.bases, *node.body, *node.decorator_list] for n in ast.walk(part)
+             if isinstance(n, (ast.Name, ast.Attribute, ast.FunctionDef))]
+    known = {"LoginRequiredMixin", "IsAuthenticated", "permission_classes", "AllowAny", "login_required", "method_decorator"}
+    return bool(re.search(r"Admin|Staff|Backoffice", node.name)) or any(re.search(r"(?i)permission|admin|staff|test_func|user|owner|role|dispatch|mixin", w) for w in words if w not in known)
+
+
 def find_unowned(tree, out):
+    views = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ClassDef):
+            seen = guarded(node)
+            views.update({f: seen for f in node.body if isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef))})
     for function in ast.walk(tree):
         if not isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef)):
             continue
         marks = function.decorator_list
-        if not any(isinstance(m, ast.Call) and isinstance(m.func, ast.Attribute) and m.func.attr in ROUTES for m in marks):
+        django = [a.arg for a in function.args.args if a.arg != "self"][:1] == ["request"] and not function.name.startswith("_")
+        if django and views.get(function):
+            continue
+        if not django and not any(isinstance(m, ast.Call) and isinstance(m.func, ast.Attribute) and m.func.attr in ROUTES for m in marks):
             continue
         spec = function.args
         guards = [d for d in [*marks, *spec.defaults, *spec.kw_defaults] if d is not None]
@@ -73,7 +127,7 @@ def find_unowned(tree, out):
         body = ast.Module(function.body, [])
         for call, skip in lookups(body, given):
             if not asks_who(body, given, skip):
-                out.add("owner", call.lineno, "중간")
+                out.add("owner", call.lineno, "중간", good=DJANGO_GOOD if django else "")
 
 
 JS_ROUTE = re.compile(r"\b(?:app|api|server|\w{0,30}[rR]outer)\.(?:get|post|put|patch|delete)\s*\(")

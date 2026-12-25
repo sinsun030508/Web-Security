@@ -93,13 +93,13 @@ macOS와 Linux에서는 `py` 대신 `python3`, `.venv\Scripts\python` 대신 `.v
 - **페이지 분석(/page):** 실습 사이트 주소나 HTML 소스를 넣으면 폼, 입력값, 스크립트, 링크, 보안 헤더를 정리하고, 문제가 있는 줄과 고치는 법, 입력값마다 조심할 공격을 보여 줍니다. HTML을 읽기만 하며 공격 문자열을 보내지 않습니다. 다른 사이트는 소스를 붙여 넣어 분석합니다. 응답 헤더를 함께 넣으면 CSP와 쿠키 설정도 검사합니다. 사이트 전체 지도(/page/site)와 취약·안전 페이지 비교(/page/compare)도 있습니다. 패킷 자동 분석의 대화 화면에서 캡처에 잡힌 페이지를 바로 분석할 수도 있습니다.
 - **학습 자료:** HTTP 기초(요청·응답 구조, 메서드, 상태 코드, 주요 헤더, 쿠키·세션을 각 실습과 연결), 용어 사전, OWASP Top 10(2021)과 실습 연결, 공격 치트시트, 방어 치트시트 페이지가 있습니다.
 - **페이로드 도구(/tools):** 입력한 문자열을 URL·Base64·HTML 엔티티·16진수·해시(md5/sha1/sha256)로 한 번에 바꿔 보여 줍니다. `<script>`가 필터를 피하려고 `%3Cscript%3E`나 `&lt;script&gt;`로 어떻게 변하는지 눈으로 확인할 수 있어 필터 우회·패킷 분석 실습에 도움이 됩니다. 순수 변환만 하며 바깥으로 아무것도 보내지 않습니다.
-- **서버 코드 검사(/code):** 파이썬·자바스크립트(Node, Next.js, NestJS)·PHP(라라벨 포함)·자바(스프링, MyBatis 포함)·Go·C#·루비(Rails, Sinatra) 코드와 화면 코드(React, Vue, Svelte, Angular), HTML 템플릿(Jinja, Django, ERB, Blade, Thymeleaf), application.properties와 application.yml, nginx·Apache 설정, Dockerfile·docker-compose·GitHub Actions·쿠버네티스 YAML·Terraform 파일, AWS 권한 정책(JSON), requirements.txt·package.json·.npmrc·go.mod·composer.json·Gemfile·Gemfile.lock·pom.xml·settings.xml·build.gradle·libs.versions.toml을 붙여 넣거나, 파일 또는 폴더를 압축한 `.zip`으로 올리면 SQL 인젝션, 명령어 주입, XSS, 경로 조작, 코드에 적힌 비밀 값 등을 찾아 문제가 되는 줄, 까닭, 고친 코드를 보여 줍니다. 코드를 실행하지 않고 읽기만 합니다. 파이썬은 문법 트리로 입력값의 흐름을 따라가고, 나머지 언어는 함수에 넘기는 값의 모양으로 찾습니다. 프로젝트 폴더도 통째로 검사합니다. 주문이나 쪽지처럼 주인이 있는 자료를 주소의 번호만으로 찾아 주는 곳은 파이썬, Express, Rails, C#, 라라벨, 스프링에서 찾습니다. 취약한 줄 찾기(/code/quiz/1)에서는 짧은 코드 17개를 읽고 문제가 되는 줄을 직접 고릅니다.
+- **서버 코드 검사(/code):** 파이썬(Flask, FastAPI, Django)·자바스크립트(Node, Next.js, NestJS)·PHP(라라벨 포함)·자바(스프링, MyBatis 포함)·Go·C#·루비(Rails, Sinatra) 코드와 화면 코드(React, Vue, Svelte, Angular), HTML 템플릿(Jinja, Django, ERB, Blade, Thymeleaf), application.properties와 application.yml, nginx·Apache 설정, Dockerfile·docker-compose·GitHub Actions·쿠버네티스 YAML·Terraform 파일, AWS 권한 정책(JSON), requirements.txt·package.json·.npmrc·go.mod·composer.json·Gemfile·Gemfile.lock·pom.xml·settings.xml·build.gradle·libs.versions.toml을 붙여 넣거나, 파일 또는 폴더를 압축한 `.zip`으로 올리면 SQL 인젝션, 명령어 주입, XSS, 경로 조작, 코드에 적힌 비밀 값 등을 찾아 문제가 되는 줄, 까닭, 고친 코드를 보여 줍니다. 코드를 실행하지 않고 읽기만 합니다. 파이썬은 문법 트리로 입력값의 흐름을 따라가고, 나머지 언어는 함수에 넘기는 값의 모양으로 찾습니다. 프로젝트 폴더도 통째로 검사합니다. 주문이나 쪽지처럼 주인이 있는 자료를 주소의 번호만으로 찾아 주는 곳은 파이썬, Express, Rails, C#, 라라벨, 스프링에서 찾습니다. 취약한 줄 찾기(/code/quiz/1)에서는 짧은 코드 17개를 읽고 문제가 되는 줄을 직접 고릅니다.
 
   ```powershell
   .venv\Scripts\python -m lab.code_check C:\내프로젝트 --out 보고서.txt
   ```
 
-- **직접 고쳐 보기(/code/practice/1):** 취약한 코드와 설정 파일 27개를 고쳐서 내면 서버 코드 검사로 채점합니다. 낸 코드는 실행하지 않습니다.
+- **직접 고쳐 보기(/code/practice/1):** 취약한 코드와 설정 파일 28개를 고쳐서 내면 서버 코드 검사로 채점합니다. 낸 코드는 실행하지 않습니다.
 - **Git 기록 검사:** 지금은 지웠어도 예전 커밋에 남아 있는 비밀번호와 키를 찾습니다. 저장소를 읽기만 하고 값은 가려서 보여 줍니다. `.venv\Scripts\python -m lab.code_history C:\내프로젝트`
 - **오늘의 연습(/today):** 안 푼 실습, 심화 편, 코드 문제, 속임수 문제를 날마다 하나씩 골라 줍니다. 새로 저장하는 것은 없습니다.
 - **학습 순서(/path):** 모든 실습을 주제별 단계로 묶고, 어디까지 했는지와 다음에 할 실습을 보여 줍니다.

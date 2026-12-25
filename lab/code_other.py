@@ -230,6 +230,8 @@ class Checker:
             return "''"
         if self.lang == "js" and "`" in text:
             text = TAGGED.sub("0", text)
+        if self.lang == "js" and "[" in text:
+            text = re.sub(r"(?<=[\w$)])\[[^\[\]`]{1,200}\]", "", text)  # 표[입력값]은 표에 적힌 값이다
         return PIECES[self.lang].sub(keep, text)
 
     def level(self, text, kind="") -> int:
