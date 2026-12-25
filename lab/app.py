@@ -34,6 +34,7 @@ from lab.db import create_db
 from lab.filter_helper import register as register_filter_helper
 from lab.any_tool import register as register_any_tool
 from lab.case_study import register as register_case_study
+from lab.site_checklist import register as register_site_checklist
 from lab.cert_tool import register as register_cert_tool
 from lab.dns_tool import register as register_dns_tool
 from lab.file_tool import register as register_file_tool
@@ -361,6 +362,7 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
     register_dns_tool(app)
     register_header_tool(app)
     register_case_study(app)
+    register_site_checklist(app)
     register_trick_quiz(app)
     register_code_check(app)
     register_code_quiz(app)
