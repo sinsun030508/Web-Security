@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}달라진 것 살펴보기{% endblock %}
+{% macro group(title, changes, empty) %}
+<section>
+  <h2>{{ title }} {{ changes|length }}개</h2>
+  {% for c in changes[:most] if c.issues %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ c.severity }}">{{ c.severity }}</span> {{ c.title }}</h3>
+    <code class="sqlbox">{% if c.before %}예전: {{ c.before }}{% endif %}{% if c.before and c.now %}
+{% endif %}{% if c.now %}지금: {{ c.now }}{% endif %}</code>
+    {% for severity, name, why in c.issues %}<p><strong>{{ name }}.</strong> {{ why|note }}</p>{% endfor %}
+  </article>
+  {% endfor %}
+  {% set plain = changes[:most]|rejectattr('issues')|list %}
+  {% if plain %}
+  <div class="pkt-table" tabindex="0" role="region" aria-label="{{ title }}"><table>
+    <tr><th>이름</th><th>예전</th><th>지금</th></tr>
+    {% for c in plain %}<tr><td class="page-why">{{ c.title }}</td><td class="page-why">{{ c.before or '없음' }}</td><td class="page-why">{{ c.now or '없음' }}</td></tr>
+    {% endfor %}
+  </table></div>
+  <p class="card-note">위험한 모양은 없지만, 직접 한 일이 맞는지 확인하세요.</p>
+  {% endif %}
+  {% if not changes %}<p>{{ empty }}</p>{% endif %}
+</section>
+{% endmacro %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>달라진 것 살펴보기</h1>
+<p class="lead">목록 하나만 보면 무엇이 원래 있던 것인지 알기 어렵습니다. 멀쩡할 때 뽑아 둔 목록과 지금 목록을 비교하면 새로 생긴 것이 바로 드러납니다.</p>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error }}</p></div>{% endif %}
+<form method="post">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>예전 목록 <textarea name="before" rows="6" spellcheck="false" autocomplete="off">{{ before }}</textarea></label>
+  <label>지금 목록 <textarea name="now" rows="6" spellcheck="false" autocomplete="off">{{ now }}</textarea></label>
+  <p class="auto-form"><button>비교하기</button>{% for key, sample in samples.items() %} <button class="ghost" name="sample" value="{{ key }}">예제: {{ sample[0] }}</button>{% endfor %}</p>
+</form>
+<details><summary>파일의 내용이 바뀌었는지 보려면</summary>
+  <p>사이트 폴더에서 파일마다 지문(해시)을 뽑아 두고, 나중에 다시 뽑아 비교합니다. 한 글자만 바뀌어도 지문이 달라집니다.</p>
+  <pre tabindex="0" role="region" aria-label="파일 지문을 뽑는 명령">cd /srv/shop && find . -type f -not -path './node_modules/*' -not -path './.venv/*' -exec sha256sum {} + | sort -k 2</pre>
+</details>
+<p class="card-note"><a href="{{ url_for('port_tool') }}">열린 포트</a>, <a href="{{ url_for('startup_tool') }}">저절로 실행되는 것</a>, <a href="{{ url_for('perm_tool') }}">서버 권한</a>에 넣는 것과 같은 목록을 읽습니다. 뽑는 명령은 각 도구에 있습니다. 이 사이트는 목록을 저장하지 않으니, 멀쩡할 때 뽑은 것은 서버가 아닌 다른 곳에 파일로 남겨 두세요. 서버에 두면 침입한 사람이 고칠 수 있습니다.</p>
+{% if looked %}
+<p class="result" role="status">{{ looked.kind }}: 새로 생긴 것 {{ looked.new|length }}개, 바뀐 것 {{ looked.changed|length }}개, 사라진 것 {{ looked.gone|length }}개, 그대로인 것 {{ looked.same }}개</p>
+{% for text in looked.notes %}<p class="card-note">{{ text|note }}</p>{% endfor %}
+{{ group("새로 생긴 것", looked.new, "새로 생긴 것이 없습니다.") }}
+{{ group("바뀐 것", looked.changed, "바뀐 것이 없습니다.") }}
+{{ group("사라진 것", looked.gone, "사라진 것이 없습니다.") }}
+<p class="card-note">그대로인 것은 판단하지 않았습니다. {% if looked.tool %}예전부터 있던 문제는 <a href="{{ url_for(looked.tool) }}">{{ looked.kind }}</a> 도구에서 봅니다. 파일의 내용이 바뀌었는지는 파일 지문으로만 알 수 있습니다.{% else %}예전 목록을 뽑을 때 이미 바뀌어 있었다면 여기에 나오지 않습니다.{% endif %}</p>
+{% endif %}
+</div>
+{% endblock %}

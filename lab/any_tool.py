@@ -41,6 +41,7 @@ TOOLS = [
     ("log_checker", "접속 기록", "서버 기록에서 공격한 주소를 찾습니다."),
     ("port_tool", "열린 포트", "ss, netstat, docker ps의 결과에서 바깥에 열린 위험한 포트를 찾습니다."),
     ("perm_tool", "서버 권한", "ls -l, SUID 목록, sudo 규칙, 계정 목록에서 너무 넓게 열린 권한을 찾습니다."),
+    ("changes_tool", "달라진 것", "멀쩡할 때의 포트, 자동 실행, 권한 목록과 지금 것을 비교해 새로 생긴 것을 찾습니다."),
     ("login_log", "서버 로그인 기록", "SSH나 윈도우의 기록에서 비밀번호를 맞히고 들어온 사람과 그 뒤에 한 일을 찾습니다."),
     ("together", "여러 기록 함께", "접속 기록, 로그인 기록, 패킷을 합쳐 같은 주소가 한 일을 시간표로 봅니다."),
     ("packets_auto", "패킷 캡처", "Wireshark 캡처나 브라우저 기록(HAR)을 분석합니다."),
@@ -49,7 +50,7 @@ TOOLS = [
 GROUPS = [
     ("received", "받은 것이 수상할 때", ["url_tool", "mail_check", "command_tool", "file_tool"]),
     ("build", "내 사이트를 만들 때", ["code_checker", "page_analyzer", "header_tool", "token_tool", "request_tool", "password_tool", "regex_tool"]),
-    ("server", "내 서버와 도메인을 지킬 때", ["port_tool", "perm_tool", "startup_tool", "cert_tool", "dns_tool"]),
+    ("server", "내 서버와 도메인을 지킬 때", ["port_tool", "perm_tool", "startup_tool", "changes_tool", "cert_tool", "dns_tool"]),
     ("incident", "공격받았는지 조사할 때", ["log_checker", "login_log", "together", "packets_auto"]),
 ]
 CAPTURE = (b"\xd4\xc3\xb2\xa1", b"\xa1\xb2\xc3\xd4", b"\x4d\x3c\xb2\xa1", b"\xa1\xb2\x3c\x4d", b"\x0a\x0d\x0d\x0a")

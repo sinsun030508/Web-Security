@@ -36,6 +36,7 @@ from lab.any_tool import register as register_any_tool
 from lab.case_study import register as register_case_study
 from lab.login_log import register as register_login_log
 from lab.together import register as register_together
+from lab.changes_tool import register as register_changes_tool
 from lab.command_tool import register as register_command_tool
 from lab.startup_tool import register as register_startup_tool
 from lab.perm_tool import register as register_perm_tool
@@ -375,6 +376,7 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
     register_port_tool(app)
     register_perm_tool(app)
     register_command_tool(app)
+    register_changes_tool(app)
     register_startup_tool(app)
     register_cvss_tool(app)
     register_trick_quiz(app)
