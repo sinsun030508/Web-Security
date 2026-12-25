@@ -112,6 +112,7 @@ macOS와 Linux에서는 `py` 대신 `python3`, `.venv\Scripts\python` 대신 `.v
 
   `--watch`는 폴더를 지켜보다가 새 캡처 파일이 생기면 옆에 `이름.report.txt`를 만듭니다. 보고서는 공격자별 시간 순서와, 응답까지 보고 공격이 통했는지에 대한 판정도 보여 줍니다. 두 보고서를 비교해 고치기 전과 후를 볼 수 있고, 패킷 분석 도전(/packets/challenge)에서는 Wireshark로 직접 답을 찾습니다. 필터 만들기(/packets/filters)는 조건을 골라 Wireshark 필터를 만들어 줍니다. 내 브라우저가 남긴 TLS 키 기록(`SSLKEYLOGFILE`)을 함께 넣으면(`--keys 파일`) HTTPS 통신도 풀어서 분석합니다(HTTP/1.1과 HTTP/2). 로그인 쿠키나 비밀번호가 다른 사이트로 새는 요청도 찾습니다. brotli로 압축된 응답까지 읽으려면 `pip install brotli`를 하세요(zstd는 파이썬 3.14부터 기본). 웹소켓 대화와 캡처에 담긴 파일의 실제 종류, SHA-256도 보여 줍니다. 보고서에서 막는 규칙(방화벽, Suricata)과 연습 문제를 만들 수 있습니다. 캡처에 담긴 HTML 페이지를 모두 페이지 분석에 넘겨 볼 수도 있습니다.
 - **의심스러운 메일 살펴보기(/tools/mail):** 메일 원본(`.eml`)에서 보낸 사람 속이기, SPF·DKIM·DMARC 실패, 보이는 주소와 다른 링크, 유명한 곳을 흉내 낸 주소, 위장한 첨부 파일을 찾습니다. 링크를 열거나 첨부 파일을 실행하지 않고, 넣은 메일은 저장하지 않습니다.
+- **비밀번호와 해시 살펴보기(/tools/password):** 비밀번호에 흔한 낱말, 날짜, 자판 순서, 영문 자판으로 친 한글이 있는지 보고 버티는 시간을 어림합니다. 저장된 해시를 넣으면 종류와 설정이 안전한지 알려 줍니다. 넣은 값은 저장하지 않습니다.
 
 연습용 캡처 파일은 [`tools/make_sample_capture.py`](tools/make_sample_capture.py)로 다시 만들 수 있습니다(자동 분석용 `sample-attack.pcap`은 [`tools/make_attack_capture.py`](tools/make_attack_capture.py), 실제 네트워크를 건드리지 않고 가짜 패킷을 조립). 두 스크립트는 `scapy`가 필요하며, [`requirements-dev.txt`](requirements-dev.txt)에 들어 있습니다.
 

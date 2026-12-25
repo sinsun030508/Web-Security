@@ -34,6 +34,7 @@ from lab.log_check import register as register_log_check
 from lab.missions import Missions
 from lab.token_tool import register as register_token_tool
 from lab.mail_check import register as register_mail_check
+from lab.password_tool import register as register_password_tool
 from lab.page_analyze import register as register_page_analyzer
 from lab.page_site import register as register_page_site
 from lab.pcap_challenge import register as register_packet_challenge
@@ -334,6 +335,7 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
     register_filter_helper(app)
     register_token_tool(app)
     register_mail_check(app)
+    register_password_tool(app)
     register_code_check(app)
     register_code_quiz(app)
     register_log_check(app)
