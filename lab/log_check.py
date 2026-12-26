@@ -360,6 +360,25 @@ def find_fake_hooks(entries, out):
                     bad="event = request.get_json()", good='if not hmac.compare_digest(made, request.headers.get("X-Signature", "")):\n    abort(400)')
 
 
+ONE_VALUE = re.compile(r"to|from|receiver|recipient|payee|amount|price|total|point|points|qty|quantity|count|hours|role|coupon|(?:user|account|member|order|owner)(?:_?(?:id|no))?|uid", re.I)
+
+
+def find_doubles(entries, out):
+    """하나만 와야 할 값이 서로 다르게 두 번 온 요청. 앞뒤의 프로그램이 다른 값을 고르는지 두드려 보는 것일 수 있다."""
+    for e in entries:
+        values = defaultdict(list)
+        for name, value in e.params:
+            if ONE_VALUE.fullmatch(name):
+                values[name.lower()].append(value)
+        if not any(len(set(v)) > 1 for v in values.values()):
+            continue
+        passed = e.status < 400
+        out.add(("doubles", e.client, passed), e.no, evidence(e), severity="중간" if passed else "낮음", title="하나만 와야 할 값이 다르게 두 번 옴", where=f"{e.method} {clean(e.path, 100)}",
+                why="같은 이름이 두 번 오면 Flask와 Go는 첫 번째를, PHP는 마지막을 고릅니다. 앞의 프로그램이 확인한 값과 뒤의 프로그램이 쓴 값이 다를 수 있습니다." + (" 오류 없이 끝났으니, 실제로 처리된 값을 뒤쪽의 기록과 맞춰 보세요." if passed else " 모두 거절되었습니다."),
+                fix="같은 이름이 두 번 오면 400으로 답하고, 뒤로는 확인을 마친 값으로 새로 만들어 보냅니다.", filter="", actor=e.client, verdict=VERDICTS[1] if passed else VERDICTS[2], deep="hpp",
+                bad='requests.post(f"{PAY}?{request.query_string.decode()}")', good='if len(request.args.getlist("amount")) != 1:\n    abort(400)\nrequests.post(PAY, params={"to": to, "amount": amount})')
+
+
 GET_CHANGE = re.compile(r"/(?:delete|remove|destroy|erase|purge|cancel)(?:[_-]?\w{1,30})?(?:\.\w{1,5})?(?:/|$)", re.I)
 GET_CHANGE_ACTION = re.compile(r"^(?:action|act|do|cmd|op|mode|task)$", re.I)
 
@@ -485,7 +504,7 @@ def analyze_log(text: str, name: str = "접속 기록") -> LogReport:
     # 요청이 끝난 순서로 적히므로 시각이 조금씩 뒤섞인다.
     entries.sort(key=lambda e: e.ts)
     out = Findings()
-    for find in (find_strings, find_exposed, find_storage, find_guessing, find_sweeps, find_stored, find_inner, find_letters, find_fake_hooks, find_tries, find_get_changes):
+    for find in (find_strings, find_exposed, find_storage, find_guessing, find_sweeps, find_stored, find_inner, find_letters, find_fake_hooks, find_tries, find_get_changes, find_doubles):
         find(entries, out)
     findings = sorted(out.sorted(), key=lambda f: (
         SEVERITY_ORDER.index(f.severity), VERDICTS.index(f.verdict) if f.verdict else 1))

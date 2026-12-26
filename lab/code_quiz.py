@@ -2303,6 +2303,44 @@ public class AdminFilter extends OncePerRequestFilter {
 }
 ''', "관리자가 아니면 막는 필터입니다. 이 필터가 보는 글과, 뒤에서 어느 함수를 부를지 고르는 글이 같은지 생각해 보세요.",
            "19행입니다. 13행의 `getRequestURI()`는 받은 글자를 풀지 않고 그대로 줍니다. `/%61dmin/users`로 보내면 `/admin/`으로 시작하지 않아 확인을 건너뛰는데, 스프링은 `%61`을 `a`로 풀어 관리자 함수를 부릅니다. `/admin;a/users`도 같습니다. 스프링 시큐리티의 `requestMatchers`처럼 길을 고르는 쪽과 같은 눈으로 보는 것을 쓰고, 함수에도 `@PreAuthorize`를 붙입니다. 25행도 글자를 견주지만 권한을 정하는 줄이 아닙니다."),
+    Puzzle("연습실 예약", "python", r'''import os
+
+import requests
+from flask import Flask, abort, render_template, request
+from flask_login import LoginManager, current_user, login_required
+
+from members import find_member
+
+app = Flask(__name__)
+app.secret_key = os.environ["SECRET_KEY"]
+LoginManager(app).user_loader(find_member)
+BOOKING = "http://127.0.0.1:8081/rooms"
+ROOMS = {"A", "B", "C"}
+
+
+@app.get("/rooms")
+@login_required
+def rooms():
+    return render_template("rooms.html", rooms=sorted(ROOMS))
+
+
+@app.post("/rooms/book")
+@login_required
+def book():
+    room = request.args.get("room", "")
+    hours = request.args.get("hours", 1, type=int)
+    if room not in ROOMS:
+        abort(404)
+    if not 1 <= hours <= current_user.hours_left:
+        abort(403)
+
+    query = request.query_string.decode()
+    reply = requests.post(f"{BOOKING}/book?{query}", timeout=5)
+    if reply.status_code != 200:
+        abort(502)
+    return render_template("booked.html", room=room, hours=hours)
+''', "남은 시간만큼만 연습실을 빌릴 수 있는 화면입니다. 확인한 값과 예약 서버로 보내는 값이 같은지 따라가 보세요.",
+           "32행입니다. 24행과 25행은 `room`과 `hours`를 하나씩 골라 확인합니다. 그런데 예약 서버로는 받은 글을 통째로 보냅니다. `hours=1&hours=100`을 보내면 여기서는 첫 번째인 1을 확인하고, 예약 서버가 PHP라면 마지막인 100을 씁니다. `params={'room': room, 'hours': hours}`처럼 확인한 값으로 새로 만들어야 합니다. 25행의 `type=int`는 고른 값 하나만 수로 바꿉니다."),
 ]
 
 

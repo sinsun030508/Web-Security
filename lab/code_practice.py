@@ -4328,6 +4328,52 @@ app.use("/admin", admin);  // 이 길로 들어온 요청은 모두 위의 확�
 
 app.listen(3000, "127.0.0.1");
 '''),
+    Task("남의 표를 취소하는 두 번째 번호", "ruby", "내 표인지 확인한 뒤에 좌석 서버로 취소를 보내는 레일스 코드입니다. 그런데 `number=내표&number=남의표`를 보내면 좌석 서버가 남의 표를 취소하기도 합니다. 확인한 표만 취소되게 고쳐 보세요. 좌석 서버의 주소와 값의 이름은 그대로여야 합니다.", r'''require "net/http"
+
+class TicketsController < ApplicationController
+  before_action :require_login
+
+  SEATS = URI("http://127.0.0.1:8090").freeze
+
+  def index
+    @tickets = current_user.tickets.order(created_at: :desc)
+  end
+
+  def cancel
+    ticket = current_user.tickets.find_by(number: params[:number])
+    return head :not_found unless ticket
+
+    target = "/cancel?#{request.query_string}"
+    reply = Net::HTTP.start(SEATS.host, SEATS.port, open_timeout: 3, read_timeout: 5) { |http| http.post(target, "") }
+    return head :bad_gateway unless reply.code == "200"
+
+    redirect_to tickets_path, notice: "표를 취소했습니다."
+  end
+end
+''', ((r"current_user\.tickets\.find_by\(\s*number:", "내 표인지 확인하지 않습니다."), (r"/cancel", "좌석 서버로 취소를 보내지 않습니다."), (r"\.post\(", "좌석 서버로 취소를 보내지 않습니다."), (r"\bnumber\b[^\n]{0,80}(?:ticket\.number|to_query|encode_www_form)|ticket\.number", "찾아낸 표의 번호(`ticket.number`)로 보낼 주소를 만들어 보세요."), (r"not_found", "표가 없을 때의 답이 사라졌습니다.")),
+         "레일스는 같은 이름이 두 번 오면 마지막 값을 줍니다. 좌석 서버가 첫 번째를 고르는 프로그램이면, 내 표를 뒤에 적고 남의 표를 앞에 적어 확인을 지나갈 수 있습니다. 두 번 왔는지 세는 것도 도움이 되지만, 받은 글을 넘기지 않는 것이 먼저입니다. 데이터베이스에서 찾은 표의 번호로 주소를 새로 만들면 확인한 것과 보내는 것이 언제나 같습니다.", r'''require "net/http"
+
+class TicketsController < ApplicationController
+  before_action :require_login
+
+  SEATS = URI("http://127.0.0.1:8090").freeze
+
+  def index
+    @tickets = current_user.tickets.order(created_at: :desc)
+  end
+
+  def cancel
+    ticket = current_user.tickets.find_by(number: params[:number])
+    return head :not_found unless ticket
+
+    target = "/cancel?#{{ number: ticket.number }.to_query}"
+    reply = Net::HTTP.start(SEATS.host, SEATS.port, open_timeout: 3, read_timeout: 5) { |http| http.post(target, "") }
+    return head :bad_gateway unless reply.code == "200"
+
+    redirect_to tickets_path, notice: "표를 취소했습니다."
+  end
+end
+'''),
 ]
 
 
