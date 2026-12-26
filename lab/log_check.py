@@ -26,7 +26,7 @@ from lab.access_log import Reader
 from lab.deep import TOPICS
 from lab.host_name import inner_address
 from lab.pcap_auto import ATTACK_HELP, match_attacks
-from lab.pcap_base import PASSWORD_FIELD, SEVERITY_ORDER, TOKEN_FIELD, VERDICTS, Finding, Findings, burst, clean, mask, show
+from lab.pcap_base import AI_ORDER, AI_ORDER_HELP, PASSWORD_FIELD, SEVERITY_ORDER, TOKEN_FIELD, VERDICTS, Finding, Findings, burst, clean, mask, show
 from lab.pcap_block import nftables, windows
 from lab.pcap_more import FILE_END, ONCE, SAME_COUNT
 from lab.pcap_web import JNDI, TOOLS
@@ -145,6 +145,9 @@ def find_strings(entries, out):
                     why="기록 라이브러리(Log4j)가 이 문자열을 읽으면 공격자의 서버에서 코드를 받아 실행합니다.",
                     fix="Log4j를 2.17.1 이상으로 올리고, 서버가 바깥으로 접속하지 못하게 막습니다.", filter="", actor=e.client,
                     verdict=VERDICTS[1], deep="cmdi")
+        if any(AI_ORDER.search(v[:5000]) for _k, v in e.params):
+            out.add(("aiorder", e.client, e.path), e.no, evidence(e), severity="중간", title=AI_ORDER_HELP["title"], where=clean(e.path, 100), why=AI_ORDER_HELP["why"], fix=AI_ORDER_HELP["fix"], filter="",
+                    actor=e.client, verdict=VERDICTS[1] if e.status < 400 or e.status >= 500 else VERDICTS[2], deep=AI_ORDER_HELP["deep"])
         tool = TOOLS.search(e.agent)
         if tool:
             out.add(("tool", e.client, tool.group().lower()), e.no, evidence(e), severity="중간", title="공격 도구 사용",

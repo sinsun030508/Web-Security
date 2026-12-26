@@ -70,7 +70,7 @@ def test_page_diff(client):  # noqa: F811
 
 
 # 값만 봐서는 평소 요청과 다르지 않아 자동으로 찾지 못하는 실습
-UNSEEN = {"order", "errors", "hpp", "logforge", "csvi", "ssrfip", "method", "enum", "tabnab", "cachepoison", "prompt"}
+UNSEEN = {"order", "errors", "hpp", "logforge", "csvi", "ssrfip", "method", "enum", "tabnab", "cachepoison"}
 
 
 @pytest.mark.parametrize("key", CASES)

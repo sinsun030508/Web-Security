@@ -3,7 +3,7 @@
 import re
 from collections import Counter, defaultdict
 
-from lab.pcap_base import VERDICTS, clean
+from lab.pcap_base import AI_ORDER, AI_ORDER_HELP, VERDICTS, clean, show
 
 SAME_COUNT = 5  # 1초 안에 같은 기능을 부른 횟수
 ALIAS_COUNT = 5  # 요청 하나에서 같은 기능을 부른 횟수
@@ -22,6 +22,7 @@ def find_more(messages, out):
         _disguised(m, out, common)
         _many_in_one(m, out, common)
         _reset_host(m, out, common)
+        _ai_order(m, out, common)
 
 
 def _race(messages, out):
@@ -82,6 +83,13 @@ def _many_in_one(m, out, common):
             why="같은 기능을 별명만 바꿔 한 요청에 여러 번 적었습니다. 요청 수로 세는 횟수 제한에 걸리지 않고 비밀번호나 인증 번호를 맞혀 볼 수 있습니다.",
             fix="별명과 묶음 요청의 수를 제한하고, 시도 횟수는 요청이 아니라 계정마다 셉니다.", deep="brute", verdict=_verdict(m),
             bad="limiter.limit('5/minute')(graphql_view)", good="def resolve_login(_, info, user, password):\n    if too_many_failures(user):\n        raise TooManyTries()", **common)
+
+
+def _ai_order(m, out, common):
+    for name, value in m.params:
+        if AI_ORDER.search(value[:5000]):
+            out.add(("aiorder", m.client, m.server, m.path, name), m.no, f"{clean(name)} = {show(name, value)}", severity="중간", title=AI_ORDER_HELP["title"], why=AI_ORDER_HELP["why"], fix=AI_ORDER_HELP["fix"],
+                    deep=AI_ORDER_HELP["deep"], verdict=_verdict(m), bad="db.execute(answer)  # 모델이 적은 SQL", good='choice = Filter.model_validate_json(answer)\ndb.execute("SELECT name FROM products WHERE price < ?", (choice.price,))', **common)
 
 
 def _reset_host(m, out, common):

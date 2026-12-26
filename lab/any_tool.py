@@ -42,6 +42,7 @@ TOOLS = [
     ("cert_tool", "인증서", "HTTPS 인증서의 기간, 이름, 키의 세기를 봅니다."),
     ("regex_tool", "정규식", "짧은 글로 서버를 멈추게 할 수 있는지 봅니다."),
     ("code_checker", "서버 코드와 설정", "코드, 서버 설정, 라이브러리 목록에서 위험한 줄을 찾습니다."),
+    ("report_tool", "보고할 취약점", "찾은 문제를 받는 사람이 바로 따라 해 볼 수 있는 보고서로 정리합니다."),
     ("page_analyzer", "웹 페이지 소스", "HTML에 드러난 비밀 값과 위험한 스크립트를 찾습니다."),
     ("log_checker", "접속 기록", "서버 기록에서 공격한 주소를 찾습니다."),
     ("port_tool", "열린 포트", "ss, netstat, docker ps의 결과에서 바깥에 열린 위험한 포트를 찾습니다."),
@@ -55,7 +56,7 @@ TOOLS = [
 # (주소에 쓰는 이름, 언제 쓰는지, 그때 쓰는 도구). 모든 도구가 꼭 한 묶음에 들어간다.
 GROUPS = [
     ("received", "받은 것이 수상할 때", ["url_tool", "mail_check", "command_tool", "file_tool"]),
-    ("build", "내 사이트를 만들 때", ["code_checker", "page_analyzer", "header_tool", "token_tool", "request_tool", "password_tool", "regex_tool"]),
+    ("build", "내 사이트를 만들 때", ["code_checker", "page_analyzer", "header_tool", "token_tool", "request_tool", "password_tool", "regex_tool", "report_tool"]),
     ("server", "내 서버와 도메인을 지킬 때", ["port_tool", "perm_tool", "startup_tool", "changes_tool", "cert_tool", "dns_tool", "securitytxt_tool"]),
     ("incident", "공격받았는지 조사할 때", ["log_checker", "login_log", "cloud_log", "together", "packets_auto"]),
 ]

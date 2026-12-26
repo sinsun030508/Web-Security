@@ -47,7 +47,7 @@ def test_sql_made_in_a_function(body, severity):
 
 @pytest.mark.parametrize("text, keys", [
     ("create function f() returns int language sql security definer as $$ select 1 $$;", ["definer"]), ("create function f() returns int language sql security definer set search_path = '' as $$ select 1 $$;", []),
-    ("CREATE USER 'a'@'%' IDENTIFIED BY 'pX93kd02ks';", ["secret"]), ("CREATE USER 'a'@'%' IDENTIFIED BY '<비밀번호>';", []), ("GRANT ALL PRIVILEGES ON *.* TO 'a'@'%';", ["dbgrant"]), ("GRANT ALL ON shop.* TO 'a'@'localhost';", []),
+    ("CREATE USER 'a'@'%' IDENTIFIED BY 'pX93kd02ks';", ["secret"]), ("CREATE USER 'a'@'%' IDENTIFIED BY '<비밀번호>';", []), ("GRANT ALL PRIVILEGES ON *.* TO 'a'@'%';", ["dbgrant"]), ("CREATE ROLE a; GRANT ALL ON ALL TABLES IN SCHEMA public TO a;", ["dbgrant"]), ("GRANT ALL ON ALL TABLES IN SCHEMA public TO app_owner;", []), ("GRANT ALL ON shop.* TO 'a'@'localhost';", []),
     ("CREATE PROCEDURE f @name nvarchar(50) AS BEGIN\nEXEC('SELECT * FROM a WHERE b = ''' + @name + '''');\nEND;", ["sqli"]), ("CREATE PROCEDURE f @t sysname AS BEGIN\nEXEC('ALTER TABLE a DROP CONSTRAINT ' + @t);\nEND;", []),
     ("CREATE PROCEDURE f @name nvarchar(50) AS BEGIN\nDECLARE @q nvarchar(max);\nSET @q = 'SELECT * FROM a WHERE b = ' + @name;\nEXEC(@q);\nEND;", ["sqli"]),
     ("CREATE TABLE a (b int);\nEXEC sp_configure 'xp_cmdshell', 1;", ["dbshell"]), ("CREATE TABLE a (b int);\nUPDATE users SET password = MD5(password);", ["storage"]),

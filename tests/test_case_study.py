@@ -18,7 +18,7 @@ from lab import case_study17 as seventeenth
 from lab import case_study18 as eighteenth
 from lab import case_study19 as nineteenth
 from lab import case_study2 as second
-from lab import case_study20 as twentieth
+from lab import case_study20 as twentieth, case_study21 as twenty_first
 from lab import case_study3 as third
 from lab import case_study4 as fourth
 from lab import case_study5 as fifth
@@ -238,7 +238,7 @@ def test_marking(client):  # noqa: F811
     assert "/tools/case" in client.get("/").text and "/tools/case" in client.get("/tools").text
     page = client.get("/tools/case/2", query_string={f"a{i}": q[1][-1] for i, q in enumerate(second.QUESTIONS)}).text
     assert "7개</strong> 맞혔습니다" in page and "사건의 흐름" in page and "정답:" not in page
-    assert client.get("/tools/case/21").status_code == client.get("/tools/case/0").status_code == 404
+    assert client.get("/tools/case/22").status_code == client.get("/tools/case/0").status_code == 404
 
 
 def test_example_addresses_are_not_called_internal():
@@ -336,6 +336,18 @@ def test_nineteenth_case_agrees_with_the_tools():
     for r in rows:
         inside = 0 <= clock(r) - clock(owner) < int(minutes) * 60
         assert ('" 200 9417 ' in r) is inside
+
+
+def test_twenty_first_case_agrees_with_the_tools():
+    thief, first, line, leak, power, _still, _enough = [answers[0] for _q, answers, _h, _e in twenty_first.QUESTIONS]
+    assert [(i.key, i.line) for i in check_code(twenty_first.CODE).issues] == [("aioutput", int(line))]
+    found, = analyze_log(twenty_first.ACCESS).findings
+    assert found.title == "AI의 지시를 바꾸려는 글" and found.actor == thief
+    rows = [r for r in twenty_first.ACCESS.split("\n") if r]
+    assert rows[found.frames[0] - 1].split("2027:")[1][:8] == first
+    assert max(rows, key=lambda r: int(r.split('" ')[1].split()[1])).split("2027:")[1][:8] == leak
+    grants = check_code(twenty_first.GRANTS, "grants.sql").issues
+    assert [i.key for i in grants] == ["dbgrant"] and power in twenty_first.GRANTS.split("\n")[grants[0].line - 1]
 
 
 def test_twentieth_case_agrees_with_the_tools():

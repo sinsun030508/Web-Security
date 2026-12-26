@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 from flask import Response, abort, render_template, request
 
-from lab import case_study10, case_study11, case_study12, case_study13, case_study14, case_study15, case_study16, case_study17, case_study18, case_study19, case_study2, case_study20, case_study3, case_study4, case_study5, case_study6, case_study7, case_study8, case_study9
+from lab import case_study10, case_study11, case_study12, case_study13, case_study14, case_study15, case_study16, case_study17, case_study18, case_study19, case_study2, case_study20, case_study21, case_study3, case_study4, case_study5, case_study6, case_study7, case_study8, case_study9
 from lab.pcap_challenge import mark
 
 MAIL = """\
@@ -134,6 +134,8 @@ CASES = [
          case_study19.CLUES, case_study19.QUESTIONS, case_study19.STORY, case_study19.TODO),
     Case("링크 미리 보기", "3월 28일 낮, 데이터베이스의 비밀번호를 회사 밖에서 읽어 간 기록이 나왔습니다. 클라우드의 열쇠는 어느 파일에도 적혀 있지 않고, 직원의 계정도 새지 않았습니다. 내부 주소를 막는 코드도 있습니다. 네 가지 단서를 보고 밝혀 보세요.",
          case_study20.CLUES, case_study20.QUESTIONS, case_study20.STORY, case_study20.TODO),
+    Case("말을 너무 잘 듣는 도우미", "4월 12일 밤, 상품을 말로 찾아 주는 AI 도우미를 새로 붙인 지 하루 만에 회원 목록이 나돌았습니다. AI에게는 회원의 정보를 절대로 말하지 말라고 적어 두었습니다. 세 가지 단서를 보고 밝혀 보세요.",
+         case_study21.CLUES, case_study21.QUESTIONS, case_study21.STORY, case_study21.TODO),
 ]
 
 

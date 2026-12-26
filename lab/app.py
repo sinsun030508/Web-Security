@@ -47,6 +47,7 @@ from lab.startup_tool import register as register_startup_tool
 from lab.perm_tool import register as register_perm_tool
 from lab.port_tool import register as register_port_tool
 from lab.cvss_tool import register as register_cvss_tool
+from lab.report_tool import register as register_report_tool
 from lab.site_checklist import register as register_site_checklist
 from lab.cert_tool import register as register_cert_tool
 from lab.dns_tool import register as register_dns_tool
@@ -389,6 +390,7 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
     register_startup_tool(app)
     register_respond(app)
     register_cvss_tool(app)
+    register_report_tool(app)
     register_trick_quiz(app)
     register_code_check(app)
     register_code_quiz(app, missions)

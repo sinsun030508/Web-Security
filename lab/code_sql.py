@@ -127,6 +127,8 @@ class Sql:
                 self.add("dbgrant", at, "중간")
             elif self.supabase and everything and re.search(r"\banon\b", whom, re.I) and not re.search(r"\b(?:schema|sequences?|functions?|routines)\b", re.sub(r"\bin\s+schema\b.*", "", where, flags=re.I | re.S), re.I):
                 self.add("dbgrant", at, "중간", False, GOOD["anongrant"])
+            elif not self.supabase and everything and re.match(r"all\s+tables\s+in\s+schema\b", where, re.I) and not re.search(r"admin|owner|migrat|postgres|service_role|root|dba", whom, re.I):
+                self.add("dbgrant", at, "낮음", True, "GRANT SELECT, INSERT, UPDATE ON orders TO shop;\nGRANT SELECT ON products TO shop;")
         if ACCOUNT.match(row):
             for m in WORD.finditer(row):
                 if not PLACEHOLDER.match(m[1]) and not re.fullmatch(r"(?i)\w*(?:password|passwd|changeme|change_me|secret)\w*|\*.*|:\w+|\$\{?\w+\}?|%s", m[1]):
