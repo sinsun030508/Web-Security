@@ -238,7 +238,7 @@ def test_marking(client):  # noqa: F811
     assert "/tools/case" in client.get("/").text and "/tools/case" in client.get("/tools").text
     page = client.get("/tools/case/2", query_string={f"a{i}": q[1][-1] for i, q in enumerate(second.QUESTIONS)}).text
     assert "7개</strong> 맞혔습니다" in page and "사건의 흐름" in page and "정답:" not in page
-    assert client.get("/tools/case/61").status_code == client.get("/tools/case/0").status_code == 404
+    assert client.get("/tools/case/62").status_code == client.get("/tools/case/0").status_code == 404
 
 
 def test_example_addresses_are_not_called_internal():
@@ -845,3 +845,13 @@ def test_sixtieth_case_agrees_with_the_tools():
     assert ("/srv/cut", "192.168.0.22", "그 컴퓨터가 말하는 번호", "읽기") in looked.rows and not look_share(case.SHARES.replace(".22 (", ".22(")).findings
     assert f"{answers[0]}   {answers[3]}   읽기       /srv/cut/trailer/final_v7.mov    됨" in case.ACCESS and f"{answers[4]}:x:{answers[3]}:" in case.OWNERS
     assert any(answers[0] in r and answers[1] in r for r in case.LEASES.split("\n"))
+
+
+def test_sixty_first_case_agrees_with_the_tools():
+    from lab import case_study61 as case
+    from lab.mailserver_tool import look_mailserver
+    answers = [q[1][0] for q in case.QUESTIONS]
+    found = look_mailserver(case.MAIN).findings
+    assert [f.title for f in found] == ["안쪽 네트워크는 로그인 없이 보냄"] and answers[1] in found[0].proof[0]
+    assert f"4XyD2: client=unknown[{answers[0]}]" in case.LOG and f"May  8 03:12:05  {answers[2]}:" in case.PROXY and f"May  7 23:51:07  {answers[4]}:" in case.PROXY
+    assert f"sasl_username={answers[5]}\n" in case.LOG and case.PROXY.count(answers[6]) == 1 and f"2028-{answers[3]} 14:50" in case.PROXY

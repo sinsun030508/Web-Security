@@ -45,6 +45,7 @@ CLEAN = {
     "cmd": re.compile(r"\b(?:escapeshellarg)\s*\("),
     "path": re.compile(r"\b(?:basename|path\.basename)\s*\("),
     "url": re.compile(r"\b(?:encodeURIComponent|urlencode|rawurlencode)\s*\("),
+    "head": re.compile(r"\b(?:filter_var|filter_input|preg_replace|str_i?replace|sanitize_\w{1,30}|urlencode|base64_encode|mb_encode_mimeheader)\s*\("),
     "nosql": re.compile(r"\bString\s*\(|\.toString\s*\("),
     "sql": re.compile(r"\b(?:mysqli_real_escape_string|real_escape_string|quote|mysql\.escape|connection\.escape|pool\.escape)\s*\("),
 }
@@ -72,6 +73,7 @@ CALLS = {
         ("traversal", r"(?<![\w>$:])(?:file_get_contents|fopen|readfile|file|unlink|file_put_contents|scandir)", 0, "path", False),
         ("upload", r"(?<![\w>$:])move_uploaded_file", 1, "", False),
         ("ssrf", r"(?<![\w>$:])curl_init", 0, "", False),
+        ("mailhead", r"(?<![\w>$:])(?:mb_send_)?mail", 3, "head", False),
     ],
     "java": [
         ("sqli", r"\.(?:executeQuery|executeUpdate|execute|prepareStatement|createQuery|createNativeQuery|queryForObject|queryForList)", 0, "sql", True),
@@ -377,6 +379,8 @@ class Checker:
                     continue
                 if key == "xss" and self.lang == "js" and re.match(r"\s*[{\[]", value):
                     continue  # Express는 객체를 JSON으로 보낸다
+                if key == "mailhead" and re.match(r"\s*(?:\[|array\s*\()", value):
+                    continue  # 배열로 넘기면 PHP가 줄바꿈이 든 값을 거절한다
                 if key in ("redirect", "ssrf") and (FIXED_START.match(value) or self.lang == "js" and re.match(r"\s*`(?:\.?/[^/$]|\./|\$\{[A-Z][A-Z_\d]+\})", value)):
                     continue
                 if key == "deserialize" and len(args) > 1 and re.search(r"allowed_classes[\"']\s*=>\s*false\b", args[1]):

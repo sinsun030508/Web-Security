@@ -1404,6 +1404,44 @@ pub async fn upload(user: Member, State(db): State<Db>, mut form: Multipart) -> 
 }
 ''', "파일을 읽거나 쓰는 곳은 셋입니다. 파일의 이름을 누가 정하는지, 확인하는 시점의 주소와 여는 주소가 같은 뜻인지 보세요.",
            "24행이 여는 주소에는 보낸 사람이 정한 이름이 들어 있습니다. 21행에서 확인한 것 같지만 `starts_with`는 글자의 앞부분만 견줍니다. 이름이 `../4/a.png`면 앞부분은 여전히 우리 팀 폴더라서 통과하고, 열 때는 다른 팀의 폴더로 갑니다. `fs::canonicalize`로 실제 주소를 구한 뒤에 견주거나, 이름에서 `file_name()`만 남깁니다. 15행은 데이터베이스에 저장해 둔 UUID를 쓰고, 32행은 서버가 만든 UUID로 저장합니다. 올린 사람이 적은 이름은 제목으로만 씁니다."),
+    Puzzle("문의를 전하는 홈페이지", "php", r'''<?php
+// 문의를 받아 담당자에게 보낸다
+require __DIR__ . '/vendor/autoload.php';
+
+use PHPMailer\PHPMailer\PHPMailer;
+
+const DESKS = ['order' => 'order@shop.example', 'repair' => 'repair@shop.example'];
+
+function answer(int $code, string $said): never
+{
+    http_response_code($code);
+    echo htmlspecialchars($said, ENT_QUOTES);
+    exit;
+}
+
+$desk = DESKS[$_POST['desk'] ?? ''] ?? null;
+$from = filter_var($_POST['email'] ?? '', FILTER_VALIDATE_EMAIL);
+$title = mb_substr(trim($_POST['title'] ?? ''), 0, 100);
+$body = mb_substr($_POST['body'] ?? '', 0, 5000);
+if (!$desk || !$from || $title === '') {
+    answer(400, '빠진 칸이 있습니다.');
+}
+
+$mail = new PHPMailer(true);
+$mail->setFrom('web@shop.example', '홈페이지');
+$mail->addReplyTo($from);
+$mail->addAddress($desk);
+$mail->Subject = $title;
+$mail->Body = $body;
+$mail->send();
+
+if (isset($_POST['copy'])) {
+    $name = $_POST['name'] ?? '손님';
+    mail($from, '문의를 받았습니다', $body, "From: web@shop.example\r\nX-Customer: $name");
+}
+answer(200, $title . ' 문의를 보냈습니다.');
+''', "메일은 두 번 나갑니다. 받는 사람, 제목, 본문, 머리글 가운데 줄바꿈이 뜻을 가지는 것은 어디인가요?",
+           "34행은 손님이 적은 이름을 머리글에 이어 붙입니다. 이름에 줄바꿈과 `Bcc:`를 넣으면 받는 사람을 더할 수 있어, 우리 서버가 남에게 스팸을 보냅니다. 머리글을 배열로 넘기면 PHP 7.2부터 줄바꿈이 든 값을 거절합니다: `mail($from, '문의를 받았습니다', $body, ['From' => 'web@shop.example', 'X-Customer' => $name])`. 17행은 주소의 모양을 확인하므로 줄바꿈이 들어갈 수 없고, 28행의 제목은 PHPMailer가 줄바꿈을 지웁니다. 36행은 `answer` 안에서 글자로 바꿔 내보냅니다."),
 ]
 
 

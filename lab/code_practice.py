@@ -2965,6 +2965,39 @@ func download(w http.ResponseWriter, r *http.Request) {
 	http.ServeFileFS(w, r, folder.FS(), found.file)
 }
 '''),
+    Task("매장의 매출을 보내는 스크립트", "ps", "빵집 매장의 이름을 받아 그날의 매출을 더하고, 메일로 보냅니다. 받는 사람을 바꿀 수 있는 것은 그대로여야 합니다. 문제는 두 가지입니다.", r'''param(
+    [Parameter(Mandatory)] [string] $Shop,
+    [string] $To = "boss@shop.example"
+)
+
+$user = "report@shop.example"
+$pass = ConvertTo-SecureString "Tr4y-0f-Bread!" -AsPlainText -Force
+$card = New-Object System.Management.Automation.PSCredential($user, $pass)
+
+$sales = Invoke-Expression "Import-Csv C:\Reports\$Shop.csv"
+$total = ($sales | Measure-Object -Property Price -Sum).Sum
+$body = "$Shop 매장의 오늘 매출은 $total 원입니다."
+
+Send-MailMessage -SmtpServer mail.shop.example -Port 587 -UseSsl -Credential $card `
+    -From $user -To $To -Subject "오늘의 매출" -Body $body -Encoding utf8
+''',
+         ((r"\$Shop", "매장의 이름을 받지 않습니다."), (r"(?i)Import-Csv", "매출을 읽지 않습니다."), (r"(?i)Measure-Object", "매출을 더하지 않습니다."), (r"(?i)Send-(?:Mg\w*)?Mail", "메일을 보내지 않습니다."), (r"\$To", "받는 사람을 바꿀 수 없습니다.")),
+         "`Invoke-Expression`은 글자를 명령으로 실행합니다. 매장 이름에 `;`가 있으면 그 뒤도 실행됩니다. `Import-Csv`를 바로 부르면 됩니다. 비밀번호는 `Export-Clixml`로 저장하면 그 컴퓨터의 그 계정만 풀 수 있습니다.", r'''param(
+    [Parameter(Mandatory)] [ValidatePattern('^[a-z0-9-]{1,30}$')] [string] $Shop,
+    [string] $To = "boss@shop.example"
+)
+
+$user = "report@shop.example"
+# 이 계정으로 한 번: Get-Credential | Export-Clixml C:\Reports\report.cred
+$card = Import-Clixml -Path "C:\Reports\report.cred"
+
+$sales = Import-Csv -LiteralPath (Join-Path "C:\Reports" "$Shop.csv")
+$total = ($sales | Measure-Object -Property Price -Sum).Sum
+$body = "$Shop 매장의 오늘 매출은 $total 원입니다."
+
+Send-MailMessage -SmtpServer mail.shop.example -Port 587 -UseSsl -Credential $card `
+    -From $user -To $To -Subject "오늘의 매출" -Body $body -Encoding utf8
+'''),
 ]
 
 

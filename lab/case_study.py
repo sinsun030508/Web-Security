@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 from flask import Response, abort, render_template, request
 
-from lab import case_study10, case_study11, case_study12, case_study13, case_study14, case_study15, case_study16, case_study17, case_study18, case_study19, case_study2, case_study20, case_study21, case_study22, case_study23, case_study24, case_study25, case_study26, case_study27, case_study28, case_study29, case_study3, case_study30, case_study31, case_study32, case_study33, case_study34, case_study35, case_study36, case_study37, case_study38, case_study39, case_study4, case_study40, case_study41, case_study42, case_study43, case_study44, case_study45, case_study46, case_study47, case_study48, case_study49, case_study5, case_study50, case_study51, case_study52, case_study53, case_study54, case_study55, case_study56, case_study57, case_study58, case_study59, case_study60, case_study6, case_study7, case_study8, case_study9
+from lab import case_study10, case_study11, case_study12, case_study13, case_study14, case_study15, case_study16, case_study17, case_study18, case_study19, case_study2, case_study20, case_study21, case_study22, case_study23, case_study24, case_study25, case_study26, case_study27, case_study28, case_study29, case_study3, case_study30, case_study31, case_study32, case_study33, case_study34, case_study35, case_study36, case_study37, case_study38, case_study39, case_study4, case_study40, case_study41, case_study42, case_study43, case_study44, case_study45, case_study46, case_study47, case_study48, case_study49, case_study5, case_study50, case_study51, case_study52, case_study53, case_study54, case_study55, case_study56, case_study57, case_study58, case_study59, case_study60, case_study61, case_study6, case_study7, case_study8, case_study9
 from lab.pcap_challenge import mark
 
 MAIL = """\
@@ -214,6 +214,8 @@ CASES = [
          case_study59.CLUES, case_study59.QUESTIONS, case_study59.STORY, case_study59.TODO),
     Case("개봉 전에 올라온 예고편", "5월 3일 저녁, 다음 주에 공개할 예고편이 인터넷에 올라왔습니다. 파일은 편집실의 컴퓨터 두 대에만 열어 둔 폴더에 있었고, 접근 기록에는 직원의 번호가 남아 있습니다. 정말 그 직원이 한 일인지 찾아 주세요.",
          case_study60.CLUES, case_study60.QUESTIONS, case_study60.STORY, case_study60.TODO),
+    Case("설정은 그대로인데", "5월 9일 아침, 꽃집의 배송 알림이 손님들에게 가지 않습니다. 우리 서버가 스팸을 보내서 차단되었다고 합니다. 메일 서버의 설정은 2년째 한 글자도 바꾸지 않았습니다. 무엇이 달라졌는지 찾아 주세요.",
+         case_study61.CLUES, case_study61.QUESTIONS, case_study61.STORY, case_study61.TODO),
 ]
 
 

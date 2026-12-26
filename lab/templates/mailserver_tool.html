@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}메일 서버 설정 살펴보기{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>메일 서버 설정 살펴보기</h1>
+<p class="lead">메일 서버를 열자마자 '남의 메일도 대신 보내 주는지' 시험하는 연결이 들어옵니다. Postfix와 Dovecot의 설정을 읽고, 누가 이 서버로 바깥에 메일을 보낼 수 있는지 봅니다.</p>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
+<form method="post">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>postconf -n, main.cf, master.cf, doveconf -n의 내용 <textarea name="text" rows="12" spellcheck="false" autocomplete="off" placeholder="mynetworks = 127.0.0.0/8&#10;smtpd_relay_restrictions = permit_mynetworks, reject_unauth_destination"></textarea></label>
+  <p class="auto-form"><button>살펴보기</button> <button class="ghost" name="sample" value="1">예제로 보기</button></p>
+</form>
+<p class="demo-code-label">설정을 한꺼번에 보는 명령</p>
+<pre class="source" tabindex="0" role="region" aria-label="설정을 한꺼번에 보는 명령">{{ command }}</pre>
+<p class="card-note">읽기만 하는 명령입니다. 메일을 보내 보거나 서버에 접속하지 않습니다. 넣은 것은 저장하지 않습니다.</p>
+{% if looked %}
+<section>
+  <h2>찾은 것 {{ looked.findings|length }}가지</h2>
+  {% for f in looked.findings %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title }}</h3>
+    <code class="sqlbox">{{ f.proof|join('\n') }}</code>
+    <p>{{ f.why|note }}</p>
+    <p><strong>고치는 법</strong> {{ f.fix|note }}</p>
+    {% if f.good %}<pre class="source" tabindex="0" role="region" aria-label="고친 예 {{ loop.index }}">{{ f.good }}</pre>{% endif %}
+  </article>
+  {% else %}<p>걸리는 것이 없습니다. 안전하다는 보증은 아닙니다.</p>{% endfor %}
+  {% for n in looked.notes %}<p>{{ n|note }}</p>{% endfor %}
+</section>
+{% if looked.rows %}
+<section>
+  <h2>누가 바깥으로 보낼 수 있나요</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="누가 바깥으로 보낼 수 있나요"><table>
+    <tr><th>문</th><th>바깥으로 보낼 수 있는 사람</th><th>로그인</th><th>암호화</th></tr>
+    {% for door, who, login, tls in looked.rows %}<tr><td>{{ door }}</td><td>{{ who }}</td><td>{{ login }}</td><td>{{ tls }}</td></tr>
+    {% endfor %}
+  </table></div>
+</section>
+{% endif %}
+{% endif %}
+<section>
+  <h2>규칙은 앞에서부터 읽습니다</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="규칙은 앞에서부터 읽습니다"><table>
+    <tr><th>규칙</th><th>맞으면</th></tr>
+    <tr><td><code>permit_mynetworks</code></td><td>믿는 주소면 통과. 뒤의 규칙은 보지 않습니다.</td></tr>
+    <tr><td><code>permit_sasl_authenticated</code></td><td>로그인했으면 통과. 뒤의 규칙은 보지 않습니다.</td></tr>
+    <tr><td><code>reject_unauth_destination</code></td><td>우리 앞으로 온 메일이 아니면 거절. 이것이 오픈 릴레이를 막습니다.</td></tr>
+    <tr><td><code>check_sender_access</code></td><td>보낸 사람의 주소로 정합니다. 보낸 사람은 마음대로 적을 수 있습니다.</td></tr>
+    <tr><td><code>permit</code></td><td>무조건 통과. 뒤에 적은 거절은 쓰이지 않습니다.</td></tr>
+  </table></div>
+</section>
+<section>
+  <h2>고친 예</h2>
+  <p class="demo-code-label">Postfix</p>
+  <pre class="source" tabindex="0" role="region" aria-label="고친 Postfix 설정">{{ good_postfix }}</pre>
+  <p class="demo-code-label">Dovecot 2.3</p>
+  <pre class="source" tabindex="0" role="region" aria-label="고친 Dovecot 설정">{{ good_dovecot }}</pre>
+  <p class="card-note">보여 주기만 합니다. 도메인의 SPF, DKIM, DMARC는 '도메인 살펴보기'에서 봅니다.</p>
+</section>
+</div>
+{% endblock %}
