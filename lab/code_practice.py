@@ -3391,6 +3391,70 @@ New-Item -Path 'C:\scan' -ItemType Directory -Force | Out-Null
 New-SmbShare -Name scan -Path 'C:\scan' -ChangeAccess "$Name\scanner"
 Write-Output "$Name 준비를 마쳤습니다."
 '''),
+    Task("공지를 고정하고 지우는 관리 화면", "java", "공지 목록을 보여 주고, 하나를 위에 고정하거나 지우는 스프링 컨트롤러입니다. 세 가지 일은 그대로 되어야 합니다. 관리자만 들어올 수 있는데도, 누르지 않은 공지가 지워지는 일이 있었습니다.", r'''@Controller
+@RequestMapping("/admin/notices")
+@PreAuthorize("hasRole('ADMIN')")
+public class NoticeController {
+    private final NoticeRepository notices;
+    private final JdbcTemplate db;
+
+    public NoticeController(NoticeRepository notices, JdbcTemplate db) {
+        this.notices = notices;
+        this.db = db;
+    }
+
+    @GetMapping
+    public String list(Model model) {
+        model.addAttribute("notices", notices.findAll());
+        return "admin/notices";
+    }
+
+    @GetMapping("/{id}/pin")
+    public String pin(@PathVariable long id) {
+        db.update("UPDATE notices SET pinned = TRUE WHERE id = ?", id);
+        return "redirect:/admin/notices";
+    }
+
+    @GetMapping("/{id}/delete")
+    public String delete(@PathVariable long id) {
+        notices.deleteById(id);
+        return "redirect:/admin/notices";
+    }
+}
+''',
+         ((r"@(?:Get|Request)Mapping\s*(?:\(\s*\))?\s+public\s+String\s+list|@GetMapping\(\s*\"/?\"\s*\)\s+public\s+String\s+list", "목록은 GET으로 볼 수 있어야 합니다."), (r"@(?:Post|Put|Patch)Mapping\b[^\n]*pin", "고정하는 주소를 POST로 받지 않습니다."), (r"@(?:Post|Delete)Mapping\b[^\n]*\{id\}[^\n]*\s+public\s+String\s+delete", "지우는 주소를 POST나 DELETE로 받지 않습니다."),
+          (r"hasRole\('ADMIN'\)", "관리자인지 확인하지 않습니다."), (r"UPDATE notices SET pinned", "공지를 고정하지 않습니다."), (r"deleteById\(", "공지를 지우지 않습니다.")),
+         "값을 바꾸는 두 주소를 `@PostMapping`으로 바꿉니다. 스프링 시큐리티는 GET이 아닌 요청에서만 CSRF 토큰을 확인하므로, GET으로 두면 그 확인도 받지 못합니다. 화면의 링크는 `<form method=\"post\" th:action=\"@{/admin/notices/{id}/delete(id=${n.id})}\">`처럼 폼으로 바꿉니다. 타임리프가 토큰을 저절로 넣어 줍니다. 자바스크립트의 '정말 지울까요?' 창은 주소를 바로 여는 프로그램을 막지 못합니다.", r'''@Controller
+@RequestMapping("/admin/notices")
+@PreAuthorize("hasRole('ADMIN')")
+public class NoticeController {
+    private final NoticeRepository notices;
+    private final JdbcTemplate db;
+
+    public NoticeController(NoticeRepository notices, JdbcTemplate db) {
+        this.notices = notices;
+        this.db = db;
+    }
+
+    @GetMapping
+    public String list(Model model) {
+        model.addAttribute("notices", notices.findAll());
+        return "admin/notices";
+    }
+
+    @PostMapping("/{id}/pin")
+    public String pin(@PathVariable long id) {
+        db.update("UPDATE notices SET pinned = TRUE WHERE id = ?", id);
+        return "redirect:/admin/notices";
+    }
+
+    @PostMapping("/{id}/delete")
+    public String delete(@PathVariable long id) {
+        notices.deleteById(id);
+        return "redirect:/admin/notices";
+    }
+}
+'''),
 ]
 
 

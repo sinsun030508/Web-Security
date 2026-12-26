@@ -147,6 +147,8 @@ HELP = {
                "`HttpOnly`, `Secure`, `SameSite`를 함께 붙입니다.", "xss",
                {"python": 'resp.set_cookie("session", value, httponly=True, secure=True, samesite="Lax")',
                 "js": 'res.cookie("session", value, { httpOnly: true, secure: true, sameSite: "lax" });'}),
+    "getchange": ("값을 바꾸는 일을 GET 주소로 만듦", "브라우저는 GET을 '보기만 하는 요청'으로 믿습니다. 다른 사이트가 링크나 그림 주소 하나로 로그인한 사람에게 이 일을 시킬 수 있고, 링크를 미리 읽는 프로그램이 저절로 누르기도 합니다. `SameSite=Lax` 쿠키도 링크를 눌러 온 GET에는 따라갑니다.",
+                  "POST로 바꾸고 CSRF 토큰을 확인합니다. GET은 확인 화면만 보여 줍니다.", "csrf", {}),
     "csrf": ("CSRF 확인을 끔", "다른 사이트가 사용자 몰래 이 기능을 부를 수 있습니다.",
              "확인을 켜 두고, 토큰이나 서명으로 확인하는 API만 따로 뺍니다.", "csrf", {}),
     "xxe": ("XML 외부 개체를 읽을 수 있음", "XML에 적힌 주소로 서버의 파일을 읽거나 내부에 접속할 수 있습니다.",

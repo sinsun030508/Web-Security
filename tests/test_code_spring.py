@@ -98,12 +98,15 @@ def test_upload_and_mass():
 
 @pytest.mark.parametrize("body", ["return orderRepository.findById(id).orElseThrow();", "orderRepository.deleteById(id);", "Order order = orders.findById(id).get();\n        return order;"])
 def test_owner_not_checked(body):
+    def ask(body, given, mark='@PostMapping("/a")', **more):
+        return handler(body, given, mark=mark, **more)
+
     given = "@PathVariable Long id"
-    assert handler(body, given) == {("owner", "중간")}
-    assert not handler(body, given + ", Principal principal") and not handler(body, given + ", @AuthenticationPrincipal Member me")
-    assert not handler(body, given, mark='@PreAuthorize("hasRole(\'ADMIN\')") @GetMapping("/a")') and not handler(body, given, klass="@Controller\npublic class AdminOrderController")
-    assert not handler(body.replace("order", "product").replace("Order", "Product"), given)
-    assert not handler("Member me = currentUser.get();\n        " + body, given)
+    assert ask(body, given) == {("owner", "중간")}
+    assert not ask(body, given + ", Principal principal") and not ask(body, given + ", @AuthenticationPrincipal Member me")
+    assert not ask(body, given, mark='@PreAuthorize("hasRole(\'ADMIN\')") @PostMapping("/a")') and not ask(body, given, klass="@Controller\npublic class AdminOrderController")
+    assert not ask(body.replace("order", "product").replace("Order", "Product"), given)
+    assert not ask("Member me = currentUser.get();\n        " + body, given)
 
 
 def test_other_shapes():

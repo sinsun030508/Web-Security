@@ -1761,6 +1761,39 @@ def drawing():
     return send_file(path, max_age=0)
 ''', "`..`도 막고 확장자도 봅니다. `os.path.join`의 뒤쪽 값이 `D:`나 `\\\\`로 시작하면 앞의 폴더가 어떻게 되는지 떠올려 보세요. 윈도우에서 `\\\\이름\\폴더`는 다른 컴퓨터의 파일입니다.",
            "22행입니다. `os.path.join`은 뒤의 값이 절대 경로이면 앞의 폴더를 버립니다. `name`에 `D:\\hr\\list.pdf`를 넣으면 도면 폴더 밖의 파일이 그대로 나갑니다. 윈도우에서는 한 가지가 더 있습니다. `\\\\공격자의 서버\\a\\b.pdf`를 넣으면 19행의 `isfile`이 그 서버에 접속하면서 서비스 계정의 로그인(NTLM)을 보냅니다. 파일이 없어도 이미 넘어간 뒤입니다. 고치려면 이름에 `\\`, `/`, `:`이 있으면 거절하고, 파일을 만지기 전에 확인합니다. 하위 폴더가 필요 없다면 `send_from_directory(BASE, name)`이 가장 간단합니다."),
+    Puzzle("쿠폰을 만들고 여는 관리 화면", "cs", r'''[Authorize(Roles = "Manager")]
+[Route("coupons")]
+public class CouponController : Controller
+{
+    private readonly IDbConnection _db;
+
+    public CouponController(IDbConnection db) => _db = db;
+
+    [HttpGet("")]
+    public IActionResult Index()
+    {
+        var rows = _db.Query<Coupon>("SELECT id, name, percent FROM coupons ORDER BY id DESC");
+        return View(rows);
+    }
+
+    [HttpPost("")]
+    [ValidateAntiForgeryToken]
+    public IActionResult Create(string name, int percent)
+    {
+        if (percent < 1 || percent > 30) return BadRequest();
+        _db.Execute("INSERT INTO coupons (name, percent) VALUES (@name, @percent)", new { name, percent });
+        return RedirectToAction("Index");
+    }
+
+    [HttpGet("{id:int}/open")]
+    public IActionResult Open(int id)
+    {
+        _db.Execute("UPDATE coupons SET is_open = 1 WHERE id = @id", new { id });
+        return RedirectToAction("Index");
+    }
+}
+''', "SQL은 모두 값을 따로 넘기고, 관리자만 들어옵니다. 관리자가 직접 누르지 않아도 브라우저가 스스로 여는 주소가 있을까요?",
+           "28행입니다. 쿠폰을 여는 일은 값을 바꾸는데 주소는 GET입니다. 브라우저와 링크 검사 프로그램은 GET을 보기만 하는 요청으로 믿습니다. 관리자가 읽는 글에 `/coupons/7/open`을 그림 주소로 넣어 두거나 링크를 누르게 하면, 관리자의 쿠키로 쿠폰이 열립니다. 쿠키의 `SameSite=Lax`도 링크를 눌러 온 GET에는 따라갑니다. 19행이 있는 함수처럼 `[HttpPost]`와 `[ValidateAntiForgeryToken]`을 붙이고, 화면의 링크는 단추가 든 폼으로 바꿉니다."),
 ]
 
 

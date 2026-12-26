@@ -22,7 +22,7 @@ def keys(body, route='@app.get("/orders/<int:number>")', args="number"):
     f"me = jwt.decode(bearer(), KEY, algorithms=['HS256'])\n{ONE}\nreturn jsonify(dict(row))",
 ])
 def test_finds_lookup_without_owner(body):
-    assert keys(body) == ["owner"]
+    assert keys(body, '@app.post("/orders/<int:number>")') == ["owner"]
 
 
 @pytest.mark.parametrize("body", [
