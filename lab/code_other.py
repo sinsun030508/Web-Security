@@ -99,7 +99,7 @@ SHAPES = {
     ],
     "php": [
         ("debug", "중간", r"display_errors[\"']?\s*,\s*[\"']?(?:1|on|true)\b"),
-        ("tls", "중간", r"CURLOPT_SSL_VERIFY(?:PEER|HOST)\s*(?:,|=>)\s*(?:0|false)\b"),
+        ("tls", "중간", r"CURLOPT_SSL_VERIFY(?:PEER|HOST)\s*(?:,|=>)\s*(?:0|false)\b|[\"']verify_peer(?:_name)?[\"']\s*=>\s*(?:0|false)\b"),
         ("token", "중간", r"(?i:token|secret|session|otp|nonce|password)\w{0,20}\s*=[^;\n]{0,80}\b(?:rand|mt_rand|uniqid)\s*\("),
         ("mass", "중간", r"\bextract\s*\(\s*\$_(?:GET|POST|REQUEST|COOKIE)"),
     ],

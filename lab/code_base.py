@@ -3,6 +3,7 @@
 import re
 from dataclasses import dataclass
 
+from lab.key_shapes import SURE
 from lab.pcap_base import clean
 
 SECRET_NAME = re.compile(
@@ -20,8 +21,7 @@ URL_PASSWORD = re.compile(r"(\b[a-z][a-z0-9+]{1,20}://[^:/\s\"'@{}$\[<]{0,60}:)(
 QUOTED_SECRET = re.compile(
     r"""((?:password|passwd|pwd|secret|secret_?key|api[_-]?key|(?:access|auth)_?token|private_?key|(?:jwt|token|signing|session|cookie|hmac|encryption|aes)_?key)["'\]]{0,3}\s{0,9}(?::|=>|=|,)\s{0,9})"""
     r"""(["'`])([^"'`\n]{3,300})\2""", re.I)
-KNOWN_KEY = re.compile(r"\bAKIA[0-9A-Z]{16}\b|\bgh[pousr]_[A-Za-z0-9]{30,}\b|\bxox[abprs]-[A-Za-z0-9-]{10,}|"
-                       r"\bsk_live_[A-Za-z0-9]{16,}|\bAIza[\w-]{35}\b")
+KNOWN_KEY = re.compile(r"\bAKIA[0-9A-Z]{16}\b|\bgh[pousr]_[A-Za-z0-9]{30,}\b|\bxox[abprs]-[A-Za-z0-9-]{10,}|" + SURE.pattern)
 
 # 문제 → (제목, 까닭, 막는 법, 심화 편, {언어: 고친 코드})
 HELP = {

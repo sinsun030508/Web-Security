@@ -1009,6 +1009,27 @@ final class LoginStore {
 }
 ''', "앱이 다시 켜져도 남는 곳에 세 가지를 적습니다. 어디에 무엇을 적는지 견주어 보세요.",
            "`UserDefaults`는 앱 폴더의 평범한 파일입니다. 컴퓨터로 옮긴 백업이나 탈옥한 기기에서 그대로 읽힙니다. `refreshToken`은 새 토큰을 계속 받을 수 있어, 비밀번호처럼 다뤄야 합니다. 14행처럼 키체인에 넣고, 이 기기에서 잠금이 풀렸을 때만 읽게 합니다. 12행은 화면에 보이는 이름이라 괜찮고, 9행은 `state`가 내가 보낸 값과 같은지 확인하는 줄입니다."),
+    Puzzle("사진을 작게 보여 주는 서버", "rust", r'''use axum::{extract::{Query, State}, http::StatusCode, response::Html};
+use serde::Deserialize;
+use tokio::process::Command;
+
+#[derive(Deserialize)]
+pub struct Ask { id: i64, caption: String, width: u32 }
+
+pub async fn thumbnail(State(app): State<App>, Query(ask): Query<Ask>) -> Result<Html<String>, StatusCode> {
+    let photo = sqlx::query_as::<_, Photo>("SELECT id, path, title FROM photos WHERE id = $1")
+        .bind(ask.id)
+        .fetch_one(&app.db).await.map_err(|_| StatusCode::NOT_FOUND)?;
+    let width = ask.width.clamp(16, 1200);
+    let done = Command::new("convert").arg(&photo.path).arg("-resize").arg(width.to_string()).arg(format!("/srv/thumb/{}.png", photo.id)).status().await;
+    if !done.map(|s| s.success()).unwrap_or(false) {
+        return Err(StatusCode::INTERNAL_SERVER_ERROR);
+    }
+    let title = html_escape::encode_text(&photo.title);
+    Ok(Html(format!("<h1>{title}</h1><p>{}</p><img src=\"/thumb/{}.png\">", ask.caption, photo.id)))
+}
+''', "주소에서 받은 값 세 가지가 각각 어디로 가는지 따라가 보세요. 러스트라고 해서 저절로 막아 주지 않는 것이 있습니다.",
+           "`ask.caption`이 주소에서 온 그대로 HTML이 됩니다. `?caption=<script>…`인 주소를 보내면 연 사람의 브라우저에서 실행됩니다. 바로 위의 제목처럼 `html_escape::encode_text(&ask.caption)`을 거쳐야 합니다. 9행은 값을 `$1`로 따로 넘기고, 13행은 셸을 거치지 않고 인자를 하나씩 넘기며 크기도 12행에서 숫자로 묶었으니 괜찮습니다."),
 ]
 
 

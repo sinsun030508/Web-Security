@@ -2261,6 +2261,50 @@ def grade(task, score, late_days):
     }
 }
 '''),
+    Task("빵집의 소식 메일", "php", "고른 도시의 독자에게 소식 메일을 한 번에 보냅니다. 메일 서버는 정상 인증서를 씁니다. 도시마다 보내는 것과, 끝난 뒤 도시의 이름을 화면에 보여 주는 것은 그대로여야 합니다. 고칠 곳이 네 군데입니다.", r'''<?php
+require __DIR__ . '/vendor/autoload.php';
+
+$mailer = new PHPMailer\PHPMailer\PHPMailer(true);
+$mailer->isSMTP();
+$mailer->Host = 'smtp.mail.example';
+$mailer->SMTPAuth = true;
+$mailer->Username = 'letters@bakery.example';
+$mailer->Password = 'Bread-7-Oven!Warm';
+$mailer->SMTPOptions = ['ssl' => ['verify_peer' => false, 'verify_peer_name' => false]];
+
+$db = new PDO('mysql:host=db;dbname=bakery', 'letters', getenv('DB_PASSWORD'));
+$rows = $db->query("SELECT email FROM readers WHERE city = '" . $_GET['city'] . "'");
+foreach ($rows as $row) {
+    $mailer->addBCC($row['email']);
+}
+$mailer->Subject = '이번 주에 굽는 빵';
+$mailer->Body = file_get_contents(__DIR__ . '/letter.html');
+$mailer->send();
+echo '<p>' . $_GET['city'] . '의 독자에게 보냈습니다.</p>';
+''',
+         ((r"readers", "독자를 찾는 부분이 사라졌습니다."), (r"city", "도시를 고를 수 없게 되었습니다."), (r"SMTPAuth\s*=\s*true", "메일 서버에 로그인하지 않습니다."), (r"addBCC", "독자에게 보내지 않습니다."), (r"->send\(", "메일을 보내지 않습니다."), (r"echo|print|<\?=", "끝난 뒤에 도시의 이름을 보여 주지 않습니다.")),
+         "비밀 값, 메일 서버와의 연결, SQL, 화면을 차례로 보세요. 비밀번호가 저장소에 올라갔다면 코드에서 빼는 것만으로는 모자라고 바꿔야 합니다.", r'''<?php
+require __DIR__ . '/vendor/autoload.php';
+
+$mailer = new PHPMailer\PHPMailer\PHPMailer(true);
+$mailer->isSMTP();
+$mailer->Host = 'smtp.mail.example';
+$mailer->SMTPAuth = true;
+$mailer->Username = 'letters@bakery.example';
+$mailer->Password = getenv('SMTP_PASSWORD');
+$mailer->SMTPSecure = 'tls';
+
+$db = new PDO('mysql:host=db;dbname=bakery', 'letters', getenv('DB_PASSWORD'));
+$rows = $db->prepare('SELECT email FROM readers WHERE city = ?');
+$rows->execute([$_GET['city']]);
+foreach ($rows as $row) {
+    $mailer->addBCC($row['email']);
+}
+$mailer->Subject = '이번 주에 굽는 빵';
+$mailer->Body = file_get_contents(__DIR__ . '/letter.html');
+$mailer->send();
+echo '<p>' . htmlspecialchars($_GET['city']) . '의 독자에게 보냈습니다.</p>';
+'''),
 ]
 
 

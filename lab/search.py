@@ -51,6 +51,7 @@ TOOLS = [
     ("정규식 살펴보기", "regex_tool", "서버를 멈추게 하는 정규식을 찾습니다.", "redos regex"),
     ("파일 살펴보기", "file_tool", "파일의 진짜 종류와 숨은 정보를 봅니다.", "사진 위치 gps pdf 매크로 압축 악성"),
     ("받은 저장소 살펴보기", "repo_tool", "남이 준 프로젝트를 열거나 설치하기만 해도 실행되는 것과 숨긴 코드를 찾습니다.", "면접 과제 코딩 테스트 github npm postinstall vscode tasks.json devcontainer git hook 공급망 악성코드"),
+    ("새어 나간 열쇠 알아보기", "key_tool", "API 열쇠와 토큰이 어느 서비스의 것인지, 무엇을 할 수 있는지, 끊는 순서와 볼 기록을 알려 줍니다.", "api key 키 토큰 유출 폐기 취소 aws github stripe slack openai env akia ghp revoke rotate"),
     ("로그인 연동 살펴보기", "sso_tool", "소셜 로그인과 회사 로그인의 주소, 설정, 증명에서 빠진 확인을 찾습니다.", "oauth oidc openid saml sso state pkce nonce redirect_uri 소셜 로그인 구글 카카오 네이버 xsw"),
     ("설치된 라이브러리 살펴보기", "libs_tool", "잠금 파일의 낯선 주소, 악성 코드가 들어 있던 버전, 설치한 뒤에 바뀐 파일을 찾습니다.", "npm pip node_modules site-packages package-lock yarn pnpm lock 공급망 supply chain postinstall tgz whl"),
     ("브라우저 확장 프로그램 살펴보기", "extension_tool", "권한을 풀이하고 쿠키를 내보내는 코드를 찾습니다.", "크롬 엣지 익스텐션 extension manifest crx 부가 기능"),

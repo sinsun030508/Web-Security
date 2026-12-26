@@ -238,7 +238,7 @@ def test_marking(client):  # noqa: F811
     assert "/tools/case" in client.get("/").text and "/tools/case" in client.get("/tools").text
     page = client.get("/tools/case/2", query_string={f"a{i}": q[1][-1] for i, q in enumerate(second.QUESTIONS)}).text
     assert "7개</strong> 맞혔습니다" in page and "사건의 흐름" in page and "정답:" not in page
-    assert client.get("/tools/case/49").status_code == client.get("/tools/case/0").status_code == 404
+    assert client.get("/tools/case/50").status_code == client.get("/tools/case/0").status_code == 404
 
 
 def test_example_addresses_are_not_called_internal():
@@ -697,3 +697,14 @@ def test_forty_eighth_case_agrees_with_the_tools():
     assert answers[4] in found["서명되지 않은 로그인 증명이 섞여 있음"] and "ju***" in found["엉뚱한 자리에 든 로그인 증명"]
     line = case.CODE.split("\n")[int(answers[5].rstrip("행")) - 1]
     assert line.split()[0] == answers[5] and "Assertion" in line
+
+
+def test_forty_ninth_case_agrees_with_the_tools():
+    from lab import case_study49 as case
+    from lab.key_tool import look_keys
+    answers = [q[1][0] for q in case.QUESTIONS]
+    key, = look_keys(case.POST).keys
+    assert answers[1] in key.shape.name and key.severity == "높음" and case.KEY not in key.shown
+    assert f'href="https://{answers[0]}/' in case.MAIL and case.ACTIVITY.count(answers[2]) == 3
+    first = next(row for row in case.ACTIVITY.split("\n") if answers[2] in row)
+    assert "21:14" in case.POST and first.startswith("2028-02-17 21:17") and answers[3] == "3" and answers[5] in case.KEYS
