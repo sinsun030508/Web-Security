@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 from flask import Response, abort, render_template, request
 
-from lab import case_study10, case_study11, case_study12, case_study13, case_study14, case_study15, case_study16, case_study17, case_study18, case_study19, case_study2, case_study20, case_study21, case_study22, case_study23, case_study24, case_study25, case_study26, case_study27, case_study28, case_study29, case_study3, case_study30, case_study31, case_study32, case_study33, case_study34, case_study35, case_study36, case_study37, case_study38, case_study39, case_study4, case_study40, case_study41, case_study42, case_study43, case_study44, case_study45, case_study46, case_study47, case_study48, case_study49, case_study5, case_study50, case_study51, case_study6, case_study7, case_study8, case_study9
+from lab import case_study10, case_study11, case_study12, case_study13, case_study14, case_study15, case_study16, case_study17, case_study18, case_study19, case_study2, case_study20, case_study21, case_study22, case_study23, case_study24, case_study25, case_study26, case_study27, case_study28, case_study29, case_study3, case_study30, case_study31, case_study32, case_study33, case_study34, case_study35, case_study36, case_study37, case_study38, case_study39, case_study4, case_study40, case_study41, case_study42, case_study43, case_study44, case_study45, case_study46, case_study47, case_study48, case_study49, case_study5, case_study50, case_study51, case_study52, case_study6, case_study7, case_study8, case_study9
 from lab.pcap_challenge import mark
 
 MAIL = """\
@@ -196,6 +196,8 @@ CASES = [
          case_study50.CLUES, case_study50.QUESTIONS, case_study50.STORY, case_study50.TODO),
     Case("내가 부르지 않은 값", "3월 22일 수요일 아침, 경매 사이트의 회원 지우에게 낡은 시계를 290만 원에 부르셨다는 안내가 왔습니다. 입찰은 지우의 집에서, 지우의 브라우저로 들어왔습니다. 지우는 그 시계를 본 적도 없습니다.",
          case_study51.CLUES, case_study51.QUESTIONS, case_study51.STORY, case_study51.TODO),
+    Case("스무 바이트짜리 파일", "3월 26일 일요일, 동네 수영장의 회원 명단을 판다는 글이 올라왔다고 회원이 알려 왔습니다. 데이터베이스에 누가 들어온 흔적은 없습니다. 명단에는 최근에 가입한 회원이 몇 명 빠져 있었습니다.",
+         case_study52.CLUES, case_study52.QUESTIONS, case_study52.STORY, case_study52.TODO),
 ]
 
 

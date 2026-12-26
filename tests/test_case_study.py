@@ -238,7 +238,7 @@ def test_marking(client):  # noqa: F811
     assert "/tools/case" in client.get("/").text and "/tools/case" in client.get("/tools").text
     page = client.get("/tools/case/2", query_string={f"a{i}": q[1][-1] for i, q in enumerate(second.QUESTIONS)}).text
     assert "7개</strong> 맞혔습니다" in page and "사건의 흐름" in page and "정답:" not in page
-    assert client.get("/tools/case/52").status_code == client.get("/tools/case/0").status_code == 404
+    assert client.get("/tools/case/53").status_code == client.get("/tools/case/0").status_code == 404
 
 
 def test_example_addresses_are_not_called_internal():
@@ -730,3 +730,16 @@ def test_fifty_first_case_agrees_with_the_tools():
     assert (issue.key, str(issue.line)) == ("wsorigin", answers[3]) and answers[4] in case.LOGIN and "SameSite" in repr(look_headers(case.LOGIN))
     foreign = [r for r in case.SOCKETS.split("\n") if f"https://{answers[1]}" in r]
     assert len(foreign) == int(answers[5]) == case.BIDS.count(f"  {answers[0]}  ") and case.MINE in foreign[0] and answers[6] in case.SOCKETS
+
+
+def test_fifty_second_case_agrees_with_the_tools():
+    from lab import case_study52 as case
+    from lab.backup_tool import look_backup
+    answers = [q[1][0] for q in case.QUESTIONS]
+    script = {f.title: f.proof for f in look_backup(case.SCRIPT).findings}
+    assert script["덤프가 실패해도 성공한 것으로 남음"].startswith(f"{answers[5]}행") and "웹에서 받을 수 있는 폴더에 둠" in script
+    empty = next(f for f in look_backup(case.LISTING).findings if f.title == "비어 있는 백업")
+    assert "db-2028-03-15" in empty.proof and f"{answers[3]}바이트" in empty.proof and case.WORK.count(answers[4]) == 2
+    taken = [r for r in case.ACCESS.split("\n") if r.startswith(answers[1]) and int(r.split()[9]) > 10_000]
+    assert len(taken) == 1 and f"db-{answers[0]}.sql.gz" in taken[0] and taken[0].split()[9] in case.LISTING
+    assert answers[2] in next(r for r in case.ACCESS.split("\n") if r.startswith(answers[1])) and f"{answers[6]} 03:00" in case.LISTING

@@ -1115,6 +1115,31 @@ func (s *Server) Room(w http.ResponseWriter, r *http.Request) {
 }
 ''', "로그인도 확인하고 SQL도 값을 따로 넘깁니다. 로그인한 회원이 다른 사이트를 열어 둔 채라면 이 연결은 누가 열 수 있을까요?",
            "15행이 어느 사이트에서 온 연결이든 받습니다. 웹소켓에는 CORS가 걸리지 않아, 공격자의 페이지가 연결을 열면 브라우저가 회원의 쿠키를 붙여 주고 24행의 로그인 확인도 지나갑니다. 이 줄을 지우면 라이브러리가 같은 사이트의 연결만 받습니다. 41행과 43행은 값을 `$1`로 따로 넘기고, 34행은 글의 크기를 묶었습니다."),
+    Puzzle("백업을 마쳤다는 메일", "ps", r'''param(
+    [string]$Folder = "D:\Backup",
+    [string]$Mail,
+    [int]$KeepDays = 30
+)
+
+$ErrorActionPreference = "Stop"
+$name = "shop-{0}.bak" -f (Get-Date -Format "yyyy-MM-dd")
+$file = Join-Path $Folder $name
+
+$secret = Get-Secret -Name BackupLogin
+Backup-SqlDatabase -ServerInstance "db01" -Database "shop" -BackupFile $file -Credential $secret
+
+$size = (Get-Item $file).Length
+if ($size -lt 10MB) {
+    throw "백업이 너무 작습니다: $size"
+}
+
+$sum = (Get-FileHash $file -Algorithm SHA256).Hash
+Add-Content -Path (Join-Path $Folder "sum.txt") -Value "$sum  $name"
+
+$text = "백업을 마쳤습니다. $name ($size 바이트)"
+Invoke-Expression "Send-MailMessage -To $Mail -From backup@shop.example -Subject '백업' -Body '$text' -SmtpServer mail01"
+''', "비밀번호는 금고에서 꺼내고, 크기도 확인합니다. 부르는 쪽이 정하는 값이 글이 아니라 명령이 되는 곳은 어디일까요?",
+           "`Invoke-Expression`은 글을 명령으로 다시 읽습니다. `$Mail`에 `a@b.example; 다른 명령`을 넣으면 세미콜론 뒤가 백업 계정의 권한으로 실행됩니다. 글로 만들지 말고 `Send-MailMessage -To $Mail -Body $text`처럼 바로 부르면 값은 끝까지 값입니다. 12행의 `$Folder`와 `$file`은 명령의 인자로 넘겨서 안전하고, 비밀번호는 11행에서 금고에서 꺼냅니다."),
 ]
 
 

@@ -123,6 +123,7 @@ class Shell:
         for m in ASSIGN.finditer(self.bare):
             self.values.setdefault(m[1], []).append(VALUE.match(self.whole, m.end())[0])
         self.asked = {name for m in READ.finditer(self.whole) if not re.search(r"<|\bwhile\b", self.row(m.start())) for name in m[2].split()}
+        self.passed = {name for name, rows in self.values.items() if any(re.fullmatch(r"\"?\$(?:[1-9]|\{[1-9](?::-[^}\n]{0,80})?\})\"?", v.strip()) for v in rows)}
         self.checked = set(re.findall(r"\bcase[ \t]+\"?\$\{?(\w+)", self.whole)) | set(re.findall(r"\$\{?(\w+)\}?\"?[ \t]*=~", self.whole))
         self.hot = set()
         for _ in range(3):
@@ -151,7 +152,7 @@ class Shell:
         names = set(NAMED.findall(text)) - self.checked
         if names & self.hot:
             return 2
-        return int(bool(names & self.asked) or position is not None and not self.in_function(position) and bool(names & {"1", "2", "3", "4", "5", "@", "*"}))
+        return int(bool(names & (self.asked | self.passed if position is not None and not self.in_function(position) else self.asked)) or position is not None and not self.in_function(position) and bool(names & {"1", "2", "3", "4", "5", "@", "*"}))
 
     def is_command(self, position):
         """따옴표 안에 적힌 글이 아닌지."""

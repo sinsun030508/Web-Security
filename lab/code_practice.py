@@ -2432,6 +2432,35 @@ class ChatHistory {
     }
 }
 '''),
+    Task("본사로 보내는 주문 자료", "shell", "고른 표 하나를 덤프해서 본사로 보내는 스크립트입니다. 보낼 수 있는 표는 주문(orders), 상품(products), 후기(reviews)입니다. 고칠 곳이 세 군데이고, 덤프를 압축해 보내는 일은 그대로 되어야 합니다. 본사의 인증서는 정식 인증서입니다.", r'''
+#!/usr/bin/env bash
+# 고객이 고른 표 하나를 덤프해서 본사로 보낸다. 게시판의 단추가 부른다.
+TABLE="$1"
+NOTE="$2"
+OUT="/srv/export/$(date +%F).sql.gz"
+export MYSQL_PWD='Bread-7-Oven!Warm'
+
+eval "mysqldump --single-transaction -u export shop $TABLE | gzip > $OUT"
+echo "$(date) $NOTE" >> /var/log/export.log
+curl -k -T "$OUT" https://hq.bakery.example/upload/
+''',
+         ((r"mysqldump\b[^\n]*\|\s*gzip", "표를 덤프해 압축하는 일이 남아야 합니다."), (r"\$\{?TABLE\b", "고른 표만 보내야 합니다."), (r"curl\b[^\n]*-T[^\n]*https://hq\.bakery\.example/", "본사로 보내는 일이 남아야 합니다.")),
+         "`eval`이 없어도 `mysqldump ... \"$TABLE\" | gzip > \"$OUT\"`는 됩니다. 표의 이름은 `case`로 정해 둔 것만 받으세요. 비밀번호는 `--defaults-extra-file`로 읽습니다.", r'''
+#!/usr/bin/env bash
+# 고객이 고른 표 하나를 덤프해서 본사로 보낸다. 게시판의 단추가 부른다.
+set -euo pipefail
+TABLE="$1"
+NOTE="$2"
+OUT="/srv/export/$(date +%F).sql.gz"
+
+case "$TABLE" in
+  orders|products|reviews) ;;  # 보내도 되는 표만
+  *) echo "보낼 수 없는 표" >&2; exit 1 ;;
+esac
+mysqldump --defaults-extra-file=/etc/shop/export.cnf --single-transaction shop "$TABLE" | gzip > "$OUT"
+echo "$(date) $NOTE" >> /var/log/export.log
+curl --fail -T "$OUT" https://hq.bakery.example/upload/
+'''),
 ]
 
 

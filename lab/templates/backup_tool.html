@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block title %}백업과 복구 살펴보기{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>백업과 복구 살펴보기</h1>
+<p class="lead">백업은 있는데 막상 되돌리려니 비어 있거나, 서버와 함께 잠겨 있는 일이 흔합니다. 스크립트와 백업 목록을 보고 그렇게 될 까닭을 미리 찾습니다.</p>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
+<form method="post">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>백업 스크립트, 크론 표, 백업 목록 <textarea name="text" rows="10" spellcheck="false" autocomplete="off" placeholder="ls -l /srv/backup 이나 restic snapshots 의 출력을 통째로 넣으세요."></textarea></label>
+  <p class="auto-form"><button>살펴보기</button>{% for key, (name, _) in samples.items() %} <button class="ghost" name="sample" value="{{ key }}">예제: {{ name }}</button>{% endfor %}</p>
+</form>
+<p class="card-note">목록은 <code>ls -l</code>, <code>dir</code>, <code>aws s3 ls</code>, <code>restic snapshots</code>, <code>borg list</code>를 읽습니다. 넣은 명령은 실행하지 않고 저장하지 않으며, 비밀번호는 가려서 보여 줍니다.</p>
+{% if looked %}
+<section>
+  <h2>찾은 것 {{ looked.findings|length }}가지</h2>
+  {% for f in looked.findings %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title }}</h3>
+    <code class="sqlbox">{{ f.proof }}</code>
+    <p>{{ f.why|note }}</p>
+    <p><strong>고치는 법</strong> {{ f.fix|note }}</p>
+  </article>
+  {% else %}<p>이 글에서 걸리는 것은 없습니다. 되돌릴 수 있다는 보증은 아닙니다.</p>{% endfor %}
+  {% for n in looked.notes %}<p>{{ n|note }}</p>{% endfor %}
+</section>
+{% if looked.groups %}
+<section>
+  <h2>목록에서 읽은 백업</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="목록에서 읽은 백업"><table>
+    <tr><th>이름의 모양</th><th>개수</th><th>가장 오래된 것</th><th>가장 새것</th><th>크기</th></tr>
+    {% for g in looked.groups %}<tr>{% for v in g %}<td>{{ v }}</td>{% endfor %}</tr>
+    {% endfor %}
+  </table></div>
+</section>
+{% endif %}
+{% if looked.commands %}
+<section>
+  <h2>백업을 만드는 명령</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="백업을 만드는 명령"><table>
+    <tr><th>행</th><th>명령</th><th>두는 곳</th></tr>
+    {% for no, what, where in looked.commands[:50] %}<tr><td>{{ no }}</td><td><code>{{ what }}</code></td><td>{{ where }}</td></tr>
+    {% endfor %}
+  </table></div>
+</section>
+{% endif %}
+{% endif %}
+<section>
+  <h2>스크립트는 이렇게 고칩니다</h2>
+  <p class="demo-code-label">취약한 코드</p>
+  <pre class="source" tabindex="0" role="region" aria-label="취약한 코드">#!/bin/sh
+mysqldump -u root -p**** shop | gzip &gt; /var/www/html/backup/shop.sql.gz   # 웹에서 받을 수 있고, 실패해도 모른다</pre>
+  <p class="demo-code-label">고친 코드</p>
+  <pre class="source" tabindex="0" role="region" aria-label="고친 코드">#!/bin/bash
+set -euo pipefail                    # 덤프가 실패하면 여기서 멈춘다
+umask 077                            # 소유자만 읽는다
+out="/srv/backup/shop-$(date +%F).sql.gz"
+mysqldump --defaults-extra-file=/etc/shop/backup.cnf --single-transaction shop | gzip &gt; "$out"
+gzip -t "$out"                       # 끊기지 않았는지 본다
+test "$(stat -c %s "$out")" -gt 1000000   # 어제보다 터무니없이 작지 않은지
+age -R /etc/shop/backup.pub -o "$out.age" "$out"
+aws s3 cp "$out.age" s3://shop-backup/    # 이 열쇠는 더하기만 할 수 있다</pre>
+</section>
+<section>
+  <h2>되돌려 보는 순서</h2>
+  <ol>
+    <li>인터넷과 끊긴 빈 서버를 하나 만듭니다.</li>
+    <li>백업과 푸는 열쇠만 가지고 되돌립니다. 원래 서버에서 무언가를 가져와야 한다면 그것이 빠진 것입니다.</li>
+    <li>표의 수, 가장 새 주문, 올린 파일 몇 개를 원래 것과 견줍니다.</li>
+    <li>걸린 시간을 적습니다. 정말 사고가 나면 그만큼 문을 닫아야 합니다.</li>
+    <li>끝나면 그 서버를 지웁니다. 회원 정보가 모두 들어 있습니다.</li>
+  </ol>
+  <p>침입을 당했다면 언제 들어왔는지부터 찾고 그 앞의 백업을 씁니다. 순서는 <a href="{{ url_for('respond') }}">사고 대응 순서</a>에 있습니다.</p>
+</section>
+</div>
+{% endblock %}
