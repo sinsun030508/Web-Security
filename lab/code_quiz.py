@@ -2149,6 +2149,39 @@ class SavedReceiptActivity : AppCompatActivity() {
 end
 ''', "파일을 주는 곳이 세 군데입니다. 브라우저가 무엇으로 열지를 누가 정하는지 견주어 보세요.",
            "31행입니다. `doc.mime`은 10행에서 올린 사람이 보낸 종류를 그대로 적어 둔 것입니다. 팀원이 HTML을 올리며 종류를 `text/html`로 적으면, 이 화면을 연 사람의 로그인으로 스크립트가 돕니다. 바로 위의 `nosniff`는 짐작을 막을 뿐 적힌 종류는 그대로 믿습니다. 18행은 무엇이든 내려받게 하고, 25행은 정해 둔 두 가지로만 답합니다."),
+    Puzzle("로그인하고 돌아오는 길", "cs", r'''[ApiController]
+[Route("auth")]
+public class LoginController : ControllerBase
+{
+    private readonly ILoginService _logins;
+    private readonly IConfiguration _config;
+
+    public LoginController(ILoginService logins, IConfiguration config)
+    {
+        _logins = logins;
+        _config = config;
+    }
+
+    [HttpGet("callback")]
+    public async Task<IActionResult> Callback(string code, string state)
+    {
+        if (state != HttpContext.Session.GetString("state")) return BadRequest();
+        var user = await _logins.ExchangeAsync(code);
+        if (user is null) return Redirect("/login?error=denied");
+        var ticket = _logins.IssueSession(user);
+        if (user.IsStaff)
+        {
+            Response.Cookies.Append("session", ticket, new CookieOptions
+            {
+                HttpOnly = true, Secure = true, SameSite = SameSiteMode.Lax
+            });
+            return Redirect("/staff");
+        }
+        return Redirect($"{_config["AppUrl"]}/welcome?session={ticket}&lang={user.Language}");
+    }
+}
+''', "직원과 손님이 표를 받는 방법이 다릅니다. 받은 뒤에 그 표가 어디에 남는지 생각해 보세요.",
+           "29행입니다. 로그인한 표가 주소에 실려 갑니다. 방문 기록과 접속 기록에 남고, 도착한 화면의 통계 스크립트도 읽습니다. 그 주소를 메신저로 보내기만 해도 받은 사람이 로그인한 사람이 됩니다. 23행부터는 같은 표를 `HttpOnly` 쿠키로 줍니다. 17행의 `state` 확인과 19행의 정해진 주소로 보내는 것은 맞습니다."),
 ]
 
 

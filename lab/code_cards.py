@@ -11,7 +11,7 @@ from lab.deep import TOPICS
 GROUPS = [
     ("값이 명령이 되는 곳", ["sqli", "nosql", "ldap", "xpath", "cmdi", "code", "ssti", "xss", "deserialize", "xxe", "mailhead", "typedcmd", "sshcmd", "electronwin", "electronipc", "electroncall", "electronopen", "format", "prompt", "aioutput", "aihtml", "aitool"]),
     ("파일과 주소", ["traversal", "upload", "zipslip", "redirect", "ssrf", "hostlink", "hosts", "link"]),
-    ("로그인과 권한", ["owner", "noguard", "mass", "csrf", "getchange", "cookie", "cors", "weakorigin", "sharedcache", "usermime", "wsorigin", "jwt", "passkey", "webhook", "sigcompare", "weakkey", "token", "clocktoken", "storage", "postmessage", "listener", "webstorage"]),
+    ("로그인과 권한", ["owner", "noguard", "mass", "csrf", "getchange", "cookie", "cors", "weakorigin", "sharedcache", "usermime", "urltoken", "wsorigin", "jwt", "passkey", "webhook", "sigcompare", "weakkey", "token", "clocktoken", "storage", "postmessage", "listener", "webstorage"]),
     ("설정, 비밀 값, 그 밖의 코드", ["secret", "seclog", "logline", "publickey", "tls", "wsplain", "debug", "errors", "actuator", "h2", "race", "redos", "anchor", "proto", "overflow"]),
     ("데이터베이스와 API", ["norls", "rlsopen", "rlsmeta", "rlsview", "definer", "dbgrant", "dbshell", "rulesopen", "ruleslogin", "rulestime", "rulesrole", "rulesfile", "apinologin", "apiscope", "apihttp", "apiquery", "apiparam", "apifield", "apiflow", "gqlintro", "gqldepth"]),
     ("모바일 앱", ["appdebug", "cleartext", "usercert", "exported", "backup", "deeplink", "apppath", "webview", "relay", "applog", "prefs", "worldread", "keychain", "webfile", "webbridge"]),

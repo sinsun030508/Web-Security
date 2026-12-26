@@ -4083,6 +4083,96 @@ func show(db *sql.DB) http.HandlerFunc {
 	}
 }
 '''),
+    Task("주소로 들어온 로그인", "python", "비밀번호를 다시 정하면 바로 로그인시켜 주는 코드입니다. 메일의 링크에는 어쩔 수 없이 값이 들어가지만, 화면이 뜬 뒤에도 주소에 남아 있고, 로그인 토큰까지 주소로 보냅니다. 값이 주소에 머물지 않게 하고 한 번만 쓰이게 고쳐 보세요. 메일을 보내고, 새 비밀번호를 받고, 끝나면 `/welcome`으로 가는 것은 그대로여야 합니다.", r'''import hashlib
+import secrets
+from datetime import datetime, timedelta
+
+from flask import Flask, abort, redirect, render_template, request
+from werkzeug.security import generate_password_hash
+
+from .db import query
+from .mail import send_mail
+
+app = Flask(__name__)
+
+
+@app.post("/forgot")
+def forgot():
+    email = request.form["email"]
+    token = secrets.token_urlsafe(32)
+    query("INSERT INTO resets(email, token, until) VALUES (?, ?, ?)", (email, token, datetime.now() + timedelta(minutes=30)))
+    send_mail(email, f"https://www.shop.example/reset?token={token}")
+    return render_template("sent.html")
+
+
+@app.get("/reset")
+def reset_form():
+    return render_template("reset.html", token=request.args.get("token", ""))
+
+
+@app.post("/reset")
+def reset():
+    token = request.form["token"]
+    rows = query("SELECT email FROM resets WHERE token = ? AND until > ?", (token, datetime.now()))
+    if not rows:
+        abort(400)
+    query("UPDATE users SET password = ? WHERE email = ?", (generate_password_hash(request.form["password"]), rows[0]["email"]))
+    login_token = secrets.token_urlsafe(32)
+    query("INSERT INTO logins(email, token) VALUES (?, ?)", (rows[0]["email"], hashlib.sha256(login_token.encode()).hexdigest()))
+    return redirect(f"/welcome?token={login_token}")
+''', ((r"send_mail\(", "메일을 보내지 않습니다."), (r"generate_password_hash\(", "새 비밀번호를 저장하지 않습니다."), (r"redirect\(\s*[\"']/welcome[\"']\s*\)", "끝난 뒤 `/welcome`으로 보내지 않습니다."), (r"set_cookie\([^\n]*httponly\s*=\s*True", "로그인 토큰을 쿠키로 주지 않습니다."), (r"DELETE\s+FROM\s+resets|UPDATE\s+resets\s+SET", "한 번 쓴 링크를 다시 쓸 수 있습니다."), (r"redirect\(\s*[\"']/reset[\"']\s*\)", "링크로 들어온 값을 옮긴 뒤 값이 없는 `/reset`으로 보내 보세요.")),
+         "주소는 방문 기록과 접속 기록에 남고 페이지의 다른 스크립트도 읽습니다. 메일로 받은 값은 받자마자 쿠키나 세션으로 옮기고 깨끗한 주소로 이동시킵니다. 로그인 토큰은 처음부터 `HttpOnly` 쿠키로 줍니다. 링크는 쓰는 순간 지워야 기록에서 주운 사람이 다시 쓰지 못하고, `DELETE ... RETURNING`으로 찾는 것과 지우는 것을 한 번에 하면 동시에 두 번 써도 하나만 됩니다. 데이터베이스에는 해시만 두면 새어 나가도 링크를 만들 수 없습니다.", r'''import hashlib
+import secrets
+from datetime import datetime, timedelta
+
+from flask import Flask, abort, make_response, redirect, render_template, request
+from werkzeug.security import generate_password_hash
+
+from .db import query
+from .mail import send_mail
+
+app = Flask(__name__)
+
+
+def digest(token):
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+@app.post("/forgot")
+def forgot():
+    email = request.form["email"]
+    token = secrets.token_urlsafe(32)
+    query("INSERT INTO resets(email, token, until) VALUES (?, ?, ?)", (email, digest(token), datetime.now() + timedelta(minutes=30)))
+    send_mail(email, f"https://www.shop.example/reset?token={token}")
+    return render_template("sent.html")
+
+
+@app.get("/reset")
+def reset_form():
+    token = request.args.get("token", "")
+    if token:  # 받자마자 쿠키로 옮기고 값이 없는 주소로 보낸다
+        moved = redirect("/reset")
+        moved.set_cookie("reset", token, max_age=1800, path="/reset", secure=True, httponly=True, samesite="Lax")
+        return moved
+    page = make_response(render_template("reset.html"))
+    page.headers["Referrer-Policy"] = "no-referrer"
+    return page
+
+
+@app.post("/reset")
+def reset():
+    token = request.cookies.get("reset", "")
+    rows = query("DELETE FROM resets WHERE token = ? AND until > ? RETURNING email", (digest(token), datetime.now()))
+    if not rows:
+        abort(400)
+    query("UPDATE users SET password = ? WHERE email = ?", (generate_password_hash(request.form["password"]), rows[0]["email"]))
+    login_token = secrets.token_urlsafe(32)
+    query("INSERT INTO logins(email, token) VALUES (?, ?)", (rows[0]["email"], digest(login_token)))
+    done = redirect("/welcome")
+    done.set_cookie("login", login_token, max_age=86400, secure=True, httponly=True, samesite="Lax")
+    done.delete_cookie("reset", path="/reset")
+    return done
+'''),
 ]
 
 
