@@ -196,3 +196,13 @@ def test_ordinary_searches_are_not_guessing():
     words = ["김(영업)", "length (cm)", "a*b", "(주)가게", "f(x)=2*x"] * 5
     few = analyze_log(_asked(words, [200, 404] * 13))
     assert not {f.title for f in few.findings} & {"LDAP 인젝션 시도", "SQL로 한 글자씩 물어봄", "있음과 없음만 보고 한 글자씩 알아냄"}
+
+
+def test_visitor_pretending_to_be_the_payment_company():
+    company = [row("/webhooks/payment", 204, "198.51.100.50", n * 60, "POST", "Pay/2") for n in range(5)]
+    visitor = [row(p, 200, "203.0.113.9", 400 + n) for n, p in enumerate(("/", "/orders"))]
+    assert not [f for f in report(*company, *visitor).findings if "알림" in f.title]
+    fake = [row("/webhooks/payment", s, "203.0.113.9", 500 + n, "POST") for n, s in enumerate((400, 204))]
+    found, = [f for f in report(*company, *visitor, *fake).findings if "알림" in f.title]
+    assert found.severity == "높음" and found.actor == "203.0.113.9" and "2번 불렀습니다. 1번은" in found.why
+    assert "방문자가 알림을 받는 주소를 두드림" in titles(*company, *visitor, fake[0])

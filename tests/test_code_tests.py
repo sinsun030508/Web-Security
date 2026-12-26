@@ -184,6 +184,13 @@ def make(safe):
             used.append(1)
         return "ok"
 
+    @app.post("/webhooks/payment")
+    def payment_done():
+        made = hmac.new(b"hook-key", request.get_data(), "sha256").hexdigest()
+        if safe and not hmac.compare_digest(made, request.headers.get("X-Pay-Signature", "")):
+            abort(400)
+        return "", 204
+
     @app.get("/admin")
     def admin():
         return "", 401 if safe else 200

@@ -221,7 +221,7 @@ def test_each_clue_opens_in_its_tool(client, number):  # noqa: F811
     for _title, _about, text, tool in clues:
         if not text or not tool or not isinstance(text, str):  # 도구 없이 읽기만 하는 단서도 있다
             continue
-        assert tool_for_text(text) == tool
+        assert tool_for_text(text) == ("code_checker" if tool == "code_routes" else tool)
     forms = re.findall(r'<form method="post" action="([^"]+)">(?:(?!</form>).)*?name="text" value="([^"]*)"', page, re.S)
     assert len(forms) == len([c for c in clues if c[2] and c[3] and isinstance(c[2], str)])
     for path, text in forms:
@@ -238,7 +238,7 @@ def test_marking(client):  # noqa: F811
     assert "/tools/case" in client.get("/").text and "/tools/case" in client.get("/tools").text
     page = client.get("/tools/case/2", query_string={f"a{i}": q[1][-1] for i, q in enumerate(second.QUESTIONS)}).text
     assert "7개</strong> 맞혔습니다" in page and "사건의 흐름" in page and "정답:" not in page
-    assert client.get("/tools/case/28").status_code == client.get("/tools/case/0").status_code == 404
+    assert client.get("/tools/case/29").status_code == client.get("/tools/case/0").status_code == 404
 
 
 def test_example_addresses_are_not_called_internal():
@@ -425,3 +425,11 @@ def test_unpaid_case_fits_the_tools():
     assert len(re.findall(rf"{re.escape(case.THIEF)}.*POST /webhooks/payment HTTP/1.1\" 204", case.LOG)) == len(case.FAKE)
     assert len(re.findall(rf"{re.escape(case.COMPANY)}.*\" 204", case.LOG)) == len(case.REAL)
     assert not any(str(number) in case.SETTLED for number in case.FAKE)
+
+
+def test_hidden_button_case_fits_the_tools():
+    from lab import case_study28 as case
+    from lab.code_routes import find_routes
+    first, *rest = find_routes([("api.py", case.CODE)]).routes
+    assert (first.rank, first.path) == (0, case.QUESTIONS[0][1][0]) and all(r.guard for r in rest)
+    assert case.SCRIPT.count(first.path) == 1

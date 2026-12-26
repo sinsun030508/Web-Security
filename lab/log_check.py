@@ -310,6 +310,28 @@ def find_letters(entries, out):
                     bad="query(f\"SELECT id FROM users WHERE id = '{user_id}'\")", good='query("SELECT id FROM users WHERE id = ?", (user_id,))')
 
 
+HOOK_PATH = re.compile(r"web-?hooks?(?:/|$)|/ipn(?:/|$)|/(?:pay(?:ment)?s?|toss|stripe|portone|iamport|paypal)/(?:notify|notification|callback)(?:/|$)", re.I)
+
+
+def find_fake_hooks(entries, out):
+    """웹훅은 다른 회사의 서버가 부른다. 같은 주소가 화면도 보고 주문도 했다면 그 회사가 아니다."""
+    calls, others = defaultdict(list), defaultdict(set)
+    for e in entries:
+        if not HOOK_PATH.search(e.path):
+            others[e.client].add(e.path)
+        elif e.method == "POST":
+            calls[e.client].append(e)
+    for client, group in calls.items():
+        if len(others[client]) < 2 or ipaddress.ip_address(client).is_loopback or len(others) == 1:  # 앞단 서버의 주소만 남은 기록이면 구별할 수 없다
+            continue
+        passed = [e for e in group if e.status < 300]
+        for e in group:
+            out.add(("fakehook", client), e.no, evidence(e), severity="높음" if passed else "중간", title="방문자가 결제 회사인 척 알림을 보냄" if passed else "방문자가 알림을 받는 주소를 두드림", where=f"POST {clean(e.path, 100)}",
+                    why=f"다른 회사의 서버만 부르는 주소인데, 화면을 보고 다닌 방문자가 {len(group)}번 불렀습니다." + (f" {len(passed)}번은 오류 없이 끝나, 하지 않은 결제가 끝난 것으로 적혔을 수 있습니다. 정산 목록과 맞춰 보세요." if passed else " 모두 거절되었습니다."),
+                    fix="알림의 서명을 본문의 원래 글자 그대로 확인하고, 주문 번호로 그 회사에 되물어 금액과 상태를 봅니다.", filter="", actor=client, verdict=VERDICTS[1] if passed else VERDICTS[2], deep="jwt",
+                    bad="event = request.get_json()", good='if not hmac.compare_digest(made, request.headers.get("X-Signature", "")):\n    abort(400)')
+
+
 def find_sweeps(entries, out):
     by_client = defaultdict(list)
     for e in entries:
@@ -393,7 +415,7 @@ def analyze_log(text: str, name: str = "접속 기록") -> LogReport:
     # 요청이 끝난 순서로 적히므로 시각이 조금씩 뒤섞인다.
     entries.sort(key=lambda e: e.ts)
     out = Findings()
-    for find in (find_strings, find_exposed, find_storage, find_guessing, find_sweeps, find_stored, find_inner, find_letters):
+    for find in (find_strings, find_exposed, find_storage, find_guessing, find_sweeps, find_stored, find_inner, find_letters, find_fake_hooks):
         find(entries, out)
     findings = sorted(out.sorted(), key=lambda f: (
         SEVERITY_ORDER.index(f.severity), VERDICTS.index(f.verdict) if f.verdict else 1))

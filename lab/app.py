@@ -30,6 +30,7 @@ from lab.auto_page import register as register_auto_page
 from lab.search import find as find_everywhere
 from lab.code_check import register as register_code_check
 from lab.code_cards import register as register_code_cards
+from lab.code_routes import register as register_code_routes
 from lab.code_compare import register as register_code_compare
 from lab.code_practice import register as register_code_practice
 from lab.code_quiz import register as register_code_quiz
@@ -122,7 +123,7 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
     @app.before_request
     def allow_larger_uploads():
         # 본문을 읽기 전(CSRF 확인보다 먼저)에 정해야 적용된다.
-        if request.path.endswith("/upload") or request.path == "/code":
+        if request.path.endswith("/upload") or request.path in ("/code", "/code/routes"):
             request.max_content_length = MAX_UPLOAD
         elif request.path in ("/packets/auto", "/tools/mail", "/tools/file", "/tools/extension", "/tools/any", "/logs/file", "/logs/login", "/logs/cloud", "/logs/together"):
             request.max_content_length = MAX_CAPTURE
@@ -400,6 +401,7 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
     register_code_quiz(app, missions)
     register_code_practice(app, missions)
     register_code_compare(app)
+    register_code_routes(app)
     register_code_cards(app)
     register_learn_path(app, missions)
     register_today(app, missions)

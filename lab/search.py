@@ -16,6 +16,7 @@ TOOLS = [
     ("고치기 전과 뒤 견주기", "code_compare", "두 코드에서 없어진 문제와 새로 생긴 문제를 나눕니다.", "비교 diff"),
     ("취약한 줄 찾기", "code_quiz_list", "짧은 코드에서 문제가 되는 줄을 고릅니다.", "퀴즈 문제 코드"),
     ("직접 고쳐 보기", "code_practice_list", "취약한 코드를 고쳐서 채점받습니다.", "연습 코드"),
+    ("내 코드의 주소 목록", "code_routes", "주소마다 로그인 확인이 보이는지 표로 정리합니다.", "라우트 권한 인가 접근 제어 관리자 route"),
     ("한 줄 정리", "code_cards", "문제마다 막는 법과 고친 코드를 찾아봅니다.", "언어 코드"),
     ("보안 설정 만들기", "harden", "쓰는 서버에 맞는 보안 설정을 만듭니다.", "nginx apache caddy flask django express 헤더 https hsts"),
     ("패킷 자동 분석", "packets_auto", "캡처 파일에서 공격과 새어 나간 값을 찾습니다.", "wireshark 와이어샤크 pcap har 캡처"),

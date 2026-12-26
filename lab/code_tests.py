@@ -173,6 +173,15 @@ def test_error_page_says_little(app, client):
     app.testing = False  # 실제로 켰을 때처럼 오류 화면을 받는다
     page = client.get("/products/abc").text
     assert "Traceback" not in page and ".py" not in page''',
+    "webhook": '''\
+import pytest
+
+
+@pytest.mark.parametrize("sign", ["", "0" * 64])
+def test_fake_payment_is_refused(client, sign):
+    news = {"orderId": 1001, "status": "DONE"}
+    reply = client.post("/webhooks/payment", json=news, headers={"X-Pay-Signature": sign})
+    assert reply.status_code in (400, 401, 403)''',
     "race": '''\
 from concurrent.futures import ThreadPoolExecutor
 
@@ -314,6 +323,15 @@ test("서명 없는 토큰을 받지 않는다", async () => {
 test("오류 화면이 서버의 속을 드러내지 않는다", async () => {
   const page = await (await get("/products/abc")).text();
   assert.doesNotMatch(page, /Traceback|node_modules|\\.(?:py|js|java):\\d+/);
+});''',
+    "webhook": '''\
+test("서명이 틀린 결제 알림을 받지 않는다", async () => {
+  for (const sign of ["", "0".repeat(64)]) {
+    const headers = { "Content-Type": "application/json", "X-Pay-Signature": sign };
+    const body = JSON.stringify({ orderId: 1001, status: "DONE" });
+    const reply = await fetch(SHOP + "/webhooks/payment", { method: "POST", headers, body });
+    assert.ok([400, 401, 403].includes(reply.status), String(reply.status));
+  }
 });''',
     "race": '''\
 test("쿠폰은 한 번만 쓰인다", async () => {
