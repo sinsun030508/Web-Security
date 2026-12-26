@@ -145,6 +145,7 @@ GOOD = SPRING_GOOD | {
     "cookie": "cookie<Session>(\"session\") { cookie.httpOnly = true; cookie.secure = true; cookie.extensions[\"SameSite\"] = \"Lax\" }",
     "cors": 'allowHost("my.site", schemes = listOf("https"))\nallowCredentials = true',
     "csrf": '// 쿠키로 로그인하면 이 줄을 지운다. 머리글의 토큰으로만 로그인하는 API라면 꺼도 된다.',
+    "clocktoken": 'val token = ByteArray(32).also { SecureRandom().nextBytes(it) }.toHexString()',
     "token": 'val token = ByteArray(32).also { SecureRandom().nextBytes(it) }.toHexString()', "secret": 'val password = System.getenv("DB_PASSWORD")',
     "deserialize": 'val order = Json.decodeFromString<Order>(text)', "storage": 'val hashed = BCryptPasswordEncoder().encode(password)',
     "errors": 'log.error("주문 실패", e)\ncall.respond(HttpStatusCode.InternalServerError, "처리하지 못했습니다.")', "tls": "// 확인을 끄는 코드를 지운다. 개발 서버의 인증서는 network_security_config.xml의 debug-overrides에 적는다",

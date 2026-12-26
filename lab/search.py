@@ -45,6 +45,7 @@ TOOLS = [
     ("토큰과 쿠키 살펴보기", "token_tool", "JWT와 로그인 쿠키의 내용과 설정을 봅니다.", "jwt 세션"),
     ("비밀번호와 해시 살펴보기", "password_tool", "얼마나 쉽게 맞힐 수 있는지 봅니다.", "bcrypt md5 암호"),
     ("요청 살펴보기", "request_tool", "HTTP 요청이나 curl 명령을 풀이합니다.", "http"),
+    ("무작위 값 살펴보기", "random_tool", "세션 번호나 쿠폰 번호를 여러 개 넣어 다음 값을 짐작할 수 있는지 봅니다.", "난수 엔트로피 entropy uuid objectid ulid 예측 random 토큰 비트"),
     ("응답 헤더 살펴보기", "header_tool", "빠진 보안 헤더를 찾습니다.", "csp hsts http"),
     ("인증서 살펴보기", "cert_tool", "HTTPS 인증서를 쉬운 말로 풀이합니다.", "tls ssl pem"),
     ("정규식 살펴보기", "regex_tool", "서버를 멈추게 하는 정규식을 찾습니다.", "redos regex"),

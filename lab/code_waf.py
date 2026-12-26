@@ -29,8 +29,11 @@ def statements(text):
 
 
 def chained(rows, n):
-    """`chain`으로 이어져 함께 맞아야 하는 뒤의 조건들."""
-    said = ""
+    """`chain`으로 이어져 함께 맞아야 하는 앞뒤의 조건들."""
+    said, first = "", n
+    while first and n - first < 20 and re.search(r"[\s\",]chain\b", rows[first - 1][1]):
+        first -= 1
+        said += rows[first][1]
     while n + 1 < len(rows) and len(said) < 20_000 and re.search(r"[\s\",]chain\b", rows[n][1]):
         n += 1
         said += rows[n][1]

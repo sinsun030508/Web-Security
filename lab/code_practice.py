@@ -2068,6 +2068,59 @@ SecRule REQUEST_URI "@streq /healthz" "id:10001,phase:1,pass,nolog,ctl:auditEngi
 
 Include /etc/nginx/modsec/crs/rules/*.conf
 '''),
+    Task("공연 표의 양도 번호", "java", "표를 친구에게 넘길 때 쓰는 코드입니다. 받는 사람은 양도 번호만 입력하면 표의 주인이 됩니다. 번호는 문자로 보내므로 링크에 넣을 수 있는 글자여야 하고, 표에는 번호의 해시만 저장해야 합니다. 고칠 곳이 두 군데입니다.", '''import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.time.Instant;
+import java.util.Base64;
+import java.util.HexFormat;
+import java.util.Random;
+
+class Transfer {
+    private static final Random random = new Random();
+
+    String start(long ticketId, long memberId) throws Exception {
+        String transferToken = Long.toHexString(random.nextLong());
+        String inviteCode = DigestUtils.md5Hex(memberId + ":" + System.currentTimeMillis());
+        db.update("INSERT INTO transfers (ticket_id, token_hash, code_hash, ends_at) VALUES (?, ?, ?, ?)",
+                ticketId, sha256(transferToken), sha256(inviteCode), Instant.now().plusSeconds(3600));
+        return transferToken + "." + inviteCode;
+    }
+
+    static String sha256(String text) throws Exception {
+        return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8)));
+    }
+}
+''',
+         ((r"sha256\(\s*transferToken\s*\)", "표에 토큰의 해시를 저장하지 않습니다."), (r"plusSeconds\(|ofHours|ofMinutes", "끝나는 때가 사라졌습니다."), (r"SecureRandom", "보안용 난수를 쓰지 않습니다."), (r"nextBytes\s*\(\s*\w+\s*\)", "난수로 바이트를 채우지 않습니다.")),
+         "`SecureRandom`으로 바이트 배열을 채우고 `Base64.getUrlEncoder().withoutPadding()`으로 글로 바꿉니다. 두 값에 같은 방법을 쓰면 됩니다.", '''import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
+import java.time.Instant;
+import java.util.Base64;
+import java.util.HexFormat;
+
+class Transfer {
+    private static final SecureRandom random = new SecureRandom();
+
+    String start(long ticketId, long memberId) throws Exception {
+        String transferToken = newSecret();
+        String inviteCode = newSecret();
+        db.update("INSERT INTO transfers (ticket_id, token_hash, code_hash, ends_at) VALUES (?, ?, ?, ?)",
+                ticketId, sha256(transferToken), sha256(inviteCode), Instant.now().plusSeconds(3600));
+        return transferToken + "." + inviteCode;
+    }
+
+    static String newSecret() {
+        byte[] bytes = new byte[32];
+        random.nextBytes(bytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    }
+
+    static String sha256(String text) throws Exception {
+        return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8)));
+    }
+}
+'''),
 ]
 
 

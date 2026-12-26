@@ -34,6 +34,7 @@ from lab.pcap_web import JNDI, LDAP, TOOLS
 
 MAX_LOG, MAX_LINES = 20_000_000, 300_000
 BRUTE_COUNT, SWEEP_COUNT, ID_COUNT = 10, 20, 20
+TRY_COUNT = 10  # 한 번 쓰는 값을 이만큼 틀리면 맞혀 보는 것으로 본다
 SPREAD_COUNT, SPREAD_CLIENTS = 30, 5  # 여러 주소가 나눠서 하는 비밀번호 대입
 FLOOD_COUNT, FLOOD_SECONDS = 300, 10
 LOGIN = re.compile(r"login|signin|sign-in|logon|/auth\b|/session|wp-login|xmlrpc|/token\b|admin", re.I)
@@ -311,6 +312,32 @@ def find_letters(entries, out):
                     bad="query(f\"SELECT id FROM users WHERE id = '{user_id}'\")", good='query("SELECT id FROM users WHERE id = ?", (user_id,))')
 
 
+ONE_TIME = re.compile(r"token|code|key|otp|invite|coupon|ticket|^sig", re.I)
+ONE_TIME_PATH = re.compile(r"(.{0,200}/(?:reset|verify|confirm|invites?|activate|unsubscribe|magic|share)[\w-]{0,30})/([\w.~-]{4,200})", re.I)
+
+
+def find_tries(entries, out):
+    """재설정 링크나 초대 번호처럼 한 번 쓰는 값을 바꿔 가며 넣어 본 요청."""
+    tried = defaultdict(list)
+    for e in entries:
+        if (m := ONE_TIME_PATH.fullmatch(e.path)):
+            tried[e.client, m[1], "주소의 끝"].append((e, m[2]))
+        for name, value in e.params[:20]:
+            if value and (TOKEN_FIELD.search(name) or ONE_TIME.search(name)):
+                tried[e.client, e.path, name].append((e, value))
+    for (client, path, name), rows in tried.items():
+        wrong = [(e.ts, value) for e, value in rows if e.status in (400, 401, 403, 404, 410, 422)]
+        if not burst(wrong, TRY_COUNT):
+            continue
+        bad = {value for _ts, value in wrong}
+        right = [e for e, value in rows if e.status < 400 and value not in bad]
+        for e, _value in rows:
+            out.add(("tries", client, path, name), e.no, evidence(e), severity="높음", title="토큰을 바꿔 가며 맞혀 봄", where=f"{clean(path, 100)}의 {clean(name, 40)}",
+                    why=f"서로 다른 값 {len(bad):,}개가 거절됐습니다." + (f" 그리고 {right[0].no}행에서 {right[0].status}으로 답했으니, 그 값은 맞았을 가능성이 큽니다. 그 뒤에 비밀번호가 바뀌었는지 보세요." if right else " 맞은 것으로 보이는 응답은 없습니다."),
+                    fix="틀린 값이 몇 번 나오면 그 주소를 잠시 막고, 값은 보안용 난수로 길게 만들어 짧은 시간 뒤에 끝나게 합니다. 만들어 둔 값을 '무작위 값 살펴보기'에 넣어 짐작할 수 있는지 확인하세요.",
+                    filter="", actor=client, verdict=VERDICTS[0] if right else VERDICTS[2], deep="predictid")
+
+
 HOOK_PATH = re.compile(r"web-?hooks?(?:/|$)|/ipn(?:/|$)|/(?:pay(?:ment)?s?|toss|stripe|portone|iamport|paypal)/(?:notify|notification|callback)(?:/|$)", re.I)
 
 
@@ -417,7 +444,7 @@ def analyze_log(text: str, name: str = "접속 기록") -> LogReport:
     # 요청이 끝난 순서로 적히므로 시각이 조금씩 뒤섞인다.
     entries.sort(key=lambda e: e.ts)
     out = Findings()
-    for find in (find_strings, find_exposed, find_storage, find_guessing, find_sweeps, find_stored, find_inner, find_letters, find_fake_hooks):
+    for find in (find_strings, find_exposed, find_storage, find_guessing, find_sweeps, find_stored, find_inner, find_letters, find_fake_hooks, find_tries):
         find(entries, out)
     findings = sorted(out.sorted(), key=lambda f: (
         SEVERITY_ORDER.index(f.severity), VERDICTS.index(f.verdict) if f.verdict else 1))

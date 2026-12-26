@@ -34,6 +34,7 @@ from lab.image_file import is_image
 from lab.pcap_files import sniff
 from lab.perm_tool import is_perm_list
 from lab.port_tool import is_port_list
+from lab.random_tool import is_values
 from lab.securitytxt_tool import is_security_txt
 from lab.startup_tool import is_startup_list
 from lab.tools import transform
@@ -52,6 +53,7 @@ TOOLS = [
     ("extension_tool", "브라우저 확장 프로그램", "manifest.json의 권한을 풀이하고, 쿠키나 비밀번호를 내보내는 코드를 찾습니다."),
     ("token_tool", "쿠키와 JWT", "토큰을 풀어 내용과 약한 점을 보여 줍니다."),
     ("request_tool", "HTTP 요청", "요청이나 curl 명령에 담긴 비밀 값과 공격을 찾습니다."),
+    ("random_tool", "무작위 값", "세션 번호나 쿠폰 번호를 여러 개 넣으면 다음 값을 짐작할 수 있는지 봅니다."),
     ("header_tool", "응답 헤더", "서버 응답의 헤더에서 빠진 보안 설정과 쿠키의 약한 점을 찾습니다."),
     ("securitytxt_tool", "security.txt", "취약점을 알릴 곳을 적는 파일을 만들고, 이미 있는 파일의 빠진 항목과 지난 날짜를 찾습니다."),
     ("integrity_tool", "스크립트 지문", "다른 사이트의 스크립트가 바뀌면 실행되지 않게 할 `integrity` 값을 만들고 확인합니다."),
@@ -85,7 +87,7 @@ TOOLS = [
 # (주소에 쓰는 이름, 언제 쓰는지, 그때 쓰는 도구). 모든 도구가 꼭 한 묶음에 들어간다.
 GROUPS = [
     ("received", "받은 것이 수상할 때", ["url_tool", "mail_check", "command_tool", "file_tool", "extension_tool"]),
-    ("build", "내 사이트를 만들 때", ["code_checker", "page_analyzer", "header_tool", "token_tool", "request_tool", "password_tool", "regex_tool", "integrity_tool", "report_tool"]),
+    ("build", "내 사이트를 만들 때", ["code_checker", "page_analyzer", "header_tool", "token_tool", "random_tool", "request_tool", "password_tool", "regex_tool", "integrity_tool", "report_tool"]),
     ("server", "내 서버와 도메인을 지킬 때", ["port_tool", "firewall_tool", "perm_tool", "container_tool", "account_tool", "startup_tool", "changes_tool", "cert_tool", "dns_tool", "securitytxt_tool", "log_ready"]),
     ("incident", "공격받았는지 조사할 때", ["log_checker", "login_log", "waf_log", "fire_log", "dns_log", "mail_log", "db_log", "cloud_log", "audit_log", "run_log", "app_log", "together", "packets_auto"]),
 ]
@@ -160,6 +162,8 @@ def tool_for_text(text: str) -> str:
         return "account_tool"
     if is_port_list(text):
         return "port_tool"
+    if is_values(text):
+        return "random_tool"
     if DNS_RECORD.search(text[:20_000]):
         return "dns_tool"
     if RESPONSE.search(text[:20_000]):

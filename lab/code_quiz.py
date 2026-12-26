@@ -904,6 +904,30 @@ SecRule REQUEST_HEADERS:User-Agent "@contains ShopApp" "id:10003,phase:1,pass,no
 SecRule REQUEST_URI "@streq /healthz" "id:10004,phase:1,pass,nolog,ctl:auditEngine=Off"
 ''', "규칙을 빼 주는 줄이 넷입니다. 저마다 누가 정하는 값을 보고, 얼마나 넓게 빼는지 견줘 보세요.",
            "`User-Agent`는 보내는 사람이 마음대로 적습니다. `ShopApp`이라고만 적으면 누구나 웹 방화벽을 통째로 건너뜁니다. 8행은 접속한 주소를 봅니다. 주소는 헤더처럼 적어 보낼 수 없고, 끄지 않고 기록은 남깁니다. 9행은 후기의 `body` 칸에서 규칙 하나만 뺍니다. 11행은 주소가 정확히 `/healthz`일 때만, 검사가 아니라 기록을 끕니다."),
+    Puzzle("초대 링크", "go", r'''package invites
+
+import (
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"time"
+)
+
+func newInvite(teamID int, email string) (string, error) {
+	now := time.Now()
+	id := fmt.Sprintf("inv-%d-%d", teamID, now.Unix())
+	inviteToken := fmt.Sprintf("%x", sha256.Sum256([]byte(email+now.Format(time.RFC3339))))
+	if inviteToken == "" {
+		inviteToken = rand.Text()
+	}
+	stored := sha256.Sum256([]byte(inviteToken))
+	_, err := db.Exec("INSERT INTO invites (id, email, token_hash, ends_at) VALUES ($1, $2, $3, $4)",
+		id, email, hex.EncodeToString(stored[:]), now.Add(24*time.Hour))
+	return inviteToken, err
+}
+''', "해시가 두 번 나옵니다. 하나는 만들 때, 하나는 저장할 때입니다. 해시에 들어가는 값을 남이 알 수 있는지 견줘 보세요.",
+           "토큰에 들어간 것은 이메일과 초 단위의 시각뿐입니다. 초대한 사람의 이메일을 알고 하루 안의 언제인지만 짐작해도 86,400가지라, 모두 해시해 보면 그 가운데 하나가 맞습니다. SHA-256이 튼튼해도 소용없습니다. 13행의 번호에도 시각이 들었지만 이 번호만으로는 초대를 받을 수 없습니다. 16행의 `rand.Text()`는 올바른 방법인데, 토큰이 빈 글일 때만 불리니 실행될 일이 없습니다. 18행은 표가 새어 나가도 토큰을 쓰지 못하게 해시로 저장하는 것이라 맞습니다."),
 ]
 
 

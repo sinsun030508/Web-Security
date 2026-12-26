@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}무작위 값 살펴보기{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>무작위 값 살펴보기</h1>
+<p class="lead">세션 번호, 쿠폰 번호, 비밀번호 재설정 토큰은 다음 값을 짐작할 수 없어야 합니다. 잇달아 만든 값을 여러 개 넣으면 차례로 느는 자리, 시각이 든 자리, 정말 바뀌는 자리를 나누어 보여 줍니다.</p>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error }}</p></div>{% endif %}
+<form method="post">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>만든 순서대로, 한 줄에 하나씩 <textarea name="text" rows="7" spellcheck="false" autocomplete="off" placeholder="SALE-27-000418&#10;SALE-27-000419&#10;SALE-27-000421"></textarea></label>
+  <p class="auto-form"><button>살펴보기</button></p>
+  <p class="auto-form">예제로 보기: {% for key, sample in samples.items() %}<button class="ghost" name="sample" value="{{ key }}">{{ sample[0] }}</button> {% endfor %}</p>
+</form>
+<p class="card-note">내가 만든 사이트에서 시험용으로 만든 값을 넣으세요. 이 컴퓨터 안에서만 계산하고, 저장하거나 화면에 다시 적지 않습니다.</p>
+{% if looked %}
+<section>
+  <h2>결과: {% if looked.findings %}확인할 문제 {{ looked.findings|length }}가지{% else %}규칙을 찾지 못함{% endif %}</h2>
+  <p>값 {{ '{:,}'.format(looked.count) }}개를 봤습니다. 짐작해야 하는 것은 많아야 <strong>{{ looked.bits|round|int }}비트</strong>입니다.</p>
+  <pre class="source" tabindex="0" role="region" aria-label="자리마다의 모양">{{ looked.picture }}</pre>
+  <p class="card-note"><code>=</code> 늘 같음 · <code>+</code> 차례로 늚 · <code>T</code> 시각 · <code>?</code> 규칙이 보이지 않음</p>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="자리마다의 풀이"><table>
+    <tr><th>자리</th><th>무엇인가</th><th>까닭</th><th>많아야</th></tr>
+    {% for p in looked.parts if p.kind %}<tr><td><code>{{ p.mark }}</code> {{ p.size }}글자</td><td>{{ p.kind|note }}</td><td class="page-why">{{ p.why }}</td><td>{{ p.bits|round|int }}비트</td></tr>{% endfor %}
+  </table></div>
+  {% for f in looked.findings %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title }}</h3>
+    <p>{{ f.why|note }}</p>
+    <p><strong>막는 법</strong> {{ f.fix|note }}</p>
+    {% if f.deep in topics %}<p><a href="{{ url_for('deep_topic', key=f.deep) }}">{{ topics[f.deep][0] }} 읽기</a></p>{% endif %}
+  </article>
+  {% endfor %}
+  {% for n in looked.notes %}<p class="card-note">{{ n|note }}</p>{% endfor %}
+</section>
+{% endif %}
+<section>
+  <h2>왜 문제가 되고, 어떻게 고치나</h2>
+  <p class="demo-code-label">짐작할 수 있는 코드</p>
+  <pre class="source" tabindex="0" role="region" aria-label="짐작할 수 있는 코드">{{ bad }}</pre>
+  <p>첫 줄은 해시라 어지러워 보이지만 들어간 것은 시각뿐입니다. 시각을 아는 사람은 같은 해시를 만들 수 있습니다. 둘째 줄은 마지막 번호에 1을 더했을 뿐입니다.</p>
+  <p class="demo-code-label">고친 코드</p>
+  <pre class="source" tabindex="0" role="region" aria-label="고친 코드">{{ good }}</pre>
+  <p class="card-note">OWASP의 세션 관리 안내는 세션 번호가 적어도 {{ enough }}비트여야 한다고 말합니다. <a href="{{ url_for('vulnerable_predictid') }}">예측 가능한 세션 번호 실습</a>에서 직접 해 볼 수 있고, 만드는 코드는 <a href="{{ url_for('code_checker') }}">소스 코드 취약점 분석</a>이 봅니다.</p>
+</section>
+</div>
+{% endblock %}
