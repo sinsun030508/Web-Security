@@ -1273,6 +1273,42 @@ class Member(
 )
 ''', "로그인한 사람의 번호로 바꿔 넣으니 남의 정보는 고칠 수 없습니다. 그러면 내 정보 가운데 내가 고치면 안 되는 것은 없을까요?",
            "20행은 요청에 담긴 `Member`를 통째로 저장합니다. 화면에는 이름과 전화번호 칸만 있어도, 요청에 `membership`과 `paidUntil`을 넣으면 돈을 내지 않고 회원권을 바꿉니다. 고칠 수 있는 칸만 담은 `ChangeMember(name, phone)`를 따로 만들어 받고, 저장된 회원을 불러와 그 칸만 옮깁니다. 14행과 25행은 로그인한 사람의 번호를 조건에 함께 넣어 안전합니다."),
+    Puzzle("VPN에 들어올 기기를 관리하는 서버", "cs", r'''[ApiController]
+[Route("api/vpn")]
+public class VpnController(StaffDb db, PeerStore peers) : ControllerBase
+{
+    [Authorize]
+    [HttpGet("mine")]
+    public async Task<IActionResult> Mine()
+    {
+        var id = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        return Ok(await db.Devices.Where(d => d.StaffId == id).ToListAsync());
+    }
+
+    [Authorize(Roles = "admin")]
+    [HttpPost("devices")]
+    public async Task<IActionResult> Add(NewDevice device)
+    {
+        var made = await peers.AddAsync(device.StaffId, device.PublicKey);
+        return Ok(new { made.Address });
+    }
+
+    [HttpDelete("devices/{id:int}")]
+    public async Task<IActionResult> Remove(int id)
+    {
+        await peers.RemoveAsync(id);
+        return NoContent();
+    }
+
+    [Authorize(Roles = "admin")]
+    [HttpGet("devices")]
+    public async Task<IActionResult> All()
+    {
+        return Ok(await db.Devices.OrderBy(d => d.StaffId).ToListAsync());
+    }
+}
+''', "기기를 더하는 일과 목록을 보는 일은 관리자만 합니다. 네 주소의 위에 적힌 것을 하나씩 견주어 보세요.",
+           "21행의 지우는 주소에만 `[Authorize(Roles = \"admin\")]`이 없습니다. 로그인하지 않은 사람도 `DELETE /api/vpn/devices/3`을 보내 남의 VPN을 끊습니다. 번호를 1부터 차례로 넣으면 회사 전체가 끊깁니다. 같은 것을 붙이면 되고, 클래스에 `[Authorize]`를 붙여 두면 빠뜨려도 로그인은 확인합니다. 10행은 로그인한 사람의 번호로만 찾아 안전합니다."),
 ]
 
 

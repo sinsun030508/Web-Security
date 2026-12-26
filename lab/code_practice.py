@@ -2729,6 +2729,59 @@ http_access deny all
 
 coredump_dir /var/spool/squid
 '''),
+    Task("VPN에 새 기기 등록하기", "js", "직원이 자기 기기의 공개 열쇠를 보내면 VPN에 넣고 주소를 돌려줍니다. 안내문을 내려받는 주소도 있습니다. 두 기능은 그대로 남아야 합니다. 고칠 곳이 두 군데입니다.", r'''const express = require("express");
+const { execSync } = require("child_process");
+const fs = require("fs");
+const { login, db } = require("./shop");
+
+const app = express();
+app.use(express.json());
+
+// 새 기기를 등록하고 쓸 주소를 돌려준다
+app.post("/vpn/devices", login, async (req, res) => {
+  const address = await db.nextAddress();
+  execSync(`wg set wg0 peer ${req.body.publicKey} allowed-ips ${address}/32`);
+  await db.devices.insert({ staff: req.user.id, name: req.body.name, address });
+  res.json({ address });
+});
+
+// 만들어 둔 안내문을 내려받는다
+app.get("/vpn/guide", login, (req, res) => {
+  res.type("text/plain").send(fs.readFileSync("/srv/vpn/guides/" + req.query.name, "utf8"));
+});
+
+app.listen(3000, "127.0.0.1");
+''',
+         ((r"allowed-ips", "기기를 VPN에 넣는 일이 남아야 합니다."), (r"readFile|sendFile|\.download\(", "안내문을 내려받는 일이 남아야 합니다."), (r"db\.devices\.insert", "등록한 기기를 적어 두는 일이 남아야 합니다.")),
+         "WireGuard의 공개 열쇠는 언제나 글자 43개와 `=` 하나입니다. `execFileSync`에 인자를 따로따로 넘기면 셸을 거치지 않습니다. 안내문은 이름만 남기고 폴더를 떼어 냅니다.", r'''const express = require("express");
+const path = require("path");
+const { execFileSync } = require("child_process");
+const fs = require("fs");
+const { login, db } = require("./shop");
+
+const app = express();
+app.use(express.json());
+
+// 새 기기를 등록하고 쓸 주소를 돌려준다
+app.post("/vpn/devices", login, async (req, res) => {
+  const key = String(req.body.publicKey);
+  if (!/^[A-Za-z0-9+/]{43}=$/.test(key)) {
+    return res.status(400).json({ error: "열쇠의 모양이 다릅니다" });
+  }
+  const address = await db.nextAddress();
+  execFileSync("wg", ["set", "wg0", "peer", key, "allowed-ips", `${address}/32`]);
+  await db.devices.insert({ staff: req.user.id, name: String(req.body.name), address });
+  res.json({ address });
+});
+
+// 만들어 둔 안내문을 내려받는다
+app.get("/vpn/guide", login, (req, res) => {
+  const name = path.basename(String(req.query.name));
+  res.type("text/plain").send(fs.readFileSync(path.join("/srv/vpn/guides", name), "utf8"));
+});
+
+app.listen(3000, "127.0.0.1");
+'''),
 ]
 
 

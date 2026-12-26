@@ -210,3 +210,26 @@ def test_csv_and_report(client):  # noqa: F811
     assert 'name="kind" value="noguard"' in send(client, "/code/routes", sample="1").text
     made = send(client, "/tools/report", kind="noguard", where="POST /admin/x", steps="a\nb", seen="c").text
     assert "test_admin_pages_need_admin" in made
+
+
+def test_csharp_siblings():
+    def lines(delete="", base="ControllerBase", second='[Authorize(Roles = "admin")]'):
+        code = f'''[Route("api/vpn")]
+public class VpnController(StaffDb db) : {base}
+{{
+    [Authorize(Roles = "admin")]
+    [HttpPost("devices")]
+    public IActionResult Add(NewDevice d) {{ return Ok(); }}
+
+    {second}
+    [HttpGet("devices")]
+    public IActionResult All() {{ return Ok(); }}
+
+    {delete}
+    [HttpDelete("devices/{{id:int}}")]
+    public IActionResult Remove(int id) {{ return Ok(); }}
+}}
+'''
+        return [i.line for i in check_code(code, lang="cs").issues if i.key == "noguard"]
+    assert lines() == [13] and lines('[Authorize(Roles = "admin")]') == lines("[Authorize]") == lines("[AllowAnonymous]") == []
+    assert lines(base="BaseApiController") == [] and lines(second="") == [] and lines(second="[Authorize]") == []

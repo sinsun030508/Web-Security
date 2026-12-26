@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 from flask import Response, abort, render_template, request
 
-from lab import case_study10, case_study11, case_study12, case_study13, case_study14, case_study15, case_study16, case_study17, case_study18, case_study19, case_study2, case_study20, case_study21, case_study22, case_study23, case_study24, case_study25, case_study26, case_study27, case_study28, case_study29, case_study3, case_study30, case_study31, case_study32, case_study33, case_study34, case_study35, case_study36, case_study37, case_study38, case_study39, case_study4, case_study40, case_study41, case_study42, case_study43, case_study44, case_study45, case_study46, case_study47, case_study48, case_study49, case_study5, case_study50, case_study51, case_study52, case_study53, case_study54, case_study55, case_study56, case_study6, case_study7, case_study8, case_study9
+from lab import case_study10, case_study11, case_study12, case_study13, case_study14, case_study15, case_study16, case_study17, case_study18, case_study19, case_study2, case_study20, case_study21, case_study22, case_study23, case_study24, case_study25, case_study26, case_study27, case_study28, case_study29, case_study3, case_study30, case_study31, case_study32, case_study33, case_study34, case_study35, case_study36, case_study37, case_study38, case_study39, case_study4, case_study40, case_study41, case_study42, case_study43, case_study44, case_study45, case_study46, case_study47, case_study48, case_study49, case_study5, case_study50, case_study51, case_study52, case_study53, case_study54, case_study55, case_study56, case_study57, case_study6, case_study7, case_study8, case_study9
 from lab.pcap_challenge import mark
 
 MAIL = """\
@@ -206,6 +206,8 @@ CASES = [
          case_study55.CLUES, case_study55.QUESTIONS, case_study55.STORY, case_study55.TODO),
     Case("밤 11시 12분의 도면", "4월 13일, 건축 사무소의 도면이 바깥에 나돕니다. 총무 팀장은 프록시의 기록에서 큰 자료가 나간 시각을 찾았고, 그때 건물에 있던 사람은 경비원 한 사람뿐이라고 합니다. 저녁에 그 사람을 부르기 전에 기록을 다시 봐 달라는 부탁을 받았습니다.",
          case_study56.CLUES, case_study56.QUESTIONS, case_study56.STORY, case_study56.TODO),
+    Case("남의 주소로 읽은 계약서", "4월 18일, 거래처가 우리 회사의 계약서를 가진 사람이 있다고 알려 왔습니다. 파일 서버의 기록에는 전날 밤 이민지 님의 VPN 주소가 계약서를 읽었다고 적혀 있습니다. 이민지 님은 노트북을 끄고 잤다고 합니다.",
+         case_study57.CLUES, case_study57.QUESTIONS, case_study57.STORY, case_study57.TODO),
 ]
 
 

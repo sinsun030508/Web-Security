@@ -238,7 +238,7 @@ def test_marking(client):  # noqa: F811
     assert "/tools/case" in client.get("/").text and "/tools/case" in client.get("/tools").text
     page = client.get("/tools/case/2", query_string={f"a{i}": q[1][-1] for i, q in enumerate(second.QUESTIONS)}).text
     assert "7개</strong> 맞혔습니다" in page and "사건의 흐름" in page and "정답:" not in page
-    assert client.get("/tools/case/57").status_code == client.get("/tools/case/0").status_code == 404
+    assert client.get("/tools/case/58").status_code == client.get("/tools/case/0").status_code == 404
 
 
 def test_example_addresses_are_not_called_internal():
@@ -799,3 +799,14 @@ def test_fifty_sixth_case_agrees_with_the_tools():
 def looked_time(ts):
     from lab.proxy_log import stamp
     return stamp(ts)[11:16]
+
+
+def test_fifty_seventh_case_agrees_with_the_tools():
+    from lab import case_study57 as case
+    from lab.vpn_tool import look_vpn
+    answers = [q[1][0] for q in case.QUESTIONS]
+    found = {f.title: f.proof for f in look_vpn(case.CONF).findings}
+    assert answers[0] in found["설정 파일에 없는 사용자가 있음"][0] and answers[1] in found["설정 파일에 없는 사용자가 있음"][0] and answers[6] in found["설정 파일에 없는 사용자가 있음"][0]
+    assert "이민지" in found["주소를 모두 빼앗긴 사용자"][0] and len(found) == 2 and "PrivateKey" not in repr(found)
+    move = next(row for row in case.LOGIN.split("\n") if "wg set" in row)
+    assert answers[3] in move and f" {answers[4]} :" in move and answers[1] in move and answers[0] in move and answers[5].replace("-", "-") in case.ASKED

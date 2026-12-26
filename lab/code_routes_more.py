@@ -118,6 +118,12 @@ CS_INSIDE = re.compile(r"\bUser\??\.(?:Identity|Claims|FindFirst\w{0,10}|IsInRol
 CS_LOCK, CS_OPEN = re.compile(r"\[[^\]\n]{0,200}\b(\w{0,30}Authorize\w{0,30})"), re.compile(r"\bAllowAnonymous\b")
 
 
+def role_of(head, lock):
+    """`[Authorize(Roles = "admin")]`에서 괄호 안의 것."""
+    m = re.match(r"\([^()\[\]\n]{1,120}\)", head[lock.end():])
+    return m[0] if m else ""
+
+
 def read_cs(texts, out):
     bodies = [(name, drop_comments(text, "cs")) for name, text in texts]
     whole, classes = "", {}
@@ -155,7 +161,7 @@ def read_cs(texts, out):
                 following = end if end > 0 else following
             body = CS_INSIDE.search(text[m.end():min(end if end > 0 else following, following, m.end() + 12_000)])
             lock = CS_LOCK.search(head)
-            seen = "" if CS_OPEN.search(head) else f"[{lock[1]}]" if lock else f"{cls}의 [{climb(cls, 0)}]" if climb(cls, 0) else whole or (f"함수 안의 {body.group().rstrip('(')}" if body else "")
+            seen = "" if CS_OPEN.search(head) else f"[{lock[1]}{role_of(head, lock)}]" if lock else f"{cls}의 [{climb(cls, 0)}]" if climb(cls, 0) else whole or (f"함수 안의 {body.group().rstrip('(')}" if body else "")
             local = m[2] or next(iter(re.findall(r"\bRoute\(\s*@?\"([^\"\n]*)\"", head)), "")
             path = local.lstrip("~") if local.startswith(("/", "~/")) else join(climb(cls, 1) or "", local) if climb(cls, 1) else join(re.sub(r"Controller$", "", cls), local or action)
             path = path.replace("[controller]", re.sub(r"Controller$", "", cls)).replace("[action]", action)
