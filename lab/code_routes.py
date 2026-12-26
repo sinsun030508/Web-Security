@@ -653,6 +653,13 @@ def refund():
     return give_back(request.form["order"])
 
 
+@shop.get("/cart/clear")
+@login_required
+def clear_cart():
+    db.execute("DELETE FROM cart_items WHERE member_id = ?", (current_user.id,))
+    return "", 204
+
+
 @shop.post("/login")
 def login():
     return check(request.form)
@@ -704,6 +711,7 @@ def register(app):
     @app.route("/code/routes", methods=["GET", "POST"])
     def code_routes():
         from lab.code_routes_use import compare, difference, make_tests  # 그 파일이 이 파일의 것을 쓴다
+        from lab.code_routes_change import find_changes
         from lab.code_routes_front import look
         from lab.log_check import unpack
 
@@ -715,7 +723,7 @@ def register(app):
             return texts
 
         found = error = used = front = change = None
-        tests = []
+        tests, pulls = [], []
         sample, text = "sample" in request.form, request.form.get("code") or request.form.get("text", "")
         if request.method == "POST":
             texts = []
@@ -729,6 +737,7 @@ def register(app):
                     found = None
                 else:
                     tests = make_tests(found, texts)
+                    pulls = find_changes(found.routes, texts)
                     log = request.files.get("log")
                     rows = SAMPLE_LOG if sample else unpack(log.read()) if log and log.filename else request.form.get("log_text", "")
                     used = compare(found.routes, rows) if rows.strip() else None
@@ -741,7 +750,7 @@ def register(app):
         if found and not error and request.form.get("format") == "csv":
             return Response(as_csv(found.routes), content_type="text/csv; charset=utf-8", headers={"Content-Disposition": "attachment; filename=routes.csv"})
         count = Counter(r.state for r in found.routes) if found else {}
-        return render_template("code_routes.html", found=found, error=error, used=used, front=front, change=change, tests=tests, count=count, urgent=sum(r.rank == 0 for r in found.routes) if found else 0, given=SAMPLE if sample else "", states=(SEEN, UNSEEN, OPEN))
+        return render_template("code_routes.html", found=found, error=error, used=used, front=front, change=change, pulls=pulls, tests=tests, count=count, urgent=sum(r.rank == 0 for r in found.routes) if found else 0, given=SAMPLE if sample else "", states=(SEEN, UNSEEN, OPEN))
 
 
 def folder_texts(path):
@@ -760,7 +769,9 @@ def main(argv=None) -> int:
     if not args.path.exists():
         print("그런 파일이나 폴더가 없습니다.", file=sys.stderr)
         return 2
-    found = find_routes(folder_texts(args.path))
+    from lab.code_routes_change import find_changes
+    texts = folder_texts(args.path)
+    found = find_routes(texts)
     count = Counter(r.state for r in found.routes)
     print(f"파일 {found.files}개에서 주소 {len(found.routes)}개를 찾았습니다. " + ", ".join(f"{s} {count[s]}" for s in (SEEN, UNSEEN, OPEN)))
     for note in found.notes:
@@ -768,6 +779,8 @@ def main(argv=None) -> int:
     for r in found.routes:
         if args.all or r.state != SEEN:
             print(f"[{r.state}] {r.method} {r.path}  {r.file}:{r.line} {r.name}" + (f"  <- {r.guard}" if r.guard else "") + (f"  ({r.hint})" if r.hint else ""))
+    for c in find_changes(found.routes, texts):
+        print(f"[값을 바꾸는 GET] {c.route.method} {c.route.path}  {c.file}:{c.line} {c.what}" + (f"  ({c.route.name} -> {' -> '.join(c.through)})" if c.through else ""))
     if args.log:
         from lab.code_routes_use import compare
         from lab.log_check import unpack

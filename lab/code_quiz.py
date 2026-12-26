@@ -1794,6 +1794,41 @@ public class CouponController : Controller
 }
 ''', "SQL은 모두 값을 따로 넘기고, 관리자만 들어옵니다. 관리자가 직접 누르지 않아도 브라우저가 스스로 여는 주소가 있을까요?",
            "28행입니다. 쿠폰을 여는 일은 값을 바꾸는데 주소는 GET입니다. 브라우저와 링크 검사 프로그램은 GET을 보기만 하는 요청으로 믿습니다. 관리자가 읽는 글에 `/coupons/7/open`을 그림 주소로 넣어 두거나 링크를 누르게 하면, 관리자의 쿠키로 쿠폰이 열립니다. 쿠키의 `SameSite=Lax`도 링크를 눌러 온 GET에는 따라갑니다. 19행이 있는 함수처럼 `[HttpPost]`와 `[ValidateAntiForgeryToken]`을 붙이고, 화면의 링크는 단추가 든 폼으로 바꿉니다."),
+    Puzzle("구독을 보고 끊는 화면", "go", r'''package main
+
+import (
+	"database/sql"
+	"html/template"
+	"net/http"
+	"time"
+)
+
+var page = template.Must(template.ParseFiles("subs.html"))
+
+func routes(mux *http.ServeMux, db *sql.DB) {
+	mux.HandleFunc("GET /subscriptions", func(w http.ResponseWriter, r *http.Request) {
+		member := memberFrom(r)
+		row := db.QueryRow("SELECT plan, ends_at FROM subscriptions WHERE member_id = ?", member)
+		var plan string
+		var ends time.Time
+		if err := row.Scan(&plan, &ends); err != nil {
+			http.Error(w, "없음", http.StatusNotFound)
+			return
+		}
+		page.Execute(w, map[string]any{"Plan": plan, "Ends": ends})
+	})
+
+	mux.HandleFunc("GET /subscriptions/stop", func(w http.ResponseWriter, r *http.Request) {
+		member := memberFrom(r)
+		if _, err := db.Exec("UPDATE subscriptions SET stopped = 1 WHERE member_id = ?", member); err != nil {
+			http.Error(w, "잠시 뒤 다시 해 주세요.", http.StatusInternalServerError)
+			return
+		}
+		http.Redirect(w, r, "/subscriptions", http.StatusSeeOther)
+	})
+}
+''', "SQL의 값은 따로 넘기고, 회원의 번호는 로그인에서 가져옵니다. 회원이 그 주소를 직접 누르지 않아도 열리는 때를 떠올려 보세요.",
+           "27행입니다. 구독을 끊는 일을 `GET /subscriptions/stop`으로 받습니다. 게시판의 글에 이 주소를 그림으로 넣어 두면, 글을 연 회원의 구독이 모두 끊깁니다. 로그인도 맞고 회원 번호도 맞아서 서버는 알아채지 못합니다. `POST /subscriptions/stop`으로 바꾸고 CSRF 토큰을 확인합니다. Go 1.25부터는 표준 라이브러리의 `http.CrossOriginProtection`이 다른 사이트에서 온 POST를 막아 주는데, 이것도 GET은 그대로 통과시킵니다."),
 ]
 
 

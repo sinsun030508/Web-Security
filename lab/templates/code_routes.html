@@ -23,6 +23,18 @@
 {% if found %}
 <p class="result" role="status">주소 {{ found.routes|length }}개: 확인이 보임 {{ count[states[0]] }}개, 보이지 않음 {{ count[states[1]] }}개, 열어 둘 만한 곳 {{ count[states[2]] }}개{% if urgent %}. <strong>먼저 볼 곳 {{ urgent }}개</strong>{% endif %}</p>
 {% for n in found.notes %}<p class="card-note">{{ n|note }}</p>{% endfor %}
+{% if pulls %}
+<section>
+  <h2>값을 바꾸는 GET 주소</h2>
+  <p>브라우저는 GET을 보기만 하는 요청으로 믿습니다. 다른 글의 그림이나 링크를 모두 여는 프로그램이 대신 누를 수 있으니 POST로 바꾸고 CSRF 토큰을 확인하세요.</p>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="값을 바꾸는 GET 주소"><table>
+    <tr><th>주소</th><th>주소를 적은 곳</th><th>값을 바꾸는 곳</th></tr>
+    {% for c in pulls[:100] %}<tr><td class="page-why"><span class="sev sev-중간">살펴보기</span> <strong>{{ c.route.method }}</strong> <code>{{ c.route.path }}</code></td><td class="page-why">{{ c.route.file }} {{ c.route.line }}행</td><td class="page-why">{{ c.file }} {{ c.line }}행 <code>{{ c.what }}</code>{% if c.through %}<br>{{ c.route.name }}에서 {{ c.through|join(', ') }}(으)로 이어짐{% endif %}</td></tr>
+    {% endfor %}
+  </table></div>
+  <p class="card-note">'모두'는 방법을 정하지 않아 GET으로도 열리는 주소입니다. 확인 화면만 보여 주는 곳을 잘못 짚었을 수도 있으니 코드를 열어 보세요. 이름이 같은 함수가 여럿이면 따라가지 않습니다.</p>
+</section>
+{% endif %}
 {% if used %}
 <section>
   <h2>접속 기록과 견준 결과</h2>

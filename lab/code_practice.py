@@ -3455,6 +3455,35 @@ public class NoticeController {
     }
 }
 '''),
+    Task("백업 회사에 사본을 넘기는 스크립트", "shell", "새벽마다 디스크의 사본을 만들어 백업을 맡은 회사에 넘깁니다. 사본 만들기, 넘기기, 알리기는 그대로 되어야 합니다. 넘기는 범위가 회사 하나보다 훨씬 넓고, 알리는 줄에도 고칠 것이 있습니다.", r'''#!/bin/sh
+# 새벽마다: 디스크 사본을 만들고 백업을 맡은 회사에 넘긴다
+set -eu
+
+volume="$1"
+made=$(aws ec2 create-snapshot --volume-id "$volume" --description "nightly" --query SnapshotId --output text)
+aws ec2 wait snapshot-completed --snapshot-ids "$made"
+
+# 백업 회사(111122223333)가 가져갈 수 있게
+aws ec2 modify-snapshot-attribute --snapshot-id "$made" --attribute createVolumePermission \
+  --operation-type add --group-names all
+
+curl -k -fsS -X POST https://backup.example/api/ready -d "snapshot=$made"
+''',
+         ((r"aws\s+ec2\s+create-snapshot\b", "사본을 만들지 않습니다."), (r"modify-snapshot-attribute\b(?:[^\n]|\n(?=[ \t]*--))*--user-ids[ =]+[\"']?111122223333\b", "백업 회사의 계정(111122223333)에 넘기지 않습니다."), (r"curl\b[^\n]*https://backup\.example/api/ready", "백업 회사에 알리지 않습니다.")),
+         "`--group-names all`은 모든 AWS 계정에 공개한다는 뜻입니다. 공개된 사본은 누구나 목록으로 찾을 수 있습니다. `--user-ids`에 받을 계정의 번호만 하이픈 없이 적습니다. 사본을 직접 만든 키로 암호화하고 그 키도 함께 공유하면, 실수로 `all`을 적어도 공개되지 않습니다. `curl -k`는 상대가 진짜 백업 회사인지 확인하지 않으므로 뺍니다.", r'''#!/bin/sh
+# 새벽마다: 디스크 사본을 만들고 백업을 맡은 회사에 넘긴다
+set -eu
+
+volume="$1"
+made=$(aws ec2 create-snapshot --volume-id "$volume" --description "nightly" --query SnapshotId --output text)
+aws ec2 wait snapshot-completed --snapshot-ids "$made"
+
+# 백업 회사(111122223333)가 가져갈 수 있게
+aws ec2 modify-snapshot-attribute --snapshot-id "$made" --attribute createVolumePermission \
+  --operation-type add --user-ids 111122223333
+
+curl -fsS -X POST https://backup.example/api/ready -d "snapshot=$made"
+'''),
 ]
 
 

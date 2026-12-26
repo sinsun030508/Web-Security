@@ -98,6 +98,9 @@ ON_LINE = [re.compile(pattern) for pattern in (
 )]
 MADE_UP = re.compile(r"(?i)pass(?:word)?|x+|\*+|<.*>|test\w*|foobar|example")
 HASHED = re.compile(r"\b(?:echo|printf)\b[^\n|]{0,200}\$\{?(\w+)[^\n|]{0,100}\|[ \t]*(?:md5sum|sha1sum|sha256sum|sha512sum|openssl[ \t]+(?:md5|sha1|sha256))\b")
+# 디스크, 서버 이미지, DB의 사본을 모든 AWS 계정에 공개하는 명령. 줄 끝의 역슬래시로 이어 적기도 한다
+PUBLIC_COPY = re.compile(r"\baws[ \t]+(?:--\w[\w-]{0,30}[ \t]+\S{1,60}[ \t]+){0,4}(?:ec2[ \t]+modify-(?:snapshot|image)-attribute|rds[ \t]+modify-db-(?:cluster-)?snapshot-attribute)\b"
+                         r"(?=(?:[^\n;|&\\]|\\\n|\\.){0,600}?(?:--(?:group-names|user-groups|values-to-add)[ \t=]+[\[\"'\\ ]{0,5}all\b|(?i:Add)[^\n;|&]{0,40}Group[\"']?[=:][ \t]*[\"']?all\b))(?!(?:[^\n;|&\\]|\\\n|\\.){0,600}?--operation-type[ \t=]+remove)")
 RANDOM = re.compile(r"(?i)\b\w*(?:token|secret|password|passwd|session|otp)\w*=[^\n;]{0,100}(?:\$\{?RANDOM\b|\$\([ \t]*date\b)")
 GOOD = {
     "cmdi": 'case "$action" in\n  start|stop) systemctl "$action" shop ;;  # 정해 둔 것만 받는다\n  *) echo "모르는 명령" >&2; exit 1 ;;\nesac',
@@ -105,6 +108,7 @@ GOOD = {
     "pipeshell": 'curl -fsSLo install.sh https://example.com/install.sh\necho "<확인한 SHA-256>  install.sh" | sha256sum -c -\nsh install.sh',
     "tls": "curl -fsSLO https://example.com/file.tar.gz\ncurl --cacert company-ca.pem https://intra.example/  # 사설 인증서", "openmode": "chown shop:www-data /srv/shop/uploads\nchmod 770 /srv/shop/uploads",
     "sshhost": "# 서버의 지문을 확인해 known_hosts에 적어 둔 뒤\nssh -o StrictHostKeyChecking=yes deploy@server.example", "sudoall": "deploy ALL=(root) NOPASSWD: /usr/bin/systemctl restart shop",
+    "pubcopy": 'aws ec2 modify-snapshot-attribute --snapshot-id "$copy" --attribute createVolumePermission \\\n  --operation-type add --user-ids 111122223333  # 받을 계정의 번호만 적는다',
     "tmpname": 'work=$(mktemp -d)\ncurl -fsSLo "$work/data.json" https://example.com/data.json',
     "argpass": "mysql --defaults-extra-file=/etc/shop/my.cnf shop  # 권한이 600인 파일에 적는다\ncurl --netrc-file /etc/shop/netrc https://api.example/", "secret": 'DB_PASSWORD=$(cat /run/secrets/db_password)',
     "storage": 'htpasswd -nB user  # bcrypt. 비밀번호는 물을 때 넣는다', "token": "token=$(openssl rand -hex 32)",
@@ -181,7 +185,7 @@ class Shell:
         for m in self.hits(QUERY):
             if names := " ".join("$" + n for n in QUOTED_VAR.findall(m[1])):
                 self.found("sqli", m.start(1), self.level(names, m.start()))
-        for pattern, key, severity in ((NO_CHECK, "tls", "중간"), (OPEN_MODE, "openmode", "중간"), (SSH_HOST, "sshhost", "낮음"), (TMP, "tmpname", "낮음"), (RANDOM, "token", "중간")):
+        for pattern, key, severity in ((NO_CHECK, "tls", "중간"), (OPEN_MODE, "openmode", "중간"), (SSH_HOST, "sshhost", "낮음"), (TMP, "tmpname", "낮음"), (PUBLIC_COPY, "pubcopy", "높음"), (RANDOM, "token", "중간")):
             for m in self.hits(pattern):
                 if key == "openmode" and NOT_OPEN.search(m[0]) or key == "tls" and re.search(r"//(?:localhost|127\.|\[::1)", self.row(m.start())):
                     continue

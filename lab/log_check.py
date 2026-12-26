@@ -360,6 +360,47 @@ def find_fake_hooks(entries, out):
                     bad="event = request.get_json()", good='if not hmac.compare_digest(made, request.headers.get("X-Signature", "")):\n    abort(400)')
 
 
+GET_CHANGE = re.compile(r"/(?:delete|remove|destroy|erase|purge|cancel)(?:[_-]?\w{1,30})?(?:\.\w{1,5})?(?:/|$)", re.I)
+GET_CHANGE_ACTION = re.compile(r"^(?:action|act|do|cmd|op|mode|task)$", re.I)
+
+
+def changing_get(e):
+    """이름으로 보아 지우거나 취소하는 GET. 확인 화면(200)과 지운 뒤 돌려보낸 것(302, 303)을 기록만으로 가르려고 뒤의 것만 본다."""
+    if e.method != "GET" or e.status not in (204, 302, 303):
+        return False
+    return bool(GET_CHANGE.search(e.path)) or any(GET_CHANGE_ACTION.search(k) and re.match(r"(?:delete|del|remove|destroy|cancel)", v, re.I) or re.fullmatch(r"(?:delete|del|remove)(?:_?id)?", k, re.I) and v for k, v in e.params)
+
+
+def find_get_changes(entries, out):
+    """지우는 주소를 GET으로 만들면, 링크를 모두 여는 프로그램과 다른 글의 그림이 대신 누른다."""
+    by_client = defaultdict(list)
+    for e in entries:
+        by_client[e.client].append(e)
+    fix = "지우는 일은 POST로 바꾸고 CSRF 토큰을 확인합니다. GET 주소에서는 확인 화면만 보여 줍니다. 지워진 것이 있는지 백업과 견줘 보세요."
+    good = '@app.post("/admin/posts/<int:number>/delete")  # CSRF 토큰도 함께 확인한다'
+    for client, group in by_client.items():
+        hits = [(n, e) for n, e in enumerate(group) if changing_get(e)]
+        if not hits:
+            continue
+        # 로그인 화면으로 돌려보낸 것이면 아무 일도 없었다
+        hits = [(n, e) for n, e in hits if not any(x.ts - e.ts <= 3 and x.method == "GET" and re.search(r"/(?:log-?in|sign-?in|auth)\b", x.path, re.I) for x in group[n + 1:n + 4])]
+        targets = [(e.ts, e.url) for _n, e in hits]
+        if burst(targets, 10):
+            for _n, e in hits:
+                out.add(("getsweep", client), e.no, evidence(e), severity="높음", title="지우는 주소를 GET으로 잇달아 엶", where=clean(re.sub(r"\d+", "{번호}", e.path), 100),
+                        why=f"짧은 시간에 {len({u for _t, u in targets})}개를 열었습니다. 사람이 하나씩 눌러 지운 것보다, 화면의 링크를 모두 여는 프로그램(링크 검사, 검색 로봇, 미리 읽기)이 로그인한 채로 지나갔을 때의 모양입니다. 정말 지워졌는지는 응답만으로는 알 수 없음.",
+                        fix=fix, filter="", actor=client, verdict=VERDICTS[1], deep="csrf", bad='@app.get("/admin/posts/<int:number>/delete")', good=good)
+            continue
+        for n, e in hits:
+            page = urllib.parse.urlsplit(e.referer).path if e.referer.startswith("http") else ""
+            opened = next((x for x in reversed(group[max(0, n - 30):n]) if page and x.path == decode(page, plus=False) and x.method == "GET" and x.status == 200), None)
+            # 글을 연 지 1초 안에 나간 요청은 사람이 누른 것이 아니라 그 글에 든 그림이 부른 것이다
+            if opened and e.ts - opened.ts <= 1:
+                out.add(("getimage", client, page), e.no, evidence(e), severity="높음", title="글을 열자마자 지우는 주소가 저절로 열림", where=clean(page, 100),
+                        why=f"{opened.no}행에서 이 글을 연 지 1초 안에 같은 브라우저가 지우는 주소를 열었습니다. 글에 그림이나 링크 미리 읽기로 그 주소를 넣어 두면 이렇게 됩니다. 글과 댓글의 내용에 이 주소가 있는지 보세요. 연 사람은 모르고 한 일일 수 있습니다.",
+                        fix=fix, filter="", actor=client, verdict=VERDICTS[1], deep="csrf", bad='<img src="/admin/posts/57/delete">', good=good)
+
+
 def find_sweeps(entries, out):
     by_client = defaultdict(list)
     for e in entries:
@@ -444,7 +485,7 @@ def analyze_log(text: str, name: str = "접속 기록") -> LogReport:
     # 요청이 끝난 순서로 적히므로 시각이 조금씩 뒤섞인다.
     entries.sort(key=lambda e: e.ts)
     out = Findings()
-    for find in (find_strings, find_exposed, find_storage, find_guessing, find_sweeps, find_stored, find_inner, find_letters, find_fake_hooks, find_tries):
+    for find in (find_strings, find_exposed, find_storage, find_guessing, find_sweeps, find_stored, find_inner, find_letters, find_fake_hooks, find_tries, find_get_changes):
         find(entries, out)
     findings = sorted(out.sorted(), key=lambda f: (
         SEVERITY_ORDER.index(f.severity), VERDICTS.index(f.verdict) if f.verdict else 1))

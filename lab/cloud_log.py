@@ -241,6 +241,9 @@ def judge(e):
         return ("높음", "저장소를 누구나 보게 함", "주소만 알면 안의 파일을 내려받을 수 있습니다.", "정책에서 `\"Principal\": \"*\"`를 지우고 공개 막기를 켭니다. 열려 있던 동안의 접속 기록을 확인합니다.", "access")
     if UNBLOCK.fullmatch(name) and (name.startswith("Delete") or any(value in (False, "false") for _n, value in inside(e.asked))):
         return ("중간", "저장소의 공개 막기를 끔", "이것만으로 열리지는 않지만, 이어서 정책을 바꾸면 누구나 볼 수 있게 됩니다.", "공개할 까닭이 없으면 네 가지를 모두 켭니다.", "access")
+    if name in ("DisableSnapshotBlockPublicAccess", "DisableImageBlockPublicAccess"):
+        return ("중간", "사본의 공개 막기를 끔", "이것만으로 열리지는 않지만, 이제 이 지역의 디스크 사본이나 서버 이미지를 모두에게 공개할 수 있습니다. 전에 공개로 적어 둔 사본은 바로 다시 공개됩니다.",
+                "다시 켭니다. 지역마다 따로 켜야 합니다. 다른 회사에 넘길 때는 그 계정의 번호만 적으면 되므로 끌 까닭이 없습니다.", "access")
     if name in ("ModifySnapshotAttribute", "ModifyImageAttribute", "ModifyDBSnapshotAttribute", "ModifyDBClusterSnapshotAttribute"):
         added = [(n, v) for top in ("createVolumePermission", "launchPermission") for n, v in inside(part(e.asked, top, "add"))] + [("valuesToAdd", v) for _n, v in inside(part(e.asked, "valuesToAdd"))]
         if any(v == "all" for _n, v in added):
@@ -268,6 +271,15 @@ def find_single(events, out):
 
 def add(out, key, e, level, title, why, fix, deep):
     return out.add(key, e.no, f"{e.at} {what(e)}", severity=level, title=title, where=f"계정 {e.who}", why=why, fix=fix, filter="", deep=deep, actor=e.ip)
+
+
+def find_shared(events, out):
+    """남의 계정이 공유한 사본을 가져간 일. AWS가 사본의 주인에게 남겨 주며, 하는 쪽이 우리가 아니라 서비스의 이름으로 적힌다."""
+    for e in events:
+        if e.name in ("SharedSnapshotCopyInitiated", "SharedSnapshotVolumeCreated"):
+            did = "복사해 갔습니다" if e.name.endswith("CopyInitiated") else "디스크로 만들었습니다"
+            add(out, "taken", e, "높음", "공유한 디스크 사본을 다른 계정이 가져감", f"공유하거나 공개한 스냅숏을 다른 계정이 {did}. 공개를 취소해도 이미 가져간 것은 지울 수 없습니다. 백업용이나 거래처의 계정이라면 괜찮습니다.",
+                "사본에 들어 있던 비밀번호와 키를 모두 바꾸고, 개인정보가 있었다면 유출로 보고 신고 기한을 확인합니다. 블록을 직접 읽어 간 것은 이 기록에도 남지 않습니다.", "access")
 
 
 def find_root(events, out):
@@ -421,7 +433,7 @@ def look_cloud(text: str, name="붙여 넣은 기록") -> Looked:
         raise ValueError("CloudTrail 기록을 찾지 못했습니다. `eventTime`과 `eventName`이 들어 있는 JSON을 넣어 주세요.")
     events.sort(key=lambda e: e.ts)
     out = Findings()
-    for find in (find_logins, find_root, find_keys, find_server_keys, find_visitors, find_single, find_bursts):
+    for find in (find_logins, find_root, find_keys, find_server_keys, find_visitors, find_single, find_shared, find_bursts):
         find(events, out)
     findings = out.sorted()[:200]
     marked = {no for f in findings for no in f.frames}

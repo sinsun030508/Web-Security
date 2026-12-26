@@ -19,7 +19,7 @@ def states(*files):
 
 def test_flask_sample():
     assert states(("a.py", code_routes.SAMPLE)) == {
-        "POST /shop/orders/<int:number>/cancel": UNSEEN, "GET /shop/products": UNSEEN, "POST /shop/login": OPEN, "POST /admin/refund": SEEN, "GET /shop/me": SEEN}
+        "POST /shop/orders/<int:number>/cancel": UNSEEN, "GET /shop/products": UNSEEN, "POST /shop/login": OPEN, "POST /admin/refund": SEEN, "GET /shop/me": SEEN, "GET /shop/cart/clear": SEEN}
     assert find_routes([("a.py", code_routes.SAMPLE)]).routes[0].path.endswith("cancel")
 
 
@@ -140,7 +140,7 @@ def test_command(tmp_path, capsys):
     (tmp_path / "app.py").write_text(code_routes.SAMPLE, encoding="utf-8")
     assert main([str(tmp_path)]) == 0
     said = capsys.readouterr().out
-    assert "주소 5개" in said and "/shop/me" not in said and main([str(tmp_path / "none")]) == 2
+    assert "주소 6개" in said and "/shop/me" not in said and main([str(tmp_path / "none")]) == 2
 
 
 @pytest.mark.parametrize("name", ["a.js", "a.php", "A.java", "a_controller.rb", "a.py", "a.go", "A.cs", "app/a/route.ts"])
