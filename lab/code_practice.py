@@ -3257,6 +3257,49 @@ async fn screenings(State(db): State<PgPool>, Query(find): Query<Find>) -> Resul
     Ok(Html(format!("<ul>{page}</ul>")))
 }
 '''),
+    Task("하루 매출을 파일로 뽑는 화면", "kotlin", "직원이 하루 매출을 파일로 뽑고 내려받는 Ktor 화면입니다. 파일 이름은 `2026-12-26.sql`처럼 날짜입니다. 두 화면은 그대로 되어야 합니다. 데이터베이스의 비밀번호는 권한이 600인 `/etc/shop/backup.cnf`에도 적혀 있습니다. 문제는 두 가지입니다.", r'''fun Route.reports(db: Database, dbPassword: String) {
+    authenticate("staff") {
+        get("/reports/{name}") {
+            val name = call.parameters["name"]!!
+            call.respondFile(File("/srv/reports", name))
+        }
+        post("/reports/today") {
+            val out = File("/srv/reports", "${LocalDate.now()}.sql")
+            val dump = ProcessBuilder("mysqldump", "-u", "report", "--password=$dbPassword", "shop", "daily_sales")
+                .redirectOutput(out)
+                .start()
+            if (withContext(Dispatchers.IO) { dump.waitFor() } != 0) {
+                return@post call.respond(HttpStatusCode.InternalServerError)
+            }
+            call.respondText(out.name)
+        }
+    }
+}
+''',
+         ((r"get\(\s*\"/reports/\{name\}\"", "파일을 내려받는 화면이 없습니다."), (r"\brespondFile\b|\brespondOutputStream\b|\brespondBytes\b", "파일을 보내지 않습니다."), (r"post\(\s*\"/reports/today\"", "매출을 뽑는 화면이 없습니다."), (r"\bmysqldump\b", "매출을 뽑지 않습니다."), (r"\bdaily_sales\b", "하루 매출 표를 뽑지 않습니다."), (r"\bwaitFor\b", "뽑는 일이 끝났는지 보지 않습니다.")),
+         "내려받는 이름은 날짜 모양인지 정규식으로 끝까지 확인합니다(`matches`는 전체가 맞아야 참입니다). 비밀번호는 인자로 넘기면 실행하는 동안 `ps`에 보입니다. `mysqldump`에 `--defaults-extra-file=/etc/shop/backup.cnf`를 맨 앞에 넘기면 프로그램이 파일에서 스스로 읽습니다.", r'''private val REPORT = Regex("""\d{4}-\d{2}-\d{2}\.sql""")
+
+fun Route.reports(db: Database) {
+    authenticate("staff") {
+        get("/reports/{name}") {
+            val name = call.parameters["name"]!!
+            if (!REPORT.matches(name)) return@get call.respond(HttpStatusCode.NotFound)
+            call.respondFile(File("/srv/reports", name))
+        }
+        post("/reports/today") {
+            val out = File("/srv/reports", "${LocalDate.now()}.sql")
+            // backup.cnf는 권한이 600이고 [client] 아래에 password=가 있다. 이 옵션은 맨 앞에 와야 한다
+            val dump = ProcessBuilder("mysqldump", "--defaults-extra-file=/etc/shop/backup.cnf", "-u", "report", "shop", "daily_sales")
+                .redirectOutput(out)
+                .start()
+            if (withContext(Dispatchers.IO) { dump.waitFor() } != 0) {
+                return@post call.respond(HttpStatusCode.InternalServerError)
+            }
+            call.respondText(out.name)
+        }
+    }
+}
+'''),
 ]
 
 

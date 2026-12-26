@@ -1675,6 +1675,38 @@ class FestivalController < ApplicationController
 end
 ''', "찾을 글을 받는 곳이 세 군데입니다. 받은 글이 각각 SQL의 값, 글자 그대로의 무늬, 정규식 가운데 무엇이 되는지 보세요.",
            "21행입니다. 받은 글이 그대로 정규식이 됩니다. 느려지도록 꾸민 정규식을 보내면 이름 하나를 견주는 데 몇 분이 걸리고, 그동안 서버의 일꾼 하나가 멈춥니다. 몇 번만 보내면 영화제 사이트 전체가 멈춥니다. 루비 3.2부터는 많은 정규식을 빠르게 처리하지만, `\\1`처럼 앞에서 찾은 글을 다시 찾는 것은 그대로 느립니다. 14행도 받은 글로 정규식을 만들지만 `Regexp.escape`로 감싸 글자 그대로만 찾고, 13행에서 40자로 줄였습니다. 8행은 `?`로 값을 따로 넘기고, 9행의 `Arel.sql`에는 4행의 목록에서 꺼낸 글만 들어갑니다. 27행은 바꿀 수 있는 칸을 정해 두었습니다. 고치려면 21행도 `Regexp.escape(params[:name].to_s[0, 40])`로 감쌉니다. 이름의 일부만 찾는 것이라면 정규식 없이 `include?`나 SQL의 `LIKE`면 됩니다."),
+    Puzzle("암호를 건 사진 묶음", "js", r'''// 사진관의 원본 사진을 암호를 건 압축 파일로 묶어 손님에게 보내는 서버
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import path from "node:path";
+import express from "express";
+import { db, signedIn } from "./shop.js";
+
+const run = promisify(execFile);
+const app = express();
+app.use(express.json(), signedIn);
+
+app.post("/albums/:id/zip", async (req, res) => {
+  const album = await db.get("SELECT id, owner, folder FROM albums WHERE id = ?", [Number(req.params.id)]);
+  if (!album || album.owner !== req.user.id) return res.sendStatus(404);
+  const word = String(req.body.word ?? "");
+  if (word.length < 10 || word.length > 64) return res.sendStatus(400);
+  const out = path.join("/srv/zips", `${album.id}.7z`);
+  await run("7z", ["a", "-mhe=on", `-p${word}`, out, album.folder]);
+  await db.run("UPDATE albums SET zipped = 1 WHERE id = ?", [album.id]);
+  res.json({ ready: true });
+});
+
+app.get("/albums/:id/zip", async (req, res) => {
+  const album = await db.get("SELECT id, owner FROM albums WHERE id = ? AND zipped = 1", [Number(req.params.id)]);
+  if (!album || album.owner !== req.user.id) return res.sendStatus(404);
+  await run("logger", ["-t", "album", `download ${album.id}`]);
+  res.download(path.join("/srv/zips", `${album.id}.7z`));
+});
+
+app.listen(3000, "127.0.0.1");
+''', "명령어 주입은 없습니다. 이 서버에 계정이 있는 다른 사람이 `ps`를 치면 무엇이 보일지 생각해 보세요.",
+           "18행입니다. `execFile`은 셸을 거치지 않으니 암호에 무엇을 넣어도 다른 명령이 되지는 않습니다. 하지만 손님이 정한 암호가 `7z`의 인자가 되어, 압축하는 몇 분 동안 같은 서버의 모든 계정에게 `ps`로 보입니다. 감시 도구의 기록에도 남습니다. 26행도 같은 방법으로 프로그램을 부르지만 넘기는 것은 번호뿐입니다. 17행과 27행의 파일 이름은 데이터베이스에서 꺼낸 번호로 만들고, 13행과 24행은 `?`로 값을 넘긴 다음 주인인지 확인합니다. 고치려면 암호를 인자로 받지 않는 방법으로 바꿉니다. 프로그램 안에서 압축하는 라이브러리를 쓰거나, 암호 대신 로그인한 손님만 잠깐 받을 수 있는 주소를 줍니다."),
 ]
 
 

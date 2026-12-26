@@ -40,6 +40,7 @@ MCP_TAKER = re.compile(r"(?:async\s*)?(?:\(\s*(?:\{([^{}]{1,500})\}|([\w$]{1,60}
 # 이 함수를 거치면 그 쓰임새에서는 안전하다. 숫자로 바꾸면 어디서나 안전하다.
 NUMBER = re.compile(r"^\s*(?:parseInt|parseFloat|Number|intval|floatval|Integer\.parseInt|Long\.parseLong|UUID\.fromString|"
                     r"absint|count|strlen|substr_count)\s*\([^;]*\)\s*$|^\s*\((?:int|integer|float|bool)\)|^\s*\+\s*req\b|\.length\s*$")
+FROM_TABLE = re.compile(r"\s*(?:await\s+)?(?:[\w$]{1,60}\.){1,4}(?:(?:get|all|query|execute|one|oneOrNone|first)\s*\(\s*[\"'`]\s*(?:SELECT|WITH)\b|(?:findOne|findUnique|findFirst|findById|findByPk)\s*\()", re.I)
 CLEAN = {
     "html": re.compile(r"\b(?:base64_encode|htmlspecialchars|htmlentities|escapeHtml|escapeHTML|sanitizeHtml|DOMPurify\.sanitize|forHtml|escapeHtml4|"
                        r"_\.escape|validator\.escape|strip_tags|esc_(?:html|attr|url|textarea|js|xml)\w{0,10}|wp_kses\w{0,20}|sanitize_(?:key|html_class|url))\s*\("),
@@ -337,6 +338,8 @@ class Checker:
             for name, right in rows:
                 if self.level(right) == 2:
                     done = frozenset(kind for kind in CLEAN if self.level(right, kind) < 2)
+                    if self.lang == "js" and FROM_TABLE.match(right):  # 받은 값으로 찾은 줄. 파일 이름은 서버가 정해 둔 것이다
+                        done |= {"path"}
                     self.hot[name] = self.hot[name] & done if name in self.hot else done
                     if SQL.search(right):
                         self.sql.add(name)
@@ -384,6 +387,8 @@ class Checker:
                         self.remote(match.start(), remote_words(each[1:]))
                 if key == "cmdi" and "ProcessBuilder" in match[0] and not re.search(r"\"(?:sh|bash|/bin/(?:ba)?sh|cmd(?:\.exe)?|powershell(?:\.exe)?)\"", value):
                     value = re.sub(r"^\s*(?:List\s*\.\s*of|Arrays\s*\.\s*asList)\s*\(\s*(\"[^\"]{0,200}\")\s*,.*", r"\1", args[0], flags=re.S)  # 인자를 따로 넘기면 셸이 읽지 않는다
+                if key == "cmdi" and match[0].startswith("proc_open") and (first := re.match(r"\s*(?:array\s*\(|\[)\s*(\"[^\"$]{0,200}\"|'[^']{0,200}')\s*,", args[0])) and not re.search(r"[\"'](?:/bin/)?(?:ba|da)?sh[\"']", args[0]):
+                    value = first[1]  # 배열로 넘기면(PHP 7.4부터) 셸을 거치지 않는다
                 if key == "nosql" and ("=>" in value or re.search(r"\bfunction\b", value)):
                     continue  # 배열의 find
                 if key == "nosql" and self.lang == "js" and (re.search(r"\bwhere\s*:", ",".join(args)) or re.search(r"(?i)service$", before)):

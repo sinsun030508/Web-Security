@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 from flask import Response, abort, render_template, request
 
-from lab import case_study10, case_study11, case_study12, case_study13, case_study14, case_study15, case_study16, case_study17, case_study18, case_study19, case_study2, case_study20, case_study21, case_study22, case_study23, case_study24, case_study25, case_study26, case_study27, case_study28, case_study29, case_study3, case_study30, case_study31, case_study32, case_study33, case_study34, case_study35, case_study36, case_study37, case_study38, case_study39, case_study4, case_study40, case_study41, case_study42, case_study43, case_study44, case_study45, case_study46, case_study47, case_study48, case_study49, case_study5, case_study50, case_study51, case_study52, case_study53, case_study54, case_study55, case_study56, case_study57, case_study58, case_study59, case_study60, case_study61, case_study62, case_study63, case_study64, case_study65, case_study66, case_study67, case_study6, case_study7, case_study8, case_study9
+from lab import case_study10, case_study11, case_study12, case_study13, case_study14, case_study15, case_study16, case_study17, case_study18, case_study19, case_study2, case_study20, case_study21, case_study22, case_study23, case_study24, case_study25, case_study26, case_study27, case_study28, case_study29, case_study3, case_study30, case_study31, case_study32, case_study33, case_study34, case_study35, case_study36, case_study37, case_study38, case_study39, case_study4, case_study40, case_study41, case_study42, case_study43, case_study44, case_study45, case_study46, case_study47, case_study48, case_study49, case_study5, case_study50, case_study51, case_study52, case_study53, case_study54, case_study55, case_study56, case_study57, case_study58, case_study59, case_study60, case_study61, case_study62, case_study63, case_study64, case_study65, case_study66, case_study67, case_study68, case_study6, case_study7, case_study8, case_study9
 from lab.pcap_challenge import mark
 
 MAIL = """\
@@ -228,6 +228,8 @@ CASES = [
          case_study66.CLUES, case_study66.QUESTIONS, case_study66.STORY, case_study66.TODO),
     Case("아무도 건드리지 않은 서버", "영화제 예매가 열리는 날 아침, 사이트에 '연결이 비공개로 설정되어 있지 않습니다'라는 경고가 뜹니다. 모두 해킹을 의심하지만 서버에 들어온 사람도, 서버를 고친 사람도 없습니다. 발급 기록에는 처음 보는 기관까지 있습니다. 무엇이 공격이고 무엇이 아닌지 가려 주세요.",
          case_study67.CLUES, case_study67.QUESTIONS, case_study67.STORY, case_study67.TODO),
+    Case("저만 아는 비밀번호", "연구실 서버에서 설문 응답자의 전화번호가 새어 나갔습니다. 데이터베이스의 비밀번호는 조교만 읽을 수 있는 파일에 있었고, 그 파일을 읽은 사람은 없습니다. 관리자 권한을 빼앗긴 흔적도 없습니다. 비밀번호가 어디로 나갔는지 찾아 주세요.",
+         case_study68.CLUES, case_study68.QUESTIONS, case_study68.STORY, case_study68.TODO),
 ]
 
 

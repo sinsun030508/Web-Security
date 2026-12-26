@@ -57,6 +57,7 @@ TOOLS = [
     ("데이터베이스 계정과 권한 살펴보기", "dbgrant_tool", "앱이 쓰는 계정이 너무 많은 것을 할 수 있는지, 모든 계정에 열린 표와 비밀번호 없는 계정이 있는지 찾습니다.", "database postgresql postgres mysql mariadb psql grant revoke public role superuser 데이터베이스 디비 권한 계정 역할 show grants mysql.user file"),
     ("GitHub 저장소 설정 살펴보기", "ghrepo_tool", "검토 없이 합쳐지는 가지, 쓰기 되는 자동 토큰과 배포 열쇠, 서명하지 않는 웹훅을 찾습니다.", "github gitlab 깃허브 저장소 repository branch protection ruleset 가지 보호 actions 권한 토큰 GITHUB_TOKEN deploy key 배포 열쇠 webhook 웹훅 collaborator 협력자 secret scanning gh api"),
     ("인증서 발급 기록 살펴보기", "ctlog_tool", "신청한 적 없는 인증서, 갱신이 멈춘 이름, 잊고 있던 시험용 서버를 찾습니다.", "certificate transparency ct log crt.sh crtsh 인증서 투명성 발급 기록 하위 도메인 subdomain 갱신 만료 let's encrypt certbot caa https"),
+    ("실행 중인 프로그램 살펴보기", "process_tool", "지워진 파일로 도는 것, 웹 서버가 띄운 셸, 이름을 속인 것, 명령줄에 드러난 비밀 값을 찾습니다.", "process ps aux top 프로세스 프로그램 목록 실행 중 채굴기 miner xmrig 웹셸 셸 reverse shell memfd deleted kworker hidepid 리눅스 서버"),
     ("공유기와 와이파이 설정 살펴보기", "router_tool", "약한 와이파이 암호, 바깥에 열린 문, 안쪽에 닿는 손님용 와이파이를 찾습니다.", "router wifi 와이파이 무선 공유기 openwrt uci hostapd wpa wpa2 wpa3 wep tkip wps upnp 포트 포워딩 dmz guest 손님 iptime netsh wlan"),
     ("윈도우 보안 설정 살펴보기", "windows_tool", "PowerShell에서 받은 결과로 꺼진 보호, 백신의 넓은 예외, 옛 공유 방식을 찾습니다.", "windows defender 디펜더 백신 예외 smbv1 uac bitlocker 비트로커 방화벽 wdigest rdp 원격 데스크톱 net accounts get-mppreference"),
     ("DNS 서버 설정 살펴보기", "nameserver_tool", "BIND와 unbound의 설정, 존 파일에서 아무나 쓰는 서버와 아무나 고치는 도메인을 찾습니다.", "bind named.conf unbound zone 존 파일 오픈 리졸버 open resolver axfr allow-transfer allow-update dnssec 네임서버"),

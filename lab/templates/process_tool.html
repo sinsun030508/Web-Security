@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}실행 중인 프로그램 살펴보기{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>실행 중인 프로그램 살펴보기</h1>
+<p class="lead">서버에 누가 들어왔는지 볼 때 가장 먼저 보는 것이 지금 도는 프로그램입니다. 목록을 넣으면 지워진 파일로 도는 것, 임시 폴더에서 도는 것, 웹 서버가 띄운 셸, 이름을 속인 것, 명령줄에 드러난 비밀 값을 찾습니다.</p>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
+<form method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>프로그램 목록 <textarea name="text" rows="12" spellcheck="false" autocomplete="off" placeholder="PID PPID USER STARTED %CPU COMMAND"></textarea></label>
+  <label>또는 파일(8MB까지) <input type="file" name="file"></label>
+  <p class="auto-form"><button>살펴보기</button> <button class="ghost" name="sample" value="1">예제로 보기</button></p>
+</form>
+<p class="demo-code-label">내 서버의 프로그램 목록을 받는 명령</p>
+<pre class="source" tabindex="0" role="region" aria-label="내 서버의 프로그램 목록을 받는 명령">{{ command }}</pre>
+<p class="card-note">보기만 하는 명령입니다(리눅스). <code>ps aux</code>, <code>ps auxf</code>, <code>ps -ef</code>의 결과도 읽습니다. 둘째 줄이 있어야 지워진 파일과 속인 이름을 찾습니다. 넣은 것은 저장하지 않고, 명령줄의 비밀 값은 가립니다.</p>
+{% if looked %}
+<section>
+  <h2>찾은 것 {{ looked.findings|length }}가지</h2>
+  {% for f in looked.findings %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title }}</h3>
+    <code class="sqlbox">{{ f.proof|join('\n') }}</code>
+    <p>{{ f.why|note }}</p>
+    <p><strong>고치는 법</strong> {{ f.fix|note }}</p>
+    {% if f.good %}<pre class="source" tabindex="0" role="region" aria-label="고친 예 {{ loop.index }}">{{ f.good }}</pre>{% endif %}
+  </article>
+  {% else %}<p>걸리는 것이 없습니다. 안전하다는 보증은 아닙니다.</p>{% endfor %}
+  {% for n in looked.notes %}<p>{{ n|note }}</p>{% endfor %}
+</section>
+<section>
+  <h2>실행 중인 것 {{ looked.total }}개</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="실행 중인 프로그램"><table>
+    <tr><th>번호</th><th>계정</th><th>켠 때</th><th>명령</th><th>판단</th></tr>
+    {% for pid, user, started, args, verdict in looked.rows %}<tr><td>{{ pid }}</td><td>{{ user }}</td><td>{{ started }}</td><td><code>{{ args }}</code></td><td>{{ verdict }}</td></tr>
+    {% endfor %}
+  </table></div>
+  <p class="card-note">커널 스레드는 뺐습니다.{% if looked.total > looked.rows|length %} 앞의 {{ looked.rows|length }}개만 보입니다.{% endif %}</p>
+</section>
+{% endif %}
+<section>
+  <h2>끄기 전에 남길 것</h2>
+  <pre class="source" tabindex="0" role="region" aria-label="끄기 전에 남길 것">sudo cp /proc/번호/exe ./남긴-번호               # 지워진 파일도 도는 동안에는 꺼낼 수 있다
+sudo cat /proc/번호/cmdline | tr '\0' ' '        # 명령줄
+sudo ls -l /proc/번호/cwd /proc/번호/fd          # 어디서, 무엇을 열고 있나
+sudo ss -tnp | grep pid=번호,                    # 어디와 이어져 있나
+pstree -aps 번호                                 # 누가 띄웠나</pre>
+  <p class="card-note">끄면 메모리에만 있던 것이 사라집니다. 급하면 네트워크를 먼저 끊고 남긴 다음에 끕니다. 순서는 <a href="{{ url_for('respond') }}">사고가 났을 때</a>에 있습니다. 목록의 모양은 진짜 ps(procps-ng 4.0.4) 여섯 가지로 확인했고, 맥과 BusyBox의 ps는 진짜 출력으로 확인하지 못했습니다.</p>
+</section>
+</div>
+{% endblock %}
