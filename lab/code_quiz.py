@@ -334,6 +334,29 @@ class NoticeActivity : AppCompatActivity() {
 ''', "이 화면은 다른 앱도 열 수 있습니다. 다른 앱이 정한 값이 어디까지 가는지 보세요.",
            "26행은 다른 앱이 준 주소를 확인 없이 앱 안에서 엽니다. 주소 칸이 없는 화면이라 가짜 로그인 화면이 떠도 알아보기 어렵습니다. 21행처럼 `https`인지, 우리 사이트의 이름과 똑같은지 본 뒤에 엽니다. "
            "13행은 `?`로 값을 따로 넘기고, 11행은 토큰이 있는지만 적습니다."),
+    Puzzle("로그인 보관함", "swift", r'''import Foundation
+import Security
+
+enum Vault {
+    static func save(token: String, for user: String) {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrAccount as String: user,
+            kSecValueData as String: Data(token.utf8),
+            kSecAttrAccessible as String: kSecAttrAccessibleAlways,
+        ]
+        SecItemAdd(query as CFDictionary, nil)
+        UserDefaults.standard.set(true, forKey: "hasToken")
+        print("저장함: \(token.count)글자")
+    }
+
+    static func memo(title: String) throws -> [Memo] {
+        try db.fetchAll("SELECT * FROM memo WHERE title = ?", [title])
+    }
+}
+''', "토큰은 키체인에 넣었습니다. 언제 꺼낼 수 있게 했는지 보세요.",
+           "10행은 휴대전화가 잠겨 있어도 토큰을 읽게 합니다. `kSecAttrAccessibleWhenUnlockedThisDeviceOnly`로 바꾸면 잠금을 푼 동안에만, 이 기기에서만 읽힙니다. "
+           "13행은 토큰이 있는지만, 14행은 길이만 남깁니다. 18행은 `?`로 값을 따로 넘깁니다."),
 ]
 
 

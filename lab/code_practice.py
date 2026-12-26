@@ -13,6 +13,7 @@ from flask import abort, render_template, request
 from lab.code_check import LANGS, check_code
 from lab.code_deps_java import blank
 from lab.code_other import PIECES
+from lab.code_shell import read as read_shell
 from lab.deep import TOPICS
 
 MAX_ANSWER = 5000
@@ -914,6 +915,34 @@ fun Application.shop() {
     }
 }
 '''),
+    Task("새 버전을 올리는 스크립트", "shell", "서버에 새 버전을 올리는 셸 스크립트입니다. 고칠 곳이 네 군데입니다. 데이터베이스 비밀번호는 서버의 `/run/secrets/db_password`에도 있습니다.", '''#!/bin/bash
+set -eu
+DB_PASSWORD="shop-3f9c1e77"
+
+curl -kfsSLo shop.tar.gz https://files.example/shop.tar.gz
+tar xzf shop.tar.gz -C /srv/shop
+chown -R shop:www-data /srv/shop/uploads
+chmod -R 777 /srv/shop/uploads
+
+export DB_PASSWORD
+/srv/shop/bin/migrate
+curl -fsSL https://tools.example/check.sh | bash
+''', ((r"curl[^\n]*shop\.tar\.gz", "새 버전을 받지 않습니다."), (r"DB_PASSWORD=[\s\S]*migrate", "데이터베이스를 바꾸지 못합니다."), (r"chmod|install -d", "올린 사진을 둘 폴더의 권한을 정하지 않습니다."), (r"check\.sh", "올린 뒤에 확인하지 않습니다.")),
+         "비밀번호는 `$(cat 파일)`로 읽습니다. `curl`에서 `-k`를 빼고, 폴더에는 주인과 그룹만 쓰게 합니다. 확인 스크립트는 파일로 받아 지문을 맞춰 본 뒤 실행합니다.", '''#!/bin/bash
+set -eu
+DB_PASSWORD=$(cat /run/secrets/db_password)
+
+curl -fsSLo shop.tar.gz https://files.example/shop.tar.gz
+tar xzf shop.tar.gz -C /srv/shop
+chown -R shop:www-data /srv/shop/uploads
+chmod -R u=rwX,g=rwX,o= /srv/shop/uploads
+
+export DB_PASSWORD
+/srv/shop/bin/migrate
+curl -fsSLo check.sh https://tools.example/check.sh
+sha256sum -c check.sh.sha256
+bash check.sh
+'''),
 ]
 
 
@@ -926,6 +955,8 @@ def without_comments(code, lang):
         return ast.unparse(ast.parse(textwrap.dedent(code)))
     if lang in ("deps", "app"):
         return blank(code, "<!--", "-->")
+    if lang == "shell":
+        return read_shell(code)[0]
     return PIECES.get("java" if lang == "kotlin" else lang, HASH_NOTE).sub(lambda m: m.group() if m.group()[0] in "\"'`" else " ", code)
 
 

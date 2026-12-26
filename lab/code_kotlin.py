@@ -186,6 +186,8 @@ def chain_start(text, at):
 
 
 class Kotlin:
+    scan = staticmethod(scan)
+
     def __init__(self, text, out, kotlin=True):
         self.out, self.kotlin = out, kotlin
         self.whole, self.bare, self.texts = scan(text, kotlin)
@@ -304,7 +306,7 @@ class Kotlin:
         piece = self.whole[begin:end]
         if '"' not in piece:
             return piece
-        text, _, texts = scan(piece)
+        text, _, texts = self.scan(piece)
         out, at = [], 0
         for start, stop, holes in texts:
             out += [text[at:start], "''", *(f"+({text[a:b]})" for a, b in holes)]

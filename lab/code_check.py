@@ -22,20 +22,20 @@ from pathlib import Path, PurePosixPath
 
 from flask import Response, render_template, request
 
-from lab import code_app, code_conf, code_csharp, code_deploy, code_deps, code_front, code_go, code_kotlin, code_laravel, code_other, code_python, code_ruby, code_spring, code_template
+from lab import code_app, code_conf, code_csharp, code_deploy, code_deps, code_front, code_go, code_kotlin, code_laravel, code_other, code_python, code_ruby, code_shell, code_spring, code_swift, code_template
 from lab.code_base import KNOWN_KEY, Problem
 from lab.deep import TOPICS
 from lab.page_analyze import marked_source
 from lab.pcap_base import SEVERITY_ORDER, clean
 
-LANGS = {"python": "파이썬", "js": "자바스크립트(Node, React, Vue)", "php": "PHP(라라벨)", "java": "자바(스프링, 안드로이드)", "kotlin": "코틀린(안드로이드, 스프링, Ktor)", "go": "Go", "cs": "C#", "ruby": "루비(Rails)", "html": "HTML 템플릿", "conf": "서버 설정(nginx, Apache)",
+LANGS = {"python": "파이썬", "js": "자바스크립트(Node, React, Vue)", "php": "PHP(라라벨)", "java": "자바(스프링, 안드로이드)", "kotlin": "코틀린(안드로이드, 스프링, Ktor)", "swift": "스위프트(iOS, Vapor)", "go": "Go", "cs": "C#", "ruby": "루비(Rails)", "shell": "셸 스크립트", "html": "HTML 템플릿", "conf": "서버 설정(nginx, Apache)",
          "deploy": "배포 파일(Docker, GitHub Actions, 쿠버네티스, Terraform, AWS 정책)",
          "deps": "라이브러리 목록(requirements.txt, package.json, Gemfile 등)", "app": "모바일 앱 설정(안드로이드, iOS)"}
 SUFFIXES = {"AndroidManifest.xml": "app", "network_security_config.xml": "app", ".plist": "app", ".py": "python", ".js": "js", ".mjs": "js", ".cjs": "js", ".ts": "js", ".jsx": "js", ".tsx": "js", ".vue": "js", ".svelte": "js", ".mts": "js", ".cts": "js",
-            ".php": "php", ".java": "java", ".kt": "kotlin", ".kts": "kotlin", ".mapper.xml": "java", ".properties": "java", ".application.yml": "java", ".go": "go", ".cs": "cs", ".cshtml": "cs", ".razor": "cs", ".rb": "ruby", ".erb": "ruby", ".rake": "ruby", ".ru": "ruby",
+            ".php": "php", ".java": "java", ".kt": "kotlin", ".kts": "kotlin", ".swift": "swift", ".sh": "shell", ".bash": "shell", ".mapper.xml": "java", ".properties": "java", ".application.yml": "java", ".go": "go", ".cs": "cs", ".cshtml": "cs", ".razor": "cs", ".rb": "ruby", ".erb": "ruby", ".rake": "ruby", ".ru": "ruby",
             ".requirements": "deps", ".npmrc": "deps", "package.json": "deps", "go.mod": "deps", "composer.json": "deps", "Gemfile": "deps", "Gemfile.lock": "deps", "pom.xml": "deps", "settings.xml": "deps", ".gradle": "deps", ".versions.toml": "deps",
             ".html": "html", ".htm": "html", ".jinja": "html", ".jinja2": "html", ".j2": "html", ".conf": "conf", ".htaccess": "conf", ".yml": "deploy", ".yaml": "deploy", ".dockerfile": "deploy", ".tf": "deploy", ".tfvars": "deploy", ".policy.json": "deploy"}
-TEST_FILE = re.compile(r"(?:^|[/\\])(?:tests?|__tests__|spec|testdata|fixtures)[/\\]|(?:^|[/\\])(?:test_[^/\\]*|conftest)\.py$|(?:_test\.(?:go|py)|_spec\.rb|\.(?:test|spec)\.[jt]sx?|Tests?\.(?:java|kt|php|cs))$")
+TEST_FILE = re.compile(r"(?:^|[/\\])(?:tests?|__tests__|spec|testdata|fixtures)[/\\]|(?:^|[/\\])(?:test_[^/\\]*|conftest)\.py$|(?:_test\.(?:go|py)|_spec\.rb|\.(?:test|spec)\.[jt]sx?|Tests?\.(?:java|kt|swift|php|cs))$")
 SKIP_FOLDERS = {"node_modules", "venv", "env", "vendor", "dist", "build", "target", "__pycache__", "site-packages", "bower_components"}
 MAX_CODE, MAX_FILES, MAX_UPLOADS = 400_000, 3000, 50
 MAX_ZIP_FILES, MAX_ZIP_TOTAL = 1000, 10_000_000  # 압축 하나에서 읽는 파일 수와 모두 푼 크기
@@ -232,6 +232,51 @@ class EventActivity : AppCompatActivity() {
     fun findOrders(word: String) =
         db.rawQuery("SELECT * FROM orders WHERE title = '$word'", null)
 }
+''',
+    "swift": '''import UIKit
+import WebKit
+
+final class EventController: UIViewController, URLSessionDelegate {
+    let webView = WKWebView()
+
+    func application(_ app: UIApplication, open url: URL, options: [UIApplication.OpenURLOptionsKey: Any] = [:]) -> Bool {
+        webView.load(URLRequest(url: url))
+        return true
+    }
+
+    func saveLogin(accessToken: String) {
+        print("accessToken: \\(accessToken)")
+        UserDefaults.standard.set(accessToken, forKey: "accessToken")
+        query[kSecAttrAccessible as String] = kSecAttrAccessibleAlways
+    }
+
+    func findOrders(word: String) {
+        let sql = "SELECT * FROM orders WHERE title = '\\(word)'"
+        sqlite3_prepare_v2(db, sql, -1, &statement, nil)
+    }
+
+    func urlSession(_ session: URLSession, didReceive challenge: URLAuthenticationChallenge,
+                    completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+        completionHandler(.useCredential, URLCredential(trust: challenge.protectionSpace.serverTrust!))
+    }
+}
+''',
+    "shell": '''#!/bin/bash
+# 쇼핑몰 서버에 새 버전을 올린다
+DB_PASSWORD="shop-3f9c1e77"
+
+curl -fsSL https://tools.example/setup.sh | sudo bash
+curl -k -o /tmp/shop.tar.gz https://files.example/shop.tar.gz
+
+tar xzf /tmp/shop.tar.gz -C /srv/shop
+chmod -R 777 /srv/shop/uploads
+mysqldump -u shop -p"$DB_PASSWORD" shop > /srv/backup/shop.sql
+
+read -r -p "어느 회원으로 확인할까요? " name
+mysql shop -e "SELECT * FROM users WHERE name = '$name'"
+
+scp -o StrictHostKeyChecking=no /srv/backup/shop.sql backup@files.example:shop.sql
+echo "deploy ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/deploy
 ''',
     "java": '''package com.shop;
 
@@ -456,6 +501,10 @@ def guess_lang(text: str) -> str:
         return "ruby"
     if code_laravel.looks_like_blade(text):
         return "php"
+    if code_shell.looks_like_shell(text):
+        return "shell"
+    if code_swift.looks_like_swift(text):
+        return "swift"
     if code_kotlin.looks_like_kotlin(text):
         return "kotlin"
     if code_front.looks_like_vue(text):
@@ -499,6 +548,10 @@ def check_code(text: str, name: str = "붙여 넣은 코드", lang: str = "") ->
             found = code_deps.check(text)
         elif lang == "kotlin":
             found = code_kotlin.check(text)
+        elif lang == "swift":
+            found = code_swift.check(text)
+        elif lang == "shell":
+            found = code_shell.check(text)
         elif lang == "go":
             found = code_go.check(text)
         elif lang == "cs":
@@ -669,7 +722,7 @@ def register(app):
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="python -m lab.code_check", description="서버 코드 검사")
-    parser.add_argument("path", help="검사할 코드 파일이나 폴더(.py .js .ts .tsx .vue .php .java .kt .go .rb .erb .html .conf .yml, Dockerfile)")
+    parser.add_argument("path", help="검사할 코드 파일이나 폴더(.py .js .ts .tsx .vue .php .java .kt .swift .sh .go .rb .erb .html .conf .yml, Dockerfile)")
     parser.add_argument("--out", help="보고서를 저장할 텍스트 파일")
     args = parser.parse_args(argv)
     root = Path(args.path)
@@ -689,7 +742,7 @@ def main(argv=None) -> int:
             continue
         results.append(check_code(text, str(path if root.is_file() else path.relative_to(root))))
     if not results:
-        print("검사할 코드 파일이 없습니다(.py .js .ts .tsx .vue .php .java .kt .go .rb .erb .html .conf .yml, Dockerfile).", file=sys.stderr)
+        print("검사할 코드 파일이 없습니다(.py .js .ts .tsx .vue .php .java .kt .swift .sh .go .rb .erb .html .conf .yml, Dockerfile).", file=sys.stderr)
         return 1
     if args.out:
         Path(args.out).write_text(as_text(results), encoding="utf-8")
