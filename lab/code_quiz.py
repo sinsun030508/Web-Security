@@ -708,6 +708,30 @@ scp -o StrictHostKeyChecking=no "$keep/shop-$day.sql.gz" backup@store2.example:/
 find "$keep" -name 'shop-*.sql.gz' -mtime +14 -delete
 ''', "두 번의 `scp`가 상대 서버를 어떻게 확인하는지 견주어 보세요.",
            "`StrictHostKeyChecking=no`는 처음 보는 서버라도 묻지 않고 믿습니다. 중간에서 다른 서버로 이어 주면 회원 자료가 든 백업이 통째로 남에게 갑니다. 서버의 열쇠를 미리 받아 `known_hosts`에 적어 둡니다."),
+    Puzzle("중고 서점의 주문 화면", "ruby", r'''class OrdersController < ApplicationController
+  before_action :authenticate_user!
+
+  def index
+    @orders = current_user.orders.order(created_at: :desc)
+  end
+
+  def show
+    @order = current_user.orders.find(params[:id])
+  end
+
+  def receipt
+    @order = Order.find(params[:id])
+    render layout: "print"
+  end
+
+  def cancel
+    order = current_user.orders.find(params[:id])
+    order.update!(state: "cancelled")
+    redirect_to orders_path
+  end
+end
+''', "모든 기능이 로그인을 확인합니다. 그다음에 주문을 어디에서 찾는지 견주어 보세요.",
+           "`Order.find`는 모든 사람의 주문에서 찾습니다. 로그인만 했다면 주소의 번호를 바꾸어 남의 영수증을 볼 수 있습니다. 다른 기능처럼 `current_user.orders.find`로 찾으면 남의 번호는 없는 것으로 나옵니다."),
 ]
 
 

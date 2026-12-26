@@ -24,7 +24,7 @@ TOOL_NAMES = {
     "header_tool": "응답 헤더 살펴보기", "cert_tool": "인증서 살펴보기", "page_analyzer": "페이지 분석", "code_checker": "서버 코드 검사",
     "log_checker": "접속 기록 살펴보기", "token_tool": "쿠키와 JWT 살펴보기", "password_tool": "비밀번호와 해시 살펴보기",
     "url_tool": "주소 살펴보기", "file_tool": "파일 살펴보기", "dns_tool": "메일 도메인 설정 살펴보기", "regex_tool": "정규식 살펴보기", "port_tool": "열린 포트 살펴보기",
-    "perm_tool": "서버 권한 살펴보기", "startup_tool": "저절로 실행되는 것 살펴보기", "securitytxt_tool": "security.txt 만들기", "cloud_log": "클라우드 활동 기록",
+    "perm_tool": "서버 권한 살펴보기", "startup_tool": "저절로 실행되는 것 살펴보기", "securitytxt_tool": "security.txt 만들기", "cloud_log": "클라우드 활동 기록", "firewall_tool": "방화벽 규칙 살펴보기", "account_tool": "계정 목록 살펴보기",
 }
 # (키, 이름, 확인할 것들). 첫 줄은 어떤 사이트든 확인하는 것이라 고르지 않아도 나온다.
 FEATURES = [
@@ -35,6 +35,8 @@ FEATURES = [
         Check("update", True, "라이브러리에 알려진 취약점이 없나요?", "`pip-audit`이나 `npm audit`를 돌립니다. 버전을 적은 파일을 코드 검사에 넣어도 됩니다.", (), "code_checker"),
         Check("secret", True, "비밀번호와 키가 코드나 저장소 기록에 없나요?", "코드를 검사합니다. 한 번이라도 올린 값은 지우는 것으로 끝나지 않으니 새로 발급받습니다.", (), "code_checker"),
         Check("ports", True, "데이터베이스와 관리 화면이 바깥에 열려 있지 않나요?", "서버에서 `sudo ss -tulpn`과 `docker ps`를 실행해 결과를 붙여 넣습니다.", (), "port_tool"),
+        Check("wall", True, "방화벽이 필요한 포트만 받나요?", "`sudo ufw status verbose`나 보안 그룹의 규칙을 붙여 넣어, 인터넷에서 닿는 포트를 봅니다. 도커가 연 포트는 방화벽을 지나칩니다.", (), "firewall_tool"),
+        Check("accounts", True, "떠난 사람과 오래 쓰지 않은 관리자의 계정이 남아 있지 않나요?", "관리자 화면에서 계정 목록을 받아 넣습니다. 도메인, 클라우드, 저장소처럼 바깥 서비스의 목록도 함께 봅니다.", (), "account_tool"),
         Check("perm", True, "서버의 다른 계정이 비밀 값을 읽거나 코드를 고칠 수 없나요?", "사이트 폴더에서 `ls -laR`을 실행해 결과를 붙여 넣습니다. 웹 서버가 쓰는 계정에 `sudo`가 없는지도 봅니다.", ("cmdi",), "perm_tool"),
         Check("startup", False, "서버에서 저절로 실행되는 것을 모두 알고 있나요?", "cron과 systemd의 목록을 뽑아 붙여 넣습니다. 멀쩡할 때의 목록을 남겨 두면 사고가 났을 때 비교할 수 있습니다.", (), "startup_tool"),
         Check("error", False, "오류 화면에 코드나 파일 경로가 나오지 않나요?", "없는 주소를 열고, 숫자 자리에 글자를 넣어 봅니다. 디버그 모드도 끕니다.", ("errors",)),
@@ -49,7 +51,7 @@ FEATURES = [
         Check("cookie", True, "로그인 쿠키에 보호 속성이 있나요?", "로그인 응답의 `Set-Cookie`에 `HttpOnly`, `Secure`, `SameSite`가 있는지 봅니다.", ("xss", "csrf"), "header_tool"),
         Check("logout", False, "로그아웃하면 전의 쿠키를 못 쓰나요?", "쿠키를 적어 두고 로그아웃한 다음, 그 쿠키로 다시 요청해 봅니다. 비밀번호를 바꾼 뒤에도 해 봅니다.", ("oldcookie", "fixation")),
         Check("exists", False, "가입한 사람인지 알려 주지 않나요?", "없는 아이디와 틀린 비밀번호의 답이 글자와 걸리는 시간까지 같은지 봅니다.", ("enum", "timing")),
-        Check("mfa", False, "관리자는 2단계 인증을 쓰나요?", "비밀번호만 맞힌 상태에서 다음 주소를 바로 열어 봅니다. 로그인되면 안 됩니다.", ("twofa",)),
+        Check("mfa", False, "관리자는 2단계 인증을 쓰나요?", "비밀번호만 맞힌 상태에서 다음 주소를 바로 열어 봅니다. 로그인되면 안 됩니다.", ("twofa",), "account_tool"),
     ]),
     ("reset", "비밀번호 찾기", [
         Check("resettoken", True, "재설정 링크를 짐작할 수 없고 한 번만 쓸 수 있나요?", "링크를 두 번 받아 비교하고, 쓴 링크를 다시 엽니다. 시간이 지난 링크도 막혀야 합니다.", ("token",)),

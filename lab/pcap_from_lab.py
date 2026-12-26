@@ -93,22 +93,27 @@ class Tape:
         self.out.append(struct.pack("<IIII", self.clock // 1_000_000, self.clock % 1_000_000, len(raw), len(raw)) + raw)
 
     def talk(self, asked, answered):
+        self.chat([(asked, answered)])
+
+    def chat(self, rounds):
+        """한 접속에서 묻고 답하기를 되풀이한다."""
         self.port += 1
         me, web, a, b = self.port, self.web, 1000, 9000
         self.add(me, web, 0x02, a, 0)
         self.add(web, me, 0x12, b, a + 1)
         a, b = a + 1, b + 1
         self.add(me, web, 0x10, a, b)
-        for i in range(0, len(asked), SEGMENT):
-            part = asked[i:i + SEGMENT]
-            self.add(me, web, 0x18, a, b, part)
-            a += len(part)
-        self.add(web, me, 0x10, b, a)
-        for i in range(0, len(answered), SEGMENT):
-            part = answered[i:i + SEGMENT]
-            self.add(web, me, 0x18, b, a, part)
-            b += len(part)
-        self.add(me, web, 0x10, a, b)
+        for asked, answered in rounds:
+            for i in range(0, len(asked), SEGMENT):
+                part = asked[i:i + SEGMENT]
+                self.add(me, web, 0x18, a, b, part)
+                a += len(part)
+            self.add(web, me, 0x10, b, a)
+            for i in range(0, len(answered), SEGMENT):
+                part = answered[i:i + SEGMENT]
+                self.add(web, me, 0x18, b, a, part)
+                b += len(part)
+            self.add(me, web, 0x10, a, b)
         self.add(web, me, 0x11, b, a)
         self.add(me, web, 0x11, a, b + 1)
         self.add(web, me, 0x10, b + 1, a + 1)

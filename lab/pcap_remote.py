@@ -13,6 +13,9 @@ WRONG = {0xC000006D, 0xC000006A, 0xC0000064, 0xC0000234, 0xC0000072}  # 로그�
 MANY = 8
 
 
+PROGRAMS, RUNNERS = (".exe", ".dll", ".bat", ".cmd", ".ps1", ".vbs"), ("svcctl", "atsvc")  # 서비스와 예약 작업을 다루는 창구
+
+
 def find_remote(stream, chunks, out, tries):
     """tries: 로그인을 거듭한 것을 세려고 모은다. [(때, 번호, 종류, 보낸 곳, 받는 곳, 결과, 아이디)]"""
     if not chunks[True] or not chunks[False]:
@@ -102,11 +105,14 @@ def number(data, at, size=2):
 
 def read_smb(stream, asked, sent, told, got, out, tries):
     outside = far(stream.client[0])
-    shares, guest = {}, False
+    shares, guest, opened, pushed = {}, False, {}, ""
     for _at, m in messages(asked):
         if m[:4] == b"\xfeSMB" and number(m, 12) == 3:  # 공유 폴더에 붙기
             start, size = number(m, 68), number(m, 70)
             shares[m[24:32]] = m[start:start + size].decode("utf-16-le", "replace").rpartition("\\")[2].upper()
+        if m[:4] == b"\xfeSMB" and number(m, 12) == 5:  # 파일이나 파이프 열기
+            start, size = number(m, 108), number(m, 110)
+            opened[m[24:32]] = m[start:start + size].decode("utf-16-le", "replace").rpartition("\\")[2].lower(), number(m, 100, 4) in (0, 2, 3, 4, 5)
     names = [who for who in (login_name(asked, at) for at in places(asked, NTLM)) if who]
     for at, m in messages(told):
         no = packet(got, at)
@@ -124,6 +130,12 @@ def read_smb(stream, asked, sent, told, got, out, tries):
                 "`Set-SmbServerConfiguration -RequireSecuritySignature $true`로 서명을 꼭 쓰게 합니다. 삼바는 `server signing = mandatory`입니다.")
         elif kind == 1:
             guest = bool(number(m, 66) & 3)
+        elif kind == 5 and (file := opened.get(m[24:32])):
+            if file[1] and file[0].endswith(PROGRAMS) and shares and any(name in ("C$", "ADMIN$") for name in shares.values()):
+                pushed = pushed or "." + file[0].rpartition(".")[2]
+            elif pushed and file[0] in RUNNERS:
+                add(stream, out, no, "다른 컴퓨터에 프로그램을 넣고 실행 창구를 엶", "높음", f"관리용 공유에 {pushed} 파일을 만들고 `{file[0]}`을 엶", "관리자 계정을 얻은 공격자가 컴퓨터에서 컴퓨터로 옮겨 가는 모습입니다. 관리 도구 PsExec도 똑같이 보이므로, 관리자가 한 일인지 확인해야 합니다. 실행했는지는 응답만으로는 알 수 없음.",
+                    "모르는 일이면 두 컴퓨터를 네트워크에서 떼고, 쓰인 계정의 비밀번호를 바꿉니다. 직원의 PC끼리는 445번을 막고, 컴퓨터마다 관리자 비밀번호를 다르게 둡니다(LAPS).", stream.client[0])
         elif kind == 3 and guest and (name := shares.get(m[24:32])) and name != "IPC$":
             add(stream, out, no, "비밀번호 없이 열린 공유 폴더", "높음" if outside or name.endswith("$") else "중간", "손님이나 이름 없는 계정으로 공유 폴더에 붙음", "같은 네트워크에 있는 사람은 누구나 이 폴더를 볼 수 있습니다. 쓸 수도 있다면 랜섬웨어가 파일을 잠그기 쉽습니다.",
                 "손님 계정을 끄고(삼바는 `map to guest = never`), 폴더마다 읽을 사람과 쓸 사람을 정합니다.", stream.client[0] if outside else "")

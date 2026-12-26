@@ -1545,6 +1545,69 @@ fn make_token(user: &str) -> Result<String, AppError> {
     Ok(encode(&Header::default(), &Claims::new(user), &EncodingKey::from_secret(key.as_bytes()))?)
 }
 '''),
+    Task("메모를 담는 아이폰 앱", "swift", "로그인하고, 링크로 열면 메모를 화면에 보이고, 제목으로 메모를 찾는 앱입니다. 네 기능은 모두 남아야 합니다.", r'''import UIKit
+import WebKit
+
+final class MemoController: UIViewController {
+    let web = WKWebView()
+
+    func login(name: String, password: String) async throws {
+        var request = URLRequest(url: URL(string: "http://api.memo.invalid/login")!)
+        request.httpMethod = "POST"
+        request.httpBody = try JSONEncoder().encode(["name": name, "password": password])
+        let (data, _) = try await URLSession.shared.data(for: request)
+        let accessToken = String(decoding: data, as: UTF8.self)
+        print("로그인 성공 token=\(accessToken)")
+        UserDefaults.standard.set(accessToken, forKey: "token")
+    }
+
+    func application(_ app: UIApplication, open url: URL, options: [UIApplication.OpenURLOptionsKey: Any] = [:]) -> Bool {
+        web.load(URLRequest(url: url))
+        return true
+    }
+
+    func find(title: String, db: FMDatabase) throws -> FMResultSet {
+        return try db.executeQuery("SELECT * FROM memo WHERE title = '\(title)'", values: nil)
+    }
+}
+''', ((r"/login", "로그인하지 않습니다."), (r"UserDefaults|SecItemAdd|Keychain|keychain", "로그인한 상태를 저장하지 않습니다."), (r"\.load\s*\(", "링크로 연 메모를 보이지 않습니다."), (r"executeQuery", "메모를 찾지 않습니다.")),
+         "주소는 `https`로 바꾸고, 토큰은 기록에 적지 말고 키체인에 넣습니다. 링크는 `host`를 확인한 다음에 열고, 찾는 말은 `?`와 `values`로 넘깁니다.", r'''import UIKit
+import WebKit
+
+final class MemoController: UIViewController {
+    let web = WKWebView()
+
+    func login(name: String, password: String) async throws {
+        var request = URLRequest(url: URL(string: "https://api.memo.invalid/login")!)
+        request.httpMethod = "POST"
+        request.httpBody = try JSONEncoder().encode(["name": name, "password": password])
+        let (data, _) = try await URLSession.shared.data(for: request)
+        print("로그인 성공")
+        save(data)
+    }
+
+    func save(_ token: Data) {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrAccount as String: "token",
+            kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
+            kSecValueData as String: token,
+        ]
+        SecItemDelete(query as CFDictionary)
+        SecItemAdd(query as CFDictionary, nil)
+    }
+
+    func application(_ app: UIApplication, open url: URL, options: [UIApplication.OpenURLOptionsKey: Any] = [:]) -> Bool {
+        guard url.scheme == "https", url.host == "api.memo.invalid" else { return false }
+        web.load(URLRequest(url: url))
+        return true
+    }
+
+    func find(title: String, db: FMDatabase) throws -> FMResultSet {
+        return try db.executeQuery("SELECT * FROM memo WHERE title = ?", values: [title])
+    }
+}
+'''),
 ]
 
 

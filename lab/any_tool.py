@@ -22,6 +22,7 @@ from lab.pcap_files import sniff
 from lab.tools import transform
 from lab.login_log import is_login_log
 from lab.extension_tool import is_manifest
+from lab.fire_log import is_fire_log
 from lab.firewall_tool import is_firewall
 from lab.perm_tool import is_perm_list
 from lab.port_tool import is_port_list
@@ -56,6 +57,7 @@ TOOLS = [
     ("account_tool", "계정 목록", "관리자 화면이나 클라우드에서 받은 목록에서 오래 쓰지 않은 관리자, 옛 도메인의 메일, 2단계 인증이 꺼진 계정을 찾습니다."),
     ("changes_tool", "달라진 것", "멀쩡할 때의 포트, 자동 실행, 권한 목록과 지금 것을 비교해 새로 생긴 것을 찾습니다."),
     ("login_log", "서버 로그인 기록", "SSH나 윈도우의 기록에서 비밀번호를 맞히고 들어온 사람과 그 뒤에 한 일을 찾습니다."),
+    ("fire_log", "방화벽 기록", "ufw와 AWS VPC 흐름 기록에서 막히다가 통과한 접속과 수상하게 나간 접속을 찾습니다."),
     ("cloud_log", "클라우드 활동 기록", "AWS CloudTrail 기록에서 뺏긴 계정과 그 계정이 한 일을 찾습니다."),
     ("together", "여러 기록 함께", "접속 기록, 로그인 기록, 클라우드 기록, 패킷을 합쳐 같은 주소가 한 일을 시간표로 봅니다."),
     ("packets_auto", "패킷 캡처", "Wireshark 캡처나 브라우저 기록(HAR)을 분석합니다."),
@@ -65,7 +67,7 @@ GROUPS = [
     ("received", "받은 것이 수상할 때", ["url_tool", "mail_check", "command_tool", "file_tool", "extension_tool"]),
     ("build", "내 사이트를 만들 때", ["code_checker", "page_analyzer", "header_tool", "token_tool", "request_tool", "password_tool", "regex_tool", "integrity_tool", "report_tool"]),
     ("server", "내 서버와 도메인을 지킬 때", ["port_tool", "firewall_tool", "perm_tool", "account_tool", "startup_tool", "changes_tool", "cert_tool", "dns_tool", "securitytxt_tool"]),
-    ("incident", "공격받았는지 조사할 때", ["log_checker", "login_log", "cloud_log", "together", "packets_auto"]),
+    ("incident", "공격받았는지 조사할 때", ["log_checker", "login_log", "fire_log", "cloud_log", "together", "packets_auto"]),
 ]
 CAPTURE = (b"\xd4\xc3\xb2\xa1", b"\xa1\xb2\xc3\xd4", b"\x4d\x3c\xb2\xa1", b"\xa1\xb2\x3c\x4d", b"\x0a\x0d\x0d\x0a")
 MAIL_HEAD = re.compile(r"^(?:from|to|subject|date|received|return-path|message-id|mime-version|dkim-signature|authentication-results|delivered-to|reply-to)[ \t]*:", re.I | re.M)
@@ -107,6 +109,8 @@ def tool_for_text(text: str) -> str:
         return "startup_tool"
     if looks_like_app(text):
         return "code_checker"
+    if is_fire_log(text):
+        return "fire_log"
     if is_login_log(text):
         return "login_log"
     if is_log(text):
@@ -169,6 +173,8 @@ def tool_for_file(name: str, data: bytes) -> str:
     if sniff(data) or b"\0" in data[:5000] or end in ("svg", "pdf"):
         return "file_tool"
     head = data[:20_000].decode("utf-8", "replace")
+    if is_fire_log(head):
+        return "fire_log"
     if is_login_log(head):
         return "login_log"
     if is_log(head):
