@@ -14,6 +14,7 @@ KINDS = {
     "sqli": ("로그인하지 않은 사람이 데이터베이스의 내용을 읽거나 바꿀 수 있습니다.", "AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N"),
     "xss": ("이 주소를 연 사람의 브라우저에서 공격자의 스크립트가 실행됩니다. 그 사람의 이름으로 글을 쓰거나 화면의 정보를 가져갈 수 있습니다.", "AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N"),
     "owner": ("로그인한 회원이 번호만 바꿔 다른 회원의 자료를 볼 수 있습니다.", "AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:N/A:N"),
+    "noguard": ("로그인하지 않았거나 권한이 없는 사람이 이 주소를 직접 불러, 관리자나 다른 회원만 해야 하는 일을 할 수 있습니다.", "AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N"),
     "csrf": ("로그인한 회원이 공격자의 페이지를 열면, 본인도 모르게 정보가 바뀝니다.", "AV:N/AC:L/PR:N/UI:R/S:U/C:N/I:H/A:N"),
     "cmdi": ("서버에서 원하는 명령을 실행할 수 있습니다.", "AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"),
     "traversal": ("서버에 있는 다른 파일을 읽을 수 있습니다. 설정 파일이 읽히면 비밀번호와 키도 새어 나갑니다.", "AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N"),
@@ -33,7 +34,7 @@ KINDS = {
     "redos": ("짧은 글 하나로 서버를 오래 멈추게 할 수 있습니다.", "AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H"),
 }
 # 패킷과 접속 기록의 결과에 붙은 심화 편 → 보고서의 종류
-FROM_TOPIC = {**{key: key for key in KINDS if key not in ("owner", "hostlink", "secret")}, "access": "owner", "hostreset": "hostlink", "ssrfip": "ssrf"}
+FROM_TOPIC = {**{key: key for key in KINDS if key not in ("owner", "hostlink", "secret", "noguard")}, "access": "owner", "hostreset": "hostlink", "ssrfip": "ssrf"}
 # 심화 편은 가깝지만 보고서의 설명과는 맞지 않는 것
 OTHER = {"방문자가 결제 회사인 척 알림을 보냄", "방문자가 알림을 받는 주소를 두드림", "보낸 쪽을 확인하지 않고 알림을 믿음", "숨겨야 할 파일이 열림", "로그인 없이 저장소의 파일 목록을 봄", "로그인 없이 저장소의 파일을 바꿈", "권한이 쿠키에 그대로 적혀 있음", "로그인 쿠키의 보호 속성 빠짐", "다른 사이트에서 연 웹소켓"}
 DRAFTS = {

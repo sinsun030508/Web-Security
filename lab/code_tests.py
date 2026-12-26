@@ -131,6 +131,16 @@ def test_other_members_order_is_hidden(client):
     client.post("/login", data={"name": "alice", "pw": "alice-pass"})
     assert client.get("/orders/1001").status_code == 200  # 내 주문
     assert client.get("/orders/1002").status_code in (403, 404)  # bob의 주문''',
+    "noguard": '''\
+ADMIN = [("GET", "/admin/members"), ("POST", "/admin/points")]  # 관리자 주소를 모두 적는다
+
+
+def test_admin_pages_need_admin(client):
+    for method, path in ADMIN:  # 로그인하지 않은 사람
+        assert client.open(path, method=method).status_code in (302, 401, 403), path
+    client.post("/login", data={"name": "alice", "pw": "alice-pass"})
+    for method, path in ADMIN:  # 보통 회원
+        assert client.open(path, method=method).status_code in (403, 404), path''',
     "mass": '''\
 def test_member_cannot_become_admin(client):
     client.post("/login", data={"name": "alice", "pw": "alice-pass"})
@@ -283,6 +293,16 @@ test("다른 회원의 주문은 보이지 않는다", async () => {
   const alice = await login();
   assert.equal((await get("/orders/1001", alice)).status, 200);  // 내 주문
   assert.ok([403, 404].includes((await get("/orders/1002", alice)).status));  // bob의 주문
+});''',
+    "noguard": '''\
+test("관리자 주소는 관리자만 부를 수 있다", async () => {
+  const alice = await login();
+  for (const [method, path] of [["GET", "/admin/members"], ["POST", "/admin/points"]]) {  // 관리자 주소를 모두 적는다
+    for (const headers of [{}, alice]) {
+      const reply = await fetch(SHOP + path, { method, headers, redirect: "manual" });
+      assert.ok([302, 401, 403, 404].includes(reply.status), `${method} ${path}: ${reply.status}`);
+    }
+  }
 });''',
     "mass": '''\
 test("회원이 스스로 관리자가 되지 못한다", async () => {

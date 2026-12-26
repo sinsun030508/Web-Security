@@ -204,6 +204,10 @@ def suggest_csp(page) -> tuple[str, list[str]]:
     return "; ".join(rules), notes
 
 
+OUTSIDE_SCRIPT = "다른 사이트의 스크립트를 확인 없이 실행"
+CARD = re.compile(r"card.?(?:no|num)|^card$|cc.?num|\b(?:cvc|cvv)\b|카드", re.I)
+
+
 class Reader(HTMLParser):
     def __init__(self, page, secrets):
         super().__init__(convert_charrefs=True)
@@ -266,7 +270,7 @@ class Reader(HTMLParser):
                 page.scripts.append(clean(src, 200))
                 self.check_version(src)
                 if self.foreign(src) and not attrs.get("integrity"):
-                    self.issue("낮음", "다른 사이트의 스크립트를 확인 없이 실행",
+                    self.issue("낮음", OUTSIDE_SCRIPT,
                                "그 사이트가 해킹되면 바뀐 스크립트가 이 페이지에서 그대로 실행됩니다.",
                                "파일 내용의 지문을 `integrity`에 적거나, 파일을 내 서버에 두세요.",
                                good=f'<script src="{clean(src, 100)}"\n  integrity="sha384-..." crossorigin="anonymous"></script>')
@@ -540,6 +544,10 @@ def analyze_page(html: str, url: str = "", headers=None, secrets=()) -> Page:
     for found in page.params + page.loose:
         found.guesses = guess(found)
 
+    if any(i.kind == "password" or CARD.search(i.name) for form in page.forms for i in form.inputs):
+        for issue in page.issues:
+            if issue.title == OUTSIDE_SCRIPT:
+                issue.severity, issue.why = "중간", issue.why + " 이 페이지에는 비밀번호나 카드 번호를 넣는 칸이 있어, 바뀐 스크립트가 그 값을 그대로 가져갈 수 있습니다."
     if reader.handlers:
         rows = ", ".join(map(str, sorted(set(reader.handlers))[:10]))
         page.issues.append(Issue(

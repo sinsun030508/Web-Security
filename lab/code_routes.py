@@ -7,6 +7,7 @@
 
 import argparse
 import ast
+import csv
 import io
 import re
 import struct
@@ -20,7 +21,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 
-from flask import render_template, request
+from flask import Response, render_template, request
 
 from lab.code_check import MAX_CODE, MAX_UPLOADS, MAX_ZIP_FILES, MAX_ZIP_TOTAL, SUFFIXES, TEST_FILE, find_files, guess_lang, skipped, suffix
 from lab.code_other import blank, drop_comments, split_args
@@ -688,6 +689,17 @@ server {
 """
 
 
+def as_csv(routes) -> str:
+    """엑셀에서 열 표. 칸이 수식으로 읽히지 않게 앞에 작은따옴표를 붙인다."""
+    out = io.StringIO()
+    writer = csv.writer(out)
+    writer.writerow(["확인", "먼저 볼 곳", "방법", "주소", "파일", "줄", "처리하는 곳", "근거"])
+    for r in routes:
+        row = [r.state, "예" if r.rank == 0 else "", r.method, r.path, r.file, r.line, r.name, r.guard or r.hint]
+        writer.writerow(["'" + c if isinstance(c, str) and c[:1] in ("=", "+", "-", "@", "\t", "\r") else c for c in row])
+    return "\ufeff" + out.getvalue()
+
+
 def register(app):
     @app.route("/code/routes", methods=["GET", "POST"])
     def code_routes():
@@ -726,6 +738,8 @@ def register(app):
                     change = difference(find_routes(old).routes, found.routes) if old else None
             except ValueError as exc:
                 error = str(exc)
+        if found and not error and request.form.get("format") == "csv":
+            return Response(as_csv(found.routes), content_type="text/csv; charset=utf-8", headers={"Content-Disposition": "attachment; filename=routes.csv"})
         count = Counter(r.state for r in found.routes) if found else {}
         return render_template("code_routes.html", found=found, error=error, used=used, front=front, change=change, tests=tests, count=count, urgent=sum(r.rank == 0 for r in found.routes) if found else 0, given=SAMPLE if sample else "", states=(SEEN, UNSEEN, OPEN))
 

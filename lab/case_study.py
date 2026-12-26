@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 from flask import Response, abort, render_template, request
 
-from lab import case_study10, case_study11, case_study12, case_study13, case_study14, case_study15, case_study16, case_study17, case_study18, case_study19, case_study2, case_study20, case_study21, case_study22, case_study23, case_study24, case_study25, case_study26, case_study27, case_study28, case_study29, case_study3, case_study30, case_study4, case_study5, case_study6, case_study7, case_study8, case_study9
+from lab import case_study10, case_study11, case_study12, case_study13, case_study14, case_study15, case_study16, case_study17, case_study18, case_study19, case_study2, case_study20, case_study21, case_study22, case_study23, case_study24, case_study25, case_study26, case_study27, case_study28, case_study29, case_study3, case_study30, case_study31, case_study4, case_study5, case_study6, case_study7, case_study8, case_study9
 from lab.pcap_challenge import mark
 
 MAIL = """\
@@ -154,6 +154,8 @@ CASES = [
          case_study29.CLUES, case_study29.QUESTIONS, case_study29.STORY, case_study29.TODO),
     Case("방화벽에 없는 포트", "8월 9일 아침, 98만 원짜리 카메라가 새벽에 9,800원에 팔렸습니다. 지금 화면의 값은 멀쩡합니다. 관리자는 그 시간에 자고 있었고 비밀번호도 새어 나가지 않았습니다. 네 가지 단서를 보고 밝혀 보세요.",
          case_study30.CLUES, case_study30.QUESTIONS, case_study30.STORY, case_study30.TODO),
+    Case("두 번 나간 카드 번호", "8월 23일, 카드 회사가 전화했습니다. 부정 사용된 카드들이 모두 우리 쇼핑몰에서 결제한 카드라고 합니다. 서버의 파일은 하나도 바뀌지 않았고 접속 기록도 깨끗합니다. 네 가지 단서를 보고 밝혀 보세요.",
+         case_study31.CLUES, case_study31.QUESTIONS, case_study31.STORY, case_study31.TODO),
 ]
 
 

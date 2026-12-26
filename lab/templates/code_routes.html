@@ -17,7 +17,7 @@
     <label>고치기 전의 코드나 .zip <input type="file" name="before" multiple accept=".py,.js,.mjs,.cjs,.ts,.php,.tsx,.jsx,.java,.rb,.go,.cs,.zip"></label>
     <p class="card-note">접속 기록은 확인이 보이지 않는 주소를 누가 불렀는지, nginx 설정은 앞단에서만 막은 주소가 있는지, 옛 코드는 고치면서 확인이 사라진 주소가 있는지 봅니다.</p>
   </details>
-  <p class="auto-form"><button>목록 만들기</button> <button class="ghost" name="sample" value="1">예제로 해 보기</button></p>
+  <p class="auto-form"><button>목록 만들기</button> <button class="ghost" name="sample" value="1">예제로 해 보기</button> <button class="ghost" name="format" value="csv">CSV로 받기</button></p>
 </form>
 <p class="card-note">Flask, FastAPI, Django, Express, Next.js, 라라벨, 스프링, Rails, Go(Gin, Echo, chi), ASP.NET의 코드를 읽습니다. 확인하는 코드가 다른 파일에 있는 일이 많으니 프로젝트를 통째로 압축해 넣는 것이 가장 정확합니다. 실행하지 않고 저장하지 않습니다.</p>
 {% if found %}
@@ -69,7 +69,8 @@
   <h2>주소마다</h2>
   <div class="pkt-table" tabindex="0" role="region" aria-label="주소 목록"><table>
     <tr><th>확인</th><th>주소</th><th>처리하는 곳</th><th>근거</th></tr>
-    {% for r in found.routes[:500] %}<tr><td>{% if r.rank == 0 %}<span class="sev sev-중간">먼저 보기</span>{% elif r.state == states[1] %}<span class="sev sev-낮음">{{ r.state }}</span>{% else %}{{ r.state }}{% endif %}</td><td class="page-why"><strong>{{ r.method }}</strong> <code>{{ r.path }}</code></td><td class="page-why">{{ r.name }}<br>{{ r.file }} {{ r.line }}행</td><td class="page-why">{{ r.guard or r.hint or ('이름으로 보아 로그인 전에 쓰는 곳' if r.state == states[2] else '로그인이나 권한을 확인하는 코드를 찾지 못함') }}</td></tr>
+    {% for r in found.routes[:500] %}<tr><td>{% if r.rank == 0 %}<span class="sev sev-중간">먼저 보기</span>{% elif r.state == states[1] %}<span class="sev sev-낮음">{{ r.state }}</span>{% else %}{{ r.state }}{% endif %}</td><td class="page-why"><strong>{{ r.method }}</strong> <code>{{ r.path }}</code></td><td class="page-why">{{ r.name }}<br>{{ r.file }} {{ r.line }}행</td><td class="page-why">{{ r.guard or r.hint or ('이름으로 보아 로그인 전에 쓰는 곳' if r.state == states[2] else '로그인이나 권한을 확인하는 코드를 찾지 못함') }}{% if r.rank == 0 and loop.index <= 50 %}
+      <form method="post" action="{{ url_for('report_tool') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="kind" value="noguard"><input type="hidden" name="where" value="{{ r.method }} {{ r.path }}"><input type="hidden" name="seen" value="{{ r.file }} {{ r.line }}행의 {{ r.name }}에서 로그인이나 권한을 확인하는 코드를 찾지 못했습니다."><button class="ghost" name="draft" value="code">보고서로 옮기기</button></form>{% endif %}</td></tr>
     {% endfor %}
   </table></div>
   {% if found.routes|length > 500 %}<p class="card-note">급한 것부터 500개만 보여 줍니다. 전체는 아래 명령으로 봅니다.</p>{% endif %}

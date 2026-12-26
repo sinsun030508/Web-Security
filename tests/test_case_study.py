@@ -238,7 +238,7 @@ def test_marking(client):  # noqa: F811
     assert "/tools/case" in client.get("/").text and "/tools/case" in client.get("/tools").text
     page = client.get("/tools/case/2", query_string={f"a{i}": q[1][-1] for i, q in enumerate(second.QUESTIONS)}).text
     assert "7개</strong> 맞혔습니다" in page and "사건의 흐름" in page and "정답:" not in page
-    assert client.get("/tools/case/31").status_code == client.get("/tools/case/0").status_code == 404
+    assert client.get("/tools/case/32").status_code == client.get("/tools/case/0").status_code == 404
 
 
 def test_example_addresses_are_not_called_internal():
@@ -452,3 +452,11 @@ def test_open_port_case_fits_the_tools():
     issue, = check_code(case.COMPOSE, "docker-compose.yml").issues
     assert case.QUESTIONS[3][1][0] in case.COMPOSE.splitlines()[issue.line - 1]
     assert not re.search(rf"{re.escape(case.THIEF)}.*/login", case.LOG)
+
+
+def test_card_case_fits_the_tools():
+    from lab import case_study31 as case
+    from lab.page_analyze import analyze_page
+    issue = next(i for i in analyze_page(case.PAGE, "https://shop.example/checkout").issues if "다른 사이트의 스크립트" in i.title)
+    assert issue.severity == "중간" and case.WIDGET in case.PAGE.splitlines()[issue.line - 1]
+    assert case.DROP not in case.PAGE + case.HEADERS and case.NETWORK.count("POST") == 2 and f"8월 21일    91c3aa07          {case.NEW}" in case.HASHES

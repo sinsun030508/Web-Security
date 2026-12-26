@@ -201,3 +201,12 @@ def test_command(tmp_path, capsys):
     said = capsys.readouterr().out
     assert "[돌아갈 수 있음] GET /admin/export" in said and "[확인이 사라짐] GET /admin/export" in said
     assert main([now, "--before", now]) == 0 and main([now, "--before", old + "x"]) == main([now, "--nginx", conf + "x"]) == 2
+
+
+def test_csv_and_report(client):  # noqa: F811
+    page = send(client, "/code/routes", code='app.post("/admin/x", (req, res) => { res.send("") });', format="csv")
+    assert page.mimetype == "text/csv" and page.data.startswith(b"\xef\xbb\xbf") and ",POST,/admin/x," in page.text
+    assert "'=1+1" in code_routes.as_csv([Route("GET", "=1+1", "a.js", 1, "f")])
+    assert 'name="kind" value="noguard"' in send(client, "/code/routes", sample="1").text
+    made = send(client, "/tools/report", kind="noguard", where="POST /admin/x", steps="a\nb", seen="c").text
+    assert "test_admin_pages_need_admin" in made

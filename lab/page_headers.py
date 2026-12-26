@@ -54,6 +54,11 @@ def csp_problems(value: str) -> list[tuple[str, str, str, str]]:
             found.append(("낮음", "CSP가 eval을 허용함",
                           "글자를 코드로 실행하는 `eval`을 쓸 수 있어 XSS가 쉬워집니다.",
                           "`eval`을 쓰지 않게 고치고 `'unsafe-eval'`을 지우세요."))
+    anywhere = [s for s in rules.get("connect-src", ()) if s in WIDE_SOURCES - {"data:", "blob:"}]
+    if anywhere:
+        found.append(("낮음", "CSP가 어디로든 자료를 보내게 함",
+                      f"`connect-src`에 `{anywhere[0]}`가 있어, 믿고 넣은 스크립트가 바뀌면 화면의 값을 공격자의 사이트로 보낼 수 있습니다.",
+                      "`connect-src`에 실제로 부르는 주소만 적으세요. `img-src`와 `form-action`도 함께 좁혀야 다른 길로 새지 않습니다."))
     if "base-uri" not in rules:
         found.append(("낮음", "CSP에 base-uri가 없음",
                       "공격자가 `<base>` 태그를 넣어 상대 주소 스크립트를 자기 사이트에서 불러오게 할 수 있습니다. "

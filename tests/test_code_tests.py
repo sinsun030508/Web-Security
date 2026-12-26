@@ -72,6 +72,14 @@ def make(safe):
         where = request.args.get("next", "/")
         return redirect(where if not safe or re.fullmatch(r"/(?![/\\]).*", where) else "/")
 
+    @app.get("/admin/members")
+    def members():
+        return abort(403) if session.get("name") != "admin" else "members"
+
+    @app.post("/admin/points")
+    def points():
+        return abort(403) if safe and session.get("name") != "admin" else "ok"
+
     @app.get("/ping")
     def ping():
         host = request.args["host"]
