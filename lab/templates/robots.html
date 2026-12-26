@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}쇼핑몰 둘러보기{% endblock %}
+{% block content %}
+<h1>쇼핑몰 둘러보기</h1>
+{% include "mission.html" %}
+<p>쇼핑몰에서 열 주소를 적어 보세요. 관리자는 어떤 화면을 검색에 안 나오게 해 두었다고 합니다.</p>
+<form method="get">
+  <label>주소 <input name="path" value="{{ path }}" placeholder="/cart" autocomplete="off" spellcheck="false"></label>
+  <button>열기</button>
+</form>
+{% if result %}<pre class="result">{{ result }}</pre>{% endif %}
+{% include "lesson.html" %}
+{% endblock %}

@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}내 계정{% endblock %}
+{% block content %}
+<h1>내 계정</h1>
+{% include "mission.html" %}
+<p>당신의 휴대폰에는 alice 계정에 로그인한 세션 <code>{{ other }}</code>가 남아 있습니다. alice는 눈치를 채고 노트북에서 비밀번호를 바꿨습니다(흉내).</p>
+<form method="get">
+  <label>보낼 세션 ID <input name="sid" value="{{ sid }}" autocomplete="off" spellcheck="false"></label>
+  <button>계정 열기</button>
+</form>
+{% if result %}<p class="result">{{ result }}</p>{% endif %}
+{% include "lesson.html" %}
+{% endblock %}

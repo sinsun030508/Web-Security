@@ -2125,3 +2125,121 @@ REFLEAK = Lesson(
 )
 
 LABS += [OLDCOOKIE, REFLEAK]
+
+MORE21 = "lab/more_labs21.py"
+
+NEGATIVE = Lesson(
+    key="negative",
+    title="음수 송금: 보내는데 늘어나는 잔액",
+    level="초급",
+    mission="송금 기능으로 내 잔액을 늘리세요.",
+    hint="금액에 음수를 넣으면 빼기가 어떻게 될까요?",
+    answer="`-30000`",
+    summary="보낼 금액이 0보다 큰지 확인하지 않는 것이 문제입니다. 방향이 뒤집힙니다.",
+    vulnerable=Snippet(
+        file=MORE21,
+        code='''if amount > START:
+    return TOO_MUCH, START, OTHER_START
+return f"{amount:,}원을 보냈습니다.", START - amount, OTHER_START + amount''',
+        marks={1: "**문제가 있는 곳입니다.** 큰 값만 막고 음수는 그대로 통과합니다."},
+    ),
+    flow=[
+        "공격자가 송금 요청의 금액을 음수로 바꿉니다.",
+        "잔액보다 크지 않으니 검사를 통과합니다.",
+        "내 잔액에서 음수를 빼 늘어납니다.",
+        "상대 잔액은 그만큼 줄어듭니다.",
+    ],
+    fixed=Snippet(
+        file=MORE21,
+        code='''if amount <= 0:
+    return NOT_POSITIVE, START, OTHER_START''',
+        marks={1: "0 이하의 금액을 먼저 거절합니다."},
+    ),
+)
+
+ROBOTS_LAB = Lesson(
+    key="robots",
+    title="robots.txt: 숨긴 곳의 안내판",
+    level="초급",
+    mission="관리자가 숨겨 둔 화면을 찾아 여세요.",
+    hint="검색 로봇에게 알려 주는 파일을 먼저 열어 보세요.",
+    answer="`/robots.txt`를 연 뒤 `/backup-7d1f`",
+    summary="검색 로봇용 파일에 비밀 주소를 적어 두고, 그 화면을 따로 잠그지 않은 것이 문제입니다.",
+    vulnerable=Snippet(
+        file=MORE21,
+        code='''return BACKUP_PAGE if path == SECRET_PATH else NOT_FOUND''',
+        marks={1: "**문제가 있는 곳입니다.** 주소만 알면 로그인 없이 열립니다."},
+    ),
+    flow=[
+        "공격자가 `/robots.txt`를 읽습니다.",
+        "`Disallow`에 적힌 낯선 주소를 봅니다.",
+        "그 주소를 직접 엽니다.",
+        "백업 목록이 그대로 보입니다.",
+    ],
+    fixed=Snippet(
+        file=MORE21,
+        code='''return NEED_LOGIN if path == SECRET_PATH else NOT_FOUND''',
+        marks={1: "주소를 알아도 로그인해야 열립니다. robots.txt에도 적지 않습니다."},
+    ),
+)
+
+LABS += [NEGATIVE, ROBOTS_LAB]
+
+MORE22 = "lab/more_labs22.py"
+
+PWCHANGE = Lesson(
+    key="pwchange",
+    title="비밀번호 변경: 안 쫓겨나는 다른 기기",
+    level="중급",
+    mission="alice가 비밀번호를 바꾼 뒤에도 alice의 계정 화면을 여세요.",
+    hint="비밀번호를 바꾸면 이미 로그인한 기기는 어떻게 될까요?",
+    answer="`sess-9Kd4-phone`",
+    summary="비밀번호를 바꿔도 이미 로그인한 다른 기기를 내보내지 않는 것이 문제입니다.",
+    vulnerable=Snippet(
+        file=MORE22,
+        code='''sessions = {OTHER_SID: "alice", MY_SID: "alice"}  # 비밀번호 변경: 세션은 그대로
+return WELCOME if sid in sessions else UNKNOWN''',
+        marks={1: "**문제가 있는 곳입니다.** 비밀번호만 바뀌고 세션은 모두 살아 있습니다."},
+    ),
+    flow=[
+        "공격자가 훔친 비밀번호로 자기 기기에서 로그인합니다.",
+        "사용자가 이상함을 느끼고 비밀번호를 바꿉니다.",
+        "서버는 기존 세션을 그대로 둡니다.",
+        "공격자는 계속 로그인한 상태입니다.",
+    ],
+    fixed=Snippet(
+        file=MORE22,
+        code='''sessions = {key: user for key, user in sessions.items() if key == MY_SID}  # 비밀번호 변경''',
+        marks={1: "지금 쓰는 기기만 남기고 나머지 세션을 모두 지웁니다."},
+    ),
+)
+
+COUPON = Lesson(
+    key="coupon",
+    title="쿠폰: 한 번만 쓰는 쿠폰 여러 번",
+    level="중급",
+    mission="한 번만 쓸 수 있는 쿠폰 할인을 두 번 이상 받으세요.",
+    hint="서버는 어떤 두 코드를 '같은 코드'라고 볼까요?",
+    answer="`WELCOME1000,welcome1000`",
+    summary="중복을 걸러내는 기준과 쿠폰을 알아보는 기준이 서로 다른 것이 문제입니다.",
+    vulnerable=Snippet(
+        file=MORE22,
+        code='''used = set(codes)
+valid = [c for c in used if c.upper() == CODE]''',
+        marks={1: "**문제가 있는 곳입니다.** 글자가 똑같아야만 중복으로 봅니다.",
+               2: "그런데 쿠폰인지 볼 때는 대소문자를 무시합니다."},
+    ),
+    flow=[
+        "공격자가 같은 쿠폰을 대소문자만 바꿔 여러 개 적습니다. 앞뒤 공백은 나눌 때 지워집니다.",
+        "중복 제거는 서로 다른 글자로 봅니다.",
+        "쿠폰 확인은 모두 같은 쿠폰으로 인정합니다.",
+        "할인이 여러 번 쌓입니다.",
+    ],
+    fixed=Snippet(
+        file=MORE22,
+        code='''used = {c.strip().upper() for c in codes}''',
+        marks={1: "먼저 한 모양으로 바꾼 다음에 중복을 없앱니다."},
+    ),
+)
+
+LABS += [PWCHANGE, COUPON]

@@ -1,5 +1,6 @@
 from pathlib import Path
 
+import json
 import re
 
 import pytest
@@ -1698,3 +1699,133 @@ def test_batch20_review_fixes(client):
         assert outside_host(bad) is None and what_server_got(bad, "") == NOT_URL, bad
     r = client.get("/vulnerable/oldcookie", query_string={"session": "session=k9f3-demo-session"}).text
     assert "계정 화면입니다" in r
+
+
+BATCH21 = {
+    "negative": ({"amount": "-30000"}, "내 잔액 40,000원", "1원 이상"),
+    "robots": ({"path": "/backup-7d1f"}, "백업 파일 목록", "관리자 로그인"),
+}
+
+
+@pytest.mark.parametrize("key", BATCH21)
+def test_batch21_labs(client, key):
+    def solved():
+        page = client.get(f"/vulnerable/{key}").text
+        return '<span class="badge safe">해결</span>' in page.split("도전 과제")[1].split("어디가 문제")[0]
+
+    args, bad, good = BATCH21[key]
+    safe = client.get(f"/safe/{key}", query_string=args).text
+    assert good in safe.split('class="result">')[1].split("</p")[0]
+    assert not solved()
+    page = client.get(f"/vulnerable/{key}", query_string=args).text
+    assert bad in page.split('class="result">')[1].split("</p")[0]
+    assert solved()
+
+
+def test_batch21_harmless_inputs(client):
+    for amount in ("1000", "0", "-0", "999999", "abc", "1.5", "+5", "-" * 20, "１０"):
+        for version in ("vulnerable", "safe"):
+            assert client.get(f"/{version}/negative", query_string={"amount": amount}).status_code == 200
+    for path in ("/robots.txt", "/cart", "backup-7d1f", "<b>"):
+        assert client.get("/vulnerable/robots", query_string={"path": path}).status_code == 200
+    assert "0개 해결" in client.get("/").text
+
+
+@pytest.mark.parametrize("key,payload,bad,good", [
+    ("negative", "-30000", "40,000원", "1원 이상"),
+    ("robots", "/robots.txt", "/backup-7d1f", "Disallow: /cart"),
+])
+def test_deep_demo_batch21(client, key, payload, bad, good):
+    assert client.get(f"/deep/{key}").status_code == 200
+    r = client.post(f"/deep/{key}", data={"payload": payload, "csrf_token": _csrf(client)}).text
+    assert bad in r.split("취약</span> 결과")[1].split("</pre>")[0]
+    assert good in r.split("안전</span> 결과")[1].split("</pre>")[0]
+
+
+def test_scanner_probes_form_inputs_and_shows_evidence(live_server):
+    base = live_server
+    for key, title in [("ssti", "템플릿 인젝션 가능"), ("files", "경로 조작 가능"),
+                       ("cmdinj", "명령어 주입 가능")]:
+        found = client_get(f"{base}/scan", {"url": f"{base}/vulnerable/{key}"})
+        assert title in found, key
+        assert "근거 보기" in found
+        assert title not in client_get(f"{base}/scan", {"url": f"{base}/safe/{key}"}), key
+
+
+def test_scanner_json_report_has_score(live_server):
+    base = live_server
+    data = json.loads(client_get(f"{base}/scan", {"url": f"{base}/vulnerable/search", "format": "json"}))
+    assert data["grade"] in ("D", "F") and data["score"] < 100
+    xss = [f for f in data["findings"] if f["check"] == "xss"]
+    assert xss[0]["param"] == "q" and "<xss-77>" in xss[0]["evidence"]
+
+
+BATCH22 = {
+    "pwchange": ({"sid": "sess-9Kd4-phone"}, "alice 님의 계정", "만료된 세션"),
+    "coupon": ({"codes": "WELCOME1000,welcome1000"}, "8,000원", "9,000원"),
+}
+
+
+@pytest.mark.parametrize("key", BATCH22)
+def test_batch22_labs(client, key):
+    def solved():
+        page = client.get(f"/vulnerable/{key}").text
+        return '<span class="badge safe">해결</span>' in page.split("도전 과제")[1].split("어디가 문제")[0]
+
+    args, bad, good = BATCH22[key]
+    safe = client.get(f"/safe/{key}", query_string=args).text
+    assert good in safe.split('class="result">')[1].split("</p")[0]
+    assert not solved()
+    page = client.get(f"/vulnerable/{key}", query_string=args).text
+    assert bad in page.split('class="result">')[1].split("</p")[0]
+    assert solved()
+
+
+def test_batch22_ordinary_inputs_do_not_solve(client):
+    for codes in ("", ",,,", "WELCOME1000", "WELCOME1000,WELCOME1000", "WELCOME1000, WELCOME1000 ", "x,y"):
+        assert client.get("/vulnerable/coupon", query_string={"codes": codes}).status_code == 200
+    assert client.get("/vulnerable/pwchange", query_string={"sid": "sess-0000"}).status_code == 200
+    assert "0개 해결" in client.get("/").text
+
+
+@pytest.mark.parametrize("key,payload,bad,good", [
+    ("pwchange", "sess-9Kd4-phone", "alice 님의 계정", "만료된 세션"),
+    ("coupon", "WELCOME1000,welcome1000", "8,000원", "9,000원"),
+])
+def test_deep_demo_batch22(client, key, payload, bad, good):
+    assert client.get(f"/deep/{key}").status_code == 200
+    r = client.post(f"/deep/{key}", data={"payload": payload, "csrf_token": _csrf(client)}).text
+    assert bad in r.split("취약</span> 결과")[1].split("</pre>")[0]
+    assert good in r.split("안전</span> 결과")[1].split("</pre>")[0]
+
+
+def test_scanner_bad_urls_do_not_crash(client):
+    for url in ("http://127.0.0.1:abc/", "http://[", "http://127.0.0.1:5000/a b"):
+        for path in ("/scan", "/page"):
+            assert client.get(path, query_string={"url": url}).status_code == 200, (path, url)
+
+
+def test_scanner_gives_no_grade_to_missing_page(live_server):
+    page = client_get(f"{live_server}/scan", {"url": f"{live_server}/nope"})
+    assert "점수를 매기지 않음" in page
+
+
+def test_scanner_reads_headers_and_cookies_properly():
+    from email.message import Message
+    from lab import scan_page
+
+    headers = Message()
+    headers["content-type"] = "application/json"
+    headers["content-security-policy"] = "frame-ancestors 'none'"
+    headers["set-cookie"] = "a=1; HttpOnly; SameSite=Lax"
+    headers["set-cookie"] = "b=2"
+    original = scan_page.fetch
+    scan_page.fetch = lambda url, params, **kwargs: (200, headers, str(params.get("q", "")))
+    try:
+        _, findings, _ = scan_page.scan_detail("http://127.0.0.1:1/x")
+    finally:
+        scan_page.fetch = original
+    titles = [f["title"] for f in findings]
+    assert "반사형 XSS 가능" not in titles
+    assert "X-Frame-Options 헤더 없음" not in titles and "Content-Security-Policy 헤더 없음" not in titles
+    assert "쿠키에 HttpOnly 없음" in titles and "쿠키에 SameSite 없음" in titles
