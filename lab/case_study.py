@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 from flask import Response, abort, render_template, request
 
-from lab import case_study10, case_study11, case_study12, case_study13, case_study14, case_study15, case_study16, case_study17, case_study18, case_study19, case_study2, case_study20, case_study21, case_study22, case_study23, case_study24, case_study25, case_study26, case_study27, case_study28, case_study29, case_study3, case_study30, case_study31, case_study32, case_study33, case_study34, case_study35, case_study36, case_study37, case_study38, case_study39, case_study4, case_study40, case_study41, case_study42, case_study43, case_study44, case_study45, case_study46, case_study47, case_study48, case_study49, case_study5, case_study50, case_study6, case_study7, case_study8, case_study9
+from lab import case_study10, case_study11, case_study12, case_study13, case_study14, case_study15, case_study16, case_study17, case_study18, case_study19, case_study2, case_study20, case_study21, case_study22, case_study23, case_study24, case_study25, case_study26, case_study27, case_study28, case_study29, case_study3, case_study30, case_study31, case_study32, case_study33, case_study34, case_study35, case_study36, case_study37, case_study38, case_study39, case_study4, case_study40, case_study41, case_study42, case_study43, case_study44, case_study45, case_study46, case_study47, case_study48, case_study49, case_study5, case_study50, case_study51, case_study6, case_study7, case_study8, case_study9
 from lab.pcap_challenge import mark
 
 MAIL = """\
@@ -194,6 +194,8 @@ CASES = [
          case_study49.CLUES, case_study49.QUESTIONS, case_study49.STORY, case_study49.TODO),
     Case("송장을 물었을 뿐인데", "3월 13일 월요일, 가구 회사의 경쟁사가 우리 단가표를 그대로 들고 거래처를 찾아왔습니다. 단가표를 마지막으로 연 것은 하늘의 AI 비서였습니다. 하늘은 배송이 어디쯤 왔는지 물어보았을 뿐이라고 합니다.",
          case_study50.CLUES, case_study50.QUESTIONS, case_study50.STORY, case_study50.TODO),
+    Case("내가 부르지 않은 값", "3월 22일 수요일 아침, 경매 사이트의 회원 지우에게 낡은 시계를 290만 원에 부르셨다는 안내가 왔습니다. 입찰은 지우의 집에서, 지우의 브라우저로 들어왔습니다. 지우는 그 시계를 본 적도 없습니다.",
+         case_study51.CLUES, case_study51.QUESTIONS, case_study51.STORY, case_study51.TODO),
 ]
 
 

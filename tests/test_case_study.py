@@ -238,7 +238,7 @@ def test_marking(client):  # noqa: F811
     assert "/tools/case" in client.get("/").text and "/tools/case" in client.get("/tools").text
     page = client.get("/tools/case/2", query_string={f"a{i}": q[1][-1] for i, q in enumerate(second.QUESTIONS)}).text
     assert "7개</strong> 맞혔습니다" in page and "사건의 흐름" in page and "정답:" not in page
-    assert client.get("/tools/case/51").status_code == client.get("/tools/case/0").status_code == 404
+    assert client.get("/tools/case/52").status_code == client.get("/tools/case/0").status_code == 404
 
 
 def test_example_addresses_are_not_called_internal():
@@ -720,3 +720,13 @@ def test_fiftieth_case_agrees_with_the_tools():
     assert {f.title for f in orders} == {"사용자에게 숨기라고 시킴", "다른 파일을 읽어 넘기게 함"} and all(f"도구 {answers[1]}의" in f.where for f in orders)
     assert answers[2] in orders[0].proof + orders[1].proof and case.CALLS.count(f"/{answers[2]}") == case.CALLS.count(f"{answers[3]}=(") == 2
     assert next(r for r in case.VERSIONS.split("\n") if "2028-03-09" in r).startswith(answers[4]) and answers[5] in case.CALLS
+
+
+def test_fifty_first_case_agrees_with_the_tools():
+    from lab import case_study51 as case
+    from lab.header_tool import look_headers
+    answers = [q[1][0] for q in case.QUESTIONS]
+    issue, = check_code(case.CODE).issues
+    assert (issue.key, str(issue.line)) == ("wsorigin", answers[3]) and answers[4] in case.LOGIN and "SameSite" in repr(look_headers(case.LOGIN))
+    foreign = [r for r in case.SOCKETS.split("\n") if f"https://{answers[1]}" in r]
+    assert len(foreign) == int(answers[5]) == case.BIDS.count(f"  {answers[0]}  ") and case.MINE in foreign[0] and answers[6] in case.SOCKETS

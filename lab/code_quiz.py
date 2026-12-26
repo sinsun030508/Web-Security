@@ -1067,6 +1067,54 @@ def make_cover(title: str, color: str) -> str:
 mcp.run()
 ''', "AI가 함수의 인자를 채웁니다. AI가 읽은 책에 지시가 숨어 있다면 인자는 누가 정한 것일까요?",
            "`title`은 AI가 정하지만, AI는 책이나 웹에서 읽은 글에 따라 움직입니다. 제목에 `'; curl … | sh; '`를 넣으라는 글을 읽으면 그 명령이 내 컴퓨터에서 실행됩니다. `shell=True`를 빼고 `[\"convert\", \"-background\", color, f\"label:{title}\", …]`처럼 목록으로 넘깁니다. 14행은 책장 밖의 경로를 15행에서 막고, 23행은 목록으로 넘기면서 `--`로 옵션도 막았습니다. 사용자가 직접 부르지 않는 함수라도 인자는 바깥에서 온 값으로 다뤄야 합니다."),
+    Puzzle("실시간으로 값을 부르는 경매장", "go", r'''package auction
+
+import (
+	"html/template"
+	"net/http"
+
+	"github.com/gorilla/websocket"
+)
+
+var page = template.Must(template.ParseFiles("auction.html"))
+
+var upgrader = websocket.Upgrader{
+	ReadBufferSize:  1024,
+	WriteBufferSize: 1024,
+	CheckOrigin:     func(r *http.Request) bool { return true },
+}
+
+type Bid struct {
+	Item  int `json:"item"`
+	Price int `json:"price"`
+}
+
+func (s *Server) Room(w http.ResponseWriter, r *http.Request) {
+	user, err := s.userFromCookie(r)
+	if err != nil {
+		http.Error(w, "로그인해 주세요", http.StatusUnauthorized)
+		return
+	}
+	conn, err := upgrader.Upgrade(w, r, nil)
+	if err != nil {
+		return
+	}
+	defer conn.Close()
+	conn.SetReadLimit(4096)
+	for {
+		var bid Bid
+		if err := conn.ReadJSON(&bid); err != nil {
+			return
+		}
+		var top int
+		row := s.db.QueryRow("SELECT COALESCE(MAX(price), 0) FROM bids WHERE item = $1", bid.Item)
+		if row.Scan(&top) == nil && bid.Price > top {
+			s.db.Exec("INSERT INTO bids (item, price, bidder) VALUES ($1, $2, $3)", bid.Item, bid.Price, user.ID)
+		}
+	}
+}
+''', "로그인도 확인하고 SQL도 값을 따로 넘깁니다. 로그인한 회원이 다른 사이트를 열어 둔 채라면 이 연결은 누가 열 수 있을까요?",
+           "15행이 어느 사이트에서 온 연결이든 받습니다. 웹소켓에는 CORS가 걸리지 않아, 공격자의 페이지가 연결을 열면 브라우저가 회원의 쿠키를 붙여 주고 24행의 로그인 확인도 지나갑니다. 이 줄을 지우면 라이브러리가 같은 사이트의 연결만 받습니다. 41행과 43행은 값을 `$1`로 따로 넘기고, 34행은 글의 크기를 묶었습니다."),
 ]
 
 

@@ -2363,6 +2363,75 @@ server.registerTool("shrink", { description: "사진을 작게 줄인다", input
 
 await server.connect(new StdioServerTransport());
 '''),
+    Task("가게의 실시간 상담", "java", "스프링으로 만든 상담 창입니다. 손님은 `https://shop.example`에서만 접속합니다. 지난 상담을 낱말로 찾고, 상담방의 이름을 보여 주는 기능은 그대로여야 합니다. 고칠 곳이 세 군데입니다.", '''@Configuration
+@EnableWebSocketMessageBroker
+public class ChatConfig implements WebSocketMessageBrokerConfigurer {
+    @Override
+    public void registerStompEndpoints(StompEndpointRegistry registry) {
+        registry.addEndpoint("/ws").setAllowedOriginPatterns("*").withSockJS();
+    }
+
+    @Override
+    public void configureMessageBroker(MessageBrokerRegistry registry) {
+        registry.enableSimpleBroker("/topic");
+        registry.setApplicationDestinationPrefixes("/app");
+    }
+}
+
+@RestController
+class ChatHistory {
+    private final JdbcTemplate db;
+
+    ChatHistory(JdbcTemplate db) {
+        this.db = db;
+    }
+
+    @GetMapping("/chat/search")
+    public List<Map<String, Object>> search(@RequestParam String word, Principal me) {
+        return db.queryForList("SELECT id, body FROM messages WHERE owner = '" + me.getName() + "' AND body LIKE '%" + word + "%'");
+    }
+
+    @GetMapping(value = "/chat/title", produces = "text/html")
+    public String title(@RequestParam String room) {
+        return "<h1>" + room + "</h1>";
+    }
+}
+''',
+         ((r"addEndpoint\(", "웹소켓을 여는 곳이 사라졌습니다."), (r"withSockJS", "SockJS로 접속하는 손님이 끊깁니다."), (r"/chat/search", "지난 상담을 찾을 수 없습니다."), (r"LIKE", "낱말의 일부로 찾을 수 없습니다."), (r"me\.getName\(\)", "누구의 상담인지 가리지 않습니다."), (r"<h1>", "상담방의 이름을 보여 주지 않습니다."), (r"room", "상담방의 이름을 보여 주지 않습니다.")),
+         "웹소켓은 어느 사이트가 열 수 있는지를 서버가 정합니다. `*` 대신 가게의 주소를 적습니다. 화면에는 `HtmlUtils.htmlEscape`를 쓸 수 있습니다.", '''@Configuration
+@EnableWebSocketMessageBroker
+public class ChatConfig implements WebSocketMessageBrokerConfigurer {
+    @Override
+    public void registerStompEndpoints(StompEndpointRegistry registry) {
+        registry.addEndpoint("/ws").setAllowedOrigins("https://shop.example").withSockJS();
+    }
+
+    @Override
+    public void configureMessageBroker(MessageBrokerRegistry registry) {
+        registry.enableSimpleBroker("/topic");
+        registry.setApplicationDestinationPrefixes("/app");
+    }
+}
+
+@RestController
+class ChatHistory {
+    private final JdbcTemplate db;
+
+    ChatHistory(JdbcTemplate db) {
+        this.db = db;
+    }
+
+    @GetMapping("/chat/search")
+    public List<Map<String, Object>> search(@RequestParam String word, Principal me) {
+        return db.queryForList("SELECT id, body FROM messages WHERE owner = ? AND body LIKE ?", me.getName(), "%" + word + "%");
+    }
+
+    @GetMapping(value = "/chat/title", produces = "text/html")
+    public String title(@RequestParam String room) {
+        return "<h1>" + HtmlUtils.htmlEscape(room) + "</h1>";
+    }
+}
+'''),
 ]
 
 
