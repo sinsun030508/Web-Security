@@ -2647,6 +2647,45 @@ async def add_files(lesson_id: int, upload: UploadFile, member=Depends(current_m
     return {"pages": len(pages)}
 ''', "선생님이 수업 자료를 ZIP 하나로 올리는 FastAPI 코드입니다. 2MB까지만 받는데, 어느 날 1MB짜리 ZIP 하나에 서버의 메모리가 가득 찼습니다.",
            "25행입니다. 17행의 2MB는 압축된 크기입니다. 같은 글자만 되풀이한 파일은 천분의 일로 줄어들어서, 1MB짜리 ZIP이 1GB로 풀립니다. 파일을 50개까지만 보는 22행도 하나가 큰 것은 막지 못합니다. `box.open(entry)`로 열어 조금씩 읽으면서 바이트를 세고, 정한 합을 넘으면 413으로 멈춥니다."),
+    Puzzle("공방의 예약 로그인", "ruby", r'''require "sinatra/base"
+require "bcrypt"
+
+# 공방의 예약 사이트. 회원 서버가 멈춰도 오늘 다녀간 사람은 들어올 수 있게 한다.
+class Workshop < Sinatra::Base
+  enable :sessions
+  set :session_secret, ENV.fetch("SESSION_SECRET")
+
+  helpers do
+    def remember(member, password)
+      sealed = BCrypt::Password.create("#{member.workshop}/#{member.email}/#{password}")
+      REDIS.setex("login:#{member.id}", 43_200, sealed)
+    end
+
+    def remembered?(member, password)
+      sealed = REDIS.get("login:#{member.id}") or return false
+      BCrypt::Password.new(sealed).is_password?([member.workshop, member.email, password].join("/"))
+    end
+  end
+
+  post "/login" do
+    member = Member.find_by(email: params["email"].to_s)
+    halt 401, "메일이나 비밀번호가 다릅니다." unless member
+
+    password = params["password"].to_s
+    begin
+      halt 401, "메일이나 비밀번호가 다릅니다." unless MemberServer.check(member.id, password)
+      remember(member, password)
+    rescue MemberServer::Down
+      halt 401, "메일이나 비밀번호가 다릅니다." unless remembered?(member, password)
+    end
+
+    session.clear
+    session[:member_id] = member.id
+    redirect "/bookings"
+  end
+end
+''', "회원 서버가 멈춰도 오늘 다녀간 사람은 들어올 수 있게, 확인한 로그인을 열두 시간 기억하는 Sinatra 코드입니다. 회원 서버가 멈춘 날, 메일 주소가 아주 긴 회원의 계정에 아무 비밀번호나 넣어도 로그인됐습니다.",
+           "11행입니다. bcrypt는 앞의 72바이트까지만 읽습니다. 공방 이름과 메일 주소가 72바이트를 채우면 그 뒤의 비밀번호는 해시에 들어가지 않습니다. 18행이 같은 글을 만들어 견주므로 무엇을 넣어도 맞다고 나옵니다. Redis의 열쇠에 이미 회원 번호가 들어 있으니, 두 곳 모두 `password`만 넣으면 됩니다."),
 ]
 
 

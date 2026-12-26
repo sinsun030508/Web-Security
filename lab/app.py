@@ -101,6 +101,7 @@ from lab.ctlog_tool import register as register_ctlog_tool
 from lab.passkey_tool import register as register_passkey_tool
 from lab.process_tool import register as register_process_tool
 from lab.referrer_tool import register as register_referrer_tool
+from lab.length_tool import register as register_length_tool
 from lab.zip_tool import register as register_zip_tool
 from lab.address_tool import register as register_address_tool
 from lab.csv_tool import register as register_csv_tool
@@ -476,6 +477,7 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
     register_csv_tool(app)
     register_address_tool(app)
     register_zip_tool(app)
+    register_length_tool(app)
     register_referrer_tool(app)
     register_cookie_tool(app)
     register_sbom_tool(app)

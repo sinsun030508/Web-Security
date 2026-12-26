@@ -4746,6 +4746,72 @@ app.post("/albums/:id/photos", requireLogin, upload.single("photos"), async (req
   res.json({ saved: photos.length });
 });
 '''),
+    Task("가족 앨범의 비밀번호", "php", "앨범마다 비밀번호를 두는 코드입니다. 가족의 메일 주소와 앨범 제목이 길면 아무 비밀번호나 맞다고 나옵니다. 비밀번호가 언제나 끝까지 확인되게 고쳐 보세요.", r'''<?php
+require 'db.php';
+session_start();
+
+$token = $_POST['csrf_token'] ?? '';
+if (!hash_equals($_SESSION['csrf_token'] ?? '', $token)) {
+    http_response_code(403);
+    exit('다시 시도하세요.');
+}
+
+// 가족 앨범마다 비밀번호가 하나 있다. 앨범이 다르면 해시도 달라지게 이름을 붙인다.
+$find = $db->prepare('SELECT id, owner_email, title, password_hash FROM albums WHERE id = ?');
+$find->execute([(int) ($_POST['album'] ?? 0)]);
+$album = $find->fetch();
+$typed = (string) ($_POST['password'] ?? '');
+
+if (!$album || !password_verify($album['owner_email'] . '/' . $album['title'] . '/' . $typed, $album['password_hash'])) {
+    http_response_code(401);
+    exit('앨범이 없거나 비밀번호가 다릅니다.');
+}
+
+$new = (string) ($_POST['new_password'] ?? '');
+if ($new !== '') {
+    $hash = password_hash($album['owner_email'] . '/' . $album['title'] . '/' . $new, PASSWORD_BCRYPT);
+    $save = $db->prepare('UPDATE albums SET password_hash = ? WHERE id = ?');
+    $save->execute([$hash, $album['id']]);
+}
+
+$_SESSION['albums'][$album['id']] = true;
+header('Location: /albums/' . $album['id']);
+''', ((r"hash_equals\(", "CSRF 토큰을 확인하지 않습니다."), (r"password_verify\(", "비밀번호를 확인하지 않습니다."), (r"password_hash\(", "새 비밀번호를 해시로 바꾸지 않습니다."), (r"\$db->prepare\(", "앨범을 찾지 않습니다."), (r"\$_SESSION\['albums'\]", "앨범을 연 것을 기억하지 않습니다."), (r"UPDATE albums", "새 비밀번호를 저장하지 않습니다.")),
+         "`password_hash`는 해시마다 다른 소금을 스스로 넣습니다. 그래서 앨범마다 다른 해시를 얻으려고 이름을 붙일 까닭이 없습니다. 비밀번호만 넣어도 72바이트가 넘으면 뒤가 버려지므로, 정할 때 `strlen`으로 바이트를 세어 알려 줍니다. `mb_strlen`은 글자를 세므로 한글 비밀번호가 빠져나갑니다. 이미 저장한 해시는 옛 방법으로 만든 것이라, 고친 뒤에는 비밀번호를 다시 정하게 해야 합니다.", r'''<?php
+require 'db.php';
+session_start();
+
+$token = $_POST['csrf_token'] ?? '';
+if (!hash_equals($_SESSION['csrf_token'] ?? '', $token)) {
+    http_response_code(403);
+    exit('다시 시도하세요.');
+}
+
+// 가족 앨범마다 비밀번호가 하나 있다. password_hash가 소금을 넣어 주므로 같은 비밀번호라도 해시는 다르다.
+$find = $db->prepare('SELECT id, password_hash FROM albums WHERE id = ?');
+$find->execute([(int) ($_POST['album'] ?? 0)]);
+$album = $find->fetch();
+$typed = (string) ($_POST['password'] ?? '');
+
+if (!$album || !password_verify($typed, $album['password_hash'])) {
+    http_response_code(401);
+    exit('앨범이 없거나 비밀번호가 다릅니다.');
+}
+
+$new = (string) ($_POST['new_password'] ?? '');
+if ($new !== '') {
+    if (strlen($new) > 72) {
+        http_response_code(400);
+        exit('비밀번호가 너무 깁니다. 영문은 72글자, 한글은 24글자까지입니다.');
+    }
+    $hash = password_hash($new, PASSWORD_BCRYPT);
+    $save = $db->prepare('UPDATE albums SET password_hash = ? WHERE id = ?');
+    $save->execute([$hash, $album['id']]);
+}
+
+$_SESSION['albums'][$album['id']] = true;
+header('Location: /albums/' . $album['id']);
+'''),
 ]
 
 
