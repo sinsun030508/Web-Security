@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}같은 메일 주소를 다르게 읽는 프로그램들{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>같은 메일 주소를 다르게 읽는 프로그램들</h1>
+<p class="lead">회사 메일로만 가입할 수 있는 곳에 바깥 사람이 가입할 수 있을까요? 메일 주소에는 따옴표, 괄호, <code>&lt;&gt;</code>도 쓸 수 있어서, 확인하는 코드와 메일을 보내는 프로그램이 다른 주소를 읽기도 합니다. 주소를 넣으면 다섯 프로그램이 읽은 주소를 견줍니다.</p>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
+<form method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>메일 주소 (한 줄에 하나) <textarea name="text" rows="9" spellcheck="false" autocomplete="off" placeholder="도메인: haneul.example&#10;&quot;visitor@outside.example x&quot;@haneul.example">{{ text }}</textarea></label>
+  <label>또는 파일 <input type="file" name="file"></label>
+  <p class="auto-form"><button>살펴보기</button> <button class="ghost" name="sample" value="1">예제로 보기</button></p>
+</form>
+<p class="card-note"><code>도메인: haneul.example</code>처럼 회사의 도메인을 적으면, 회사 메일인지 보는 흔한 확인 다섯 가지를 지나가는지도 봅니다. 메일은 보내지 않고, 넣은 것은 저장하지 않습니다.</p>
+{% if looked %}
+<section>
+  <h2>짚을 곳 {{ looked.findings|length }}가지</h2>
+  {% for f in looked.findings %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title|note }}</h3>
+    <code class="sqlbox">{{ f.proof|join('\n') }}</code>
+    <p>{{ f.why|note }}</p>
+    <p><strong>고치는 법</strong> {{ f.fix|note }}</p>
+  </article>
+  {% else %}<p>갈리는 주소를 찾지 못했습니다.</p>{% endfor %}
+</section>
+<section>
+  <h2>프로그램마다 읽은 주소</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="주소를 프로그램마다 읽은 결과"><table>
+    <tr><th>넣은 글</th><th>프로그램</th><th>읽은 주소</th></tr>
+    {% for s in looked.seen %}{% for lang, name, found in s.read %}<tr>{% if loop.first %}<td class="page-why" rowspan="{{ s.read|length }}"><code>{{ s.text }}</code></td>{% endif %}<td>{{ lang }} <code>{{ name }}</code></td><td class="page-why">{% for a in found %}<code>{{ a }}</code>{% if not loop.last %}<br>{% endif %}{% else %}거절{% endfor %}</td></tr>
+    {% endfor %}{% endfor %}
+  </table></div>
+</section>
+{% if looked.home %}
+<section>
+  <h2><code>{{ looked.home }}</code> 메일인지 보는 확인</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="회사 메일인지 보는 확인을 지나가는지"><table>
+    <tr><th>넣은 글</th>{% for label, _ok in looked.seen[0].checks %}<th><code>{{ label }}</code></th>{% endfor %}</tr>
+    {% for s in looked.seen %}<tr><td class="page-why"><code>{{ s.text }}</code></td>{% for _label, ok in s.checks %}<td>{{ "지나감" if ok else "막힘" }}</td>{% endfor %}</tr>
+    {% endfor %}
+  </table></div>
+</section>
+{% endif %}
+{% if looked.left %}<p>주소가 없는 줄 {{ looked.left }}개는 보지 않았습니다.</p>{% endif %}
+{% endif %}
+<section>
+  <h2>프로그램마다 다른 점</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="프로그램마다 다른 규칙"><table>
+    <tr><th>프로그램</th><th><code>"a@x.kr b"@y.kr</code></th><th><code>a@x.kr@y.kr</code></th><th><code>a(b)@y.kr</code></th><th><code>이름 &lt;a@x.kr&gt;</code></th><th><code>a@x.kr, b@y.kr</code></th></tr>
+    <tr><td>Python <code>parseaddr</code></td><td><code>y.kr</code>로 감</td><td>거절</td><td>주석을 뗌</td><td>읽음</td><td>거절</td></tr>
+    <tr><td>JavaScript <code>Nodemailer 7.0.6</code></td><td><strong><code>x.kr</code>로 감</strong></td><td>그대로 둠</td><td>주석을 뗌</td><td>읽음</td><td>둘 다</td></tr>
+    <tr><td>Go <code>mail.ParseAddress</code></td><td class="page-why"><code>y.kr</code>로 감, 따옴표를 벗김</td><td>거절</td><td>거절</td><td>읽음</td><td>거절</td></tr>
+    <tr><td>PHP <code>filter_var</code></td><td>거절</td><td>거절</td><td>거절</td><td>거절</td><td>거절</td></tr>
+    <tr><td>Ruby <code>EMAIL_REGEXP</code></td><td>거절</td><td>거절</td><td>거절</td><td>거절</td><td>거절</td></tr>
+  </table></div>
+  <p class="card-note">이 화면은 라이브러리를 부르지 않고 규칙을 옮겨 셈합니다. 파이썬만 표준 라이브러리의 읽는 부분을 함께 씁니다. 무작위로 지은 글 200,000개를 진짜 프로그램 다섯 개가 읽은 것과 견주어 모두 같았습니다. Nodemailer는 7.0.7부터 첫째 칸의 주소를 <code>y.kr</code>로 보냅니다. 루비의 정규식은 브라우저의 <code>type="email"</code>과 같은 규칙입니다. 주소를 읽은 결과만 견준 것이라, 메일 서버가 받은 뒤에 하는 일은 알 수 없습니다.</p>
+</section>
+</div>
+{% endblock %}

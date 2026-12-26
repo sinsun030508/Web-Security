@@ -4674,6 +4674,35 @@ foreach ($db->query('SELECT name, phone, memo FROM visitors ORDER BY id') as $ro
     fputcsv($out, $cells, escape: '');
 }
 '''),
+    Task("도서관 메일로만 가입하기", "cs", "도서관 메일로 가입할 때만 확인 링크를 보내는 ASP.NET 코드입니다. 그런데 `me@nothaneul.example`로도 가입이 됩니다. 도서관 메일만 지나가게 고쳐 보세요.", r'''app.MapPost("/signup", async (Signup form, Members members, Mailer mailer) =>
+{
+    var email = form.Email.Trim().ToLowerInvariant();
+    if (email.Length > 254 || !email.EndsWith("haneul.example"))
+    {
+        return Results.BadRequest("도서관 메일로만 가입할 수 있습니다.");
+    }
+
+    var token = Tokens.Create();
+    await members.AddWaitingAsync(email, Tokens.Hash(token));
+    await mailer.SendSignupLinkAsync(email, token);
+    return Results.Ok("메일을 확인해 주세요.");
+}).RequireRateLimiting("signup");
+''', ((r"/signup", "가입을 받지 않습니다."), (r"SendSignupLinkAsync", "확인 링크를 보내지 않습니다."), (r"haneul", "도서관 도메인을 확인하지 않습니다."), (r"@haneul|\.Host\b|LastIndexOf|Split\(", "`@` 뒤가 도서관 도메인과 똑같은지 보지 않습니다."), (r"Regex|IndexOfAny|Any\(|Contains\('", "따옴표나 빈칸이 든 주소를 막지 않습니다.")),
+         "두 가지를 봅니다. 먼저 따옴표, 괄호, 빈칸이 없는 주소만 받아서 읽는 방법이 갈리지 않게 합니다. 그다음 `MailAddress`가 읽어 낸 `Host`가 `haneul.example`과 똑같은지 견줍니다. 저장하고 메일을 보낼 때도 넣은 글이 아니라 읽어 낸 `email.Address`를 씁니다.", r'''app.MapPost("/signup", async (Signup form, Members members, Mailer mailer) =>
+{
+    var text = form.Email.Trim().ToLowerInvariant();
+    if (text.Length > 254 || !Regex.IsMatch(text, @"\A[a-z0-9._+-]+@[a-z0-9.-]+\z")
+        || !MailAddress.TryCreate(text, out var email) || email.Host != "haneul.example")
+    {
+        return Results.BadRequest("도서관 메일로만 가입할 수 있습니다.");
+    }
+
+    var token = Tokens.Create();
+    await members.AddWaitingAsync(email.Address, Tokens.Hash(token));
+    await mailer.SendSignupLinkAsync(email.Address, token);
+    return Results.Ok("메일을 확인해 주세요.");
+}).RequireRateLimiting("signup");
+'''),
 ]
 
 

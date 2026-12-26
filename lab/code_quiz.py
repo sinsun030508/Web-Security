@@ -2590,6 +2590,33 @@ post "/members/import" do
 end
 ''', "직원이 CSV 파일로 회원을 한꺼번에 더하는 시나트라 코드입니다. 엑셀에서는 맞던 명단인데, 가져온 뒤에는 이름에 따옴표가 붙고 등급이 엉뚱한 회원이 있습니다.",
            "15행입니다. 쉼표로만 자르면 `\"김하늘, 특별회원\",guest,안녕`의 이름이 둘로 갈라지고 등급은 한 칸 밀립니다. 이름을 `\"하늘,regular,`로 시작하게 적은 사람은 등급을 스스로 정할 수 있습니다. 18행의 확인은 이미 밀린 값을 봅니다. `CSV.parse(file.read, headers: true)`로 읽고, 칸 수가 머리글과 다른 줄이 있으면 파일을 받지 않습니다."),
+    Puzzle("도서관 직원만 가입하는 게시판", "java", r'''@RestController
+class SignupController {
+    private final Members members;
+    private final Mailer mailer;
+
+    SignupController(Members members, Mailer mailer) {
+        this.members = members;
+        this.mailer = mailer;
+    }
+
+    @PostMapping("/signup")
+    ResponseEntity<String> signup(@RequestBody @Valid Signup form) {
+        String email = form.email().strip().toLowerCase(Locale.ROOT);
+        if (email.length() > 254 || members.exists(email)) {
+            return ResponseEntity.badRequest().body("쓸 수 없는 주소입니다.");
+        }
+        if (!email.contains("@haneul.example")) {
+            return ResponseEntity.badRequest().body("도서관 메일로만 가입할 수 있습니다.");
+        }
+        String token = Tokens.create();
+        members.addWaiting(email, Tokens.hash(token));
+        mailer.sendSignupLink(email, token);
+        return ResponseEntity.ok("메일을 확인해 주세요.");
+    }
+}
+''', "도서관 직원만 쓰는 게시판의 가입 코드입니다. 도서관 메일로 간 링크를 열어야 가입이 끝나는데, 직원이 아닌 회원이 생겼습니다.",
+           "17행입니다. 주소 가운데 어디에든 `@haneul.example`이 있으면 지나갑니다. `me@haneul.example.outside.example`은 `outside.example`의 주인이 받는 주소라서, 링크도 그 사람에게 갑니다. 14행의 길이와 20행의 토큰은 잘 되어 있습니다. `email.matches(\"[\\\\w.+-]+@haneul\\\\.example\")`처럼 처음부터 끝까지 맞는지 봅니다."),
 ]
 
 
