@@ -3547,6 +3547,43 @@ app.post("/api/alerts/close", duty, async (req, res) => {
 
 app.listen(3000, "127.0.0.1");
 '''),
+    Task("택배 회사가 알려 주는 배송 상태", "php", "택배 회사가 배송 상태를 보내면 서명을 확인하고 데이터베이스에 적습니다. 택배 회사는 본문을 JSON으로도 보낼 수 있다고 합니다. 서명을 확인하는 일과 상태를 적는 일은 그대로 되어야 합니다. 서명을 견주는 방법과 본문을 푸는 방법을 고쳐 보세요.", r'''<?php
+declare(strict_types=1);
+
+$body = file_get_contents('php://input');
+$signature = $_SERVER['HTTP_X_SIGNATURE'] ?? '';
+$expected = hash_hmac('sha256', $body, getenv('HOOK_KEY'));
+
+if ($signature != $expected) {
+    http_response_code(401);
+    exit;
+}
+
+$event = unserialize($body);
+$db = new PDO(getenv('DB_DSN'), getenv('DB_USER'), getenv('DB_PASSWORD'), [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+$save = $db->prepare('UPDATE parcels SET state = ? WHERE no = ?');
+$save->execute([$event['state'], $event['no']]);
+http_response_code(204);
+''',
+         ((r"hash_hmac\s*\(\s*'sha(?:256|384|512)'\s*,\s*\$body\s*,", "본문의 서명을 다시 계산하지 않습니다."), (r"http_response_code\s*\(\s*40[13]\s*\)", "서명이 틀린 요청을 거절하지 않습니다."), (r"UPDATE\s+parcels\s+SET\s+state\b", "배송 상태를 적지 않습니다."), (r"json_decode\s*\(\s*\$body\b", "본문을 JSON으로 풀지 않습니다.")),
+         "`!=`는 다른 글자를 만나면 바로 멈춰 걸린 시간으로 앞 글자가 새어 나갈 수 있고, PHP에서는 숫자처럼 보이는 두 글을 수로 바꿔 견주기까지 합니다. `hash_equals`는 둘 다 하지 않습니다. `unserialize`는 글을 객체로 되살리며 그 클래스의 함수까지 부릅니다. 서명 열쇠가 한 번 새면 서버에서 명령을 돌리는 데까지 이어질 수 있어, 값만 담는 JSON으로 받습니다.", r'''<?php
+declare(strict_types=1);
+
+$body = file_get_contents('php://input');
+$signature = $_SERVER['HTTP_X_SIGNATURE'] ?? '';
+$expected = hash_hmac('sha256', $body, getenv('HOOK_KEY'));
+
+if (!hash_equals($expected, $signature)) {
+    http_response_code(401);
+    exit;
+}
+
+$event = json_decode($body, true, 16, JSON_THROW_ON_ERROR);
+$db = new PDO(getenv('DB_DSN'), getenv('DB_USER'), getenv('DB_PASSWORD'), [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+$save = $db->prepare('UPDATE parcels SET state = ? WHERE no = ?');
+$save->execute([$event['state'], $event['no']]);
+http_response_code(204);
+'''),
 ]
 
 

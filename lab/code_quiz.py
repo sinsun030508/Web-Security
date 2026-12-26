@@ -1857,6 +1857,33 @@ fun Application.module(store: SleepStore) {
 }
 ''', "로그인은 쿠키로 확인하고, 다른 사람의 기록은 주지 않습니다. 회원이 로그인한 채로 전혀 다른 사이트를 열었다면 그 사이트의 스크립트는 무엇을 할 수 있을까요?",
            "16행입니다. `anyHost()`는 어느 사이트든 응답을 읽게 하고, 바로 위의 `allowCredentials = true`는 그 요청에 쿠키도 실어 보내게 합니다. 쿠키의 `SameSite`도 `None`이라, 회원이 아무 사이트나 열면 그곳의 스크립트가 잠든 시각을 읽어 갑니다. `allowHost(\"app.sleep.example\", schemes = listOf(\"https\"))`처럼 우리 화면의 주소만 적습니다. 화면과 서버의 주소가 같은 사이트이면 `SameSite`도 `Lax`로 돌립니다."),
+    Puzzle("주말농장의 패스키 등록", "python", r'''from flask import Flask, abort, jsonify, request, session
+from webauthn import verify_registration_response
+
+from store import add_passkey, member_of
+
+app = Flask(__name__)
+app.config.from_prefixed_env()
+SITE = "https://garden.example"
+
+
+@app.post("/passkeys")
+def save_passkey():
+    member = member_of(session)
+    if member is None:
+        abort(401)
+    sent = request.get_json()
+    checked = verify_registration_response(
+        credential=sent["answer"],
+        expected_challenge=request.json["challenge"].encode(),
+        expected_rp_id="garden.example",
+        expected_origin=SITE,
+        require_user_verification=True,
+    )
+    add_passkey(member.id, checked.credential_id, checked.credential_public_key, checked.sign_count)
+    return jsonify(ok=True), 201
+''', "로그인한 회원만 등록하고, 출처와 도메인도 정해진 값과 견줍니다. 견주는 값마다 어디에서 왔는지 하나씩 따라가 보세요.",
+           "19행입니다. challenge는 서버가 만들어 세션에 적어 둔 값과 견주어야 하는데, 답과 함께 온 요청에서 읽습니다. 보낸 쪽이 둘 다 적으니 언제나 같습니다. 예전에 만든 답을 그대로 다시 보내도 통과합니다. `expected_challenge=session.pop(\"challenge\")`로 바꾸면 한 번 쓴 값도 함께 지워집니다."),
 ]
 
 

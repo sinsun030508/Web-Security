@@ -2,7 +2,7 @@
 
 from flask import render_template, request
 
-from lab import code_ai, code_api, code_app, code_c, code_graphql, code_getchange, code_kotlin, code_ps, code_rules, code_rust, code_shell, code_sql, code_swift
+from lab import code_passkey, code_ai, code_api, code_app, code_c, code_graphql, code_getchange, code_kotlin, code_ps, code_rules, code_rust, code_shell, code_sql, code_swift
 from lab.code_base import HELP
 from lab.code_check import LANGS
 from lab.code_tests import NODE_SETUP, NODE_TESTS, SETUP, TESTS
@@ -11,7 +11,7 @@ from lab.deep import TOPICS
 GROUPS = [
     ("값이 명령이 되는 곳", ["sqli", "nosql", "ldap", "xpath", "cmdi", "code", "ssti", "xss", "deserialize", "xxe", "mailhead", "typedcmd", "sshcmd", "electronwin", "electronipc", "electroncall", "electronopen", "format", "prompt", "aioutput", "aihtml", "aitool"]),
     ("파일과 주소", ["traversal", "upload", "zipslip", "redirect", "ssrf", "hostlink", "hosts", "link"]),
-    ("로그인과 권한", ["owner", "noguard", "mass", "csrf", "getchange", "cookie", "cors", "wsorigin", "jwt", "webhook", "sigcompare", "weakkey", "token", "clocktoken", "storage", "postmessage", "listener", "webstorage"]),
+    ("로그인과 권한", ["owner", "noguard", "mass", "csrf", "getchange", "cookie", "cors", "wsorigin", "jwt", "passkey", "webhook", "sigcompare", "weakkey", "token", "clocktoken", "storage", "postmessage", "listener", "webstorage"]),
     ("설정, 비밀 값, 그 밖의 코드", ["secret", "seclog", "logline", "publickey", "tls", "wsplain", "debug", "errors", "actuator", "h2", "race", "redos", "anchor", "proto", "overflow"]),
     ("데이터베이스와 API", ["norls", "rlsopen", "rlsmeta", "rlsview", "definer", "dbgrant", "dbshell", "rulesopen", "ruleslogin", "rulestime", "rulesrole", "rulesfile", "apinologin", "apiscope", "apihttp", "apiquery", "apiparam", "apifield", "apiflow", "gqlintro", "gqldepth"]),
     ("모바일 앱", ["appdebug", "cleartext", "usercert", "exported", "backup", "deeplink", "apppath", "webview", "relay", "applog", "prefs", "worldread", "keychain", "webfile", "webbridge"]),
@@ -29,6 +29,8 @@ def examples(key) -> list[tuple[str, str]]:
         good["kotlin"], good["java"] = code_kotlin.APP_GOOD[key]
     if key == "getchange":
         good |= code_getchange.GOOD
+    if key == "passkey":
+        good |= code_passkey.GOOD
     good |= code_ai.GOOD.get(AI.get(key), {})
     for lang, codes in MORE:
         if isinstance(codes.get(key), str):
