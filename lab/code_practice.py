@@ -1174,6 +1174,55 @@ components:
       properties:
         name: { type: string }
 '''),
+    Task("요리 모임의 GraphQL 스키마", "graphql", "글을 읽는 것은 누구나, 바꾸는 것은 로그인한 사람만 할 수 있어야 합니다. 이 서버는 `@auth`가 붙은 곳에서 로그인을 확인합니다. 고칠 곳이 두 군데입니다.", '''type Query {
+  me: Member @auth
+  recipes(first: Int = 20): [Recipe!]!
+}
+
+type Recipe {
+  id: ID!
+  title: String!
+  writer: Member!
+}
+
+type Member {
+  id: ID!
+  nickname: String!
+  password: String!
+}
+
+type Mutation {
+  login(name: String!, password: String!): String
+  addRecipe(title: String!): Recipe @auth
+  editRecipe(id: ID!, title: String!): Recipe @auth
+  deleteRecipe(id: ID!): Boolean
+}
+''',
+         ((r"\blogin\([^)]*\bpassword\s*:\s*String!", "로그인할 때 비밀번호를 받지 않습니다."), (r"\bdeleteRecipe\(", "글을 지우는 기능이 없어졌습니다."), (r"\bnickname\s*:", "별명이 없어졌습니다."), (r"\bwriter\s*:\s*Member", "글쓴이가 없어졌습니다.")),
+         "`Recipe`의 `writer`를 따라가면 무엇까지 물어볼 수 있는지 보세요. 바꾸는 기능(`Mutation`)끼리도 견주어 보세요.",
+         '''type Query {
+  me: Member @auth
+  recipes(first: Int = 20): [Recipe!]!
+}
+
+type Recipe {
+  id: ID!
+  title: String!
+  writer: Member!
+}
+
+type Member {
+  id: ID!
+  nickname: String!
+}
+
+type Mutation {
+  login(name: String!, password: String!): String
+  addRecipe(title: String!): Recipe @auth
+  editRecipe(id: ID!, title: String!): Recipe @auth
+  deleteRecipe(id: ID!): Boolean @auth
+}
+'''),
 ]
 
 

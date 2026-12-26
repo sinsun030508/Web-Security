@@ -22,7 +22,7 @@ from pathlib import Path, PurePosixPath
 
 from flask import Response, render_template, request
 
-from lab import code_api, code_app, code_ci, code_conf, code_csharp, code_deploy, code_deps, code_front, code_go, code_kotlin, code_laravel, code_other, code_ps, code_python, code_ruby, code_rules, code_shell, code_spring, code_sql, code_swift, code_template
+from lab import code_api, code_app, code_ci, code_conf, code_csharp, code_deploy, code_deps, code_front, code_go, code_graphql, code_kotlin, code_laravel, code_other, code_ps, code_python, code_ruby, code_rules, code_rust, code_shell, code_spring, code_sql, code_swift, code_template
 from lab.code_base import KNOWN_KEY, Problem
 from lab.deep import TOPICS
 from lab.page_analyze import marked_source
@@ -30,9 +30,9 @@ from lab.pcap_base import SEVERITY_ORDER, clean
 
 LANGS = {"python": "파이썬", "js": "자바스크립트(Node, React, Vue)", "php": "PHP(라라벨)", "java": "자바(스프링, 안드로이드)", "kotlin": "코틀린(안드로이드, 스프링, Ktor)", "swift": "스위프트(iOS, Vapor)", "go": "Go", "cs": "C#", "ruby": "루비(Rails)", "shell": "셸 스크립트", "html": "HTML 템플릿", "conf": "서버 설정(nginx, Apache)",
          "deploy": "배포 파일(Docker, GitHub Actions, GitLab CI, Jenkins, Ansible, 쿠버네티스, Terraform, AWS 정책)",
-         "deps": "라이브러리 목록(requirements.txt, package.json, Gemfile 등)", "app": "모바일 앱 설정(안드로이드, iOS)", "rules": "Firebase 규칙", "ps": "PowerShell", "api": "API 설명서(OpenAPI, Swagger)", "sql": "SQL(Supabase, PostgreSQL, MySQL)"}
+         "deps": "라이브러리 목록(requirements.txt, package.json, Gemfile 등)", "app": "모바일 앱 설정(안드로이드, iOS)", "rules": "Firebase 규칙", "ps": "PowerShell", "api": "API 설명서(OpenAPI, Swagger)", "graphql": "GraphQL 스키마", "rust": "러스트(Axum, Actix, Rocket)", "sql": "SQL(Supabase, PostgreSQL, MySQL)"}
 SUFFIXES = {"AndroidManifest.xml": "app", "network_security_config.xml": "app", ".plist": "app", ".py": "python", ".js": "js", ".mjs": "js", ".cjs": "js", ".ts": "js", ".jsx": "js", ".tsx": "js", ".vue": "js", ".svelte": "js", ".mts": "js", ".cts": "js",
-            ".php": "php", ".java": "java", ".kt": "kotlin", ".kts": "kotlin", ".swift": "swift", ".sh": "shell", ".rules": "rules", ".sql": "sql", ".ps1": "ps", ".psm1": "ps", ".openapi.json": "api", ".bash": "shell", ".mapper.xml": "java", ".properties": "java", ".application.yml": "java", ".go": "go", ".cs": "cs", ".cshtml": "cs", ".razor": "cs", ".rb": "ruby", ".erb": "ruby", ".rake": "ruby", ".ru": "ruby",
+            ".php": "php", ".java": "java", ".kt": "kotlin", ".kts": "kotlin", ".swift": "swift", ".sh": "shell", ".rules": "rules", ".sql": "sql", ".rs": "rust", ".graphql": "graphql", ".graphqls": "graphql", ".gql": "graphql", ".ps1": "ps", ".psm1": "ps", ".openapi.json": "api", ".bash": "shell", ".mapper.xml": "java", ".properties": "java", ".application.yml": "java", ".go": "go", ".cs": "cs", ".cshtml": "cs", ".razor": "cs", ".rb": "ruby", ".erb": "ruby", ".rake": "ruby", ".ru": "ruby",
             ".requirements": "deps", ".npmrc": "deps", "package.json": "deps", "go.mod": "deps", "composer.json": "deps", "Gemfile": "deps", "Gemfile.lock": "deps", "pom.xml": "deps", "settings.xml": "deps", ".gradle": "deps", ".versions.toml": "deps",
             ".html": "html", ".htm": "html", ".jinja": "html", ".jinja2": "html", ".j2": "html", ".conf": "conf", ".htaccess": "conf", ".yml": "deploy", ".yaml": "deploy", ".dockerfile": "deploy", ".tf": "deploy", ".tfvars": "deploy", ".policy.json": "deploy", ".jenkinsfile": "deploy", ".ansible": "deploy"}
 TEST_FILE = re.compile(r"(?:^|[/\\])(?:tests?|__tests__|spec|testdata|fixtures)[/\\]|(?:^|[/\\])(?:test_[^/\\]*|conftest)\.py$|(?:_test\.(?:go|py)|_spec\.rb|\.(?:test|spec)\.[jt]sx?|Tests?\.(?:java|kt|swift|php|cs|ps1))$")
@@ -368,6 +368,61 @@ components:
         name: { type: string }
         password: { type: string }
 ''',
+    "rust": '''use axum::{extract::{Path, Query, State}, response::{Html, Redirect}};
+use std::process::Command;
+
+const JWT_SECRET: &str = "shop-3f9c1e77";
+
+#[derive(Deserialize)]
+struct Search { word: String, page: i64 }
+
+async fn search(State(db): State<PgPool>, Query(q): Query<Search>) -> Result<Json<Vec<Item>>, AppError> {
+    let sql = format!("SELECT * FROM products WHERE title = '{}' LIMIT 20 OFFSET {}", q.word, q.page);
+    Ok(Json(sqlx::query_as(&sql).fetch_all(&db).await?))
+}
+
+async fn hello(Path(name): Path<String>) -> Html<String> {
+    Html(format!("<h1>안녕 {name}</h1>"))
+}
+
+async fn download(Path(name): Path<String>) -> Result<String, AppError> {
+    Ok(tokio::fs::read_to_string(format!("files/{name}")).await?)
+}
+
+async fn ping(Query(q): Query<Target>) -> Result<String, AppError> {
+    let out = Command::new("sh").arg("-c").arg(format!("ping -c 1 {}", q.host)).output()?;
+    Ok(String::from_utf8_lossy(&out.stdout).into())
+}
+
+async fn preview(Query(q): Query<Link>) -> Result<String, AppError> {
+    let client = reqwest::Client::builder().danger_accept_invalid_certs(true).build()?;
+    Ok(client.get(&q.url).send().await?.text().await?)
+}
+''',
+    "graphql": '''type Query {
+  me: User
+  posts(first: Int = 20): [Post!]!
+}
+
+type User {
+  id: ID!
+  name: String!
+  passwordHash: String!   # 응답에 나가면 안 된다
+}
+
+type Post {
+  id: ID!
+  title: String!
+  writer: User!
+}
+
+type Mutation {
+  login(name: String!, password: String!): String
+  addPost(title: String!): Post @auth
+  editPost(id: ID!, title: String!): Post @auth
+  deletePost(id: ID!): Boolean
+}
+''',
     "shell": '''#!/bin/bash
 # 쇼핑몰 서버에 새 버전을 올린다
 DB_PASSWORD="shop-3f9c1e77"
@@ -624,6 +679,10 @@ def guess_lang(text: str) -> str:
         return "ruby"
     if code_laravel.looks_like_blade(text):
         return "php"
+    if code_graphql.looks_like_graphql(text):
+        return "graphql"
+    if code_rust.looks_like_rust(text):
+        return "rust"
     if code_ps.looks_like_ps(text):
         return "ps"
     if code_shell.looks_like_shell(text):
@@ -679,6 +738,10 @@ def check_code(text: str, name: str = "붙여 넣은 코드", lang: str = "") ->
             found = code_kotlin.check(text)
         elif lang == "rules":
             found = code_rules.check(text)
+        elif lang == "rust":
+            found = code_rust.check(text)
+        elif lang == "graphql":
+            found = code_graphql.check(text)
         elif lang == "ps":
             found = code_ps.check(text)
         elif lang == "api":
@@ -719,6 +782,7 @@ def check_code(text: str, name: str = "붙여 넣은 코드", lang: str = "") ->
                 code_template.add_found(found, code_template.find_js(text))
                 text = whole
                 code_front.add(text, found, name)
+                code_graphql.add_js(text, found)
     except SyntaxError as exc:
         result.error = f"{exc.lineno or 1}행을 파이썬 문법으로 읽지 못했습니다. 코드가 잘리지 않았는지, 언어가 맞는지 확인해 주세요."
         return result
@@ -861,7 +925,7 @@ def register(app):
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="python -m lab.code_check", description="서버 코드 검사")
-    parser.add_argument("path", help="검사할 코드 파일이나 폴더(.py .js .ts .tsx .vue .php .java .kt .swift .sh .sql .ps1 .rules .go .rb .erb .html .conf .yml, Dockerfile)")
+    parser.add_argument("path", help="검사할 코드 파일이나 폴더(.py .js .ts .tsx .vue .php .java .kt .swift .sh .sql .ps1 .rs .graphql .rules .go .rb .erb .html .conf .yml, Dockerfile)")
     parser.add_argument("--out", help="보고서를 저장할 텍스트 파일")
     args = parser.parse_args(argv)
     root = Path(args.path)
@@ -881,7 +945,7 @@ def main(argv=None) -> int:
             continue
         results.append(check_code(text, str(path if root.is_file() else path.relative_to(root))))
     if not results:
-        print("검사할 코드 파일이 없습니다(.py .js .ts .tsx .vue .php .java .kt .swift .sh .sql .ps1 .rules .go .rb .erb .html .conf .yml, Dockerfile).", file=sys.stderr)
+        print("검사할 코드 파일이 없습니다(.py .js .ts .tsx .vue .php .java .kt .swift .sh .sql .ps1 .rs .graphql .rules .go .rb .erb .html .conf .yml, Dockerfile).", file=sys.stderr)
         return 1
     if args.out:
         Path(args.out).write_text(as_text(results), encoding="utf-8")

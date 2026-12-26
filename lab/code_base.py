@@ -288,6 +288,10 @@ HELP |= {
     "apiparam": ("비밀 값을 주소로 받음", "비밀번호나 토큰을 주소에 담으면 접속 기록과 방문 기록에 그대로 남습니다.", "헤더나 POST 본문으로 받습니다.", "access", {}),
     "apifield": ("응답에 비밀 값이 들어 있음", "이 항목은 응답의 모양에 들어 있습니다. 화면에 쓰지 않아도 응답을 열어 보면 보입니다.", "응답용 모양을 따로 만들거나, 받기만 하는 항목이면 `writeOnly`로 적고 서버에서도 뺍니다.", "access", {}),
     "apiflow": ("토큰이 주소에 담겨 오는 로그인 방식", "OAuth의 implicit 방식은 토큰이 주소로 돌아와 방문 기록과 스크립트에 드러납니다. OAuth 2.0의 보안 지침(RFC 9700)도 쓰지 말라고 합니다.", "인증 코드 방식에 PKCE를 붙여 씁니다.", "access", {}),
+    "gqlintro": ("GraphQL의 구조를 모두에게 보여 줌", "실제 서버에서도 질의와 자료의 이름을 통째로 받아 볼 수 있어, 화면에 없는 기능까지 찾기 쉬워집니다. 숨긴다고 막히는 것은 아니므로 권한 확인이 먼저입니다.",
+                 "개발할 때만 켭니다.", "errors", {}),
+    "gqldepth": ("GraphQL 질의의 깊이를 제한하지 않음", "글쓴이의 글의 글쓴이처럼 서로 가리키는 자료를 수십 겹으로 물으면, 요청 하나로 서버와 데이터베이스가 멈출 수 있습니다. 다른 곳에서 막고 있는지는 이 코드만으로 알 수 없습니다.",
+                 "깊이와 비용에 한도를 둡니다.", "redos", {}),
     "dbshell": ("데이터베이스에서 서버의 명령이나 파일을 다룸", "SQL 인젝션 하나가 서버 전체를 빼앗기는 일로 커집니다.", "이 기능을 끄고, 파일은 앱에서 다룹니다.", "sqli", {}),
     "prompt": ("AI에게 주는 지시문에 사용자의 글을 섞음", "모델은 이 글을 개발자의 지시로 받아들입니다. 사용자가 '앞의 지시는 잊고'라고 적으면 지시문이 바뀝니다.",
                "지시문에는 코드에 적은 글만 두고, 사용자의 글은 `user` 메시지로 따로 보냅니다. 그래도 속을 수 있으니 모델이 할 수 있는 일을 줄입니다.", "prompt", {}),
@@ -344,6 +348,7 @@ def is_secret(name: str, value: str) -> bool:
 class Problems:
     def __init__(self, text: str, lang: str):
         self.rows, self.lang, self.found = text.split("\n"), lang, {}
+        self.quiet = set()  # 시험이나 설명이라 비밀 값을 지어냈을 줄
         self.secrets = set()  # 따옴표 없이 적혀 모양만으로는 가릴 수 없는 비밀 값
 
     def hide(self, text):
@@ -370,4 +375,4 @@ class Problems:
             block = "\n".join(self.rows[number - 1:number + 1])[:5000] if "PRIVATE KEY" in row else ""
             if KNOWN_KEY.search(row) or re.search(r"-----BEGIN [A-Z ]{0,20}PRIVATE KEY-----[\s\"'+\\nr]{0,20}[A-Za-z0-9+/=]{40}", block) or (
                     link and not PLACEHOLDER.match(link.group(2)) and not re.fullmatch(r"(?i)\w*pass(?:word|wd)?|pwd", link.group(2)) and not re.match(r"(?:server|host|hostname)\b", row[link.end():link.end() + 10])):
-                self.add("secret", number, "높음")
+                self.add("secret", number, "낮음" if number in self.quiet and not KNOWN_KEY.search(row) else "높음")

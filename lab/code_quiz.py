@@ -416,6 +416,25 @@ $log = "C:\shop\logs\$(Get-Date -Format yyyyMMdd).txt"
 ''', "`Invoke-Expression`은 두 번 나옵니다. 끼워 넣는 값이 무엇일 수 있는지 `param`에서 보세요.",
            "13행은 서비스의 이름을 끼워 넣은 글을 명령으로 읽습니다. 이름에 `x; Remove-LocalUser admin`처럼 적으면 뒤의 명령까지 실행됩니다. `Get-Service -Name $Service | Format-List`로 적으면 됩니다. "
            "12행의 `$Wait`는 숫자만 들어갈 수 있습니다. 10행은 값을 인자로 따로 넘깁니다."),
+    Puzzle("책을 찾는 서버", "rust", r'''use axum::{extract::{Path, Query, State}, Json};
+
+#[derive(Deserialize)]
+struct Search { word: String, sort: String, page: i64 }
+
+async fn books(State(db): State<PgPool>, Query(q): Query<Search>) -> Result<Json<Vec<Book>>, AppError> {
+    let sort = match q.sort.as_str() { "price" => "price", _ => "title" };
+    let sql = format!("SELECT * FROM books WHERE title = $1 ORDER BY {sort} OFFSET {}", q.page);
+    let found = sqlx::query_as(&sql).bind(&q.word).fetch_all(&db).await?;
+    Ok(Json(found))
+}
+
+async fn cover(Path((id, size)): Path<(i64, String)>) -> Result<Vec<u8>, AppError> {
+    let path = format!("covers/{size}/{id}.png");
+    Ok(tokio::fs::read(path).await?)
+}
+''', "`format!`에 들어가는 값마다, 어떤 글자가 올 수 있는지 따져 보세요.",
+           "15행이 여는 파일의 이름에는 주소에서 온 `size`가 그대로 들어갑니다. `../../private`처럼 적으면 다른 폴더의 파일이 열립니다. 주소에서 `/`는 `%2F`로 적으면 한 칸 안에 들어갑니다. `match`로 `small`과 `large`만 받습니다. "
+           "8행은 `sort`를 두 이름 가운데서 고르고, `page`는 숫자이며, 찾을 말은 `bind`로 따로 넘깁니다."),
 ]
 
 

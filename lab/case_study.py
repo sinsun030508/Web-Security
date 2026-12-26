@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 from flask import Response, abort, render_template, request
 
-from lab import case_study10, case_study11, case_study12, case_study13, case_study14, case_study15, case_study2, case_study3, case_study4, case_study5, case_study6, case_study7, case_study8, case_study9
+from lab import case_study10, case_study11, case_study12, case_study13, case_study14, case_study15, case_study16, case_study2, case_study3, case_study4, case_study5, case_study6, case_study7, case_study8, case_study9
 from lab.pcap_challenge import mark
 
 MAIL = """\
@@ -124,6 +124,8 @@ CASES = [
          case_study14.CLUES, case_study14.QUESTIONS, case_study14.STORY, case_study14.TODO),
     Case("한 번에 맞힌 비밀번호", "2월 17일 아침, 직원의 계정으로 간밤에 회원 자료를 내려받은 기록이 나왔습니다. 그 직원은 자고 있었고, 비밀번호를 적어 둔 곳도 없습니다. 로그인에 실패한 기록도 없습니다. 세 가지 단서를 보고 밝혀 보세요.",
          case_study15.CLUES, case_study15.QUESTIONS, case_study15.STORY, case_study15.TODO),
+    Case("횟수 제한에 걸리지 않은 로그인", "3월 3일 저녁, 부르지 않은 로그인 문자를 받은 회원이 그날 밤 주문한 주소로 이상한 연락을 받았습니다. 로그인 번호는 아무에게도 알려 주지 않았고, 서버에는 횟수 제한이 걸려 있습니다. 세 가지 단서를 보고 밝혀 보세요.",
+         case_study16.CLUES, case_study16.QUESTIONS, case_study16.STORY, case_study16.TODO),
 ]
 
 

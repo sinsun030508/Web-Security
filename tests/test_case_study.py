@@ -12,6 +12,7 @@ from lab import case_study12 as twelfth
 from lab import case_study13 as thirteenth
 from lab import case_study14 as fourteenth
 from lab import case_study15 as fifteenth
+from lab import case_study16 as sixteenth
 from lab import case_study2 as second
 from lab import case_study3 as third
 from lab import case_study4 as fourth
@@ -231,7 +232,7 @@ def test_marking(client):  # noqa: F811
     assert "/tools/case" in client.get("/").text and "/tools/case" in client.get("/tools").text
     page = client.get("/tools/case/2", query_string={f"a{i}": q[1][-1] for i, q in enumerate(second.QUESTIONS)}).text
     assert "7개</strong> 맞혔습니다" in page and "사건의 흐름" in page and "정답:" not in page
-    assert client.get("/tools/case/16").status_code == client.get("/tools/case/0").status_code == 404
+    assert client.get("/tools/case/17").status_code == client.get("/tools/case/0").status_code == 404
 
 
 def test_example_addresses_are_not_called_internal():
@@ -274,3 +275,15 @@ def test_fifteenth_case_agrees_with_the_tools():
     assert len([r for r in mine if "/v1/profiles/" in r and '" 200 ' in r]) == int(count)
     logins = [r for r in mine if "/staff/login" in r]
     assert len(logins) == int(failed) + 1 and entered in logins[0] and any(taken in r and "/staff/members/export" in r for r in mine)
+
+
+def test_sixteenth_case_agrees_with_the_tools():
+    _name, limit, each, total, hit, seconds, sent = [answers[0] for _q, answers, _h, _e in sixteenth.QUESTIONS]
+    assert [(i.key, i.line) for i in check_code(sixteenth.SERVER).issues] == [("gqlintro", sixteenth.OPEN_LINE), ("gqldepth", sixteenth.OPEN_LINE)]
+    assert f"limit: {limit} " in sixteenth.SERVER and int(limit) * int(each) == int(total)
+    rows = [r for r in sixteenth.ACCESS.split("\n") if r]
+    assert [r.split("2027:")[1][:8] for r in rows] == sorted(r.split("2027:")[1][:8] for r in rows)
+    mine = [(r.split("2027:")[1][:8], int(r.split('" 200 ')[1].split()[0])) for r in rows if r.startswith(sixteenth.THIEF)]
+    first = next(at for at, size in mine if size == 7511)
+    assert next(at for at, size in mine if size > 7511) == hit and int(hit[-2:]) - int(first[-2:]) == int(seconds)
+    assert mine[mine.index((first, 7511)) - 1][0] == sent and len([1 for _at, size in mine if size == 7511]) == 12
