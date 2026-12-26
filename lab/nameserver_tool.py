@@ -12,6 +12,7 @@ from flask import render_template, request
 from lab.code_base import is_secret
 from lab.key_tool import look_keys
 from lab.pcap_base import SEVERITY_ORDER, clean
+from lab.sent import sent_text
 from lab.ssh_tool import Finding
 from lab.unit_tool import covered
 
@@ -688,7 +689,7 @@ def register(app):
         looked = error = None
         if request.method == "POST":
             try:
-                looked = look_nameserver(sample_nameserver() if request.form.get("sample") else request.form.get("text", ""))
+                looked = look_nameserver(sample_nameserver() if request.form.get("sample") else sent_text())
             except ValueError as exc:
                 error = str(exc)
         return render_template("nameserver_tool.html", looked=looked, error=error, command=COMMAND, good_bind=GOOD_BIND, good_unbound=GOOD_UNBOUND)

@@ -13,6 +13,7 @@ from flask import render_template, request
 from lab.key_tool import letters
 from lab.pcap_base import SEVERITY_ORDER, clean
 from lab.run_log import say
+from lab.sent import sent_text
 from lab.ssh_tool import Finding
 from lab.startup_tool import look_startup
 
@@ -389,7 +390,7 @@ def register(app):
         looked = error = None
         if request.method == "POST":
             try:
-                looked = look_units(sample_unit() if request.form.get("sample") else request.form.get("text", ""))
+                looked = look_units(sample_unit() if request.form.get("sample") else sent_text())
             except ValueError as exc:
                 error = str(exc)
         return render_template("unit_tool.html", looked=looked, error=error, command=COMMAND, good=GOOD, guards=GUARDS)

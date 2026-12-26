@@ -9,7 +9,7 @@ from lab.code_tests import NODE_SETUP, NODE_TESTS, SETUP, TESTS
 from lab.deep import TOPICS
 
 GROUPS = [
-    ("값이 명령이 되는 곳", ["sqli", "nosql", "ldap", "xpath", "cmdi", "code", "ssti", "xss", "deserialize", "xxe", "mailhead", "typedcmd", "format", "prompt", "aioutput", "aihtml", "aitool"]),
+    ("값이 명령이 되는 곳", ["sqli", "nosql", "ldap", "xpath", "cmdi", "code", "ssti", "xss", "deserialize", "xxe", "mailhead", "typedcmd", "electronwin", "electronipc", "electroncall", "electronopen", "format", "prompt", "aioutput", "aihtml", "aitool"]),
     ("파일과 주소", ["traversal", "upload", "zipslip", "redirect", "ssrf", "hostlink", "hosts", "link"]),
     ("로그인과 권한", ["owner", "noguard", "mass", "csrf", "cookie", "cors", "wsorigin", "jwt", "webhook", "sigcompare", "weakkey", "token", "clocktoken", "storage", "postmessage", "listener", "webstorage"]),
     ("설정, 비밀 값, 그 밖의 코드", ["secret", "seclog", "logline", "publickey", "tls", "wsplain", "debug", "errors", "actuator", "h2", "race", "redos", "anchor", "proto", "overflow"]),

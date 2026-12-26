@@ -11,6 +11,7 @@ from flask import render_template, request
 from lab.fire_rules import ALLOW, DENY, JUMP, MAX_RULES, MAX_TEXT, RETURN, decide, read_wall
 from lab.pcap_base import SEVERITY_ORDER, clean
 from lab.port_tool import PORTS
+from lab.sent import sent_text
 
 KINDS = {"iptables": "iptables 규칙", "nft": "nftables 규칙", "ufw": "ufw 상태", "aws": "AWS 보안 그룹", "windows": "윈도우 방화벽 규칙"}
 ODD = (1, 5061, 20011, 47123, 61001)  # 쓰임이 정해져 있지 않은 포트. 모두 열려 있으면 다 열린 것으로 본다
@@ -217,7 +218,7 @@ def register(app):
     def firewall_tool():
         looked = error = None
         sample = SAMPLES.get(request.form.get("sample", ""))
-        text = sample[1] if sample else request.form.get("text", "")
+        text = sample[1] if sample else sent_text()
         if request.method == "POST":
             looked = look_firewall(text)
             if not looked:

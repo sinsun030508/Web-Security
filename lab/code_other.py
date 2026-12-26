@@ -126,6 +126,13 @@ NAME_OF = re.compile(r"(?:ENV|KEY|ACTION|HEADER|PARAM|FIELD|PROP|PROPERTY|CLAIM|
 FIXED_START = re.compile(r"""^\s*["'`](?:/[^/\\"'`$]|https?://[^/"'`$]+/|Location:\s*(?:/[^/\\"'$]|https?://[^/"'$]+/))""", re.I)
 
 
+# 셸을 직접 부르고 명령을 글로 넘기는 곳: spawn("sh", ["-c", 명령]). PowerShell과 cmd는 뒤의 인자까지 모두 이어서 읽는다
+SHELL_CALLS = [
+    (re.compile(r"\b(?:execFile|spawn)(?:Sync)?\s*\(\s*[\"'`](?:[^\"'`\n]{0,60}/)?(?:ba|z|da)?sh[\"'`]\s*,\s*\[\s*[\"'`]-[a-z]{0,4}c[\"'`]\s*,"), False),
+    (re.compile(r"\b(?:execFile|spawn)(?:Sync)?\s*\(\s*[\"'`](?:[^\"'`\n]{0,60}[/\\])?(?:powershell|pwsh|cmd)(?:\.exe)?[\"'`]\s*,\s*\[\s*(?:[\"'`][/-]?\w{1,20}[\"'`]\s*,\s*){0,6}[\"'`](?:-command|-c|/[ck])[\"'`]\s*,", re.I), True),
+]
+
+
 def split_args(text, start):
     """여는 괄호 다음부터 짝이 맞는 닫는 괄호까지를 쉼표로 나눈다. 글자 안의 괄호와 쉼표는 세지 않는다."""
     depth, quote, pieces, begin = 1, "", [], start
@@ -399,6 +406,11 @@ class Checker:
                 if key in ("code", "deserialize") and level == 0 and self.name.search(self.live(value)):
                     level = 1
                 self.report(key, match.start(), level, unsure)
+        if self.lang == "js":
+            for pattern, whole in SHELL_CALLS:
+                for m in pattern.finditer(self.text):
+                    rest = split_args(self.text, m.end())
+                    self.report("cmdi", m.start(), self.level(",".join(rest) if whole else "".join(rest[:1]), "cmd"), False)
         if self.lang == "php":
             for match in BUILT_HTML.finditer(self.text):
                 made = re.split(r"\bor\s+die\b", (split_args(match.group(1) + ")", 0) or [""])[0])[0]

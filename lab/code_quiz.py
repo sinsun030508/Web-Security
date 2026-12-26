@@ -1479,6 +1479,43 @@ def add():
     return render_template("done.html", full=full, note=note)
 ''', "셸은 쓰지 않습니다. 그래도 `nsupdate`가 표준 입력을 어떻게 읽는지 생각해 보세요. 같은 일을 하는 줄이 둘인데, 넣는 값이 다릅니다.",
            "34행이 넘기는 글에는 손님이 적은 메모가 그대로 들어 있습니다. `nsupdate`는 한 줄을 한 명령으로 읽으므로, 메모에 따옴표와 줄바꿈, `update delete www.office.example.`을 넣으면 남의 이름을 지웁니다. 60글자면 충분합니다. 15행도 같은 프로그램을 부르지만 이름은 `NAME.fullmatch`로, 주소는 `IPv4Address`로 확인한 값입니다. 고치려면 메모에서 따옴표와 줄바꿈을 거절합니다: `if not re.fullmatch(r'[\\w .-]{0,60}', note, re.ASCII): abort(400)`. 메모를 도메인이 아니라 데이터베이스에 두면 더 낫습니다."),
+    Puzzle("매장 컴퓨터의 백신 돌보기", "cs", r'''using System.Diagnostics;
+using System.Text.RegularExpressions;
+
+var app = WebApplication.CreateBuilder(args).Build();
+var stores = new Dictionary<string, string> { ["mapo"] = "PC-MAPO", ["jongno"] = "PC-JONGNO" };
+
+// 매장 PC의 백신 목록이 며칠 되었는지
+app.MapGet("/pcs/{store}/age", async (string store) =>
+{
+    if (!stores.TryGetValue(store, out var pc)) return Results.NotFound();
+    var start = new ProcessStartInfo("powershell.exe") { RedirectStandardOutput = true };
+    start.ArgumentList.Add("-NoProfile");
+    start.ArgumentList.Add("-Command");
+    start.ArgumentList.Add($"(Get-MpComputerStatus -CimSession {pc}).AntivirusSignatureAge");
+    using var run = Process.Start(start)!;
+    return Results.Text(await run.StandardOutput.ReadToEndAsync());
+}).RequireAuthorization("staff");
+
+// 매장 PC의 백신 예외에서 폴더 하나를 지운다
+app.MapPost("/pcs/{store}/exclusions/remove", async (string store, HttpRequest request) =>
+{
+    if (!stores.TryGetValue(store, out var pc)) return Results.NotFound();
+    var form = await request.ReadFormAsync();
+    var folder = form["folder"].ToString();
+    if (!folder.StartsWith(@"C:\", StringComparison.OrdinalIgnoreCase)) return Results.BadRequest();
+    var start = new ProcessStartInfo("powershell.exe");
+    start.ArgumentList.Add("-NoProfile");
+    start.ArgumentList.Add("-Command");
+    start.ArgumentList.Add($"Remove-MpPreference -CimSession {pc} -ExclusionPath '{folder}'");
+    using var run = Process.Start(start)!;
+    await run.WaitForExitAsync();
+    return run.ExitCode == 0 ? Results.Ok() : Results.Problem();
+}).RequireAuthorization("staff");
+
+app.Run();
+''', "인자를 목록으로 따로 넘기면 셸이 끼어들지 않습니다. 그런데 여기서는 부르는 프로그램이 셸입니다.",
+           "29행입니다. `ArgumentList`는 인자를 안전하게 나누어 넘기지만, `powershell.exe`는 `-Command` 뒤의 글을 명령으로 읽습니다. 폴더에 `C:\\a'; 명령 #`을 넣으면 작은따옴표를 닫고 관리 서버에서 명령을 실행합니다. 25행은 앞 세 글자만 봅니다. 14행도 같은 모양이지만 `pc`는 5행의 표에서 꺼낸 값이라 두 가지뿐입니다. 고치려면 값을 명령 글에 넣지 말고 환경 변수로 넘깁니다: `start.Environment[\"FOLDER\"] = folder;`와 `-ExclusionPath $env:FOLDER`. 작은따옴표를 두 개로 바꾸는 것은 PowerShell이 둥근 따옴표(`’`)도 따옴표로 읽어서 모자랍니다."),
 ]
 
 

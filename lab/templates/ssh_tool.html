@@ -6,9 +6,10 @@
 <h1>SSH 열쇠 살펴보기</h1>
 <p class="lead">비밀번호를 모두 바꿔도 등록해 둔 열쇠는 그대로 통합니다. 서버에 등록된 열쇠, 내 컴퓨터의 접속 설정, 아는 서버 목록을 읽고 지문을 계산합니다.</p>
 {% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
-<form method="post">
+<form method="post" enctype="multipart/form-data">
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <label>authorized_keys, ~/.ssh/config, known_hosts, ssh-keygen -lf의 결과 <textarea name="text" rows="9" spellcheck="false" autocomplete="off" placeholder="ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA… jiho@laptop"></textarea></label>
+  <label>또는 파일(8MB까지) <input type="file" name="file"></label>
   <label>로그인 기록(없어도 됩니다) <textarea name="log" rows="4" spellcheck="false" autocomplete="off" placeholder="… sshd[812]: Accepted publickey for deploy from 192.0.2.10 port 50112 ssh2: ED25519 SHA256:…"></textarea></label>
   <p class="auto-form"><button>살펴보기</button> <button class="ghost" name="sample" value="keys">예제: 등록된 열쇠</button> <button class="ghost" name="sample" value="config">예제: 접속 설정</button></p>
 </form>

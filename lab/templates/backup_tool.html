@@ -6,9 +6,10 @@
 <h1>백업과 복구 살펴보기</h1>
 <p class="lead">백업은 있는데 막상 되돌리려니 비어 있거나, 서버와 함께 잠겨 있는 일이 흔합니다. 스크립트와 백업 목록을 보고 그렇게 될 까닭을 미리 찾습니다.</p>
 {% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
-<form method="post">
+<form method="post" enctype="multipart/form-data">
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <label>백업 스크립트, 크론 표, 백업 목록 <textarea name="text" rows="10" spellcheck="false" autocomplete="off" placeholder="ls -l /srv/backup 이나 restic snapshots 의 출력을 통째로 넣으세요."></textarea></label>
+  <label>또는 파일(8MB까지) <input type="file" name="file"></label>
   <p class="auto-form"><button>살펴보기</button>{% for key, (name, _) in samples.items() %} <button class="ghost" name="sample" value="{{ key }}">예제: {{ name }}</button>{% endfor %}</p>
 </form>
 <p class="card-note">목록은 <code>ls -l</code>, <code>dir</code>, <code>aws s3 ls</code>, <code>restic snapshots</code>, <code>borg list</code>를 읽습니다. 넣은 명령은 실행하지 않고 저장하지 않으며, 비밀번호는 가려서 보여 줍니다.</p>

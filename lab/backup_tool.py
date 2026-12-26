@@ -13,6 +13,7 @@ from flask import render_template, request
 
 from lab.code_base import cover
 from lab.pcap_base import SEVERITY_ORDER, clean
+from lab.sent import sent_text
 
 HIGH, MIDDLE, LOW = "높음", "중간", "낮음"
 MAX_TEXT, MAX_ROWS = 1_000_000, 20_000
@@ -382,7 +383,7 @@ def register(app):
         if request.method == "POST":
             sample = request.form.get("sample")
             try:
-                looked = look_backup(SAMPLES[sample][1] if sample in SAMPLES else request.form.get("text", ""))
+                looked = look_backup(SAMPLES[sample][1] if sample in SAMPLES else sent_text())
             except ValueError as exc:
                 error = str(exc)
         return render_template("backup_tool.html", looked=looked, error=error, samples=SAMPLES)

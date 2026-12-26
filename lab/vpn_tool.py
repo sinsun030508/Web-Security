@@ -19,6 +19,7 @@ from flask import render_template, request
 from lab.command_tool import look_command
 from lab.pcap_base import SEVERITY_ORDER, clean
 from lab.run_log import say
+from lab.sent import sent_text
 from lab.ssh_tool import HEADING, Finding
 
 HIGH, MIDDLE, LOW = SEVERITY_ORDER[:3]
@@ -525,7 +526,7 @@ def register(app):
     def vpn_tool():
         looked = error = None
         if request.method == "POST":
-            text = {"wg": sample_wg(), "ovpn": SAMPLE_OVPN}.get(request.form.get("sample")) or request.form.get("text", "")
+            text = {"wg": sample_wg(), "ovpn": SAMPLE_OVPN}.get(request.form.get("sample")) or sent_text()
             try:
                 looked = look_vpn(text)
             except ValueError as exc:

@@ -17,6 +17,7 @@ from flask import render_template, request
 from lab.command_tool import look_command
 from lab.pcap_base import SEVERITY_ORDER, clean
 from lab.run_log import say
+from lab.sent import sent_text
 
 HIGH, MIDDLE, LOW = "높음", "중간", "낮음"
 MAX_TEXT, MAX_ROWS = 2_000_000, 20_000
@@ -392,7 +393,7 @@ def register(app):
         looked = error = None
         if request.method == "POST":
             sample = request.form.get("sample")
-            text, log = {"keys": sample_keys(), "config": SAMPLE_CONFIG}.get(sample) or request.form.get("text", ""), request.form.get("log", "")
+            text, log = {"keys": sample_keys(), "config": SAMPLE_CONFIG}.get(sample) or sent_text(), request.form.get("log", "")
             if sample == "keys":
                 log = "".join(f"Dec {day} {clock} web1 sshd[812]: Accepted publickey for {who} from {ip} port 50112 ssh2: ED25519 {mark_of(made_key(seed))}\n" for day, clock, who, ip, seed in (
                     (21, "09:02:11", "deploy", "192.0.2.10", "ci"), (22, "10:14:40", "deploy", "192.0.2.31", "jiho"), (24, "03:41:09", "deploy", "203.0.113.77", "kali"), (24, "03:55:20", "backup", "203.0.113.77", "gone")))

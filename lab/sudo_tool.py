@@ -11,6 +11,7 @@ from flask import render_template, request
 
 from lab.pcap_base import SEVERITY_ORDER, clean
 from lab.perm_tool import FILE, SERVICE
+from lab.sent import sent_text
 from lab.ssh_tool import Finding
 from lab.unit_tool import OF_PEOPLE, covered
 
@@ -558,7 +559,7 @@ def register(app):
     def sudo_tool():
         text, looked, error = "", None, ""
         if request.method == "POST":
-            text = sample_sudo() if request.form.get("sample") else request.form.get("text", "")
+            text = sample_sudo() if request.form.get("sample") else sent_text()
             try:
                 looked = look_sudo(text)
             except ValueError as problem:

@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from flask import render_template, request
 
 from lab.pcap_base import SEVERITY_ORDER, clean
+from lab.sent import sent_text
 from lab.ssh_tool import Finding
 from lab.unit_tool import covered
 
@@ -424,7 +425,7 @@ def register(app):
         looked = error = None
         if request.method == "POST":
             try:
-                looked = look_share(sample_share() if request.form.get("sample") else request.form.get("text", ""))
+                looked = look_share(sample_share() if request.form.get("sample") else sent_text())
             except ValueError as exc:
                 error = str(exc)
         return render_template("share_tool.html", looked=looked, error=error, command=COMMAND, good_smb=GOOD_SMB, good_nfs=GOOD_NFS)

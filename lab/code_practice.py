@@ -3034,6 +3034,66 @@ public class LookupServlet extends HttpServlet {
     }
 }
 '''),
+    Task("요리법을 모으는 데스크톱 앱", "js", "Electron으로 만든 앱의 본체입니다. 화면은 요리법의 번호를 보내고, 본체가 파일을 읽어 줍니다. 창이 열리고 요리법을 읽는 것은 그대로여야 합니다. 문제는 두 가지입니다.", r'''const { app, BrowserWindow, ipcMain, shell } = require('electron');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+
+const RECIPES = path.join(app.getPath('userData'), 'recipes');
+
+function open() {
+  const win = new BrowserWindow({
+    width: 1100,
+    height: 760,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: false,
+      nodeIntegration: true,
+    },
+  });
+  win.loadFile('index.html');
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (new URL(url).protocol === 'https:') shell.openExternal(url);
+    return { action: 'deny' };
+  });
+}
+
+ipcMain.handle('recipe:read', async (event, name) => {
+  return fs.readFile(path.join(RECIPES, name), 'utf8');
+});
+
+app.whenReady().then(open);
+''',
+         ((r"new\s+BrowserWindow", "창을 열지 않습니다."), (r"\bpreload\s*:", "화면과 본체를 잇는 `preload`가 없습니다."), (r"ipcMain\.handle\(\s*['\"]recipe:read", "요리법을 읽어 주지 않습니다."), (r"\breadFile", "요리법을 읽어 주지 않습니다.")),
+         "화면의 스크립트가 파일과 프로그램에 닿지 않게, `contextIsolation`과 `nodeIntegration`을 처음 값으로 되돌립니다. 그래도 화면이 보내는 값은 바깥에서 온 값입니다. `path.join`은 `../`를 막지 않으므로, 이름 대신 번호만 받고 모양을 확인합니다.", r'''const { app, BrowserWindow, ipcMain, shell } = require('electron');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+
+const RECIPES = path.join(app.getPath('userData'), 'recipes');
+
+function open() {
+  const win = new BrowserWindow({
+    width: 1100,
+    height: 760,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+  win.loadFile('index.html');
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (new URL(url).protocol === 'https:') shell.openExternal(url);
+    return { action: 'deny' };
+  });
+}
+
+ipcMain.handle('recipe:read', async (event, id) => {
+  if (!/^[0-9]{1,6}$/.test(id)) throw new Error('잘못된 번호');
+  return fs.readFile(path.join(RECIPES, `${id}.txt`), 'utf8');
+});
+
+app.whenReady().then(open);
+'''),
 ]
 
 

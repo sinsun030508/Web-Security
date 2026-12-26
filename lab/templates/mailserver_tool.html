@@ -6,9 +6,10 @@
 <h1>메일 서버 설정 살펴보기</h1>
 <p class="lead">메일 서버를 열자마자 '남의 메일도 대신 보내 주는지' 시험하는 연결이 들어옵니다. Postfix와 Dovecot의 설정을 읽고, 누가 이 서버로 바깥에 메일을 보낼 수 있는지 봅니다.</p>
 {% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
-<form method="post">
+<form method="post" enctype="multipart/form-data">
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <label>postconf -n, main.cf, master.cf, doveconf -n의 내용 <textarea name="text" rows="12" spellcheck="false" autocomplete="off" placeholder="mynetworks = 127.0.0.0/8&#10;smtpd_relay_restrictions = permit_mynetworks, reject_unauth_destination"></textarea></label>
+  <label>또는 파일(8MB까지) <input type="file" name="file"></label>
   <p class="auto-form"><button>살펴보기</button> <button class="ghost" name="sample" value="1">예제로 보기</button></p>
 </form>
 <p class="demo-code-label">설정을 한꺼번에 보는 명령</p>

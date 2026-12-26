@@ -6,9 +6,10 @@
 <h1>방화벽 규칙 살펴보기</h1>
 <p class="lead">규칙이 많아지면 무엇이 열려 있는지 읽어서는 알기 어렵습니다. 규칙을 붙여 넣으면 위에서부터 차례대로 따라가, 인터넷에서 어떤 포트까지 닿는지와 한 번도 쓰이지 않는 규칙을 알려 줍니다.</p>
 {% if error %}<div class="callout warn" role="alert"><p>{{ error }}</p></div>{% endif %}
-<form method="post">
+<form method="post" enctype="multipart/form-data">
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <label>방화벽 규칙 <textarea name="text" rows="8" spellcheck="false" autocomplete="off" placeholder="-A INPUT -p tcp --dport 22 -j ACCEPT">{{ given }}</textarea></label>
+  <label>또는 파일(8MB까지) <input type="file" name="file"></label>
   <p class="auto-form"><button>살펴보기</button>{% for key, (label, _) in samples.items() %} <button class="ghost" name="sample" value="{{ key }}">예제: {{ label }}</button>{% endfor %}</p>
 </form>
 <details><summary>규칙을 뽑는 명령</summary>

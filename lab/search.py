@@ -54,6 +54,7 @@ TOOLS = [
     ("파일 살펴보기", "file_tool", "파일의 진짜 종류와 숨은 정보를 봅니다.", "사진 위치 gps pdf 매크로 압축 악성"),
     ("받은 저장소 살펴보기", "repo_tool", "남이 준 프로젝트를 열거나 설치하기만 해도 실행되는 것과 숨긴 코드를 찾습니다.", "면접 과제 코딩 테스트 github npm postinstall vscode tasks.json devcontainer git hook 공급망 악성코드"),
     ("VPN 설정 살펴보기", "vpn_tool", "WireGuard와 OpenVPN의 설정에서 겹치는 주소, 확인하지 않는 상대, 몰래 실행되는 명령을 찾습니다.", "vpn wireguard 와이어가드 openvpn 오픈vpn ovpn wg allowedips peer 재택근무"),
+    ("윈도우 보안 설정 살펴보기", "windows_tool", "PowerShell에서 받은 결과로 꺼진 보호, 백신의 넓은 예외, 옛 공유 방식을 찾습니다.", "windows defender 디펜더 백신 예외 smbv1 uac bitlocker 비트로커 방화벽 wdigest rdp 원격 데스크톱 net accounts get-mppreference"),
     ("DNS 서버 설정 살펴보기", "nameserver_tool", "BIND와 unbound의 설정, 존 파일에서 아무나 쓰는 서버와 아무나 고치는 도메인을 찾습니다.", "bind named.conf unbound zone 존 파일 오픈 리졸버 open resolver axfr allow-transfer allow-update dnssec 네임서버"),
     ("메일 서버 설정 살펴보기", "mailserver_tool", "Postfix와 Dovecot의 설정에서 남의 메일을 대신 보내 주는 곳을 찾습니다.", "postfix main.cf master.cf postconf dovecot doveconf open relay 오픈 릴레이 스팸 mynetworks smtp imap"),
     ("공유 폴더 설정 살펴보기", "share_tool", "Samba와 NFS의 설정에서 아무나 읽거나 고칠 수 있는 폴더를 찾습니다.", "samba smb.conf nfs exports 공유 폴더 파일 서버 SMB1 guest no_root_squash NAS 랜섬웨어"),

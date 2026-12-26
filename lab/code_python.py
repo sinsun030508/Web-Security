@@ -99,6 +99,20 @@ def names(node) -> str:
 
 
 
+def shell_line(node):
+    """`["sh", "-c", 명령]`에서 셸이 명령으로 읽는 부분."""
+    if not isinstance(node, (ast.List, ast.Tuple)) or not node.elts:
+        return []
+    name = program(node).lower().removesuffix(".exe")
+    for at, part in enumerate(node.elts[1:12], 1):
+        flag = part.value.lower() if isinstance(part, ast.Constant) and isinstance(part.value, str) else ""
+        if name in ("sh", "bash", "zsh", "dash", "ash", "ksh") and re.fullmatch(r"-[a-z]{0,4}c", flag):
+            return node.elts[at + 1:at + 2]  # 그 뒤는 $1, $2로 들어가는 값이다
+        if name in ("powershell", "pwsh") and flag in ("-command", "-c") or name == "cmd" and flag in ("/c", "/k"):
+            return node.elts[at + 1:]
+    return []
+
+
 def program(node):
     """`["/usr/bin/nsupdate", "-k", 열쇠]`에서 프로그램의 이름."""
     first = node.elts[0] if isinstance(node, (ast.List, ast.Tuple)) and node.elts else node
@@ -557,6 +571,10 @@ class Checker:
                 self.out.add("cmdi", node.lineno, "낮음", unsure=True)
             else:
                 self.report("cmdi", node, first, kind="cmd", good=self.tailor("cmdi", node, node.args[0], env) if node.args else "")
+        elif name in RUNNERS and node.args and (typed := shell_line(node.args[0])):
+            made = join(self.value(n, env) for n in typed)
+            if made.level == INPUT or made.built or made.ai:
+                self.report("cmdi", node, made, kind="cmd")
         elif name in RUNNERS and "input" in options and node.args and program(node.args[0]) in LISTENERS:
             typed = self.value(options["input"], env)
             if typed.level == INPUT:

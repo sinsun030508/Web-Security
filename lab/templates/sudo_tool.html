@@ -6,9 +6,10 @@
 <h1>sudo 설정 살펴보기</h1>
 <p class="lead">명령 하나만 허용했는데 관리자를 통째로 준 것과 같을 때가 많습니다. 별칭을 풀고 파일을 읽는 순서까지 따져서, 누가 무엇을 할 수 있는지 한 줄씩 봅니다.</p>
 {% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
-<form method="post">
+<form method="post" enctype="multipart/form-data">
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <label>/etc/sudoers의 내용이나 sudo -l의 결과 <textarea name="text" rows="12" spellcheck="false" autocomplete="off" placeholder="kim ALL=(root) NOPASSWD: /usr/bin/systemctl restart shop"></textarea></label>
+  <label>또는 파일(8MB까지) <input type="file" name="file"></label>
   <p class="auto-form"><button>살펴보기</button> <button class="ghost" name="sample" value="1">예제로 보기</button></p>
 </form>
 <p class="demo-code-label">나뉜 파일까지 한꺼번에 보는 명령</p>

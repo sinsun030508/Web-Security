@@ -6,9 +6,10 @@
 <h1>공유 폴더 설정 살펴보기</h1>
 <p class="lead">회사의 파일은 대부분 공유 폴더에 있고, 랜섬웨어도 거기부터 찾습니다. Samba와 NFS의 설정을 읽고, 어느 폴더를 누가 어디서 열 수 있는지 봅니다.</p>
 {% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
-<form method="post">
+<form method="post" enctype="multipart/form-data">
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <label>smb.conf나 /etc/exports의 내용 <textarea name="text" rows="12" spellcheck="false" autocomplete="off" placeholder="[photos]&#10;path = /srv/photos&#10;guest ok = yes"></textarea></label>
+  <label>또는 파일(8MB까지) <input type="file" name="file"></label>
   <p class="auto-form"><button>살펴보기</button> <button class="ghost" name="sample" value="1">예제로 보기</button></p>
 </form>
 <p class="demo-code-label">두 파일을 한꺼번에 보는 명령</p>
