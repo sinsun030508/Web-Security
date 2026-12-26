@@ -872,6 +872,25 @@ def search():
     return jsonify(rows)
 ''', "기록을 남기는 줄이 넷입니다. 방문자가 줄바꿈을 넣을 수 있는 값이 어디로 들어가는지 보세요.",
            "헤더도 보내는 사람이 마음대로 적습니다. 값에 줄바꿈이 섞여 들어오면 그 뒤가 진짜 기록처럼 보이는 새 줄이 됩니다. Flask를 켜는 서버가 헤더의 줄바꿈을 막아 주는 일이 많지만, 거기에 기대지 말고 적는 쪽에서 막습니다. 12행은 숫자이고, 13행은 서버가 정한 번호이고, 14행은 `%r`이 줄바꿈을 `\\n`이라는 글자로 바꿔 적습니다. 15행도 `%r`로 적습니다."),
+    Puzzle("최근에 본 책", "php", r'''<?php
+require 'db.php';
+session_start();
+header('X-Content-Type-Options: nosniff');
+
+$draft = $_SESSION['draft'] ?? serialize([]);
+$items = unserialize($draft, ['allowed_classes' => false]);
+
+$theme = json_decode($_COOKIE['theme'] ?? '{}', true);
+$recent = unserialize(base64_decode($_COOKIE['recent'] ?? ''));
+
+$find = $pdo->prepare('SELECT id, title FROM books WHERE id = ?');
+foreach (array_slice((array) $recent, 0, 5) as $id) {
+    $find->execute([(int) $id]);
+    $book = $find->fetch();
+    echo '<li>' . htmlspecialchars($book['title'] ?? '') . '</li>';
+}
+''', "`serialize`로 만든 글을 되살리는 곳과 JSON을 읽는 곳이 있습니다. 글이 어디에서 오는지, 무엇을 만들 수 있는지 보세요.",
+           "쿠키는 방문자가 마음대로 바꿉니다. `unserialize`는 글에 적힌 클래스의 객체를 만들고, 그 객체가 사라질 때 실행되는 코드(`__destruct`)까지 부릅니다. 라이브러리에 든 클래스를 엮으면 서버에서 명령이 실행되기도 합니다. 10행은 `json_decode`로 바꿉니다. 7행은 서버에 둔 세션의 값이고 `allowed_classes`로 객체도 막았습니다. 9행의 JSON에서는 배열과 글자, 숫자만 나옵니다. 12행부터는 번호를 숫자로 바꾸어 쓰지만, 이미 10행에서 일이 벌어진 뒤라 늦습니다."),
 ]
 
 

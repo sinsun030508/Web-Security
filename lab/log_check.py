@@ -24,6 +24,7 @@ from flask import Response, render_template, request
 
 from lab.access_log import Reader
 from lab.deep import TOPICS
+from lab.docker_log import unwrap, web_rows
 from lab.host_name import inner_address
 from lab.pcap_auto import ATTACK_HELP, match_attacks
 from lab.pcap_base import AI_ORDER, AI_ORDER_HELP, PASSWORD_FIELD, SEVERITY_ORDER, TOKEN_FIELD, VERDICTS, Finding, Findings, burst, clean, mask, show
@@ -394,6 +395,7 @@ def block_rules(findings) -> list[tuple[str, str]]:
 
 
 def analyze_log(text: str, name: str = "접속 기록") -> LogReport:
+    text = unwrap(text, web_rows)
     reader = Reader()
     entries, skipped, zone, truncated = [], 0, timezone.utc, len(text) > MAX_LOG
     for no, row in enumerate(text[:MAX_LOG].splitlines(), 1):

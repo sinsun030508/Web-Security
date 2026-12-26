@@ -238,7 +238,7 @@ def test_marking(client):  # noqa: F811
     assert "/tools/case" in client.get("/").text and "/tools/case" in client.get("/tools").text
     page = client.get("/tools/case/2", query_string={f"a{i}": q[1][-1] for i, q in enumerate(second.QUESTIONS)}).text
     assert "7개</strong> 맞혔습니다" in page and "사건의 흐름" in page and "정답:" not in page
-    assert client.get("/tools/case/42").status_code == client.get("/tools/case/0").status_code == 404
+    assert client.get("/tools/case/43").status_code == client.get("/tools/case/0").status_code == 404
 
 
 def test_example_addresses_are_not_called_internal():
@@ -593,3 +593,20 @@ def test_forty_first_case_agrees_with_the_tools():
     assert (issue.key, str(issue.line)) == ("zipslip", answers[2])
     assert f"*/{answers[4]} * * * * {answers[6]} " in case.CRON and answers[5] in repr(look_command(case.LINE))
     assert "높음" in repr(look_startup(case.CRON))
+
+
+def test_forty_second_case_agrees_with_the_tools():
+    from lab import case_study42 as case
+    from lab.db_log import look_db
+    from lab.together import look_together
+    answers = [q[1][0] for q in case.QUESTIONS]
+    looked = look_db(case.LOGS)
+    entered = next(f for f in looked.findings if f.title == "인터넷에서 데이터베이스에 로그인함")
+    assert entered.actor == answers[0] and "13:34" in entered.evidence[0] and answers[5] == "22:34"
+    assert any(answers[6] in f.evidence[0] and f.title == "인터넷에서 표를 통째로 내려받음" and f.severity == "높음" for f in looked.findings) and f'"file://{answers[1]}"' in case.ORDER
+    issue, = check_code(case.CODE).issues
+    assert (issue.key, str(issue.line)) == ("xxe", answers[2])
+    assert answers[4] in [str(i.line) for i in check_code(case.COMPOSE, lang="deploy").issues] and case.COMPOSE.split("\n")[int(answers[4]) - 1].strip() == '- "5432:5432"'
+    both = look_together([("compose.log", case.LOGS.encode())])
+    person = next(p for p in both.people if p.ip == case.THIEF)
+    assert sorted(person.kinds) == ["데이터베이스", "웹"]

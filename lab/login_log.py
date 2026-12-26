@@ -14,6 +14,7 @@ from datetime import datetime, timezone
 from flask import Response, render_template, request
 
 from lab.deep import TOPICS
+from lab.docker_log import unwrap
 from lab.log_check import MAX_LINES, MAX_LOG, line_list, unpack
 from lab.pcap_auto import hide
 from lab.pcap_base import Findings, burst, clean, mask
@@ -391,6 +392,7 @@ def read_linux(rows):
 
 
 def look_logins(text: str, name="붙여 넣은 기록") -> Looked:
+    text = unwrap(text, is_login_log)
     on_windows = bool(HEAD.match(text))
     rows = text[:MAX_LOG].splitlines()
     if on_windows:

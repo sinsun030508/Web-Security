@@ -1,4 +1,4 @@
-"""도커 이미지 파일 살펴보기: `docker save`로 만든 tar를 풀지 않고 읽어, 층마다 남은 비밀 파일을 찾는다. 뒤의 층에서 지운 것도 꺼낼 수 있다.
+"""도커 이미지 파일 살펴보기: `docker save`로 만든 tar를 풀지 않고 읽어, 층마다 남은 비밀 파일과 알려진 취약점이 있는 라이브러리를 찾는다. 뒤의 층에서 지운 것도 꺼낼 수 있다.
 
     python -m lab.image_file image.tar
 
@@ -15,6 +15,7 @@ import tarfile
 import zlib
 from pathlib import Path
 
+from lab import image_libs
 from lab.code_base import KNOWN_KEY
 from lab.container_tool import Look, finish, table, text_of, words
 from lab.pcap_base import clean
@@ -67,7 +68,7 @@ class TooBig(Exception):
 class Image:
     def __init__(self, outer, budget):
         self.outer, self.budget, self.look, self.files, self.left = outer, budget, Look(), 0, {}
-        self.notes, self.gone = [], []
+        self.notes, self.libs, self.count = [], {}, 0
 
     def open(self, name):
         found = self.outer.extractfile(name)
@@ -110,7 +111,7 @@ class Image:
     def read(self, name, config, layers):
         history = [h if isinstance(h, dict) else {} for h in words_of(config, "history")][:1000]
         made = [(n, text_of(h, "created_by")) for n, h in enumerate(history, 1) if h.get("empty_layer") is not True]
-        self.left = {}
+        self.left, self.libs = {}, {}
         for n, spot in enumerate(layers[:MAX_LAYERS]):
             number, by = made[n] if n < len(made) else (n + 1, "")
             try:
@@ -124,6 +125,7 @@ class Image:
         for path, (title, severity, number, by, source, why, good) in self.left.items():
             later = f" {self.how[path]}" if path in self.how else ""
             self.look.add(severity, title, f"이미지 {clean(name, 80) or '이름 없음'}, {number}번째 층(아래부터)" + (f": {by[:200]}" if by else ""), source, why + later, good)
+        self.count += image_libs.check(self.look, f"이미지 {clean(name, 80) or '이름 없음'}", self.libs)
         before = len(self.look.issues)
         rows = [text_of(h, "created_by") for h in reversed(history)]
         if rows:
@@ -154,6 +156,10 @@ class Image:
                 elif base.startswith(".wh."):
                     self.removed(f"{folder}/{base[4:]}", number, here)
                 elif item.isfile():
+                    if (most := image_libs.limit_of(path)) and len(self.libs) < image_libs.MAX_LIBS:
+                        found = image_libs.libraries(path, box.extractfile(item).read(most)) if item.size <= max(most, 1_000_000) else []
+                        self.libs[path] = (number, found)
+                        continue
                     if path in self.left:
                         self.how.setdefault(path, f"{number}번째 층에서 다른 내용으로 바꿨지만, 앞의 내용은 앞의 층에 그대로 있습니다.")
                     elif found := self.judge(path, item.size, box.extractfile(item).read(MAX_READ) if 0 < item.size <= 1_000_000 else b""):
@@ -161,6 +167,8 @@ class Image:
                         self.left[path] = (*found[:2], number, by, *found[2:])
 
     def removed(self, path, number, here):
+        for old in [p for p, (layer, _found) in self.libs.items() if layer < number and (p == path or p.startswith(path.rstrip("/") + "/"))]:
+            del self.libs[old]
         for old in self.left:
             if old not in here and (old == path or old.startswith(path.rstrip("/") + "/")):
                 self.how.setdefault(old, f"{number}번째 층에서 지웠지만, 층은 쌓이기만 하므로 앞의 층에서 그대로 꺼낼 수 있습니다.")
@@ -220,8 +228,8 @@ def look_image(file, limit=MAX_WEB):
         raise ValueError("압축을 푼 크기가 한도를 넘습니다. 아래의 명령으로 살펴보세요.") from None
     except BROKEN:
         raise ValueError("이미지 파일로 읽지 못했습니다. `docker save 이름 -o image.tar`로 만든 파일을 그대로 넣어 주세요. `docker export`로 만든 파일에는 층이 없습니다.") from None
-    image.look.notes += image.notes
-    return finish(image.look, [], [("이미지", len(parts)), ("이미지의 층", count), ("파일", image.files)])
+    image.look.notes += [*image.notes, *filter(None, [image_libs.note(image.count)])]
+    return finish(image.look, [], [("이미지", len(parts)), ("이미지의 층", count), ("파일", image.files), *([("라이브러리", image.count)] if image.count else [])])
 
 
 def as_text(looked, name):
@@ -229,12 +237,12 @@ def as_text(looked, name):
     for n, i in enumerate(looked.issues, 1):
         lines += [f"{n}. [{i.severity}] {i.title}", f"   위치: {i.where}", f"   {i.source}", f"   이유: {i.why}", *(f"   고치기: {row}" for row in i.good.split("\n") if row), ""]
     if not looked.issues:
-        lines += ["비밀 파일을 찾지 못했습니다. 안에 든 프로그램의 취약점은 보지 않습니다.", ""]
+        lines += ["비밀 파일과 알려진 취약점이 있는 라이브러리를 찾지 못했습니다.", ""]
     return "\n".join([*lines, *looked.notes]).replace("`", "")
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(prog="python -m lab.image_file", description="docker save로 만든 이미지 파일에서 층마다 남은 비밀 파일 찾기")
+    parser = argparse.ArgumentParser(prog="python -m lab.image_file", description="docker save로 만든 이미지 파일에서 층마다 남은 비밀 파일과 오래된 라이브러리 찾기")
     parser.add_argument("file", help="docker save 이름 -o image.tar 로 만든 파일")
     parser.add_argument("--out", help="보고서를 저장할 텍스트 파일")
     args = parser.parse_args(argv)

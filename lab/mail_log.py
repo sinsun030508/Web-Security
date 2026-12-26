@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from flask import Response, render_template, request
 
 from lab.fire_log import within
+from lab.docker_log import unwrap
 from lab.log_check import MAX_LINES, MAX_LOG, line_list, unpack
 from lab.login_log import Event, Reader, find_guessing
 from lab.pcap_base import Findings, clean
@@ -112,6 +113,7 @@ def is_mail_log(text):
 
 
 def look_mail(text, name="붙여 넣은 기록"):
+    text = unwrap(text, is_mail_log)
     logins, mails, refused, skipped = read_log(text)
     times = sorted([(e.ts, e.at) for e in logins] + [(m.ts, m.at) for m in mails.values()] + [(r[1], r[2]) for r in refused])
     if not times:

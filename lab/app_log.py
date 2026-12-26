@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 from flask import Response, render_template, request
 
 from lab.code_base import cover
+from lab.docker_log import unwrap
 from lab.log_check import MAX_LINES, MAX_LOG, line_list, unpack
 from lab.login_log import Event as Login
 from lab.login_log import Reader, find_guessing
@@ -159,6 +160,7 @@ def find_roles(events, out):
 
 
 def look_app(text, name="붙여 넣은 기록"):
+    text = unwrap(text, is_app_log)
     events, skipped, out, truncated = [], 0, Findings(), len(text) > MAX_LOG
     dated = True
     for no, row in enumerate(text.lstrip("\ufeff")[:MAX_LOG].split("\n")[:MAX_LINES], 1):

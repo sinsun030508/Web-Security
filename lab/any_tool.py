@@ -23,6 +23,7 @@ from lab.command_tool import is_command
 from lab.container_tool import is_container
 from lab.db_log import is_db_log
 from lab.dns_log import is_dns_log
+from lab.docker_log import boxes, log_rows
 from lab.extension_tool import is_manifest
 from lab.fire_log import is_fire_log
 from lab.firewall_tool import is_firewall
@@ -105,10 +106,27 @@ def is_log(text: str) -> bool:
     return bool(rows) and sum(map(is_row, rows)) * 2 >= len(rows)
 
 
+def tool_for_log(text):
+    """줄마다 시각이 있는 기록을 읽는 도구. 모르면 빈 글."""
+    for tool, fits in (("run_log", is_run_log), ("app_log", is_app_log), ("mail_log", is_mail_log), ("db_log", is_db_log), ("dns_log", is_dns_log), ("fire_log", is_fire_log), ("login_log", is_login_log), ("log_checker", is_log)):
+        if fits(text):
+            return tool
+    return ""
+
+
+def tools_in_boxes(text):
+    """컨테이너의 기록이면 안에 든 기록마다 쓸 도구."""
+    if "docker-entrypoint" in text[:5000] and not boxes(text[:5000]):  # docker logs를 앞머리 없이 저장한 것
+        return [tool for tool in [tool_for_log(log_rows(text))] if tool]
+    return [tool for _name, inner in boxes(text) if (tool := tool_for_log(log_rows(inner)))]
+
+
 def tool_for_text(text: str) -> str:
     """붙여 넣은 글에 맞는 도구. 모르면 빈 글."""
     text = text.strip()
     single = "\n" not in text
+    if inside := tools_in_boxes(text[:2_000_000]):
+        return inside[0]
     if is_manifest(text):
         return "extension_tool"
     if is_container(text):
@@ -129,22 +147,8 @@ def tool_for_text(text: str) -> str:
         return "startup_tool"
     if looks_like_app(text):
         return "code_checker"
-    if is_run_log(text):
-        return "run_log"
-    if is_app_log(text):
-        return "app_log"
-    if is_mail_log(text):
-        return "mail_log"
-    if is_db_log(text):
-        return "db_log"
-    if is_dns_log(text):
-        return "dns_log"
-    if is_fire_log(text):
-        return "fire_log"
-    if is_login_log(text):
-        return "login_log"
-    if is_log(text):
-        return "log_checker"
+    if found := tool_for_log(text):
+        return found
     if is_account_list(text):
         return "account_tool"
     if is_port_list(text):
@@ -179,6 +183,8 @@ def tool_for_file(name: str, data: bytes) -> str:
     end = name.lower().rpartition(".")[2]
     if data.startswith(CAPTURE) or end == "har" or re.match(rb'\s*\{\s*"log"\s*:\s*\{', data):
         return "packets_auto"
+    if b"\0" not in data[:5000] and suffix(name) not in SUFFIXES and (inside := tools_in_boxes(data[:2_000_000].decode("utf-8-sig", "replace"))):
+        return "together" if len(set(inside)) > 1 else inside[0]
     if end in ("crt", "cer", "der", "p7b", "pem", "csr", "key") or BLOCK.search(data[:200_000]):
         return "cert_tool"
     if is_image(data):
@@ -209,22 +215,8 @@ def tool_for_file(name: str, data: bytes) -> str:
     if sniff(data) or b"\0" in data[:5000] or end in ("svg", "pdf"):
         return "file_tool"
     head = data[:20_000].decode("utf-8", "replace")
-    if is_run_log(head):
-        return "run_log"
-    if is_app_log(head):
-        return "app_log"
-    if is_mail_log(head):
-        return "mail_log"
-    if is_db_log(head):
-        return "db_log"
-    if is_dns_log(head):
-        return "dns_log"
-    if is_fire_log(head):
-        return "fire_log"
-    if is_login_log(head):
-        return "login_log"
-    if is_log(head):
-        return "log_checker"
+    if found := tool_for_log(head):
+        return found
     if end in ("csv", "tsv", "txt") and is_account_list(head):
         return "account_tool"
     if end == "eml" or len(MAIL_HEAD.findall(head)) >= 3 and MAIL_HEAD.match(head):

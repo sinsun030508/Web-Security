@@ -7,6 +7,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 
 from lab.access_log import Reader
+from lab.docker_log import unwrap, web_rows
 from lab.log_check import MAX_LINES, MAX_LOG, to_entry
 from lab.pcap_base import clean
 
@@ -100,7 +101,7 @@ def compare(routes, text):
     from lab.code_routes import UNSEEN  # 그 파일이 이 파일의 것을 쓴다
     finder, reader = Finder(routes), Reader()
     uses, unknown, total, seen = {}, Counter(), 0, {}
-    for no, row in enumerate(text[:MAX_LOG].splitlines()[:MAX_LINES], 1):
+    for no, row in enumerate(unwrap(text, web_rows)[:MAX_LOG].splitlines()[:MAX_LINES], 1):
         try:
             found = reader.read(row)
             if not found:

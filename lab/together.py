@@ -18,8 +18,9 @@ from lab.audit_log import look_audit
 from lab.cloud_log import look_cloud
 from lab.db_log import look_db
 from lab.dns_log import look_dns
+from lab.docker_log import boxes
 from lab.fire_log import is_reply, look_fire, name_of, risky, within
-from lab.log_check import analyze_log, unpack
+from lab.log_check import MAX_LOG, analyze_log, unpack
 from lab.login_log import look_logins
 from lab.mail_log import look_mail
 from lab.run_log import audit_rows, is_web, look_run, say
@@ -273,11 +274,19 @@ def link_up(asked, looked, shift):
 UNDATED = {"login_log": (look_logins, from_logins), "fire_log": (look_fire, from_wall), "dns_log": (look_dns, from_names), "mail_log": (look_mail, from_service), "db_log": (look_db, from_service), "audit_log": (look_audit, from_audit), "run_log": (look_run, from_run), "app_log": (look_app, from_run)}
 
 
+def span(looked):
+    """기록이 시작하고 끝난 시각. 로그인은 없고 문장이나 메일만 있는 기록도 있다."""
+    rows = [*looked.events] or (list(looked.mails.values()) if looked.place == "메일" else looked.asked if looked.place == "데이터베이스" else [])
+    if not rows:
+        raise ValueError("시각을 맞출 로그인이나 메일이 없습니다. 이 기록은 그 종류의 도구에 따로 넣어 주세요.")
+    return min(row.ts for row in rows), max(row.ts for row in rows)
+
+
 def year_shift(looked, zone_hours, others):
     """해와 시간대가 적히지 않은 기록을 실제 시각으로 옮길 초. 다른 기록과 가장 가까운 해를 고른다."""
     if looked.dated:
         return 0.0
-    began = looked.events[0].ts - zone_hours * 3600
+    began = span(looked)[0] - zone_hours * 3600
     target = others[0] if others else datetime.now(timezone.utc).timestamp()
     first = datetime.fromtimestamp(began, timezone.utc)
     choices = []
@@ -288,21 +297,33 @@ def year_shift(looked, zone_hours, others):
             continue
     if not others:  # 견줄 기록이 없으면 앞날이 아닌 해
         choices = [c for c in choices if c <= target + 86400] or choices
-    return min(choices, key=lambda c: abs(c - target)) - looked.events[0].ts
+    return min(choices, key=lambda c: abs(c - target)) - span(looked)[0]
+
+
+def split_boxes(name, data):
+    """docker compose logs처럼 여러 컨테이너가 섞인 기록을 컨테이너마다 나눈다."""
+    if b"|" not in data[:200] and not data.startswith(b"[pod/"):
+        return [(name, data)]
+    found = boxes(unpack(data)[:MAX_LOG])
+    parts = [(f"{name}의 {who}", inner.encode()) for who, inner in found if who]
+    known = [part for part in parts if tool_for_file(*part) in KINDS]
+    return known or [(name, data)]
 
 
 def look_together(files, zone_hours=9) -> Together:
     """files: (이름, 내용) 목록."""
     rows, listed, problems, logins, starts, notes = defaultdict(list), [], [], [], [], []
     order, asked, ran = [], [], []
-    for name, data in files[:MAX_FILES]:
+    for name, data in [part for file in files[:MAX_FILES] for part in split_boxes(*file)][:MAX_FILES * 5]:
         name, kind = clean(name, 80), tool_for_file(name, data)
         try:
             if kind not in KINDS:
                 raise ValueError("함께 볼 수 있는 기록이나 패킷 캡처가 아닙니다. 읽을 수 있는 종류는 아래에 있습니다.")
             if kind in UNDATED:
                 read, steps = UNDATED[kind]
-                logins.append((name, read(unpack(data), name), "" if kind in ("login_log", "audit_log", "run_log") else KINDS[kind], steps))
+                looked = read(unpack(data), name)
+                span(looked)
+                logins.append((name, looked, "" if kind in ("login_log", "audit_log", "run_log") else KINDS[kind], steps))
                 continue
             if kind == "log_checker":
                 report = analyze_log(unpack(data), name)
@@ -325,10 +346,10 @@ def look_together(files, zone_hours=9) -> Together:
     for name, looked, place, steps in sorted(logins, key=lambda row: not row[1].dated):  # 시각이 확실한 것부터
         shift = year_shift(looked, zone_hours, starts)
         if looked.dated:
-            starts.append(looked.events[0].ts)
-        listed.append((name, place or looked.place, looked.events[0].ts + shift, looked.events[-1].ts + shift))
+            starts.append(span(looked)[0])
+        listed.append((name, place or looked.place, *(ts + shift for ts in span(looked))))
         if not looked.dated:
-            notes.append(f"{name}에는 해와 시간대가 적혀 있지 않아 {datetime.fromtimestamp(looked.events[0].ts + shift, timezone(timedelta(hours=zone_hours))).year}년, UTC{zone_hours:+d}로 보고 맞췄습니다. 순서가 이상하면 서버의 시간대를 바꿔 보세요.")
+            notes.append(f"{name}에는 해와 시간대가 적혀 있지 않아 {datetime.fromtimestamp(span(looked)[0] + shift, timezone(timedelta(hours=zone_hours))).year}년, UTC{zone_hours:+d}로 보고 맞췄습니다. 순서가 이상하면 서버의 시간대를 바꿔 보세요.")
         for ip, step in steps(looked, shift):
             rows[ip].append(step)
         kind = "앱" if steps is from_run and looked.place == "앱" else "실행" if steps is from_run else place or looked.place

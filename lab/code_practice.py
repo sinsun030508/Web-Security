@@ -1985,6 +1985,62 @@ public class ThemeController(SqlConnection db, ILogger<ThemeController> logger) 
     }
 }
 '''),
+    Task("동네 장터의 장바구니", "ruby", "Sinatra로 만든 중고 장터입니다. 로그인하지 않아도 장바구니가 쿠키에 남아 있어야 하고, 회원은 물건 목록을 YAML로 한 번에 올릴 수 있어야 합니다. 고칠 곳이 두 군데입니다.", '''require "sinatra"
+require "base64"
+require "json"
+require "sqlite3"
+
+DB = SQLite3::Database.new("market.db")
+enable :sessions
+set :session_secret, ENV.fetch("SESSION_SECRET")
+
+get "/items" do
+  @rows = DB.execute("SELECT id, title FROM items WHERE title LIKE ?", ["%#{params[:q]}%"])
+  erb :items
+end
+
+post "/cart" do
+  cart = Marshal.load(Base64.decode64(request.cookies["cart"].to_s))
+  cart << params[:id].to_i
+  response.set_cookie("cart", value: Base64.strict_encode64(Marshal.dump(cart)), httponly: true, secure: true, same_site: :lax)
+  redirect "/cart"
+end
+
+post "/items/import" do
+  halt 403 unless session[:member]
+  list = YAML.unsafe_load(params[:list])
+  list.first(100).each { |row| DB.execute("INSERT INTO items(title, owner) VALUES (?, ?)", [row["title"].to_s, session[:member]]) }
+  redirect "/items"
+end
+''',
+         ((r"cookies\[", "쿠키에서 장바구니를 읽지 않습니다."), (r"set_cookie\([^\n]*\bcart\b", "장바구니를 쿠키에 남기지 않습니다."), (r"params\[:list\]", "회원이 올린 목록을 읽지 않습니다."), (r"YAML\.", "목록을 YAML로 읽지 않습니다.")),
+         "`Marshal`과 `unsafe_load`는 글에 적힌 대로 어떤 객체든 만듭니다. 장바구니에는 숫자만 있으면 되니 JSON으로 충분하고, YAML에는 `safe_load`가 있습니다.", '''require "sinatra"
+require "json"
+require "sqlite3"
+
+DB = SQLite3::Database.new("market.db")
+enable :sessions
+set :session_secret, ENV.fetch("SESSION_SECRET")
+
+get "/items" do
+  @rows = DB.execute("SELECT id, title FROM items WHERE title LIKE ?", ["%#{params[:q]}%"])
+  erb :items
+end
+
+post "/cart" do
+  cart = JSON.parse(request.cookies["cart"] || "[]")
+  cart << params[:id].to_i
+  response.set_cookie("cart", value: JSON.generate(cart), httponly: true, secure: true, same_site: :lax)
+  redirect "/cart"
+end
+
+post "/items/import" do
+  halt 403 unless session[:member]
+  list = YAML.safe_load(params[:list])
+  list.first(100).each { |row| DB.execute("INSERT INTO items(title, owner) VALUES (?, ?)", [row["title"].to_s, session[:member]]) }
+  redirect "/items"
+end
+'''),
 ]
 
 

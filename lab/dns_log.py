@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from flask import Response, render_template, request
 
 from lab.fire_log import steady, within
+from lab.docker_log import unwrap
 from lab.log_check import MAX_LINES, MAX_LOG, line_list, unpack
 from lab.login_log import Reader
 from lab.pcap_base import Findings, clean
@@ -134,6 +135,7 @@ def looks_random(word):
 
 
 def look_dns(text, name="붙여 넣은 기록"):
+    text = unwrap(text, is_dns_log)
     log = read_log(text)
     if not log.events:
         raise ValueError("DNS 질의 기록을 찾지 못했습니다. `query[A]`가 적힌 dnsmasq나 Pi-hole의 기록, BIND의 `query:`, Unbound의 기록을 넣어 주세요.")

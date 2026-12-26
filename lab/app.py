@@ -203,7 +203,9 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
 
     @app.errorhandler(413)
     def too_large(_error):
-        return "입력이나 파일이 너무 큽니다. (파일은 5MB, 캡처 파일은 20MB까지)", 413, {"Content-Type": "text/plain; charset=utf-8"}
+        commands = {"/tools/container": "lab.image_file image.tar", "/packets/auto": "lab.pcap_auto capture.pcapng", "/logs/file": "lab.log_check access.log"}
+        command = commands.get(request.path)
+        return render_template("too_large.html", command=command and rf".venv\Scripts\python -m {command}"), 413
 
     @app.before_request
     def check_csrf_token():

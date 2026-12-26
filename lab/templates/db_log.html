@@ -51,7 +51,7 @@
     </details>
     <p class="auto-form"><button>분석하기</button> <button class="ghost" name="format" value="txt">결과를 텍스트로 받기</button> <button class="ghost" name="sample" value="postgres">예제: PostgreSQL</button> <button class="ghost" name="sample" value="mysql">예제: MySQL</button></p>
   </form>
-  <p class="card-note">PostgreSQL은 <code>/var/log/postgresql/</code> 아래에 있습니다. MySQL은 <code>general_log</code>를 켠 동안의 기록과 오류 기록을 읽습니다. 20MB까지 되며 <code>.gz</code>도 읽습니다. 저장하지 않습니다. 문장 속의 따옴표 안은 모두 가리고 보여 줍니다. 코드의 어느 줄이 문제인지는 <a href="{{ url_for('code_checker') }}">코드 검사</a>에서 찾습니다.</p>
+  <p class="card-note">PostgreSQL은 <code>/var/log/postgresql/</code> 아래에 있습니다. MySQL은 <code>general_log</code>를 켠 동안의 기록과 오류 기록을 읽습니다. 컨테이너로 돌린다면 <code>docker logs</code>의 결과나 도커가 남긴 <code>-json.log</code> 파일을 넣어도 됩니다. 20MB까지 되며 <code>.gz</code>도 읽습니다. 저장하지 않습니다. 문장 속의 따옴표 안은 모두 가리고 보여 줍니다. 코드의 어느 줄이 문제인지는 <a href="{{ url_for('code_checker') }}">코드 검사</a>에서 찾습니다.</p>
 </section>
 </div>
 {% endblock %}

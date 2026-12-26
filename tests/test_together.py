@@ -92,3 +92,11 @@ def test_run_sample_page(client):  # noqa: F811
     page = send(client, "/logs/together", sample="run").text
     assert "일어난 차례" in page and "알 수 없음" in page
     assert "== 요청과 그때 실행된 명령" in send(client, "/logs/together", sample="run", format="txt").text
+
+
+def test_service_logs_without_logins():
+    """로그인 줄이 없는 데이터베이스 기록과 메일 기록에서 멈추지 않는다."""
+    asked = "2026-12-26 06:31:23.997 UTC [73] LOG:  statement: SELECT 1\n"
+    refused = "Dec 26 06:31:23 mail postfix/smtpd[71]: NOQUEUE: reject: RCPT from unknown[203.0.113.9]: 554 5.7.1 <a@b.example>: Relay access denied; from=<x@y.example> to=<a@b.example> proto=ESMTP helo=<h>\n"
+    looked = look_together([("db.log", asked.encode()), ("mail.log", refused.encode())])
+    assert [row[1] for row in looked.files] == ["데이터베이스"] and [name for name, _why in looked.problems] == ["mail.log"]

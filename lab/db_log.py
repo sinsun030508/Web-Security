@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from flask import Response, render_template, request
 
 from lab.fire_log import within
+from lab.docker_log import unwrap
 from lab.log_check import MAX_LINES, MAX_LOG, line_list, unpack
 from lab.login_log import Event, Reader, find_guessing
 from lab.pcap_base import Findings, clean
@@ -191,6 +192,7 @@ def is_db_log(text):
 
 
 def look_db(text, name="붙여 넣은 기록"):
+    text = unwrap(text, is_db_log)
     log = read_log(text)
     times = sorted([(e.ts, e.at) for e in log.logins] + [(a.ts, a.at) for a in log.asked])
     if not times:
@@ -237,8 +239,12 @@ def find_sentences(log, out):
                  "웹이 쓰는 계정에서 `FILE`(MySQL)이나 슈퍼유저(PostgreSQL) 권한을 뺍니다. 만들어진 파일이 있는지 웹 폴더와 임시 폴더를 봅니다.", "cmdi")
         elif (m := COPIED.match(plain)) or (m := WHOLE.fullmatch(plain)):
             tool = COPIED.match(plain) or BY_TOOL.search(a.sql)
-            tell("whole-tool" if tool else "whole", a, "낮음" if tool else "중간", "백업 도구처럼 표를 통째로 읽음" if tool else "개인정보가 든 표를 통째로 읽음", "조건도 개수 제한도 없이 모두 읽었습니다. " + ("백업이라면 정해진 시각에 정해진 곳에서 했는지 보세요." if tool else "화면에 필요한 만큼만 읽는 보통의 코드에서는 보기 드문 모양입니다. 오래된 코드나 관리 화면일 수도 있습니다."),
-                 "모르는 일이면 그 연결을 끊고 계정의 비밀번호를 바꿉니다. 웹이 쓰는 계정은 필요한 열만 읽게 합니다.")
+            if within(log.homes.get(a.key, "")) is False:
+                tell("whole-outside", a, "높음", "인터넷에서 표를 통째로 내려받음", "인터넷의 주소가 데이터베이스에 바로 붙어 표를 조건 없이 모두 읽었습니다. 백업을 밖에서 받아 가는 것이 아니라면 표에 든 것이 모두 나간 것으로 봅니다.",
+                     "그 연결을 끊고 포트를 닫은 뒤 계정의 비밀번호를 바꿉니다. 표에 누구의 어떤 정보가 있었는지 정리해, 알려야 하는지 판단합니다.")
+            else:
+                tell("whole-tool" if tool else "whole", a, "낮음" if tool else "중간", "백업 도구처럼 표를 통째로 읽음" if tool else "개인정보가 든 표를 통째로 읽음", "조건도 개수 제한도 없이 모두 읽었습니다. " + ("백업이라면 정해진 시각에 정해진 곳에서 했는지 보세요." if tool else "화면에 필요한 만큼만 읽는 보통의 코드에서는 보기 드문 모양입니다. 오래된 코드나 관리 화면일 수도 있습니다."),
+                     "모르는 일이면 그 연결을 끊고 계정의 비밀번호를 바꿉니다. 웹이 쓰는 계정은 필요한 열만 읽게 합니다.")
         if (m := WIPED.match(plain)) and not a.error:
             wiped[a.key].append(a)
         if RANSOM.search(a.sql) and re.match(r"\s*(?:create|insert)\b", a.sql, re.I) and wiped[a.key]:
