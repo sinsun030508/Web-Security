@@ -14,7 +14,7 @@ th, td { text-align: left; padding: .5rem; border-bottom: 1px solid #d5dce5; }
 .file { margin: 0; font-size: .85rem; color: #55606e; }
 .code { margin-top: .25rem; padding: .5rem 0; overflow-x: auto; white-space: pre; font-size: .85rem; }
 .line { display: block; min-width: max-content; padding: 0 1rem 0 .5rem; border-left: 4px solid transparent; }
-.no { display: inline-block; width: 2rem; color: #6b7685; user-select: none; }
+.no { display: inline-block; width: 2rem; color: #55606e; user-select: none; }
 .bad .marked { background: #fbdedb; border-color: #b3261e; }
 .good .marked { background: #d6f0de; border-color: #1b6e3c; }
 .num, .notes li::before { display: inline-block; width: 1.4rem; border-radius: 50%; color: #fff; font: .8rem/1.4rem system-ui, sans-serif; text-align: center; }

@@ -24,17 +24,15 @@ from flask import Response, render_template, request
 
 from lab.access_log import Reader
 from lab.deep import TOPICS
+from lab.host_name import inner_address
 from lab.pcap_auto import ATTACK_HELP, match_attacks
 from lab.pcap_base import PASSWORD_FIELD, SEVERITY_ORDER, TOKEN_FIELD, VERDICTS, Finding, Findings, burst, clean, mask, show
 from lab.pcap_block import nftables, windows
+from lab.pcap_more import FILE_END, ONCE, SAME_COUNT
 from lab.pcap_web import JNDI, TOOLS
-from lab.url_tool import ip_of, read_host
 
 MAX_LOG, MAX_LINES = 20_000_000, 300_000
 BRUTE_COUNT, SWEEP_COUNT, ID_COUNT = 10, 20, 20
-SAME_COUNT = 5  # 같은 초에 같은 기능을 부른 횟수
-FILE_END = re.compile(r"\.(?:css|js|png|jpe?g|gif|svg|ico|woff2?|webp|avif)$", re.I)
-ONCE = re.compile(r"redeem|coupon|gift|points?\b|withdraw|transfer|refund|checkout|payment|/pay\b|vote|claim|reward|cash", re.I)
 SPREAD_COUNT, SPREAD_CLIENTS = 30, 5  # 여러 주소가 나눠서 하는 비밀번호 대입
 FLOOD_COUNT, FLOOD_SECONDS = 300, 10
 LOGIN = re.compile(r"login|signin|sign-in|logon|/auth\b|/session|wp-login|xmlrpc|/token\b|admin", re.I)
@@ -263,20 +261,6 @@ def find_stored(entries, out):
             out.add(("stored", path), e.no, f"{evidence(e)} ({e.client})", severity="중간", title="파일처럼 꾸민 주소로 회원의 화면을 엶", where=clean(path, 100),
                     why=f"끝은 파일 이름인데 로그인 화면으로 보낼 때가 있습니다. 중간의 서버가 이 화면을 파일로 여겨 저장하면, 로그인하지 않은 사람도 볼 수 있습니다. {len({e.client for e in shown})}개 주소가 내용을 받았습니다.",
                     fix="앱이 모르는 주소에 404로 답하게 하고, 캐시는 파일만 있는 폴더에만 켭니다.", filter="", verdict=VERDICTS[1], deep="cachetrick")
-
-
-def inner_address(value) -> str:
-    """값이 내부를 가리키는 주소면 그 IP. 숫자로 바꿔 적은 것도 푼다."""
-    if len(value) > 2000 or not re.match(r"(?:https?|ftp|gopher|dict)://", value, re.I):
-        return ""
-    try:
-        host = urllib.parse.urlsplit(value).hostname or ""
-        if host == "localhost" or host.endswith(".localhost"):
-            return "127.0.0.1"
-        ip = ip_of(read_host(host) if ":" not in host else host)
-    except ValueError:
-        return ""
-    return str(ip) if ip and (ip.is_private or ip.is_loopback or ip.is_link_local) and not re.match(r"192\.0\.2\.|198\.51\.100\.|203\.0\.113\.|2001:db8:", str(ip)) else ""
 
 
 def find_inner(entries, out):

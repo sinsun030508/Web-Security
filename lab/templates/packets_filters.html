@@ -24,7 +24,7 @@
 {% endif %}
 <section>
   <h2>자주 쓰는 필터</h2>
-  <div class="pkt-table"><table><tr><th>찾는 것</th><th>필터</th></tr>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="자주 쓰는 필터"><table><tr><th>찾는 것</th><th>필터</th></tr>
   {% for name, text, why in examples %}<tr><td class="page-why">{{ name }}</td><td class="pkt-info">{{ text }}<br><span class="demo-hint">{{ why }}</span></td></tr>{% endfor %}</table></div>
   <p class="card-note"><a href="{{ url_for('attack_capture') }}">연습용 공격 캡처</a>를 Wireshark로 열어 하나씩 넣어 보세요.</p>
 </section>

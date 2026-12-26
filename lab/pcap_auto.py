@@ -23,7 +23,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from lab import access_log, har, http2, pcap_files, pcap_leak, pcap_rules, pcap_web, pcap_ws, tls_decrypt
+from lab import access_log, har, http2, pcap_files, pcap_leak, pcap_more, pcap_rules, pcap_web, pcap_ws, tls_decrypt
 from lab.detect import RULES
 from lab.pcap_base import (
     HTTPS_FIX, PASSWORD_FIELD, SESSION_COOKIE, SEVERITY_ORDER, TOKEN_FIELD, VERDICTS, WINDOW, Finding, Findings,
@@ -897,6 +897,7 @@ def check_messages(messages, packets, out) -> list[pcap_files.File]:
     pcap_ws.find_hijack(messages, out)
     pcap_web.find_web_attacks(messages, packets, out, bodies)
     pcap_web.find_id_sweep(messages, out)
+    pcap_more.find_more(messages, out)
     find_bruteforce(messages, out)
     find_path_sweep(messages, out)
     pcap_rules.find_stolen_session(messages, out)

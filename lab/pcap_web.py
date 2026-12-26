@@ -9,6 +9,7 @@ import re
 import urllib.parse
 from collections import defaultdict
 
+from lab.host_name import inner_address
 from lab.pcap_base import VERDICTS, burst, clean, filter_text, show
 from lab.pcap_reader import ACK, SYN
 
@@ -186,19 +187,16 @@ def _internal_url(m, out, common):
         if not re.match(r"\s*(https?|gopher|dict|file):", value, re.I):
             continue
         host, place = _host(value)
-        local = value.strip().lower().startswith("file:") or host.lower() == "localhost"
-        try:
-            address = ipaddress.ip_address(host)
-            local = local or address.is_private or address.is_loopback or address.is_link_local
-        except ValueError:
-            pass
-        cloud = host.lower() in CLOUD
+        inner = inner_address(value.strip())
+        local = value.strip().lower().startswith("file:") or inner
+        cloud = host.lower() in CLOUD or inner in CLOUD
         if not (local or cloud) or place == m.host.lower():
             continue
+        hidden = f" (풀면 {inner})" if inner and inner != host.strip("[]") and host.lower() != "localhost" else ""
         answer = CLOUD_ANSWER.search(m.reply_body[:200_000].decode("utf-8", "replace")) if cloud else None
         opened = answer and answer.group() not in value
         out.add(("ssrf", m.client, m.server, m.path, name), m.no,
-                f"{clean(name)} = {show(name, value)}" + (f" → 응답에 {answer.group()}" if opened else ""),
+                f"{clean(name)} = {show(name, value)}{hidden}" + (f" → 응답에 {answer.group()}" if opened else ""),
                 severity="높음" if cloud else "중간", title="서버에게 내부 주소를 열게 하는 요청(SSRF) 의심",
                 why="밖에서는 닿지 않는 주소를 서버가 대신 열게 하려는 값입니다."
                     + (" 클라우드의 이 주소는 서버의 접속 키를 알려 줍니다." if cloud else ""),
