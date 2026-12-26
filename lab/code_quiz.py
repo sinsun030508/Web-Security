@@ -1367,6 +1367,43 @@ if [ -n "$note" ]; then
 fi
 ''', "이 스크립트는 관리자 권한으로 돕니다. 부르는 사람이 정하는 값은 셋입니다. 하나씩 어디까지 가는지 따라가 보세요.",
            "27행은 부른 사람이 적은 메모를 새 셸이 읽을 명령 안에 그대로 넣습니다. 메모에 `;`나 `$( )`가 있으면 관리자 권한으로 실행됩니다. 바깥의 큰따옴표는 이 셸만 막을 뿐 새로 켠 셸은 막지 못합니다. `printf '%s %s\\n' \"$(date +%F)\" \"$note\" >> \"$LOGS/notes.txt\"`로 바꾸면 메모는 글자로만 남습니다. 13행은 정해 둔 이름만 받고, 17행에서 날짜의 모양을 확인한 뒤에 18행에서 씁니다. 26행은 `--` 뒤에 따옴표로 묶어 넘겨서 안전합니다."),
+    Puzzle("팀끼리 나누는 파일 서버", "rust", r'''use axum::{extract::{Multipart, Path, State}, http::StatusCode, response::IntoResponse, Json};
+use std::path::PathBuf;
+use tokio::fs;
+use uuid::Uuid;
+
+const ROOT: &str = "/srv/share";
+
+pub async fn list(user: Member, State(db): State<Db>) -> Json<Vec<Item>> {
+    Json(sqlx::query_as("select id, title from items where team = $1").bind(user.team).fetch_all(&db).await.unwrap_or_default())
+}
+
+pub async fn open(user: Member, State(db): State<Db>, Path(id): Path<i64>) -> Result<Vec<u8>, StatusCode> {
+    let saved: (Uuid,) = sqlx::query_as("select file from items where id = $1 and team = $2")
+        .bind(id).bind(user.team).fetch_one(&db).await.map_err(|_| StatusCode::NOT_FOUND)?;
+    fs::read(PathBuf::from(ROOT).join(saved.0.to_string())).await.map_err(|_| StatusCode::NOT_FOUND)
+}
+
+pub async fn preview(user: Member, Path(name): Path<String>) -> Result<Vec<u8>, StatusCode> {
+    let folder = PathBuf::from(ROOT).join("preview").join(user.team.to_string());
+    let file = folder.join(&name);
+    if !file.starts_with(&folder) {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    fs::read(file).await.map_err(|_| StatusCode::NOT_FOUND)
+}
+
+pub async fn upload(user: Member, State(db): State<Db>, mut form: Multipart) -> Result<impl IntoResponse, StatusCode> {
+    let part = form.next_field().await.map_err(|_| StatusCode::BAD_REQUEST)?.ok_or(StatusCode::BAD_REQUEST)?;
+    let title = part.file_name().unwrap_or("이름 없음").chars().take(80).collect::<String>();
+    let id = Uuid::new_v4();
+    let data = part.bytes().await.map_err(|_| StatusCode::PAYLOAD_TOO_LARGE)?;
+    fs::write(PathBuf::from(ROOT).join(id.to_string()), data).await.map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    sqlx::query("insert into items (title, file, team) values ($1, $2, $3)").bind(title).bind(id).bind(user.team).execute(&db).await.ok();
+    Ok(StatusCode::CREATED)
+}
+''', "파일을 읽거나 쓰는 곳은 셋입니다. 파일의 이름을 누가 정하는지, 확인하는 시점의 주소와 여는 주소가 같은 뜻인지 보세요.",
+           "24행이 여는 주소에는 보낸 사람이 정한 이름이 들어 있습니다. 21행에서 확인한 것 같지만 `starts_with`는 글자의 앞부분만 견줍니다. 이름이 `../4/a.png`면 앞부분은 여전히 우리 팀 폴더라서 통과하고, 열 때는 다른 팀의 폴더로 갑니다. `fs::canonicalize`로 실제 주소를 구한 뒤에 견주거나, 이름에서 `file_name()`만 남깁니다. 15행은 데이터베이스에 저장해 둔 UUID를 쓰고, 32행은 서버가 만든 UUID로 저장합니다. 올린 사람이 적은 이름은 제목으로만 씁니다."),
 ]
 
 

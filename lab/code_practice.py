@@ -2890,6 +2890,81 @@ def main():
 
 main()
 '''),
+    Task("하루만 열리는 공유 링크", "go", "파일 하나를 바깥 사람에게 보내는 링크를 만듭니다. 링크는 하루가 지나면 닫히고, 고른 파일 하나만 받을 수 있어야 합니다. 문제는 두 가지입니다.", r'''package share
+
+import (
+	"fmt"
+	"math/rand"
+	"net/http"
+	"path/filepath"
+	"time"
+)
+
+const root = "/srv/share/public"
+
+type link struct {
+	file    string
+	expires time.Time
+}
+
+func makeLink(w http.ResponseWriter, r *http.Request) {
+	file := r.FormValue("file")
+	token := fmt.Sprintf("%08d", rand.Intn(100000000))
+	saveLink(token, link{file: file, expires: time.Now().Add(24 * time.Hour)})
+	fmt.Fprintf(w, "/s/%s", token)
+}
+
+func download(w http.ResponseWriter, r *http.Request) {
+	found, ok := findLink(r.PathValue("token"))
+	if !ok || time.Now().After(found.expires) {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Disposition", "attachment")
+	http.ServeFile(w, r, filepath.Join(root, r.URL.Query().Get("file")))
+}
+''',
+         ((r"saveLink\(", "링크를 저장하지 않습니다."), (r"expires", "하루가 지나면 닫히지 않습니다."), (r"findLink\(", "링크를 확인하지 않습니다."), (r"ServeFile|ServeContent|io\.Copy", "파일을 보내지 않습니다."), (r"found\.file", "링크에 묶인 파일이 아니라 다른 파일을 보냅니다.")),
+         "링크를 만들 때 고른 파일을 저장해 두고도 받을 때는 주소에 적힌 이름을 다시 읽었습니다. 링크 하나로 다른 파일까지 받을 수 있습니다. 저장한 이름도 만든 사람이 적은 값이라 `os.OpenRoot`로 폴더 밖을 막습니다. 여덟 자리 숫자는 하루면 모두 넣어 볼 수 있습니다.", r'''package share
+
+import (
+	"crypto/rand"
+	"fmt"
+	"net/http"
+	"os"
+	"time"
+)
+
+const root = "/srv/share/public"
+
+type link struct {
+	file    string
+	expires time.Time
+}
+
+func makeLink(w http.ResponseWriter, r *http.Request) {
+	file := r.FormValue("file")
+	token := rand.Text()
+	saveLink(token, link{file: file, expires: time.Now().Add(24 * time.Hour)})
+	fmt.Fprintf(w, "/s/%s", token)
+}
+
+func download(w http.ResponseWriter, r *http.Request) {
+	found, ok := findLink(r.PathValue("token"))
+	if !ok || time.Now().After(found.expires) {
+		http.NotFound(w, r)
+		return
+	}
+	folder, err := os.OpenRoot(root)
+	if err != nil {
+		http.Error(w, "잠시 뒤에 다시", http.StatusInternalServerError)
+		return
+	}
+	defer folder.Close()
+	w.Header().Set("Content-Disposition", "attachment")
+	http.ServeFileFS(w, r, folder.FS(), found.file)
+}
+'''),
 ]
 
 

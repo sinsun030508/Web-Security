@@ -54,6 +54,7 @@ TOOLS = [
     ("파일 살펴보기", "file_tool", "파일의 진짜 종류와 숨은 정보를 봅니다.", "사진 위치 gps pdf 매크로 압축 악성"),
     ("받은 저장소 살펴보기", "repo_tool", "남이 준 프로젝트를 열거나 설치하기만 해도 실행되는 것과 숨긴 코드를 찾습니다.", "면접 과제 코딩 테스트 github npm postinstall vscode tasks.json devcontainer git hook 공급망 악성코드"),
     ("VPN 설정 살펴보기", "vpn_tool", "WireGuard와 OpenVPN의 설정에서 겹치는 주소, 확인하지 않는 상대, 몰래 실행되는 명령을 찾습니다.", "vpn wireguard 와이어가드 openvpn 오픈vpn ovpn wg allowedips peer 재택근무"),
+    ("공유 폴더 설정 살펴보기", "share_tool", "Samba와 NFS의 설정에서 아무나 읽거나 고칠 수 있는 폴더를 찾습니다.", "samba smb.conf nfs exports 공유 폴더 파일 서버 SMB1 guest no_root_squash NAS 랜섬웨어"),
     ("sudo 설정 살펴보기", "sudo_tool", "sudoers 파일과 sudo -l의 결과에서 관리자를 통째로 준 줄을 찾습니다.", "sudo sudoers visudo NOPASSWD NOEXEC env_keep 권한 상승 관리자 root"),
     ("서비스 권한 살펴보기", "unit_tool", "systemd 서비스 파일에서 뚫렸을 때 피해가 커지는 설정을 찾습니다.", "systemd service 유닛 unit systemctl hardening 샌드박스 nonewprivileges protectsystem dynamicuser"),
     ("SSH 열쇠 살펴보기", "ssh_tool", "서버에 등록된 열쇠, 접속 설정, 아는 서버 목록에서 위험한 것을 찾고 지문을 로그인 기록과 맞춥니다.", "authorized_keys known_hosts ssh_config 지문 fingerprint sha256 ed25519 rsa 공개키 stricthostkeychecking agent forwarding"),

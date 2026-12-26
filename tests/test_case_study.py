@@ -238,7 +238,7 @@ def test_marking(client):  # noqa: F811
     assert "/tools/case" in client.get("/").text and "/tools/case" in client.get("/tools").text
     page = client.get("/tools/case/2", query_string={f"a{i}": q[1][-1] for i, q in enumerate(second.QUESTIONS)}).text
     assert "7개</strong> 맞혔습니다" in page and "사건의 흐름" in page and "정답:" not in page
-    assert client.get("/tools/case/60").status_code == client.get("/tools/case/0").status_code == 404
+    assert client.get("/tools/case/61").status_code == client.get("/tools/case/0").status_code == 404
 
 
 def test_example_addresses_are_not_called_internal():
@@ -834,3 +834,14 @@ def test_fifty_ninth_case_agrees_with_the_tools():
     # 파일 이름의 점만 지우면 막힌다
     assert not [r for r in read_sudo(case.SUDOERS.replace("40-watch.fix", "40-watch-fix")).rules if r.who == "sol"][-1].free and "NOEXEC" in case.SUDOERS
     assert answers[2] in case.AUTH and answers[5] in case.DIFF and f"/{answers[6]} -d 2028-04-01" in case.AUDIT
+
+
+def test_sixtieth_case_agrees_with_the_tools():
+    from lab import case_study60 as case
+    from lab.share_tool import look_share
+    answers = [q[1][0] for q in case.QUESTIONS]
+    looked = look_share(case.SHARES)
+    assert [f.title for f in looked.findings] == ["빈칸 하나 때문에 모두에게 열림"] and "192.168.0.22 (rw" in looked.findings[0].proof[0]
+    assert ("/srv/cut", "192.168.0.22", "그 컴퓨터가 말하는 번호", "읽기") in looked.rows and not look_share(case.SHARES.replace(".22 (", ".22(")).findings
+    assert f"{answers[0]}   {answers[3]}   읽기       /srv/cut/trailer/final_v7.mov    됨" in case.ACCESS and f"{answers[4]}:x:{answers[3]}:" in case.OWNERS
+    assert any(answers[0] in r and answers[1] in r for r in case.LEASES.split("\n"))

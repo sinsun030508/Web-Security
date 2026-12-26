@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 from flask import Response, abort, render_template, request
 
-from lab import case_study10, case_study11, case_study12, case_study13, case_study14, case_study15, case_study16, case_study17, case_study18, case_study19, case_study2, case_study20, case_study21, case_study22, case_study23, case_study24, case_study25, case_study26, case_study27, case_study28, case_study29, case_study3, case_study30, case_study31, case_study32, case_study33, case_study34, case_study35, case_study36, case_study37, case_study38, case_study39, case_study4, case_study40, case_study41, case_study42, case_study43, case_study44, case_study45, case_study46, case_study47, case_study48, case_study49, case_study5, case_study50, case_study51, case_study52, case_study53, case_study54, case_study55, case_study56, case_study57, case_study58, case_study59, case_study6, case_study7, case_study8, case_study9
+from lab import case_study10, case_study11, case_study12, case_study13, case_study14, case_study15, case_study16, case_study17, case_study18, case_study19, case_study2, case_study20, case_study21, case_study22, case_study23, case_study24, case_study25, case_study26, case_study27, case_study28, case_study29, case_study3, case_study30, case_study31, case_study32, case_study33, case_study34, case_study35, case_study36, case_study37, case_study38, case_study39, case_study4, case_study40, case_study41, case_study42, case_study43, case_study44, case_study45, case_study46, case_study47, case_study48, case_study49, case_study5, case_study50, case_study51, case_study52, case_study53, case_study54, case_study55, case_study56, case_study57, case_study58, case_study59, case_study60, case_study6, case_study7, case_study8, case_study9
 from lab.pcap_challenge import mark
 
 MAIL = """\
@@ -212,6 +212,8 @@ CASES = [
          case_study58.CLUES, case_study58.QUESTIONS, case_study58.STORY, case_study58.TODO),
     Case("기록만 보라고 했는데", "4월 28일 낮, 게임 회사가 노트북을 걸고 추첨을 합니다. 그날 아침 추첨 설정에 못 보던 줄이 하나 늘어 있었습니다. 전날 밤에 관리자 권한을 쓴 세 사람은 모두 허용된 명령만 썼습니다. 누가 어떻게 바꾸었는지 찾아 주세요.",
          case_study59.CLUES, case_study59.QUESTIONS, case_study59.STORY, case_study59.TODO),
+    Case("개봉 전에 올라온 예고편", "5월 3일 저녁, 다음 주에 공개할 예고편이 인터넷에 올라왔습니다. 파일은 편집실의 컴퓨터 두 대에만 열어 둔 폴더에 있었고, 접근 기록에는 직원의 번호가 남아 있습니다. 정말 그 직원이 한 일인지 찾아 주세요.",
+         case_study60.CLUES, case_study60.QUESTIONS, case_study60.STORY, case_study60.TODO),
 ]
 
 
