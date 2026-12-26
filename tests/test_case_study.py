@@ -238,7 +238,7 @@ def test_marking(client):  # noqa: F811
     assert "/tools/case" in client.get("/").text and "/tools/case" in client.get("/tools").text
     page = client.get("/tools/case/2", query_string={f"a{i}": q[1][-1] for i, q in enumerate(second.QUESTIONS)}).text
     assert "7개</strong> 맞혔습니다" in page and "사건의 흐름" in page and "정답:" not in page
-    assert client.get("/tools/case/50").status_code == client.get("/tools/case/0").status_code == 404
+    assert client.get("/tools/case/51").status_code == client.get("/tools/case/0").status_code == 404
 
 
 def test_example_addresses_are_not_called_internal():
@@ -708,3 +708,15 @@ def test_forty_ninth_case_agrees_with_the_tools():
     assert f'href="https://{answers[0]}/' in case.MAIL and case.ACTIVITY.count(answers[2]) == 3
     first = next(row for row in case.ACTIVITY.split("\n") if answers[2] in row)
     assert "21:14" in case.POST and first.startswith("2028-02-17 21:17") and answers[3] == "3" and answers[5] in case.KEYS
+
+
+def test_fiftieth_case_agrees_with_the_tools():
+    from lab import case_study50 as case
+    from lab.mcp_tool import look_mcp
+    answers = [q[1][0] for q in case.QUESTIONS]
+    found, = look_mcp(case.CONFIG).findings
+    assert found.where == f"서버 {answers[0]}" and found.severity == "중간"
+    orders = [f for f in look_mcp(case.TOOLS).findings if f.severity == "높음"]
+    assert {f.title for f in orders} == {"사용자에게 숨기라고 시킴", "다른 파일을 읽어 넘기게 함"} and all(f"도구 {answers[1]}의" in f.where for f in orders)
+    assert answers[2] in orders[0].proof + orders[1].proof and case.CALLS.count(f"/{answers[2]}") == case.CALLS.count(f"{answers[3]}=(") == 2
+    assert next(r for r in case.VERSIONS.split("\n") if "2028-03-09" in r).startswith(answers[4]) and answers[5] in case.CALLS

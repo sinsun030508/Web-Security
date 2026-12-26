@@ -111,6 +111,7 @@ class Checker:
             if isinstance(node, ast.ClassDef) and any(names(b).rsplit(".", 1)[-1] in ("BaseModel", "SQLModel", *self.models) for b in node.bases):
                 old = {k: v for b in node.bases for k, v in self.models.get(names(b), {}).items()}
                 self.models[node.name] = old | {row.target.id: ast.unparse(row.annotation) for row in node.body if isinstance(row, ast.AnnAssign) and isinstance(row.target, ast.Name)}
+        self.has_mcp = bool(re.search(r"^[ \t]*(?:from|import)[ \t]+(?:fast)?mcp\b", text, re.M))
         self.view = False  # Django의 화면 클래스 안인지
         self.plain = False  # http.server의 처리 클래스 안인지
         self.target, self.function, self.routed = "", "", False
@@ -389,10 +390,12 @@ class Checker:
 
     def define(self, node, env):
         inner = dict(env)
-        routed = False
+        routed = asked = False
         for mark in node.decorator_list:
             self.expression(mark, env)
             routed |= isinstance(mark, ast.Call) and isinstance(mark.func, ast.Attribute) and mark.func.attr in ROUTES
+            told = mark.func if isinstance(mark, ast.Call) else mark
+            asked |= self.has_mcp and isinstance(told, ast.Attribute) and told.attr in ("tool", "resource", "prompt")  # AI가 부르는 함수. 값은 AI가 읽은 글에 따라 바뀐다
             if self.name(mark).endswith("csrf_exempt"):
                 self.out.add("csrf", mark.lineno, "낮음")
         spec = node.args
@@ -400,7 +403,7 @@ class Checker:
         defaults = dict(zip([a.arg for a in plain[len(plain) - len(spec.defaults):]], spec.defaults)) | {a.arg: d for a, d in zip(spec.kwonlyargs, spec.kw_defaults)}
         for arg in [*plain, *spec.kwonlyargs, spec.vararg, spec.kwarg]:
             if arg is not None:
-                inner[arg.arg] = self.argument(arg, defaults.get(arg.arg), routed)
+                inner[arg.arg] = self.argument(arg, defaults.get(arg.arg), routed or asked)
                 if view and arg.arg not in ("self", "request", "pk") and not arg.annotation and arg.arg not in defaults and arg not in (spec.vararg, spec.kwarg) and not arg.arg.endswith("id"):
                     inner[arg.arg] = FROM_URL
         for default in [*spec.defaults, *spec.kw_defaults]:
@@ -528,7 +531,7 @@ class Checker:
 
         self.ai_call(node, name, last, options, flag, env)
         if last in ("execute", "executemany", "executescript", "query", "raw", "read_sql", "read_sql_query") or last == "text" and isinstance(node.func, (ast.Name, ast.Attribute)) and first.built:
-            if first.ai or (first.built and SQL.search(first.text)) or (first.level == INPUT and last not in ("raw", "query")):
+            if first.ai or (first.built and SQL.search(first.text)) or (first.level == INPUT and last not in ("raw", "query") and (not self.has_mcp or re.search(r"(?i)(?:db|sql|conn|cur|session|engine|database|cursor|connection|tx)\w{0,10}(?:\(\))?\.\w+\Z", ast.unparse(node.func)[-200:]))):
                 self.report("sqli", node, first, good=self.tailor("sqli", node, node.args[0], env))
         elif last == "RawSQL" and node.args:
             if first.built or first.level == INPUT:

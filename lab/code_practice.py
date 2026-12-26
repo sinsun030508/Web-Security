@@ -2305,6 +2305,64 @@ $mailer->Body = file_get_contents(__DIR__ . '/letter.html');
 $mailer->send();
 echo '<p>' . htmlspecialchars($_GET['city']) . '의 독자에게 보냈습니다.</p>';
 '''),
+    Task("AI 비서에 붙이는 사진 도구", "js", "AI 비서가 부르는 도구 서버(MCP)입니다. 사진을 찾고, 설명을 읽고, 작게 줄입니다. 인자는 AI가 채우고, AI는 읽은 글에 따라 움직입니다. 줄이는 일은 `convert` 프로그램이 합니다. 세 도구는 모두 남아야 합니다. 고칠 곳이 세 군데입니다.", r'''import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { exec } from "node:child_process";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import Database from "better-sqlite3";
+import { z } from "zod";
+
+const db = new Database("photos.db");
+const server = new McpServer({ name: "photos", version: "1.0.0" });
+const say = (text) => ({ content: [{ type: "text", text }] });
+
+server.registerTool("find_photo", { description: "제목에 낱말이 든 사진을 찾는다", inputSchema: { word: z.string() } }, async ({ word }) => {
+  const rows = db.prepare(`SELECT id, title FROM photos WHERE title LIKE '%${word}%'`).all();
+  return say(JSON.stringify(rows));
+});
+
+server.registerTool("read_caption", { description: "사진의 설명을 읽는다", inputSchema: { file: z.string() } }, async ({ file }) => {
+  return say(await readFile(path.join("/srv/captions", file), "utf8"));
+});
+
+server.registerTool("shrink", { description: "사진을 작게 줄인다", inputSchema: { file: z.string(), width: z.number().int() } }, async ({ file, width }) => {
+  exec(`convert /srv/photos/${file} -resize ${width} /srv/small/${file}`);
+  return say("줄였습니다");
+});
+
+await server.connect(new StdioServerTransport());
+''',
+         ((r"find_photo", "사진을 찾는 도구가 사라졌습니다."), (r"LIKE", "제목의 일부로 찾을 수 없습니다."), (r"read_caption", "설명을 읽는 도구가 사라졌습니다."), (r"readFile", "설명을 읽지 않습니다."), (r"shrink", "줄이는 도구가 사라졌습니다."), (r"convert", "사진을 줄이지 않습니다."), (r"StdioServerTransport\(", "서버가 켜지지 않습니다.")),
+         "SQL은 값을 따로 넘기고, 파일은 이름만 남기고, 명령은 셸 없이 목록으로 넘깁니다. `%`는 SQL이 아니라 넘기는 값에 붙입니다.", r'''import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { execFile } from "node:child_process";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import Database from "better-sqlite3";
+import { z } from "zod";
+
+const db = new Database("photos.db");
+const server = new McpServer({ name: "photos", version: "1.0.0" });
+const say = (text) => ({ content: [{ type: "text", text }] });
+
+server.registerTool("find_photo", { description: "제목에 낱말이 든 사진을 찾는다", inputSchema: { word: z.string() } }, async ({ word }) => {
+  const rows = db.prepare("SELECT id, title FROM photos WHERE title LIKE ?").all(`%${word}%`);
+  return say(JSON.stringify(rows));
+});
+
+server.registerTool("read_caption", { description: "사진의 설명을 읽는다", inputSchema: { file: z.string() } }, async ({ file }) => {
+  return say(await readFile(path.join("/srv/captions", path.basename(file)), "utf8"));
+});
+
+server.registerTool("shrink", { description: "사진을 작게 줄인다", inputSchema: { file: z.string(), width: z.number().int() } }, async ({ file, width }) => {
+  const name = path.basename(file);
+  execFile("convert", [`/srv/photos/${name}`, "-resize", String(width), `/srv/small/${name}`]);
+  return say("줄였습니다");
+});
+
+await server.connect(new StdioServerTransport());
+'''),
 ]
 
 

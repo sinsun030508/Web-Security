@@ -34,6 +34,8 @@ ASSIGN = {
 }
 ASSIGN = {lang: re.compile(pattern) for lang, pattern in ASSIGN.items()}
 UNPACK = re.compile(r"\b(?:const|let|var)\s*\{([^{}]{1,500})\}\s*=\s*([^;\n]{1,300})")
+MCP_TOOL = re.compile(r"\.(?:registerTool|tool)\s*\((?=\s*['\"`])")
+MCP_TAKER = re.compile(r"(?:async\s*)?(?:\(\s*(?:\{([^{}]{1,500})\}|([\w$]{1,60}))[^()]{0,200}\)(?:\s*:[^={]{1,100})?\s*=>)")
 # 이 함수를 거치면 그 쓰임새에서는 안전하다. 숫자로 바꾸면 어디서나 안전하다.
 NUMBER = re.compile(r"^\s*(?:parseInt|parseFloat|Number|intval|floatval|Integer\.parseInt|Long\.parseLong|UUID\.fromString|"
                     r"absint|count|strlen|substr_count)\s*\([^;]*\)\s*$|^\s*\((?:int|integer|float|bool)\)|^\s*\+\s*req\b|\.length\s*$")
@@ -50,7 +52,7 @@ CLEAN = {
 # (문제, 함수 이름, 몇 번째 값(None이면 전부), 쓰임새, 모르는 값도 알릴지)
 CALLS = {
     "js": [
-        ("sqli", r"\.(?:query|execute|raw|\$queryRawUnsafe|\$executeRawUnsafe)", 0, "sql", True),
+        ("sqli", r"\.(?:query|execute|raw|prepare|\$queryRawUnsafe|\$executeRawUnsafe)", 0, "sql", True),
         ("cmdi", r"(?<![\w.$])(?:exec|execSync)|\b(?:child_process|cp|childProcess)\.(?:exec|execSync)", 0, "cmd", True),
         ("code", r"(?<![\w.$])eval|\bnew\s+Function|\bvm\.runIn(?:New|This)Context", None, "", True),
         ("code", r"\bmath(?:js)?\.eval(?:uate)?", 0, "", False),
@@ -312,6 +314,14 @@ class Checker:
                     for part in inside.split(","):
                         name = re.split(r"[:=]", part.replace("...", ""))
                         self.hot[(name[1] if ":" in part and len(name) > 1 else name[0]).strip()] = frozenset()
+            if "modelcontextprotocol" in self.text or "fastmcp" in self.text:
+                for m in MCP_TOOL.finditer(self.text):  # AI가 부르는 도구. 인자는 AI가 읽은 글에 따라 바뀐다
+                    whole = ",".join(split_args(self.text, m.end()))
+                    if taker := MCP_TAKER.search(whole):
+                        fixed = set(re.findall(r"([\w$]+)\s*:\s*(?:z|zod)\.(?:number|int|boolean|enum|literal|uuid|coerce)\b", whole[:taker.start()]))
+                        self.numbers |= set(re.findall(r"([\w$]+)\s*:\s*(?:z|zod)\.(?:coerce\.)?(?:number|int)\b", whole[:taker.start()]))
+                        names = [re.split(r"[:=]", part.replace("...", "")) for part in (taker[1] or taker[2]).split(",")]
+                        self.hot.update({(n[1] if len(n) > 1 else n[0]).strip(): frozenset() for n in names if n[0].strip() not in fixed})
         for _ in range(4):  # 변수에서 변수로 옮겨 가는 것을 몇 번 따라간다
             before = dict(self.hot)
             for name, right in rows:
@@ -361,6 +371,8 @@ class Checker:
                 if key == "nosql":
                     value = re.sub(r"\breq\.params(?:\.\w+|\[['\"]\w+['\"]\])", "''", value)  # 주소의 칸은 늘 글자다
                     value = re.sub(r"([{,]\s*)[\w$]+\s*:", r"\1", value)  # { id: ... }의 id는 변수가 아니라 항목 이름
+                if key == "traversal" and self.lang == "js" and len(args) == 1 and "writeFile" in match[0]:
+                    continue  # 이미 연 파일에 내용을 쓴다. 인자가 경로가 아니다
                 if key == "traversal" and any(re.search(r"\broot\s*:", a) for a in args[1:]):
                     continue
                 if key == "xss" and self.lang == "js" and re.match(r"\s*[{\[]", value):

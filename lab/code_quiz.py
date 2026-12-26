@@ -1030,6 +1030,43 @@ pub async fn thumbnail(State(app): State<App>, Query(ask): Query<Ask>) -> Result
 }
 ''', "주소에서 받은 값 세 가지가 각각 어디로 가는지 따라가 보세요. 러스트라고 해서 저절로 막아 주지 않는 것이 있습니다.",
            "`ask.caption`이 주소에서 온 그대로 HTML이 됩니다. `?caption=<script>…`인 주소를 보내면 연 사람의 브라우저에서 실행됩니다. 바로 위의 제목처럼 `html_escape::encode_text(&ask.caption)`을 거쳐야 합니다. 9행은 값을 `$1`로 따로 넘기고, 13행은 셸을 거치지 않고 인자를 하나씩 넘기며 크기도 12행에서 숫자로 묶었으니 괜찮습니다."),
+    Puzzle("AI 비서에 붙이는 도서관 도구", "python", r'''import subprocess
+from pathlib import Path
+
+from mcp.server.fastmcp import FastMCP
+
+mcp = FastMCP("library")
+SHELF = Path("/srv/library").resolve()
+
+
+@mcp.tool()
+def read_page(book: str, page: int) -> str:
+    """책의 한 쪽을 읽는다."""
+    file = (SHELF / book / f"{page}.txt").resolve()
+    if not file.is_relative_to(SHELF):
+        raise ValueError("없는 책입니다")
+    return file.read_text(encoding="utf-8")
+
+
+@mcp.tool()
+def count_word(word: str) -> str:
+    """책 전체에서 낱말이 나온 줄의 수를 센다."""
+    done = subprocess.run(["grep", "-rcF", "--", word, str(SHELF)], capture_output=True, text=True)
+    return done.stdout
+
+
+@mcp.tool()
+def make_cover(title: str, color: str) -> str:
+    """제목을 넣은 표지 그림을 만든다."""
+    if color not in ("navy", "ivory", "olive"):
+        color = "navy"
+    subprocess.run(f"convert -background {color} label:'{title}' /srv/covers/new.png", shell=True, check=True)
+    return "/srv/covers/new.png"
+
+
+mcp.run()
+''', "AI가 함수의 인자를 채웁니다. AI가 읽은 책에 지시가 숨어 있다면 인자는 누가 정한 것일까요?",
+           "`title`은 AI가 정하지만, AI는 책이나 웹에서 읽은 글에 따라 움직입니다. 제목에 `'; curl … | sh; '`를 넣으라는 글을 읽으면 그 명령이 내 컴퓨터에서 실행됩니다. `shell=True`를 빼고 `[\"convert\", \"-background\", color, f\"label:{title}\", …]`처럼 목록으로 넘깁니다. 14행은 책장 밖의 경로를 15행에서 막고, 23행은 목록으로 넘기면서 `--`로 옵션도 막았습니다. 사용자가 직접 부르지 않는 함수라도 인자는 바깥에서 온 값으로 다뤄야 합니다."),
 ]
 
 

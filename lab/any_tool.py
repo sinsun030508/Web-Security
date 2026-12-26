@@ -39,6 +39,7 @@ from lab.random_tool import is_values
 from lab.libs_tool import lock_kind
 from lab.repo_tool import is_repo
 from lab.key_tool import has_keys, is_key
+from lab.mcp_tool import is_mcp
 from lab.sso_tool import is_sso
 from lab.securitytxt_tool import is_security_txt
 from lab.startup_tool import is_startup_list
@@ -55,6 +56,7 @@ TOOLS = [
     ("command_tool", "수상한 명령", "붙여 넣으라는 PowerShell이나 셸 명령을 실행하지 않고 풀어서 무엇을 하는지 봅니다."),
     ("startup_tool", "저절로 실행되는 것", "자동 실행, 예약 작업, 서비스, cron의 목록에서 악성코드가 숨은 자리를 찾습니다."),
     ("file_tool", "파일", "진짜 종류, 사진에 남은 위치 정보, 숨은 스크립트를 찾습니다."),
+    ("mcp_tool", "AI 도구 연결", "AI 비서에 붙이는 도구 서버(MCP)의 설정과 도구 설명에 숨은 지시를 봅니다."),
     ("key_tool", "새어 나간 열쇠", "API 열쇠와 토큰이 어느 서비스의 것인지, 무엇을 할 수 있는지, 어떻게 끊는지 봅니다."),
     ("sso_tool", "로그인 연동", "OAuth 로그인 주소, 제공자 설정, SAML 응답에서 빠진 확인과 서명 바꿔치기를 찾습니다."),
     ("libs_tool", "설치된 라이브러리", "잠금 파일과 라이브러리 파일에서 낯선 주소, 악성 코드가 들어 있던 버전, 설치할 때 실행되는 것을 찾습니다."),
@@ -95,7 +97,7 @@ TOOLS = [
 ]
 # (주소에 쓰는 이름, 언제 쓰는지, 그때 쓰는 도구). 모든 도구가 꼭 한 묶음에 들어간다.
 GROUPS = [
-    ("received", "받은 것이 수상할 때", ["url_tool", "mail_check", "command_tool", "file_tool", "repo_tool", "libs_tool", "extension_tool"]),
+    ("received", "받은 것이 수상할 때", ["url_tool", "mail_check", "command_tool", "file_tool", "repo_tool", "libs_tool", "extension_tool", "mcp_tool"]),
     ("build", "내 사이트를 만들 때", ["code_checker", "page_analyzer", "header_tool", "token_tool", "sso_tool", "random_tool", "request_tool", "password_tool", "regex_tool", "integrity_tool", "report_tool"]),
     ("server", "내 서버와 도메인을 지킬 때", ["port_tool", "firewall_tool", "perm_tool", "container_tool", "account_tool", "startup_tool", "changes_tool", "cert_tool", "dns_tool", "securitytxt_tool", "log_ready"]),
     ("incident", "공격받았는지 조사할 때", ["log_checker", "login_log", "waf_log", "fire_log", "dns_log", "mail_log", "db_log", "cloud_log", "audit_log", "run_log", "app_log", "together", "packets_auto", "key_tool"]),
@@ -143,6 +145,8 @@ def tool_for_text(text: str) -> str:
         return inside[0]
     if is_waf_log(text):
         return "waf_log"
+    if is_mcp(text):
+        return "mcp_tool"
     if is_repo(text):
         return "repo_tool"
     if lock_kind(text):
@@ -223,6 +227,8 @@ def tool_for_file(name: str, data: bytes) -> str:
         return "cert_tool"
     if is_image(data):
         return "container_tool"
+    if end in ("json", "jsonc", "toml") and is_mcp(data[:400_000].decode("utf-8", "replace")):
+        return "mcp_tool"
     if end in ("tgz", "whl") or b"\0" not in data[:5000] and lock_kind(data[:5000].decode("utf-8", "replace")):
         return "libs_tool"
     if data.startswith(b"Cr24") or end in ("json", "txt") and is_manifest(data.decode("utf-8", "replace")):
