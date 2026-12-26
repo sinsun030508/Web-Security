@@ -238,7 +238,7 @@ def test_marking(client):  # noqa: F811
     assert "/tools/case" in client.get("/").text and "/tools/case" in client.get("/tools").text
     page = client.get("/tools/case/2", query_string={f"a{i}": q[1][-1] for i, q in enumerate(second.QUESTIONS)}).text
     assert "7개</strong> 맞혔습니다" in page and "사건의 흐름" in page and "정답:" not in page
-    assert client.get("/tools/case/40").status_code == client.get("/tools/case/0").status_code == 404
+    assert client.get("/tools/case/41").status_code == client.get("/tools/case/0").status_code == 404
 
 
 def test_example_addresses_are_not_called_internal():
@@ -564,3 +564,18 @@ def test_thirty_ninth_case_agrees_with_the_tools():
     root = [e for e in looked.events if e.who == "root" and e.kind == "run"]
     assert root[0].program == answers[4] and root[-1].program == answers[5]
     assert looked.events[-1].kind == "stopped" and looked.events[-1].at.endswith("13:19:55") and "22시 19분 55초" in case.QUESTIONS[-1][3]
+
+
+def test_fortieth_case_agrees_with_the_tools():
+    from lab import case_study40 as case
+    from lab.container_tool import look_containers
+    from lab.mail_log import look_mail
+    answers = [q[1][0] for q in case.QUESTIONS]
+    looked = look_containers(case.LAYERS)
+    left, = looked.issues  # 마지막에 USER가 있어 이것 하나뿐이다
+    assert answers[0] in left.source and "뒤에서 지웠지만" in left.why
+    issue, = check_code(case.DOCKERFILE).issues
+    assert str(issue.line) == answers[1] and case.DOCKERFILE.split("\n")[issue.line].endswith("rm .env")
+    flood, = look_mail(case.MAIL_LOG).findings
+    assert flood.actor == answers[2] and f"Nov 21 {answers[4]}" in flood.evidence[0] and "authentication failed" not in case.MAIL_LOG
+    assert f"//{answers[5]}/" in case.MAIL and case.MAIL_LOG.count("status=") == 5 + 240

@@ -58,3 +58,37 @@ def test_cloud_log_joins_the_storage_log():
     texts = [s.text for s in person.steps]
     assert texts.index("로그인 없이 저장소의 파일 목록을 봄") < texts.index("처음 나타남, 모두 13번 활동") < texts.index("관리자 권한을 붙임")
     assert clock(next(s.ts for s in person.steps if s.text == "기록이나 감시를 끔"), 9) == "2027-01-12 10:49:00" and not looked.notes
+
+
+def test_links_requests_to_commands():
+    from lab.together import sample_files
+    looked = look_together(sample_files())
+    assert [(link.ip, link.sure, link.severity) for link in looked.links] == [
+        ("198.51.100.7", "값이 같음", ""), ("198.51.100.52", "값이 같음", ""), ("203.0.113.77", "값이 같음", "높음"), ("203.0.113.77", "시각만 맞음", "높음"), ("", "알 수 없음", "높음")]
+    assert looked.links[-1].ran[-1].startswith("/dev/shm/.k/kworker") and "203.0.113.77, 198.51.100.7" == looked.links[-1].asked
+    person, = looked.people  # 손님은 나오지 않는다
+    assert person.kinds == ["웹", "실행"] and [m.ts for m in looked.order] == sorted(m.ts for m in looked.order)
+    assert "계정 www-data" in {m.who for m in looked.order}
+
+
+def test_commands_without_requests():
+    from lab.together import sample_files
+    web, _app, run = sample_files()
+    alone = look_together([run])
+    assert not alone.links and any("함께 올리면" in n for n in alone.notes)
+    late = look_together([(web[0], web[1].replace(b":11:", b":13:")), run])
+    assert not late.links
+    picture = b'198.51.100.7 - - [13/Jan/2027:11:46:00 +0900] "GET /a.css HTTP/1.1" 200 1 "-" "x"\n203.0.113.77 - - [13/Jan/2027:11:46:01 +0900] "POST /thumb HTTP/1.1" 200 1 "-" "x"\n'
+    assert [link.ip for link in look_together([("a.log", picture), run]).links] == ["203.0.113.77"]
+
+
+def test_case_logs_together():
+    from lab.case_study39 import APP, RUN, THIEF as sender
+    looked = look_together([("app.log", APP.encode()), ("audit.log", RUN.encode())])
+    assert [p.ip for p in looked.people] == [sender] and looked.links[-1].ran[-1].startswith("/dev/shm/.c/kswapd0")
+
+
+def test_run_sample_page(client):  # noqa: F811
+    page = send(client, "/logs/together", sample="run").text
+    assert "일어난 차례" in page and "알 수 없음" in page
+    assert "== 요청과 그때 실행된 명령" in send(client, "/logs/together", sample="run", format="txt").text

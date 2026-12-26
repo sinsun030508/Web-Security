@@ -835,6 +835,24 @@ int shrink(int argc, char **argv) {
 }
 ''', "명령을 실행하는 곳이 셋입니다. 셸을 거치는지, 어떤 값이 들어가는지 하나씩 보세요.",
            "`name`에 `a';id;'`를 넣으면 따옴표가 풀리고 `id`가 실행됩니다. 길이를 확인하고 따옴표로 감싸도 막지 못합니다. 13행도 `system`이지만 `size`는 `atoi`를 거친 숫자라 명령이 될 수 없습니다. 16행의 `execlp`는 셸 없이 인자를 따로 넘기므로 `;`가 그냥 글자입니다. 15행도 이렇게 고칩니다."),
+    Puzzle("게시판의 이미지", "deploy", r'''FROM node:22-slim AS build
+WORKDIR /src
+ARG BUILD_DATE
+COPY package.json package-lock.json ./
+RUN --mount=type=secret,id=npmrc,target=/root/.npmrc npm ci
+COPY src ./src
+RUN npm run build
+
+FROM node:22-slim
+WORKDIR /app
+COPY --from=build /src/dist ./dist
+COPY --from=build /src/node_modules ./node_modules
+COPY .env ./
+RUN node dist/check-config.js && rm .env
+USER node
+CMD ["node", "dist/server.js"]
+''', "비밀이 들어가는 곳이 두 군데 보입니다. 다 만든 이미지에 무엇이 남는지 생각해 보세요.",
+           "`.env`를 다음 줄에서 지우지만, 이미지의 층은 쌓이기만 합니다. 이미지를 받은 사람은 13행이 만든 층에서 파일을 그대로 꺼냅니다. 5행의 `--mount=type=secret`은 그 명령이 도는 동안만 보이고 층에 남지 않습니다. 설정은 켤 때 `docker run --env-file .env`로 넘깁니다."),
 ]
 
 

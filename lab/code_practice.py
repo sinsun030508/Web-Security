@@ -1844,6 +1844,68 @@ func Done(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/photos", http.StatusSeeOther)
 }
 '''),
+    Task("로그인과 카드를 기록하는 서버", "js", "누가 언제 로그인했고 카드를 등록했는지 기록합니다. 기록하는 일은 계속해야 합니다. 비밀번호 확인과 카드의 별명 저장도 그대로 되어야 합니다.", '''const express = require("express");
+const bcrypt = require("bcrypt");
+const { db, logger, startSession } = require("./shop");
+
+const app = express();
+app.use(express.json());
+
+app.post("/login", async (req, res) => {
+  const { name, password } = req.body;
+  const { rows } = await db.query("SELECT id, hash FROM users WHERE name = $1", [name]);
+  const ok = rows.length === 1 && (await bcrypt.compare(password, rows[0].hash));
+  logger.info(`login user=${name} password=${password} ok=${ok}`);
+  if (!ok) return res.status(401).json({ message: "아이디나 비밀번호가 틀립니다." });
+  startSession(res, rows[0].id);
+  res.json({ message: "반갑습니다." });
+});
+
+app.post("/cards", async (req, res) => {
+  try {
+    const { cardNumber, nickname } = req.body;
+    logger.info({ event: "card", cardNumber, nickname });
+    await db.query(`INSERT INTO cards (owner, nickname) VALUES (${req.session.userId}, '${nickname}')`);
+    res.sendStatus(204);
+  } catch (error) {
+    res.status(500).send(error.stack);
+  }
+});
+
+app.listen(3000, "127.0.0.1");
+''',
+         ((r"bcrypt\.compare\(", "비밀번호를 확인하지 않습니다."), (r"logger\.\w+\([^;]*login[^;]*\bname\b", "누가 로그인했는지 기록하지 않습니다."), (r"logger\.\w+\([^;]*card", "카드를 등록한 일을 기록하지 않습니다."), (r"INSERT INTO cards", "카드의 별명을 저장하지 않습니다.")),
+         "기록에는 누가 무엇을 했고 성공했는지만 적습니다. 비밀번호와 카드 번호는 넘기지 않습니다. SQL의 값은 `$1`로 따로 넘기고, 오류의 자세한 내용은 화면이 아니라 기록에 남깁니다.", '''const express = require("express");
+const bcrypt = require("bcrypt");
+const { db, logger, startSession } = require("./shop");
+
+const app = express();
+app.use(express.json());
+
+app.post("/login", async (req, res) => {
+  const { name, password } = req.body;
+  const { rows } = await db.query("SELECT id, hash FROM users WHERE name = $1", [name]);
+  const ok = rows.length === 1 && (await bcrypt.compare(password, rows[0].hash));
+  logger.info({ event: "login", user: name, ok });
+  if (!ok) return res.status(401).json({ message: "아이디나 비밀번호가 틀립니다." });
+  startSession(res, rows[0].id);
+  res.json({ message: "반갑습니다." });
+});
+
+app.post("/cards", async (req, res) => {
+  try {
+    const { nickname } = req.body;
+    logger.info({ event: "card", user: req.session.userId, nickname });
+    await db.query("INSERT INTO cards (owner, nickname) VALUES ($1, $2)", [req.session.userId, nickname]);
+    res.sendStatus(204);
+  } catch (error) {
+    logger.error(error);
+    res.status(500).send("처리하지 못했습니다.");
+  }
+});
+
+app.listen(3000, "127.0.0.1");
+'''),
 ]
 
 
