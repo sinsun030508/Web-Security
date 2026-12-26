@@ -2503,6 +2503,35 @@ public class ExportController {
 }
 ''', "회원마다 `kim`, `kimberly`처럼 이름을 붙인 폴더에 자료를 넣어 두고, 자기 폴더의 파일만 받게 하는 코드입니다. 폴더 밖으로 나가는 이름은 막았습니다.",
            "23행입니다. `toString()`으로 바꾼 글끼리 견주어서, `kim`이 `../kimberly/all.csv`를 적으면 `/srv/exports/kimberly/all.csv`가 `/srv/exports/kim`으로 시작한다고 봅니다. `full.startsWith(folder)`처럼 `Path`끼리 견주면 폴더 이름을 통째로 보므로 막힙니다. 22행에서 `normalize()`로 정리한 것은 맞습니다. 14행의 목록은 자기 폴더만 읽습니다."),
+    Puzzle("손님을 받는 사진첩", "js", r'''import express from "express";
+import { join } from "node:path";
+import { readdir } from "node:fs/promises";
+import { currentMember } from "./session.js";
+
+const app = express();
+const ALBUMS = "/srv/albums";
+const showExact = process.env.SHOW_EXACT_TIME === "true";
+const guestsWelcome = Boolean(process.env.ALLOW_GUESTS);
+
+app.use(async (req, res, next) => {
+  req.member = await currentMember(req);
+  if (!req.member && !guestsWelcome) return res.redirect("/login");
+  next();
+});
+
+app.get("/albums", async (req, res) => {
+  const names = await readdir(ALBUMS);
+  res.render("albums", { names, showExact });
+});
+
+app.get("/albums/:id(\\d+)", async (req, res) => {
+  const photos = await readdir(join(ALBUMS, String(Number(req.params.id))));
+  res.render("album", { photos, showExact });
+});
+
+app.listen(3000, "127.0.0.1");
+''', "환경 변수로 손님을 받을지 정하는 가족 사진첩입니다. 운영하는 사람은 `ALLOW_GUESTS=false`로 적어 두었는데, 로그인하지 않아도 사진이 보입니다.",
+           "9행입니다. 환경 변수는 언제나 글이라 `process.env.ALLOW_GUESTS`는 `\"false\"`이고, `Boolean(\"false\")`는 참입니다. 비어 있거나 아예 없을 때만 거짓이 됩니다. 8행처럼 `=== \"true\"`로 켜는 말과 똑같은지 봐야 합니다. 13행의 확인은 맞지만 받은 값이 이미 뒤집혀 있습니다."),
 ]
 
 

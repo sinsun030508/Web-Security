@@ -4544,6 +4544,38 @@ end
     return File.Exists(full) ? Results.File(full, "application/pdf") : Results.NotFound();
 }).RequireAuthorization();
 '''),
+    Task("꺼지지 않는 디버그", "python", "환경 변수로 디버그 화면을 켜고 끄는 플라스크 코드입니다. 서버에 `DEBUG=false`로 적어 두었는데도 오류가 나면 코드가 그대로 보입니다. `true`라고 적었을 때만 켜지도록 고쳐 보세요.", r'''import os
+
+from flask import Flask
+
+from shop import db, views
+
+app = Flask(__name__)
+app.secret_key = os.environ["SECRET_KEY"]
+DEBUG = os.environ.get("DEBUG", False)
+
+db.init_app(app)
+app.register_blueprint(views.shop)
+
+if __name__ == "__main__":
+    app.run(host="127.0.0.1", port=8000, debug=DEBUG)
+''', ((r"environ|getenv", "환경 변수로 켜고 끌 수 없게 되었습니다."), (r"DEBUG", "디버그를 정하는 값이 사라졌습니다."), (r"debug\s*=", "디버그를 켜는 곳에 값을 넘기지 않습니다."), (r"true|[\"']1[\"']|[\"']on[\"']", "켜는 말(`true`)과 견주지 않습니다.")),
+         "환경 변수는 언제나 글입니다. `\"false\"`와 `\"0\"`도 비어 있지 않아 참이 됩니다. 켜는 말을 정해 두고 똑같을 때만 켜면, 잘못 적었을 때도 꺼진 쪽으로 움직입니다. 플라스크의 디버그 화면은 서버에서 코드를 실행하는 창도 열 수 있으므로, 진짜 서버에서는 `gunicorn` 같은 서버로 돌리는 것이 더 좋습니다.", r'''import os
+
+from flask import Flask
+
+from shop import db, views
+
+app = Flask(__name__)
+app.secret_key = os.environ["SECRET_KEY"]
+DEBUG = os.environ.get("DEBUG", "").strip().lower() == "true"
+
+db.init_app(app)
+app.register_blueprint(views.shop)
+
+if __name__ == "__main__":
+    app.run(host="127.0.0.1", port=8000, debug=DEBUG)
+'''),
 ]
 
 
