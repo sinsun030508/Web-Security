@@ -2212,6 +2212,55 @@ def grade(task, score, late_days):
   }
 }
 '''),
+    Task("동호회 앱의 회사 계정 로그인", "kotlin", "안드로이드 앱에서 다른 곳의 계정으로 로그인하는 화면입니다. `encryptWithKeystore`는 안드로이드 키 저장소의 키로 암호화하는 함수로, 이미 만들어 두었습니다. 로그인 화면을 여는 것과 다음에 켰을 때 로그인이 남아 있는 것은 그대로여야 합니다. 고칠 곳이 네 군데입니다.", '''class LoginActivity : AppCompatActivity() {
+    private val client = OkHttpClient.Builder()
+        .hostnameVerifier { _, _ -> true }
+        .build()
+
+    fun startLogin(verifier: String) {
+        val page = Uri.parse("https://login.club.example/authorize").buildUpon()
+            .appendQueryParameter("response_type", "code")
+            .appendQueryParameter("client_id", "club-app")
+            .appendQueryParameter("redirect_uri", "https://club.example/app/login")
+            .appendQueryParameter("code_challenge", sha256(verifier))
+            .appendQueryParameter("code_challenge_method", "S256")
+            .build()
+        val web = WebView(this)
+        web.settings.javaScriptEnabled = true
+        web.addJavascriptInterface(Bridge(), "app")
+        web.loadUrl(page.toString())
+        setContentView(web)
+    }
+
+    fun finishLogin(accessToken: String) {
+        Log.d("login", "accessToken=$accessToken")
+        getSharedPreferences("login", MODE_PRIVATE).edit().putString("token", accessToken).apply()
+        startActivity(Intent(this, HomeActivity::class.java))
+    }
+}
+''',
+         ((r"OkHttpClient", "서버와 통신하는 부분이 사라졌습니다."), (r"launchUrl|loadUrl|ACTION_VIEW", "로그인 화면을 열지 않습니다."), (r"code_challenge", "PKCE가 사라졌습니다."), (r"putString|putBytes|dataStore", "로그인한 상태를 남기지 않습니다."), (r"HomeActivity", "로그인 뒤에 첫 화면으로 가지 않습니다.")),
+         "로그인 화면은 앱 안의 웹뷰가 아니라 브라우저 탭(`CustomTabsIntent`)으로 엽니다. 앱이 비밀번호를 볼 수 없고, 웹뷰에 열어 준 함수도 필요 없어집니다.", '''class LoginActivity : AppCompatActivity() {
+    private val client = OkHttpClient.Builder().build()
+
+    fun startLogin(verifier: String) {
+        val page = Uri.parse("https://login.club.example/authorize").buildUpon()
+            .appendQueryParameter("response_type", "code")
+            .appendQueryParameter("client_id", "club-app")
+            .appendQueryParameter("redirect_uri", "https://club.example/app/login")
+            .appendQueryParameter("code_challenge", sha256(verifier))
+            .appendQueryParameter("code_challenge_method", "S256")
+            .build()
+        CustomTabsIntent.Builder().build().launchUrl(this, page)
+    }
+
+    fun finishLogin(accessToken: String) {
+        Log.d("login", "로그인을 마침")
+        getSharedPreferences("login", MODE_PRIVATE).edit().putString("token", encryptWithKeystore(accessToken)).apply()
+        startActivity(Intent(this, HomeActivity::class.java))
+    }
+}
+'''),
 ]
 
 

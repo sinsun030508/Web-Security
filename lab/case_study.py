@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 from flask import Response, abort, render_template, request
 
-from lab import case_study10, case_study11, case_study12, case_study13, case_study14, case_study15, case_study16, case_study17, case_study18, case_study19, case_study2, case_study20, case_study21, case_study22, case_study23, case_study24, case_study25, case_study26, case_study27, case_study28, case_study29, case_study3, case_study30, case_study31, case_study32, case_study33, case_study34, case_study35, case_study36, case_study37, case_study38, case_study39, case_study4, case_study40, case_study41, case_study42, case_study43, case_study44, case_study45, case_study46, case_study47, case_study5, case_study6, case_study7, case_study8, case_study9
+from lab import case_study10, case_study11, case_study12, case_study13, case_study14, case_study15, case_study16, case_study17, case_study18, case_study19, case_study2, case_study20, case_study21, case_study22, case_study23, case_study24, case_study25, case_study26, case_study27, case_study28, case_study29, case_study3, case_study30, case_study31, case_study32, case_study33, case_study34, case_study35, case_study36, case_study37, case_study38, case_study39, case_study4, case_study40, case_study41, case_study42, case_study43, case_study44, case_study45, case_study46, case_study47, case_study48, case_study5, case_study6, case_study7, case_study8, case_study9
 from lab.pcap_challenge import mark
 
 MAIL = """\
@@ -188,6 +188,8 @@ CASES = [
          case_study46.CLUES, case_study46.QUESTIONS, case_study46.STORY, case_study46.TODO),
     Case("아무도 읽지 않은 이천 줄", "2월 10일 목요일 아침, 화면 부품을 만들어 나누는 달그림 팀에 연락이 옵니다. 새 버전 4.2.2를 받은 회사의 빌드 서버가 이상하다는 것입니다. 준서는 2월 2일에 올린 4.2.0 뒤로 새 버전을 올린 적이 없습니다.",
          case_study47.CLUES, case_study47.QUESTIONS, case_study47.STORY, case_study47.TODO),
+    Case("회의 중에 열린 월급 명세", "2월 15일 화요일 아침, 인사 이사 소라에게 어제 오후 월급 명세를 예순 개 넘게 열어 보았다는 알림이 왔습니다. 그 시각 소라는 바깥 회의에 있었습니다. 비밀번호도 휴대폰 확인도 뚫린 흔적이 없습니다.",
+         case_study48.CLUES, case_study48.QUESTIONS, case_study48.STORY, case_study48.TODO),
 ]
 
 

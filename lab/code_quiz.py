@@ -980,6 +980,35 @@ public class PluginController(ILogger<PluginController> log) : ControllerBase
 }
 ''', "프로그램을 두 번 실행합니다. 받은 값이 어떤 모양으로 넘어가는지 견주어 보세요.",
            "`/bin/sh -c`에 글을 이어 붙이면 `name`에 `x; curl ...`처럼 적은 것까지 셸이 명령으로 실행합니다. `ArgumentList`에 하나씩 넣으면 셸을 거치지 않습니다. `version`은 15행에서 숫자로 된 버전으로 읽어 냈으므로 다른 글이 섞일 수 없습니다. 관리자만 쓰는 주소라도 관리자의 계정을 빼앗기면 서버까지 넘어갑니다. 셸을 거치지 않게 고쳐도 아무 이름이나 받으면 악성 라이브러리를 까는 길이 되니, 허락한 이름의 목록과도 견줍니다."),
+    Puzzle("로그인을 마치고 돌아온 아이폰 앱", "swift", r'''import SwiftUI
+import Security
+
+final class LoginStore {
+    private let service = "example.bookclub"
+
+    func finish(_ callback: URL, expected: String) async throws {
+        let items = URLComponents(url: callback, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        guard items.first(where: { $0.name == "state" })?.value == expected,
+              let code = items.first(where: { $0.name == "code" })?.value else { throw LoginError.notMine }
+        let answer = try await exchange(code)
+        UserDefaults.standard.set(answer.displayName, forKey: "displayName")
+        UserDefaults.standard.set(answer.refreshToken, forKey: "refreshToken")
+        try saveToKeychain(answer.accessToken)
+    }
+
+    private func saveToKeychain(_ token: String) throws {
+        let row: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
+            kSecValueData as String: Data(token.utf8)
+        ]
+        SecItemDelete(row as CFDictionary)
+        guard SecItemAdd(row as CFDictionary, nil) == errSecSuccess else { throw LoginError.keychain }
+    }
+}
+''', "앱이 다시 켜져도 남는 곳에 세 가지를 적습니다. 어디에 무엇을 적는지 견주어 보세요.",
+           "`UserDefaults`는 앱 폴더의 평범한 파일입니다. 컴퓨터로 옮긴 백업이나 탈옥한 기기에서 그대로 읽힙니다. `refreshToken`은 새 토큰을 계속 받을 수 있어, 비밀번호처럼 다뤄야 합니다. 14행처럼 키체인에 넣고, 이 기기에서 잠금이 풀렸을 때만 읽게 합니다. 12행은 화면에 보이는 이름이라 괜찮고, 9행은 `state`가 내가 보낸 값과 같은지 확인하는 줄입니다."),
 ]
 
 

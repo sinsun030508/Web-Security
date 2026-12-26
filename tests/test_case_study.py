@@ -238,7 +238,7 @@ def test_marking(client):  # noqa: F811
     assert "/tools/case" in client.get("/").text and "/tools/case" in client.get("/tools").text
     page = client.get("/tools/case/2", query_string={f"a{i}": q[1][-1] for i, q in enumerate(second.QUESTIONS)}).text
     assert "7개</strong> 맞혔습니다" in page and "사건의 흐름" in page and "정답:" not in page
-    assert client.get("/tools/case/48").status_code == client.get("/tools/case/0").status_code == 404
+    assert client.get("/tools/case/49").status_code == client.get("/tools/case/0").status_code == 404
 
 
 def test_example_addresses_are_not_called_internal():
@@ -681,3 +681,19 @@ def test_forty_seventh_case_agrees_with_the_tools():
     assert [s.name for s in looked.scripts] == [answers[1]] == [r.name for r in read_npm(case.LOCK) if in_address(r.url)[0] == answers[1]]
     assert answers[0] in case.ASK and f'a1="{answers[3]}"' in case.RUNS and f'a0="cat" a1="{answers[4]}"' in case.RUNS
     assert answers[5] in case.PUBLISHED and "출처 증명" in next(r for r in case.PUBLISHED.split("\n") if r.startswith(answers[6]))
+
+
+def test_forty_eighth_case_agrees_with_the_tools():
+    from lab import case_study48 as case
+    from lab.app_log import look_app
+    from lab.sso_tool import look_sso
+    answers = [q[1][0] for q in case.QUESTIONS]
+    rows = [r for r in case.APP.split("\n") if f"ip={answers[0]}" in r and "'sora'" in r]
+    assert "14:21:09" in rows[0] and sum("payslip-" in r for r in rows) == int(answers[6])
+    assert "번호를 하나씩 올리며 남의 정보를 봄" in {f.title for f in look_app(case.APP).findings}
+    assert f"14:21:08  {answers[1]}" in case.IDP and case.SAML.count("<saml:Assertion ") == int(answers[2])
+    assert f'URI="#{answers[3]}"' in case.SAML and case.SAML.index(answers[4]) < case.SAML.index("director" if "director" in case.SAML else "sora@")
+    found = {f.title: f.proof for f in look_sso(case.SAML).findings}
+    assert answers[4] in found["서명되지 않은 로그인 증명이 섞여 있음"] and "ju***" in found["엉뚱한 자리에 든 로그인 증명"]
+    line = case.CODE.split("\n")[int(answers[5].rstrip("행")) - 1]
+    assert line.split()[0] == answers[5] and "Assertion" in line
