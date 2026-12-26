@@ -635,6 +635,23 @@ def admin_login():
     return check_admin(request.form["name"], request.form["pw"])
 ''', "위험한 함수를 쓴 곳은 없습니다. 있어야 하는데 없는 것을 찾아보세요. 확인이 없어도 되는 주소도 섞여 있습니다.",
            "환불 주소에는 `@limit`만 있고 `@admin_required`가 없습니다. 횟수를 막는 것은 누구인지 확인하는 것이 아닙니다. 상품 목록과 로그인은 누구나 써야 하므로 없는 것이 맞습니다."),
+    Puzzle("거래처의 주문서 읽기", "java", '''public class OrderReader {
+    // 우리 창고 프로그램이 만든 파일
+    Document readStock(InputStream file) throws Exception {
+        DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+        factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+        return factory.newDocumentBuilder().parse(file);
+    }
+
+    // 거래처가 올린 파일
+    Document readOrder(MultipartFile sent) throws Exception {
+        DocumentBuilderFactory reader = DocumentBuilderFactory.newInstance();
+        reader.setNamespaceAware(true);
+        return reader.newDocumentBuilder().parse(sent.getInputStream());
+    }
+}
+''', "두 함수 모두 XML을 읽습니다. 어느 쪽이 `<!DOCTYPE>`을 받아들이는지, 그 파일은 누가 만든 것인지 보세요.",
+           "`setNamespaceAware`는 보안과 상관없는 설정입니다. 자바의 XML 읽기는 처음 상태에서 바깥 파일을 끌어다 넣는 선언을 받아들이므로, 거래처가 보낸 파일이 서버의 파일을 읽게 만들 수 있습니다."),
 ]
 
 

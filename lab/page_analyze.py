@@ -272,7 +272,7 @@ class Reader(HTMLParser):
                 if self.foreign(src) and not attrs.get("integrity"):
                     self.issue("낮음", OUTSIDE_SCRIPT,
                                "그 사이트가 해킹되면 바뀐 스크립트가 이 페이지에서 그대로 실행됩니다.",
-                               "파일 내용의 지문을 `integrity`에 적거나, 파일을 내 서버에 두세요.",
+                               "파일 내용의 지문을 `integrity`에 적거나(스크립트 지문 만들기 도구), 파일을 내 서버에 두세요.",
                                good=f'<script src="{clean(src, 100)}"\n  integrity="sha384-..." crossorigin="anonymous"></script>')
             else:
                 page.inline_scripts += 1

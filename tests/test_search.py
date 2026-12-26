@@ -72,6 +72,6 @@ def test_second_challenge_page(client):  # noqa: F811
     page = client.get("/packets/challenge/2", query_string={"a0": "203.0.113.9"}).text
     assert "맞았습니다" in page and "SPRING-0417" not in page
     assert "SPRING-0417" in client.get("/packets/challenge/2?show=1").text
-    assert client.get("/packets/challenge/3").status_code == 404
+    assert client.get("/packets/challenge/4").status_code == 404
     assert client.get("/captures/sample-shop.pcap").data == pcap_challenge2.capture()
     assert len(pcap_challenge.QUESTIONS) == 10

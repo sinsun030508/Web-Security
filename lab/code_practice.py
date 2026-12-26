@@ -1426,6 +1426,46 @@ router.post("/admin/notice", async (req, res) => {
   res.sendStatus(204);
 });
 '''),
+    Task("서비스 세 개 띄우기", "deploy", "쇼핑몰, 세션을 담는 Redis, 컨테이너의 상태를 보는 화면을 함께 띄웁니다. 세 서비스는 모두 남아야 하고, 쇼핑몰은 Redis에 붙을 수 있어야 합니다. 세 곳을 고칩니다.", '''services:
+  shop:
+    build: .
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      SESSION_STORE: redis://cache:6379/0
+      SESSION_SECRET: "k3yb0ard-c4t-2027"
+
+  cache:
+    image: redis:7.4
+    ports:
+      - "6379:6379"
+
+  status:
+    image: example/status:2.1
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    ports:
+      - "127.0.0.1:9000:9000"
+''', ((r"(?m)^  shop:", "쇼핑몰이 없습니다."), (r"(?m)^  cache:", "Redis가 없습니다."), (r"(?m)^  status:", "상태를 보는 화면이 없습니다."), (r"redis://", "쇼핑몰이 Redis에 붙는 주소가 없습니다."), (r"SESSION_SECRET", "세션의 열쇠를 넘기지 않습니다."), (r"image:\s*redis:", "Redis 이미지가 없습니다.")),
+         "같은 파일에 적은 서비스끼리는 `ports`가 없어도 이름으로 붙을 수 있습니다. 열쇠는 파일 밖에 두고, 상태 화면에는 Docker를 조종하는 소켓을 넘기지 않습니다.", '''services:
+  shop:
+    build: .
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      SESSION_STORE: redis://cache:6379/0
+      SESSION_SECRET: ${SESSION_SECRET:?.env에 적으세요}
+
+  cache:
+    image: redis:7.4   # shop은 같은 안쪽 네트워크에서 cache라는 이름으로 붙는다
+
+  status:
+    image: example/status:2.1
+    environment:
+      TARGETS: http://shop:3000/health   # Docker를 조종하지 않고 주소로만 확인한다
+    ports:
+      - "127.0.0.1:9000:9000"
+'''),
 ]
 
 

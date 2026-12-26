@@ -435,8 +435,15 @@ class Checker:
                 if args and SESSION_COOKIE.search(args[0]) and len(args) in (2, 3) and "httpOnly" not in args[-1]:
                     if len(args) == 2 or args[2].lstrip().startswith("{"):
                         self.out.add("cookie", self.line(match.start()), "중간")
-        if self.lang == "java" and "disallow-doctype-decl" not in self.text and "ACCESS_EXTERNAL_DTD" not in self.text:
-            for match in re.finditer(r"\b(?:DocumentBuilderFactory|SAXParserFactory|XMLInputFactory)\.newInstance\s*\(", self.text):
+        if self.lang == "java":
+            shut = re.compile(r"disallow-doctype-decl|ACCESS_EXTERNAL_DTD|SUPPORT_DTD|external-general-entities")
+            guarded = shut.search(self.text)
+            for match in re.finditer(r"(?:\b(\w{1,60})\s{0,3}=\s{0,3})?\b(?:DocumentBuilderFactory|SAXParserFactory|XMLInputFactory)\.newInstance\s*\(", self.text):
+                # 같은 파일의 다른 곳을 막았다고 이곳까지 막힌 것은 아니다. 다만 다른 함수에 넘겨 막는 모양은 믿어 준다
+                after = self.text[match.end():match.end() + 1500]
+                used = re.search(rf"\b{match[1]}\.(?:newDocumentBuilder|newSAXParser|createXML\w{{0,20}})\(", after) if match[1] else None
+                if guarded and (not used or shut.search(after[:used.start()]) or re.search(rf"\(\s*{match[1]}\s*[,)]", after[:used.start()])):
+                    continue
                 self.out.add("xxe", self.line(match.start()), "중간")
         for match in SECRET_LINE.finditer(self.text):
             name, value = match.group(1) or match.group(3), match.group(2) or match.group(4)
