@@ -4424,6 +4424,50 @@ $order->execute([$_SESSION['member'], (int) $_POST['show'], $count]);
 
 header('Location: /orders');
 '''),
+    Task("배지에 붙은 꼬리", "java", "배지의 이름을 소문자와 숫자, `-`로만 받으려는 스프링 코드입니다. 이 이름은 나중에 파일 이름이 됩니다. 그런데 `star/../../secret`도 통과합니다. 정해 둔 글자로만 된 이름을 받도록 고쳐 보세요.", r'''@RestController
+public class BadgeController {
+
+    private static final Pattern NAME = Pattern.compile("^[a-z0-9-]+");
+
+    private final BadgeStore badges;
+
+    public BadgeController(BadgeStore badges) {
+        this.badges = badges;
+    }
+
+    @PostMapping("/badges")
+    @PreAuthorize("isAuthenticated()")
+    public Badge create(@RequestParam String name, Principal principal) {
+        // 배지의 이름은 나중에 그대로 파일 이름과 주소가 된다
+        if (!NAME.matcher(name).find()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "소문자와 숫자, -만 쓸 수 있습니다.");
+        }
+        return badges.save(new Badge(name, principal.getName()));
+    }
+}
+''', ((r"\[a-z0-9-\]|\[a-z\\\\d-\]|\[-a-z0-9\]", "받을 글자(소문자, 숫자, `-`)가 달라졌습니다."), (r"badges\.save\(", "배지를 저장하지 않습니다."), (r"BAD_REQUEST", "맞지 않는 이름을 물리치지 않습니다."), (r"@PreAuthorize", "로그인을 보는 확인이 사라졌습니다."), (r"\.matches\(|\\\\z\"|\$\"", "이름의 끝까지 맞는지 확인하지 않습니다.")),
+         "자바의 `find()`는 글의 어딘가에 맞는 곳이 있으면 참입니다. `^`가 있어 처음은 묶였지만 끝은 묶이지 않아, `star` 뒤에 무엇이 와도 통과했습니다. `matches()`는 글 전체가 맞아야 참입니다. `$`를 붙여도 대부분 막히지만, 자바의 `$`는 맨 끝의 줄바꿈 앞에서도 맞으므로 `matches()`나 `\\z`가 더 정확합니다. 길이도 함께 정해 두면 좋습니다.", r'''@RestController
+public class BadgeController {
+
+    private static final Pattern NAME = Pattern.compile("[a-z0-9-]{1,40}");
+
+    private final BadgeStore badges;
+
+    public BadgeController(BadgeStore badges) {
+        this.badges = badges;
+    }
+
+    @PostMapping("/badges")
+    @PreAuthorize("isAuthenticated()")
+    public Badge create(@RequestParam String name, Principal principal) {
+        // 배지의 이름은 나중에 그대로 파일 이름과 주소가 된다
+        if (!NAME.matcher(name).matches()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "소문자와 숫자, -만 쓸 수 있습니다.");
+        }
+        return badges.save(new Badge(name, principal.getName()));
+    }
+}
+'''),
 ]
 
 

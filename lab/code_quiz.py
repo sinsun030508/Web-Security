@@ -2370,6 +2370,42 @@ class GiftController(private val wallets: WalletRepository, private val gifts: G
 }
 ''', "0원이나 음수도 막고, 한도와 잔액도 봅니다. 수로 읽히지만 수가 아닌 것이 하나 있습니다.",
            "19행입니다. `toDoubleOrNull()`은 `NaN`이라는 글자를 오류 없이 받아 `NaN`을 줍니다. `NaN`은 무엇과 견주어도 거짓이라 19행의 세 조건을 모두 지나가고, 23행과 24행에서 두 사람의 잔액이 `NaN`이 됩니다. 그 뒤로는 잔액이 모자란지 보는 조건도 언제나 지나갑니다. 돈은 `toLongOrNull()`로 읽고 `amount !in 1..limit`이면 물리칩니다."),
+    Puzzle("결제가 끝나고 돌아가는 곳", "go", r'''package shop
+
+import (
+	"net/http"
+	"regexp"
+)
+
+var (
+	coupon  = regexp.MustCompile(`^[A-Z0-9]{8}$`)
+	callURL = regexp.MustCompile(`^https://pay\.shop\.example/[a-z]+|https://test\.shop\.example/[a-z]+$`)
+)
+
+// 결제가 끝나면 손님을 돌려보낸다
+func finish(w http.ResponseWriter, r *http.Request) {
+	order, err := orders.Find(r.Context(), userID(r), r.FormValue("order"))
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+
+	if code := r.FormValue("coupon"); code != "" && !coupon.MatchString(code) {
+		http.Error(w, "bad coupon", http.StatusBadRequest)
+		return
+	}
+
+	next := r.FormValue("next")
+	if !callURL.MatchString(next) {
+		http.Error(w, "bad address", http.StatusBadRequest)
+		return
+	}
+
+	orders.Close(r.Context(), order)
+	http.Redirect(w, r, next, http.StatusSeeOther)
+}
+''', "돌아갈 주소를 두 곳으로만 정해 둔 코드입니다. 정규식의 `|`가 어디까지 묶는지 보세요.",
+           "10행입니다. `|`는 가장 나중에 묶이므로 이 정규식은 `^https://pay.shop.example/…`로 시작하거나 `https://test.shop.example/…$`로 끝나는 것을 받습니다. 그래서 `https://evil.example/?https://test.shop.example/a`가 통과하고, 32행에서 손님이 그곳으로 갑니다. `^https://(?:pay|test)\\.shop\\.example/[a-z]+$`처럼 고르는 부분을 괄호로 묶고 그 바깥에 처음과 끝을 적습니다. 9행의 쿠폰은 앞뒤를 모두 묶었습니다."),
 ]
 
 
