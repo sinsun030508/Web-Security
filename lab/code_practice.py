@@ -2041,6 +2041,33 @@ post "/items/import" do
   redirect "/items"
 end
 '''),
+    Task("그릇 가게의 웹 방화벽", "conf", "ModSecurity 설정입니다. 처음 켤 때 임시로 둔 것이 그대로 남아 있습니다. 후기의 `body` 칸에 따옴표를 써도 막히지 않아야 하고, `/healthz`를 부르는 요청은 기록에 쌓이지 않아야 합니다. 고칠 곳이 네 군데입니다.", '''SecRuleEngine DetectionOnly
+SecRequestBodyAccess On
+SecRequestBodyLimit 1048576
+SecRequestBodyLimitAction ProcessPartial
+
+# 후기에 따옴표를 쓰면 942100에 걸린다는 연락을 받음
+SecRuleRemoveByTag attack-sqli
+
+# 살아 있는지 물어보는 주소
+SecRule REQUEST_URI "@contains /healthz" "id:10001,phase:1,pass,nolog,ctl:ruleEngine=Off"
+
+Include /etc/nginx/modsec/crs/rules/*.conf
+''',
+         ((r"SecRuleEngine[ \t]+On", "웹 방화벽이 켜져 있지 않습니다."), (r"942100;ARGS:body", "후기의 `body` 칸에서 942100번을 빼지 않습니다."), (r"/healthz[^\n]*\n?[^\n]*auditEngine=Off", "`/healthz`의 기록을 끄지 않습니다."), (r"Include[^\n]*rules/", "규칙 파일을 불러오지 않습니다.")),
+         "빼 주는 규칙은 어디에서(`@beginsWith`, `@streq`), 어느 칸에서, 몇 번을 뺄지 모두 좁힙니다. 기록만 끄는 것은 `ctl:auditEngine=Off`입니다.", '''SecRuleEngine On
+SecRequestBodyAccess On
+SecRequestBodyLimit 1048576
+SecRequestBodyLimitAction Reject
+
+# 후기에 따옴표를 쓰면 942100에 걸린다는 연락을 받음
+SecRule REQUEST_URI "@beginsWith /reviews" "id:10002,phase:1,pass,nolog,ctl:ruleRemoveTargetById=942100;ARGS:body"
+
+# 살아 있는지 물어보는 주소
+SecRule REQUEST_URI "@streq /healthz" "id:10001,phase:1,pass,nolog,ctl:auditEngine=Off"
+
+Include /etc/nginx/modsec/crs/rules/*.conf
+'''),
 ]
 
 

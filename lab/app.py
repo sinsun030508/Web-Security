@@ -65,6 +65,7 @@ from lab.file_tool import register as register_file_tool
 from lab.header_tool import register as register_header_tool
 from lab.account_tool import register as register_account_tool
 from lab.fire_log import register as register_fire_log
+from lab.waf_log import register as register_waf_log
 from lab.firewall_tool import register as register_firewall_tool
 from lab.integrity_tool import register as register_integrity_tool
 from lab.securitytxt_tool import register as register_securitytxt_tool
@@ -137,7 +138,7 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
         # 본문을 읽기 전(CSRF 확인보다 먼저)에 정해야 적용된다.
         if request.path.endswith("/upload") or request.path in ("/code", "/code/routes"):
             request.max_content_length = MAX_UPLOAD
-        elif request.path in ("/packets/auto", "/tools/mail", "/tools/file", "/tools/extension", "/tools/integrity", "/tools/accounts", "/tools/firewall", "/tools/container", "/tools/any", "/logs/file", "/logs/login", "/logs/firewall", "/logs/dns", "/logs/mail", "/logs/database", "/logs/audit", "/logs/run", "/logs/app", "/logs/cloud", "/logs/together"):
+        elif request.path in ("/packets/auto", "/tools/mail", "/tools/file", "/tools/extension", "/tools/integrity", "/tools/accounts", "/tools/firewall", "/tools/container", "/tools/any", "/logs/file", "/logs/login", "/logs/firewall", "/logs/waf", "/logs/dns", "/logs/mail", "/logs/database", "/logs/audit", "/logs/run", "/logs/app", "/logs/cloud", "/logs/together"):
             request.max_content_length = MAX_CAPTURE
     app.add_template_filter(format_note, "note")
     app.add_template_global(csrf_token)
@@ -398,6 +399,7 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
     register_integrity_tool(app)
     register_firewall_tool(app)
     register_fire_log(app)
+    register_waf_log(app)
     register_dns_log(app)
     register_mail_log(app)
     register_db_log(app)

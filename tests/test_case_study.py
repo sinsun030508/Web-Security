@@ -238,7 +238,7 @@ def test_marking(client):  # noqa: F811
     assert "/tools/case" in client.get("/").text and "/tools/case" in client.get("/tools").text
     page = client.get("/tools/case/2", query_string={f"a{i}": q[1][-1] for i, q in enumerate(second.QUESTIONS)}).text
     assert "7개</strong> 맞혔습니다" in page and "사건의 흐름" in page and "정답:" not in page
-    assert client.get("/tools/case/43").status_code == client.get("/tools/case/0").status_code == 404
+    assert client.get("/tools/case/44").status_code == client.get("/tools/case/0").status_code == 404
 
 
 def test_example_addresses_are_not_called_internal():
@@ -610,3 +610,17 @@ def test_forty_second_case_agrees_with_the_tools():
     both = look_together([("compose.log", case.LOGS.encode())])
     person = next(p for p in both.people if p.ip == case.THIEF)
     assert sorted(person.kinds) == ["데이터베이스", "웹"]
+
+
+def test_forty_third_case_agrees_with_the_tools():
+    from lab import case_study43 as case
+    from lab.waf_log import look_waf
+    answers = [q[1][0] for q in case.QUESTIONS]
+    looked = look_waf(case.WAF)
+    mine = next(f for f in looked.findings if f.actor == answers[0])
+    assert len(mine.frames) == 3 and looked.events[-1].at.endswith(f"{answers[1]}:30") and looked.events[-1].ip == answers[0]
+    found = next(f for f in analyze_log(case.WEB, "web").findings if "SQL" in f.title)
+    assert found.actor == answers[0] and case.WEB.count(f"&x={answers[2]}") == 3
+    assert [str(i.line) for i in check_code(case.CONF, lang="conf").issues] == [answers[3]]
+    issue, = check_code(case.CODE).issues
+    assert (issue.key, str(issue.line)) == ("sqli", answers[4]) and f"FROM+{answers[5]}--" in case.WEB

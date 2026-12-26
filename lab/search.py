@@ -32,6 +32,7 @@ TOOLS = [
     ("기록 준비 안내", "log_ready", "사고가 나기 전에 켜 둘 기록과 설정, 보관 기간을 보여 줍니다.", "로그 보관 설정 logrotate auditd journald 접속기록 1년"),
     ("데이터베이스 기록", "db_log", "인젝션이 닿은 흔적과 통째로 읽거나 지운 표를 찾습니다.", "로그 postgresql mysql mariadb general log 랜섬"),
     ("DNS 질의 기록", "dns_log", "이름에 실어 내보낸 자료와 무작위 이름을 찾습니다.", "로그 pihole 파이홀 dnsmasq bind unbound 터널링 dga route53"),
+    ("웹 방화벽 기록", "waf_log", "적기만 한 공격, 막힌 뒤 지나간 요청, 멀쩡한 손님을 막은 규칙을 찾습니다.", "로그 waf modsecurity crs owasp 오탐 403 anomaly score 감사 기록"),
     ("방화벽 기록", "fire_log", "막히다가 통과한 접속과 수상하게 나간 접속을 찾습니다.", "로그 ufw iptables vpc flow logs 흐름 기록 pfirewall 포트 스캔"),
     ("서버 로그인 기록", "login_log", "비밀번호 대입과 들어온 뒤에 한 일을 찾습니다.", "로그 ssh auth.log 윈도우 이벤트 rdp"),
     ("클라우드 활동 기록", "cloud_log", "AWS 기록에서 훔친 열쇠와 새 관리자를 찾습니다.", "로그 cloudtrail iam s3"),

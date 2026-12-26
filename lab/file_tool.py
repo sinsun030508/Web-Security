@@ -16,6 +16,7 @@ from flask import Response, render_template, request
 from lab.deep import TOPICS
 from lab.pcap_base import SEVERITY_ORDER, clean
 from lab.pcap_files import ACTIVE, DOUBLE_NAME, EXE, SERVER_CODE, SERVER_NAME, sniff
+from lab.xml_entity import look_entities
 
 LIMIT, MAX_ENTRIES, MAX_PART = 10_000_000, 2000, 2_000_000  # 모두 푼 크기, 압축 안의 파일 수, 하나에서 읽는 크기
 OLE = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
@@ -402,6 +403,9 @@ def look_file(name: str, data: bytes) -> Looked:
         code = re.search(rb"<\?php|\$_(?:GET|POST|REQUEST)\s*\[" if kind not in ("글", "HTML 페이지", "SVG 그림") else SERVER_CODE.pattern, data, re.I)
         if code:
             looked.add("높음", "서버에서 실행되는 코드가 들어 있음", clean(data[code.start():code.start() + 60].decode("utf-8", "replace")), "그림 안에 숨겨도 서버가 PHP로 읽으면 실행됩니다(웹셸).", "웹에서 실행되지 않는 폴더에 새 이름으로 저장합니다.", "upload")
+    if kind in ("글", "SVG 그림", "HTML 페이지") and data[:300].lstrip(b"\xef\xbb\xbf \t\r\n").startswith(b"<"):
+        for issue in look_entities(data[:2_000_000].decode("utf-8", "replace")):
+            looked.add(*issue)
     if "그림" in kind and kind != "SVG 그림":
         look_photo(looked, data)
     elif kind in ("SVG 그림", "HTML 페이지"):
@@ -409,8 +413,6 @@ def look_file(name: str, data: bytes) -> Looked:
         if m := ACTIVE.search(text):
             looked.add("높음" if kind == "SVG 그림" else "낮음", "스크립트가 들어 있음", clean(text[m.start():m.start() + 60].decode("utf-8", "replace")), "브라우저에서 이 파일의 주소를 직접 열면 스크립트가 내 사이트의 권한으로 실행됩니다.",
                        "SVG와 HTML은 받지 않거나, `Content-Disposition: attachment`로 내려받게만 합니다.", "upload")
-        if m := re.search(rb"<!ENTITY\s", text, re.I):
-            looked.add("높음", "XML 개체를 정의함", clean(text[m.start():m.start() + 100].decode("utf-8", "replace")), "서버가 이 파일을 읽을 때 서버의 파일을 읽거나 메모리를 가득 채울 수 있습니다.", "XML 해석기에서 DTD와 외부 개체를 끕니다.", "xxe")
     elif kind == "PDF":
         look_pdf(looked, data)
     elif kind in ("오피스 문서", "ZIP 압축"):
@@ -448,8 +450,11 @@ def register(app):
         looked = error = None
         if request.method == "POST":
             sent = request.files.get("file")
+            pasted = request.form.get("text", "")
             if request.form.get("sample"):
                 looked = look_file(*sample())
+            elif pasted.strip() and not (sent and sent.filename):  # 도구 안내와 사건의 단서에서 넘어온 글
+                looked = look_file("붙여 넣은 글.xml" if pasted.lstrip().startswith("<") else "붙여 넣은 글.txt", pasted.encode())
             elif not sent or not sent.filename:
                 error = "살펴볼 파일을 골라 주세요."
             elif request.form.get("clean"):

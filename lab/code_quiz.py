@@ -891,6 +891,19 @@ foreach (array_slice((array) $recent, 0, 5) as $id) {
 }
 ''', "`serialize`로 만든 글을 되살리는 곳과 JSON을 읽는 곳이 있습니다. 글이 어디에서 오는지, 무엇을 만들 수 있는지 보세요.",
            "쿠키는 방문자가 마음대로 바꿉니다. `unserialize`는 글에 적힌 클래스의 객체를 만들고, 그 객체가 사라질 때 실행되는 코드(`__destruct`)까지 부릅니다. 라이브러리에 든 클래스를 엮으면 서버에서 명령이 실행되기도 합니다. 10행은 `json_decode`로 바꿉니다. 7행은 서버에 둔 세션의 값이고 `allowed_classes`로 객체도 막았습니다. 9행의 JSON에서는 배열과 글자, 숫자만 나옵니다. 12행부터는 번호를 숫자로 바꾸어 쓰지만, 이미 10행에서 일이 벌어진 뒤라 늦습니다."),
+    Puzzle("웹 방화벽의 예외", "conf", r'''SecRuleEngine On
+SecRequestBodyAccess On
+SecRequestBodyLimit 13107200
+SecRequestBodyLimitAction Reject
+
+SecAction "id:900110,phase:1,pass,nolog,setvar:tx.inbound_anomaly_score_threshold=5"
+
+SecRule REMOTE_ADDR "@ipMatch 10.0.0.5" "id:10001,phase:1,pass,nolog,ctl:ruleEngine=DetectionOnly"
+SecRule REQUEST_URI "@beginsWith /reviews" "id:10002,phase:1,pass,nolog,ctl:ruleRemoveTargetById=942100;ARGS:body"
+SecRule REQUEST_HEADERS:User-Agent "@contains ShopApp" "id:10003,phase:1,pass,nolog,ctl:ruleEngine=Off"
+SecRule REQUEST_URI "@streq /healthz" "id:10004,phase:1,pass,nolog,ctl:auditEngine=Off"
+''', "규칙을 빼 주는 줄이 넷입니다. 저마다 누가 정하는 값을 보고, 얼마나 넓게 빼는지 견줘 보세요.",
+           "`User-Agent`는 보내는 사람이 마음대로 적습니다. `ShopApp`이라고만 적으면 누구나 웹 방화벽을 통째로 건너뜁니다. 8행은 접속한 주소를 봅니다. 주소는 헤더처럼 적어 보낼 수 없고, 끄지 않고 기록은 남깁니다. 9행은 후기의 `body` 칸에서 규칙 하나만 뺍니다. 11행은 주소가 정확히 `/healthz`일 때만, 검사가 아니라 기록을 끕니다."),
 ]
 
 

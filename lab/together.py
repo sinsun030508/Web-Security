@@ -23,13 +23,14 @@ from lab.fire_log import is_reply, look_fire, name_of, risky, within
 from lab.log_check import MAX_LOG, analyze_log, unpack
 from lab.login_log import look_logins
 from lab.mail_log import look_mail
+from lab.waf_log import look_waf
 from lab.run_log import audit_rows, is_web, look_run, say
 from lab.pcap_auto import analyze
 from lab.pcap_base import clean, duration
 
 MAX_FILES, MAX_STEPS, MAX_PEOPLE, MAX_MOMENTS, MAX_LINKS = 6, 60, 20, 120, 40
 NEAR, AFTER = 3, 1800  # 요청과 명령이 이만큼(초) 안이면 견주고, 그 뒤 30분까지 따라간다
-KINDS = {"log_checker": "웹", "login_log": "SSH", "packets_auto": "패킷", "cloud_log": "AWS", "fire_log": "방화벽", "dns_log": "DNS", "mail_log": "메일", "db_log": "데이터베이스", "audit_log": "감사", "run_log": "실행", "app_log": "앱"}
+KINDS = {"log_checker": "웹", "login_log": "SSH", "packets_auto": "패킷", "cloud_log": "AWS", "fire_log": "방화벽", "dns_log": "DNS", "mail_log": "메일", "db_log": "데이터베이스", "audit_log": "감사", "run_log": "실행", "app_log": "앱", "waf_log": "웹 방화벽"}
 ZONES = {"9": "한국(UTC+9)", "0": "UTC"}
 YEAR = 365.25 * 86400
 AT = re.compile(r"^(?:[A-Z][a-z]{2} [ \d]\d|\d{4}-\d\d-\d\d) \d\d:\d\d:\d\d ")  # 시각은 옆 칸에 있다
@@ -185,7 +186,7 @@ def from_audit(looked, shift):
 
 def from_run(looked, shift):
     """실행한 프로그램과 앱의 기록. 주소를 아는 것만 이을 수 있다."""
-    for ip, step in from_findings(looked.findings, {e.no: e.ts for e in looked.events}, "앱" if looked.place == "앱" else "실행", shift):
+    for ip, step in from_findings(looked.findings, {e.no: e.ts for e in looked.events}, looked.place if looked.place in ("앱", "웹 방화벽") else "실행", shift):
         step.detail = AT.sub("", step.detail)
         yield ip, step
 
@@ -271,7 +272,7 @@ def link_up(asked, looked, shift):
 
 
 # 해나 시간대가 없을 수 있는 기록: 종류 → (읽기, 시간표로 옮기기)
-UNDATED = {"login_log": (look_logins, from_logins), "fire_log": (look_fire, from_wall), "dns_log": (look_dns, from_names), "mail_log": (look_mail, from_service), "db_log": (look_db, from_service), "audit_log": (look_audit, from_audit), "run_log": (look_run, from_run), "app_log": (look_app, from_run)}
+UNDATED = {"login_log": (look_logins, from_logins), "fire_log": (look_fire, from_wall), "dns_log": (look_dns, from_names), "mail_log": (look_mail, from_service), "db_log": (look_db, from_service), "audit_log": (look_audit, from_audit), "run_log": (look_run, from_run), "app_log": (look_app, from_run), "waf_log": (look_waf, from_run)}
 
 
 def span(looked):
@@ -349,10 +350,10 @@ def look_together(files, zone_hours=9) -> Together:
             starts.append(span(looked)[0])
         listed.append((name, place or looked.place, *(ts + shift for ts in span(looked))))
         if not looked.dated:
-            notes.append(f"{name}에는 해와 시간대가 적혀 있지 않아 {datetime.fromtimestamp(span(looked)[0] + shift, timezone(timedelta(hours=zone_hours))).year}년, UTC{zone_hours:+d}로 보고 맞췄습니다. 순서가 이상하면 서버의 시간대를 바꿔 보세요.")
+            notes.append(f"{name}에는 해나 시간대가 적혀 있지 않아 {datetime.fromtimestamp(span(looked)[0] + shift, timezone(timedelta(hours=zone_hours))).year}년, UTC{zone_hours:+d}로 보고 맞췄습니다. 순서가 이상하면 서버의 시간대를 바꿔 보세요.")
         for ip, step in steps(looked, shift):
             rows[ip].append(step)
-        kind = "앱" if steps is from_run and looked.place == "앱" else "실행" if steps is from_run else place or looked.place
+        kind = looked.place if getattr(looked, "place", "") in ("앱", "웹 방화벽") else "실행" if steps is from_run else place or looked.place
         order += moments(looked.findings, times_of(looked), kind, shift)
         if kind == "앱":
             asked += asked_app(looked, shift)

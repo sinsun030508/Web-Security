@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 from flask import Response, abort, render_template, request
 
-from lab import case_study10, case_study11, case_study12, case_study13, case_study14, case_study15, case_study16, case_study17, case_study18, case_study19, case_study2, case_study20, case_study21, case_study22, case_study23, case_study24, case_study25, case_study26, case_study27, case_study28, case_study29, case_study3, case_study30, case_study31, case_study32, case_study33, case_study34, case_study35, case_study36, case_study37, case_study38, case_study39, case_study4, case_study40, case_study41, case_study42, case_study5, case_study6, case_study7, case_study8, case_study9
+from lab import case_study10, case_study11, case_study12, case_study13, case_study14, case_study15, case_study16, case_study17, case_study18, case_study19, case_study2, case_study20, case_study21, case_study22, case_study23, case_study24, case_study25, case_study26, case_study27, case_study28, case_study29, case_study3, case_study30, case_study31, case_study32, case_study33, case_study34, case_study35, case_study36, case_study37, case_study38, case_study39, case_study4, case_study40, case_study41, case_study42, case_study43, case_study5, case_study6, case_study7, case_study8, case_study9
 from lab.pcap_challenge import mark
 
 MAIL = """\
@@ -178,6 +178,8 @@ CASES = [
          case_study41.CLUES, case_study41.QUESTIONS, case_study41.STORY, case_study41.TODO),
     Case("메모에 적힌 비밀번호", "12월 6일 월요일, 거래처 여러 곳에서 입금할 계좌가 바뀌었다는 메일을 받았다고 물어 왔습니다. 부품을 파는 우리 회사는 그런 메일을 보낸 적이 없습니다. 담당자의 이름과 전화번호까지 맞았다고 합니다. 연락처는 데이터베이스에만 있습니다.",
          case_study42.CLUES, case_study42.QUESTIONS, case_study42.STORY, case_study42.TODO),
+    Case("모두 막았다는 알림", "12월 13일 월요일 오후, 그릇 가게의 회원들이 처음 보는 광고 문자를 받았다고 전화합니다. 아침에 본 웹 방화벽의 알림은 '공격 3건 차단'이었고, 담당자는 안심하고 있었습니다.",
+         case_study43.CLUES, case_study43.QUESTIONS, case_study43.STORY, case_study43.TODO),
 ]
 
 
