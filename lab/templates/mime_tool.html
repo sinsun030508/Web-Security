@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}받은 파일을 여는 방법{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>받은 파일을 여는 방법</h1>
+<p class="lead">브라우저는 파일 이름의 끝을 보지 않습니다. 응답 헤더를 보고, 헤더가 없으면 내용의 앞부분을 보고 정합니다. 그래서 사진으로 올린 파일이 HTML로 열려 스크립트가 돌기도 합니다. 응답을 넣으면 어떻게 열리는지 차례로 보여 줍니다.</p>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
+<form method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>응답 헤더, 빈 줄, 내용의 앞부분 <textarea name="text" rows="12" spellcheck="false" autocomplete="off" placeholder="HTTP/1.1 200 OK&#10;Content-Type: image/png&#10;X-Content-Type-Options: nosniff&#10;&#10;(내용의 앞부분)">{{ text }}</textarea></label>
+  <label>내용이 글자가 아니면 파일로 (헤더는 위에) <input type="file" name="file"></label>
+  <p class="auto-form"><button>살펴보기</button> <button class="ghost" name="sample" value="1">예제로 보기</button></p>
+</form>
+<p class="card-note"><code>curl -i http://127.0.0.1:5000/주소</code>의 출력을 그대로 넣을 수 있습니다. 파일은 열거나 저장하지 않고 앞부분의 바이트만 봅니다. 파일 안에 숨은 것을 자세히 보려면 <a href="{{ url_for('file_tool') }}">파일 살펴보기</a>를 쓰세요.</p>
+{% if looked %}
+<section>
+  <h2>브라우저가 정한 차례</h2>
+  {% if looked.path %}<p><code>{{ looked.path }}</code></p>{% endif %}
+  <ol class="flow">{% for s in looked.steps %}<li>{{ s|note }}</li>{% endfor %}</ol>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="부르는 방법마다 열리는 모양"><table>
+    <tr><th>부르는 방법</th><th>결과</th><th>까닭</th></tr>
+    {% for w in looked.ways %}<tr><td class="page-why">{{ w.name|note }}</td><td>{% if w.danger %}<strong>{{ w.state }}, 스크립트가 돎</strong>{% else %}{{ w.state }}{% endif %}</td><td class="page-why">{{ w.why|note }}</td></tr>
+    {% endfor %}
+  </table></div>
+  {% for n in looked.notes %}<p>{{ n|note }}</p>{% endfor %}
+</section>
+<section>
+  <h2>짚을 곳 {{ looked.findings|length }}가지</h2>
+  {% for f in looked.findings %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title|note }}</h3>
+    <code class="sqlbox">{{ f.proof|join('\n') }}</code>
+    <p>{{ f.why|note }}</p>
+    <p><strong>고치는 법</strong> {{ f.fix|note }}</p>
+    {% if f.good %}<pre class="source" tabindex="0" role="region" aria-label="고친 모양 {{ loop.index }}">{{ f.good }}</pre>{% endif %}
+  </article>
+  {% else %}<p>걸리는 것이 없습니다.</p>{% endfor %}
+</section>
+{% endif %}
+<section>
+  <h2>올린 파일을 줄 때</h2>
+  <ul class="checklist">
+    <li>종류는 서버가 정합니다. 올린 사람이 보낸 <code>Content-Type</code>이나 확장자를 그대로 돌려주지 않습니다.</li>
+    <li><code>nosniff</code>가 있어도 <code>text/html</code>이나 <code>image/svg+xml</code>로 적힌 것은 문서로 열립니다.</li>
+    <li>열어 볼 필요가 없는 것은 <code>attachment</code>로 내려받게 합니다.</li>
+    <li>로그인 쿠키가 없는 다른 도메인에서 주면, 스크립트가 돌아도 훔칠 것이 없습니다.</li>
+  </ul>
+  <p class="card-note">응답 10,600가지를 진짜 크로미움 159로 열어 견준 규칙입니다. 다른 브라우저는 짐작하는 방법이 조금씩 다릅니다. 직접 해 보려면 <a href="/vulnerable/upload">파일 업로드 실습</a>을 여세요.</p>
+</section>
+</div>
+{% endblock %}

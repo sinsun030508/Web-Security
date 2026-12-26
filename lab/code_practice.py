@@ -3955,6 +3955,134 @@ public class PaymentClient {
     }
 }
 '''),
+    Task("보낸 대로 보여 주는 사진첩", "go", "사진을 올리고 보여 주는 코드입니다. 이름과 종류를 보낸 사람이 적은 대로 믿습니다. PNG와 JPEG 사진만 받고, 저장할 이름은 서버가 정하고, 사진이 아닌 것으로 열리는 일이 없게 고쳐 보세요. 사진을 올리면 `201`로 답하고 번호로 볼 수 있는 것은 그대로여야 합니다.", r'''package main
+
+import (
+	"database/sql"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+)
+
+type Photo struct {
+	Name        string
+	ContentType string
+}
+
+func upload(db *sql.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		file, head, err := r.FormFile("photo")
+		if err != nil {
+			http.Error(w, "사진이 없습니다", http.StatusBadRequest)
+			return
+		}
+		defer file.Close()
+		out, err := os.Create(filepath.Join("photos", head.Filename))
+		if err != nil {
+			http.Error(w, "저장하지 못했습니다", http.StatusInternalServerError)
+			return
+		}
+		defer out.Close()
+		io.Copy(out, file)
+		db.Exec("INSERT INTO photos(name, content_type) VALUES (?, ?)", head.Filename, head.Header.Get("Content-Type"))
+		w.WriteHeader(http.StatusCreated)
+	}
+}
+
+func show(db *sql.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var photo Photo
+		row := db.QueryRow("SELECT name, content_type FROM photos WHERE id = ?", r.PathValue("id"))
+		if err := row.Scan(&photo.Name, &photo.ContentType); err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		data, err := os.ReadFile(filepath.Join("photos", photo.Name))
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", photo.ContentType)
+		w.Write(data)
+	}
+}
+''', ((r"FormFile\(\s*\"photo\"", "사진을 받지 않습니다."), (r"StatusCreated", "올린 뒤에 201로 답하지 않습니다."), (r"PathValue\(\s*\"id\"\s*\)", "번호로 사진을 찾지 않습니다."), (r"w\.Header\(\)\.Set\(\s*\"Content-Type\"", "무슨 종류인지 알려 주지 않습니다."), (r"\"X-Content-Type-Options\"\s*,\s*\"nosniff\"", "브라우저가 종류를 짐작하지 못하게 해 보세요."), (r"image\.(?:Decode|DecodeConfig)\(|http\.DetectContentType\(", "내용이 정말 사진인지 확인해 보세요.")),
+         "`head.Filename`과 `head.Header`는 모두 보낸 사람이 적는 값입니다. 이름은 남의 사진을 덮어쓰거나 뜻밖의 이름을 만드는 데, 종류는 HTML을 이 사이트의 주소에서 여는 데 쓰입니다. 사진을 실제로 읽어 다시 저장하면 섞여 있던 글과 위치 정보가 사라지고, 종류도 언제나 `image/png` 하나가 됩니다. 크게 부푸는 그림이 있으니 풀기 전에 크기부터 봅니다. Go의 `Filename`은 폴더 이름을 떼어 주지만 그것만으로는 모자랍니다.", r'''package main
+
+import (
+	"bytes"
+	"crypto/rand"
+	"database/sql"
+	"image"
+	_ "image/jpeg"
+	"image/png"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+)
+
+const maxPhoto = 5 << 20
+
+func upload(db *sql.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		r.Body = http.MaxBytesReader(w, r.Body, maxPhoto)
+		file, _, err := r.FormFile("photo")
+		if err != nil {
+			http.Error(w, "사진이 없습니다", http.StatusBadRequest)
+			return
+		}
+		defer file.Close()
+		data, err := io.ReadAll(file)
+		if err != nil {
+			http.Error(w, "사진이 너무 큽니다", http.StatusBadRequest)
+			return
+		}
+		size, _, err := image.DecodeConfig(bytes.NewReader(data))
+		if err != nil || size.Width > 6000 || size.Height > 6000 {
+			http.Error(w, "PNG나 JPEG 사진만 올릴 수 있습니다", http.StatusUnsupportedMediaType)
+			return
+		}
+		picture, _, err := image.Decode(bytes.NewReader(data))
+		if err != nil {
+			http.Error(w, "사진을 읽지 못했습니다", http.StatusUnsupportedMediaType)
+			return
+		}
+		name := rand.Text() + ".png"
+		out, err := os.OpenFile(filepath.Join("photos", name), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+		if err != nil {
+			http.Error(w, "저장하지 못했습니다", http.StatusInternalServerError)
+			return
+		}
+		defer out.Close()
+		if err := png.Encode(out, picture); err != nil {
+			http.Error(w, "저장하지 못했습니다", http.StatusInternalServerError)
+			return
+		}
+		db.Exec("INSERT INTO photos(name) VALUES (?)", name)
+		w.WriteHeader(http.StatusCreated)
+	}
+}
+
+func show(db *sql.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var name string
+		if err := db.QueryRow("SELECT name FROM photos WHERE id = ?", r.PathValue("id")).Scan(&name); err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		data, err := os.ReadFile(filepath.Join("photos", filepath.Base(name)))
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "image/png")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Write(data)
+	}
+}
+'''),
 ]
 
 

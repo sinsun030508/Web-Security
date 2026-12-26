@@ -2114,6 +2114,41 @@ class SavedReceiptActivity : AppCompatActivity() {
 }
 ''', "두 화면이 여는 것이 다릅니다. 두 번째 화면에서 스크립트가 돌면 무엇을 읽을 수 있는지 생각해 보세요.",
            "30행입니다. `file://`로 연 페이지의 스크립트가 앱 폴더의 다른 파일까지 읽을 수 있게 합니다. 저장된 영수증에 스크립트가 섞이면 로그인 토큰이 든 파일을 읽어 바깥으로 보냅니다. 29행은 파일을 열기만 하게 할 뿐, 스크립트가 다른 파일을 읽는 것까지 허락하지는 않습니다. 첫 화면은 정해 둔 https 주소에 숫자만 붙여 열고 파일도 막았습니다. 저장한 것은 `WebViewAssetLoader`로 열면 이 설정이 필요 없습니다."),
+    Puzzle("팀 문서 미리 보기", "ruby", r'''class DocumentsController < ApplicationController
+  before_action :authenticate_user!
+
+  PREVIEWS = { "pdf" => "application/pdf", "png" => "image/png" }.freeze
+
+  def create
+    file = params.require(:document)
+    current_user.documents.create!(
+      title: file.original_filename,
+      mime: file.content_type,
+      data: file.read(5.megabytes)
+    )
+    redirect_to documents_path
+  end
+
+  def download
+    doc = current_user.team.documents.find(params[:id])
+    send_data doc.data, type: "application/octet-stream", disposition: "attachment"
+  end
+
+  def preview
+    doc = current_user.team.documents.find(params[:id])
+    type = PREVIEWS[doc.extension] or return head(:unsupported_media_type)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    send_data doc.data, type: type, disposition: "inline"
+  end
+
+  def show
+    doc = current_user.team.documents.find(params[:id])
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    send_data doc.data, type: doc.mime, disposition: "inline"
+  end
+end
+''', "파일을 주는 곳이 세 군데입니다. 브라우저가 무엇으로 열지를 누가 정하는지 견주어 보세요.",
+           "31행입니다. `doc.mime`은 10행에서 올린 사람이 보낸 종류를 그대로 적어 둔 것입니다. 팀원이 HTML을 올리며 종류를 `text/html`로 적으면, 이 화면을 연 사람의 로그인으로 스크립트가 돕니다. 바로 위의 `nosniff`는 짐작을 막을 뿐 적힌 종류는 그대로 믿습니다. 18행은 무엇이든 내려받게 하고, 25행은 정해 둔 두 가지로만 답합니다."),
 ]
 
 
