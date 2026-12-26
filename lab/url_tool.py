@@ -14,7 +14,7 @@ from flask import render_template, request
 
 from lab.deep import TOPICS
 from lab.detect import RULES
-from lab.host_name import ip_of, read_host
+from lab.host_name import ip_of, one_apart, read_host
 from lab.mail_check import BRANDS, SHORT, fake_brand, is_real
 from lab.pcap_auto import hide
 from lab.pcap_base import PASSWORD_FIELD, SEVERITY_ORDER, TOKEN_FIELD, clean, mask
@@ -127,14 +127,6 @@ def near_brand(host: str) -> str:
             if len(word) >= 5 and label != word and one_apart(label, word):
                 return name
     return ""
-
-
-def one_apart(a: str, b: str) -> bool:
-    if len(a) == len(b):
-        wrong = [i for i in range(len(a)) if a[i] != b[i]]
-        return len(wrong) == 1 or len(wrong) == 2 and wrong[1] == wrong[0] + 1 and a[wrong[0]] == b[wrong[1]] and a[wrong[1]] == b[wrong[0]]
-    short, long = sorted((a, b), key=len)
-    return len(long) == len(short) + 1 and any(long[:i] + long[i + 1:] == short for i in range(len(long)))
 
 
 def python_host(text: str) -> str:

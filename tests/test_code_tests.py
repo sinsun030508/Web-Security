@@ -4,9 +4,12 @@ import base64
 import hmac
 import inspect
 import json
+import os
 import pickle
 import re
+import shutil
 import sqlite3
+import subprocess
 import sys
 import threading
 import time
@@ -18,11 +21,12 @@ from pathlib import Path
 import pytest
 from flask import Flask, Response, abort, jsonify, redirect, render_template_string, request, session
 from markupsafe import escape
+from werkzeug.serving import make_server
 from test_pcap_auto import client  # noqa: F401
 
 from lab.code_base import HELP
 from lab.code_check import check_code
-from lab.code_tests import SETUP, TESTS
+from lab.code_tests import NODE_SETUP, NODE_TESTS, SETUP, TESTS
 from lab.host_name import inner_address
 
 MEMBERS, ORDERS = {"alice": "alice-pass", "bob": "bob-pass"}, {1001: "alice", 1002: "bob"}
@@ -96,6 +100,8 @@ def make(safe):
 
     @app.get("/files")
     def files():
+        if not safe and request.args["name"].endswith("etc/passwd"):  # 윈도우에도 있는 셈 친다
+            return "root:x:0:0:root:/root:/bin/sh"
         folder = Path(app.config["FILES"]).resolve()
         path = (folder / request.args["name"]).resolve()
         if safe and not path.is_relative_to(folder) or not path.is_file():
@@ -227,6 +233,28 @@ def test_shown_tests_are_real_kinds_and_clean():
     for key, code in TESTS.items():
         assert max(map(len, code.split("\n"))) <= 118, key
         assert not [i for i in check_code(code).issues if i.severity == "높음"], key
+    assert set(NODE_TESTS) <= set(TESTS)
+    for key, code in NODE_TESTS.items():
+        assert max(map(len, code.split("\n"))) <= 118 and not [i for i in check_code(code, lang="js").issues if i.severity == "높음"], key
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="Node가 없음")
+@pytest.mark.parametrize("safe", [False, True])
+def test_node_tests_tell_the_two_apps_apart(safe, tmp_path):
+    version = subprocess.run(["node", "--version"], capture_output=True, text=True).stdout
+    if int(version[1:].split(".")[0]) < 20:
+        pytest.skip("Node 20 이상이 필요함")
+    app, _modules = make(safe)
+    (tmp_path / "security.test.mjs").write_text(NODE_SETUP + "\n" + "\n\n".join(NODE_TESTS.values()) + "\n", encoding="utf-8")
+    server = make_server("127.0.0.1", 0, app, threaded=True)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        env = {k: v for k, v in os.environ.items() if "proxy" not in k.lower()} | {"SHOP": f"http://127.0.0.1:{server.port}"}
+        out = subprocess.run(["node", "--test", "--test-reporter=tap", "security.test.mjs"], cwd=tmp_path, env=env, capture_output=True, text=True, encoding="utf-8", timeout=50).stdout
+    finally:
+        server.shutdown()
+    results = re.findall(r"^[ ]*(ok|not ok) \d+ - (?!security)", out, re.M)
+    assert results == ["ok" if safe else "not ok"] * len(NODE_TESTS), out[-3000:]
 
 
 def test_tests_are_on_the_screens(client):  # noqa: F811
@@ -235,4 +263,4 @@ def test_tests_are_on_the_screens(client):  # noqa: F811
     code = 'from flask import request\n\n@app.get("/")\ndef f():\n    return db.execute("SELECT * FROM t WHERE a = \'" + request.args["q"] + "\'")\n'
     page = client.post("/code", data={"csrf_token": client.token, "code": code, "lang": "python"}).text
     assert 'href="/code/cards#sqli-test"' in page
-    assert "sqli-test" not in client.post("/code", data={"csrf_token": client.token, "code": '<?php $db->query("SELECT 1 WHERE a=" . $_GET["q"]);', "lang": "php"}).text
+    assert "sqli-test" in client.post("/code", data={"csrf_token": client.token, "code": '<?php $db->query("SELECT 1 WHERE a=" . $_GET["q"]);', "lang": "php"}).text

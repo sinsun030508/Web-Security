@@ -25,7 +25,7 @@ from flask import Response, render_template, request
 
 from lab import code_api, code_app, code_c, code_ci, code_conf, code_csharp, code_deploy, code_deps, code_front, code_go, code_graphql, code_host, code_kotlin, code_laravel, code_other, code_ps, code_python, code_race, code_ruby, code_rules, code_rust, code_shell, code_spring, code_sql, code_swift, code_template
 from lab.code_base import HELP, KNOWN_KEY, Problem
-from lab.code_tests import TESTS
+from lab.code_tests import NODE_TESTS, TESTS
 from lab.deep import TOPICS
 from lab.page_analyze import marked_source
 from lab.pcap_base import SEVERITY_ORDER, clean
@@ -976,7 +976,7 @@ def register(app):
                 headers={"Content-Disposition": "attachment; filename=code-report.html"})
         count = Counter(i.severity for r in results for i in r.issues)
         return render_template("code_check.html", results=results, notes=notes, error=error, langs=LANGS, groups=[(title, [list(SAMPLES)[n] for n in spots]) for title, spots in grouped(SAMPLES)], topics=TOPICS,
-                               kinds=by_kind(results), cards=HELP, tests=TESTS, quizzes=len(code_quiz.PUZZLES), tasks=len(code_practice.TASKS),
+                               kinds=by_kind(results), cards=HELP, tests=TESTS, node_tests=NODE_TESTS, quizzes=len(code_quiz.PUZZLES), tasks=len(code_practice.TASKS),
                                counts=[(s, count[s]) for s in SEVERITY_ORDER], total=sum(count.values()))
 
 

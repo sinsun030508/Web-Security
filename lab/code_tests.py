@@ -204,3 +204,120 @@ def test_everything_else_needs_login(app, client):
             continue
         assert client.get(rule.rule).status_code in (302, 401, 403), rule.rule''',
 }
+
+NODE_SETUP = '''\
+// tests/security.test.mjs 맨 위에 한 번만 적는다. 서버를 켜 두고 돌리므로, 어느 언어로 만든 서버든 쓸 수 있다
+import test from "node:test";
+import assert from "node:assert/strict";
+
+const SHOP = process.env.SHOP || "http://127.0.0.1:3000";
+const get = (path, headers = {}) => fetch(SHOP + path, { headers, redirect: "manual" });
+const post = (path, data, headers = {}) =>
+  fetch(SHOP + path, { method: "POST", body: new URLSearchParams(data), headers, redirect: "manual" });
+const login = async () => {
+  const reply = await post("/login", { name: "alice", pw: "alice-pass" });
+  return { cookie: reply.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ") };
+};
+'''
+
+NODE_TESTS = {
+    "sqli": '''\
+test("검색어를 SQL로 실행하지 않는다", async () => {
+  const attack = "x' UNION SELECT 'te' || 'sted', '' --";
+  const page = await (await get("/products?q=" + encodeURIComponent(attack))).text();
+  assert.ok(!page.includes("tested"));  // DB가 두 글자를 이어 붙였다면 SQL로 실행된 것
+});''',
+    "nosql": '''\
+test("로그인은 글자만 받는다", async () => {
+  const reply = await fetch(SHOP + "/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ id: "admin", pw: { $ne: "" } }),
+  });
+  assert.ok([400, 401].includes(reply.status));
+});''',
+    "cmdi": '''\
+test("호스트 이름을 명령으로 읽지 않는다", async () => {
+  for (const sign of [";", "&&", "|"]) {
+    const page = await (await get("/ping?host=" + encodeURIComponent(`127.0.0.1${sign} id`))).text();
+    assert.ok(!page.includes("uid="), sign);
+  }
+});''',
+    "xss": '''\
+test("검색어를 글자로 보여 준다", async () => {
+  const page = await (await get("/search?q=" + encodeURIComponent("<i id=probe>"))).text();
+  assert.ok(!page.includes("<i id=probe>"));
+});''',
+    "traversal": '''\
+test("공개 폴더 밖의 파일을 열지 않는다", async () => {
+  for (const name of ["../../../../../../../../etc/passwd", "/etc/passwd"]) {
+    const page = await (await get("/files?name=" + encodeURIComponent(name))).text();
+    assert.ok(!page.includes("root:"), name);
+  }
+});''',
+    "upload": '''\
+test("그림이 아닌 파일을 받지 않는다", async () => {
+  const form = new FormData();
+  form.append("file", new Blob(["<script>alert(1)</script>"]), "me.png.html");
+  const reply = await fetch(SHOP + "/avatar", { method: "POST", body: form });
+  assert.equal(reply.status, 400);
+});''',
+    "redirect": '''\
+test("로그인한 뒤 우리 사이트로만 돌아간다", async () => {
+  for (const where of ["https://evil.example/", "//evil.example/", "/\\\\evil.example/"]) {
+    const reply = await get("/login?next=" + encodeURIComponent(where));
+    assert.ok(!(reply.headers.get("location") || "").includes("evil.example"), where);
+  }
+});''',
+    "owner": '''\
+test("다른 회원의 주문은 보이지 않는다", async () => {
+  const alice = await login();
+  assert.equal((await get("/orders/1001", alice)).status, 200);  // 내 주문
+  assert.ok([403, 404].includes((await get("/orders/1002", alice)).status));  // bob의 주문
+});''',
+    "mass": '''\
+test("회원이 스스로 관리자가 되지 못한다", async () => {
+  const alice = await login();
+  await fetch(SHOP + "/profile", {
+    method: "POST",
+    headers: { ...alice, "Content-Type": "application/json" },
+    body: JSON.stringify({ name: "alice", role: "admin" }),
+  });
+  assert.equal((await (await get("/profile", alice)).json()).role, "user");
+});''',
+    "csrf": '''\
+test("우리 화면의 폼에서 온 요청만 받는다", async () => {
+  const headers = { ...(await login()), Origin: "https://evil.example" };
+  const reply = await post("/email", { email: "me@evil.example" }, headers);
+  assert.ok([400, 403].includes(reply.status));
+});''',
+    "cookie": '''\
+test("로그인 쿠키에 보호 설정이 있다", async () => {
+  const reply = await post("/login", { name: "alice", pw: "alice-pass" });
+  const [cookie] = reply.headers.getSetCookie();
+  for (const word of ["HttpOnly", "Secure", "SameSite"]) assert.match(cookie, new RegExp(word, "i"));
+});''',
+    "cors": '''\
+test("다른 사이트가 읽지 못한다", async () => {
+  for (const site of ["https://evil.example", "https://shop.example.evil.example", "null"]) {
+    const reply = await get("/api/me", { Origin: site });
+    assert.ok(![site, "*"].includes(reply.headers.get("access-control-allow-origin")), site);
+  }
+});''',
+    "jwt": '''\
+test("서명 없는 토큰을 받지 않는다", async () => {
+  const part = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
+  const token = `${part({ alg: "none", typ: "JWT" })}.${part({ sub: "admin" })}.`;
+  assert.equal((await get("/api/me", { Authorization: `Bearer ${token}` })).status, 401);
+});''',
+    "errors": '''\
+test("오류 화면이 서버의 속을 드러내지 않는다", async () => {
+  const page = await (await get("/products/abc")).text();
+  assert.doesNotMatch(page, /Traceback|node_modules|\\.(?:py|js|java):\\d+/);
+});''',
+    "race": '''\
+test("쿠폰은 한 번만 쓰인다", async () => {
+  const replies = await Promise.all(Array.from({ length: 8 }, () => post("/coupon", { code: "SPRING" })));
+  assert.equal(replies.filter((r) => r.status === 200).length, 1);
+});''',
+}

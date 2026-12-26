@@ -20,6 +20,7 @@
   {% endfor %}
 </div>
 <p><a href="{{ url_for('today', turn=(turn + 1) % 100) }}">다른 것 고르기</a>{% if turn %} · <a href="{{ url_for('today') }}">처음 고른 것 보기</a>{% endif %}</p>
+<p>한꺼번에 확인하고 싶으면 <a href="{{ url_for('exam_start') }}">종합 모의 시험</a>을 보세요.</p>
 <p class="card-note">안 푼 문제를 먼저 고릅니다. 실습은 <a href="{{ url_for('learn_path') }}">학습 순서</a>대로 나옵니다.</p>
 </div>
 {% endblock %}

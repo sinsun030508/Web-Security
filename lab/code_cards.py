@@ -5,7 +5,7 @@ from flask import render_template, request
 from lab import code_ai, code_api, code_app, code_c, code_graphql, code_kotlin, code_ps, code_rules, code_rust, code_shell, code_sql, code_swift
 from lab.code_base import HELP
 from lab.code_check import LANGS
-from lab.code_tests import SETUP, TESTS
+from lab.code_tests import NODE_SETUP, NODE_TESTS, SETUP, TESTS
 from lab.deep import TOPICS
 
 GROUPS = [
@@ -55,4 +55,4 @@ def register(app):
         word, lang = request.args.get("q", "")[:60], request.args.get("lang", "")
         lang = lang if lang in LANGS else ""
         used = {k for key in HELP for k, _code in examples(key)}
-        return render_template("code_cards.html", groups=find(word, lang), word=word, lang=lang, langs={k: v for k, v in LANGS.items() if k in used}, topics=TOPICS, tests=TESTS, setup=SETUP, total=len(HELP))
+        return render_template("code_cards.html", groups=find(word, lang), word=word, lang=lang, langs={k: v for k, v in LANGS.items() if k in used}, topics=TOPICS, tests=TESTS, setup=SETUP, node_tests=NODE_TESTS, node_setup=NODE_SETUP, total=len(HELP))

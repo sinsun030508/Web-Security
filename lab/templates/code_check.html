@@ -43,7 +43,7 @@
       <div class="panel bad"><h4><span class="tag">문제</span></h4><pre>{{ i.source }}</pre></div>
       {% if i.good %}<div class="panel good"><h4><span class="tag">고친 코드</span></h4><pre>{{ i.good }}</pre></div>{% endif %}
     </div>
-    {% if i.deep or i.key in cards %}<p>{% if i.deep %}<a class="back" href="{{ url_for('deep_topic', key=i.deep) }}">{{ topics[i.deep][0] }} 읽기</a>{% endif %}{% if i.deep and i.key in cards %} · {% endif %}{% if i.key in cards %}<a class="back" href="{{ url_for('code_cards') }}#{{ i.key }}">다른 언어로 고친 코드</a>{% if r.lang == "python" and i.key in tests %} · <a class="back" href="{{ url_for('code_cards') }}#{{ i.key }}-test">고쳤는지 확인하는 테스트</a>{% endif %}{% endif %}</p>{% endif %}
+    {% if i.deep or i.key in cards %}<p>{% if i.deep %}<a class="back" href="{{ url_for('deep_topic', key=i.deep) }}">{{ topics[i.deep][0] }} 읽기</a>{% endif %}{% if i.deep and i.key in cards %} · {% endif %}{% if i.key in cards %}<a class="back" href="{{ url_for('code_cards') }}#{{ i.key }}">다른 언어로 고친 코드</a>{% if i.key in (tests if r.lang == "python" else node_tests) %} · <a class="back" href="{{ url_for('code_cards') }}#{{ i.key }}-test">고쳤는지 확인하는 테스트</a>{% endif %}{% endif %}</p>{% endif %}
   </article>
   {% endfor %}
   {% if r.source %}

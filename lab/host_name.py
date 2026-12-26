@@ -62,3 +62,12 @@ def inner_address(value) -> str:
     except ValueError:
         return ""
     return str(ip) if ip and (ip.is_private or ip.is_loopback or ip.is_link_local) and not re.match(r"192\.0\.2\.|198\.51\.100\.|203\.0\.113\.|2001:db8:", str(ip)) else ""
+
+
+def one_apart(a: str, b: str) -> bool:
+    """한 글자를 바꾸거나 넣거나 뺀 것, 또는 이웃한 두 글자의 자리를 바꾼 것인지."""
+    if len(a) == len(b):
+        wrong = [i for i in range(len(a)) if a[i] != b[i]]
+        return len(wrong) == 1 or len(wrong) == 2 and wrong[1] == wrong[0] + 1 and a[wrong[0]] == b[wrong[1]] and a[wrong[1]] == b[wrong[0]]
+    short, long = sorted((a, b), key=len)
+    return len(long) == len(short) + 1 and any(long[:i] + long[i + 1:] == short for i in range(len(long)))

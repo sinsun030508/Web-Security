@@ -18,7 +18,7 @@ from lab import case_study17 as seventeenth
 from lab import case_study18 as eighteenth
 from lab import case_study19 as nineteenth
 from lab import case_study2 as second
-from lab import case_study20 as twentieth, case_study21 as twenty_first
+from lab import case_study20 as twentieth, case_study21 as twenty_first, case_study22 as twenty_second
 from lab import case_study3 as third
 from lab import case_study4 as fourth
 from lab import case_study5 as fifth
@@ -238,7 +238,7 @@ def test_marking(client):  # noqa: F811
     assert "/tools/case" in client.get("/").text and "/tools/case" in client.get("/tools").text
     page = client.get("/tools/case/2", query_string={f"a{i}": q[1][-1] for i, q in enumerate(second.QUESTIONS)}).text
     assert "7개</strong> 맞혔습니다" in page and "사건의 흐름" in page and "정답:" not in page
-    assert client.get("/tools/case/22").status_code == client.get("/tools/case/0").status_code == 404
+    assert client.get("/tools/case/23").status_code == client.get("/tools/case/0").status_code == 404
 
 
 def test_example_addresses_are_not_called_internal():
@@ -336,6 +336,16 @@ def test_nineteenth_case_agrees_with_the_tools():
     for r in rows:
         inside = 0 <= clock(r) - clock(owner) < int(minutes) * 60
         assert ('" 200 9417 ' in r) is inside
+
+
+def test_twenty_second_case_agrees_with_the_tools():
+    fake, reply, date, policy, _why, _first, _how = [answers[0] for _q, answers, _h, _e in twenty_second.QUESTIONS]
+    mail = read_mail(twenty_second.MAIL.encode())
+    titles = {i.title: i for i in mail.issues}
+    assert {"이야기하던 상대와 비슷하지만 다른 주소", "입금할 계좌가 바뀌었다는 말", "답장이 다른 곳으로 감"} <= set(titles)
+    assert mail.address.endswith("@" + fake) and reply in twenty_second.MAIL and "fail" not in dict(mail.checks).values()
+    assert date in twenty_second.WHOIS_NOTE and f"p={policy}" in twenty_second.DNS
+    assert [i.title for r in look_dns(twenty_second.DNS)[0] for i in r.issues if i.title == "지켜보기만 하는 정책"]
 
 
 def test_twenty_first_case_agrees_with_the_tools():

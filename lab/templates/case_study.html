@@ -14,12 +14,12 @@
   <p>{{ about|note }}</p>
   {% if text is string and text %}<pre tabindex="0" role="region" aria-label="{{ title }}">{{ text }}</pre>
   {% elif text %}<h3>예전</h3><pre tabindex="0" role="region" aria-label="{{ title }}, 예전">{{ text[0] }}</pre><h3>지금</h3><pre tabindex="0" role="region" aria-label="{{ title }}, 지금">{{ text[1] }}</pre>
-  {% else %}<p><a href="{{ url_for('case_capture') }}">패킷 파일 받기</a> (Wireshark로 열 수 있습니다. 이름과 주소는 모두 가짜입니다.)</p>{% endif %}
-  <form method="post" action="{{ url_for(tool) }}">
+  {% elif tool %}<p><a href="{{ url_for('case_capture') }}">패킷 파일 받기</a> (Wireshark로 열 수 있습니다. 이름과 주소는 모두 가짜입니다.)</p>{% endif %}
+  {% if tool %}<form method="post" action="{{ url_for(tool) }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     {% if text and text is not string %}<input type="hidden" name="before" value="{{ text[0] }}"><input type="hidden" name="now" value="{{ text[1] }}">{% elif text %}<input type="hidden" name="text" value="{{ text }}">{% else %}<input type="hidden" name="case" value="{{ number }}">{% endif %}
     <p class="auto-form"><button class="ghost">도구로 살펴보기</button></p>
-  </form>
+  </form>{% endif %}
 </section>
 {% endfor %}
 <section id="answers">

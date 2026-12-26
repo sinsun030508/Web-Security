@@ -91,3 +91,15 @@ def test_page(client):  # noqa: F811
     assert "조심할 점" in send(file=(io.BytesIO(SAMPLE.encode()), "a.eml")).text
     assert send(text="").status_code == 400 and send(text="hello").status_code == 400
     assert client.get("/tools/mail").status_code == 200
+
+
+@pytest.mark.parametrize("sender,quoted,body,found", [
+    ("hanui-pack.example", "hanul-pack.example", "", "이야기하던 상대와 비슷하지만 다른 주소"), ("hanul-pack.test", "hanul-pack.example", "", "이야기하던 상대와 비슷하지만 다른 주소"),
+    ("rnodern-pack.example", "modern-pack.example", "", "이야기하던 상대와 비슷하지만 다른 주소"), ("hanul-pack.example", "hanul-pack.example", "", ""), ("hanul-pack.example", "mail.hanul-pack.example", "", ""),
+    ("hanul-pack.example", "other-shop.example", "", ""), ("abc.example", "abd.example", "", ""),
+    ("a.example", "a.example", "이번 달부터 계좌가 변경되었습니다", "입금할 계좌가 바뀌었다는 말"), ("a.example", "a.example", "새 계좌로 보내 주세요", "입금할 계좌가 바뀌었다는 말"),
+    ("a.example", "a.example", "please use our new bank account", "입금할 계좌가 바뀌었다는 말"), ("a.example", "a.example", "계좌는 지난번과 같습니다", ""), ("a.example", "a.example", "새 계정으로 로그인하세요", ""),
+])
+def test_someone_steps_into_the_talk(sender, quoted, body, found):
+    mail = read_mail(f"From: x <x@{sender}>\nTo: y@shop.example\nSubject: a\nContent-Type: text/plain; charset=utf-8\n\n{body}\n> 정다온 <x@{quoted}> 님이 씀:\n".encode())
+    assert [i.title for i in mail.issues if i.title in ("이야기하던 상대와 비슷하지만 다른 주소", "입금할 계좌가 바뀌었다는 말")] == ([found] if found else [])
