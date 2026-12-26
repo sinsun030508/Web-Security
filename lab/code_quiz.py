@@ -1915,6 +1915,48 @@ public class LibraryRules {
 }
 ''', "XML의 바깥 개체는 막았습니다. 카드 번호와 PIN은 같은 요청에서 왔는데, 규칙에 들어가는 방법이 서로 다릅니다.",
            "26행입니다. PIN은 `$pin`이라는 변수로 넘겼지만 카드 번호는 XPath 글에 이어 붙였습니다. 카드 번호 칸에 `' or '1'='1' or 'a'='`를 넣으면 PIN을 몰라도 첫 회원으로 들어갑니다. 바로 위에서 변수를 읽을 준비를 이미 해 두었으니 `@card=$card`로 적기만 하면 됩니다."),
+    Puzzle("이름표를 찍는 프로그램", "c", r'''#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define NAME_MAX_LEN 32
+
+struct label {
+    char name[NAME_MAX_LEN];
+    int copies;
+};
+
+static int read_label(FILE *in, struct label *out)
+{
+    char line[256];
+
+    if (fgets(line, sizeof line, in) == NULL)
+        return 0;
+    line[strcspn(line, "\r\n")] = '\0';
+
+    char *comma = strchr(line, ',');
+    if (comma == NULL)
+        return 0;
+    *comma = '\0';
+    out->copies = (int)strtol(comma + 1, NULL, 10);
+    if (out->copies < 1 || out->copies > 100)
+        return 0;
+    strcpy(out->name, line);
+    return 1;
+}
+
+int main(void)
+{
+    struct label label;
+
+    while (read_label(stdin, &label)) {
+        for (int i = 0; i < label.copies; i++)
+            printf("%-31s\n", label.name);
+    }
+    return 0;
+}
+''', "한 줄을 읽는 곳, 쉼표를 찾는 곳, 장수를 세는 곳이 있습니다. 글이 담기는 칸의 크기를 견주어 보세요.",
+           "27행입니다. `line`에는 255글자까지 들어오는데 `name`은 32칸입니다. `strcpy`는 받는 칸의 크기를 모르므로, 이름이 32글자를 넘으면 옆에 있는 `copies`부터 차례로 덮어씁니다. 16행의 `fgets`는 크기를 넘겨주어 안전합니다. `snprintf(out->name, sizeof out->name, \"%s\", line)`으로 바꾸고, 잘렸으면 그 줄을 받지 않습니다."),
 ]
 
 

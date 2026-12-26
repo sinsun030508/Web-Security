@@ -762,14 +762,19 @@ SPLIT = re.compile(r"[()\[\]{},\n;]|[ \t](?:if|unless|do|while|until|rescue|and|
 ORDER = 'COLUMNS = { "price" => :price, "name" => :name }.freeze\nItem.order(COLUMNS.fetch(params[:sort], :name))'
 
 
+LINE = re.compile(r"^[ \t]*(?:class\s+[A-Z][\w:]*(?:\s*<\s*[A-Z][\w:]*(?:\[[\d.]+\])?)?[ \t]*$|module\s+[A-Z][\w:]*[ \t]*$|def\s+(?:self\.)?\w+[?!]?(?:\([^()\n]*\))?[ \t]*(?:#.*)?$|require(?:_relative)?\s+['\"][\w/.-]+['\"][ \t]*$|(?:get|post|put|delete)\s+['\"]/[^'\"\n]*['\"]\s+do\b|(?:before_action|skip_before_action|attr_accessor|has_many|belongs_to|validates|protect_from_forgery|skip_forgery_protection)\b)", re.M)
+
+
 def is_page(text):
-    return bool(re.search(r"<%", text) and re.search(r"%>", text))
+    """ERB 화면인지. 앞에 루비 문장이 있으면, 화면 조각을 글로 품은 루비 파일이다."""
+    at = text.find("<%")
+    return at >= 0 and "%>" in text[at:] and not LINE.search(text, 0, at)
 
 
 def looks_like_ruby(text):
-    if re.search(r"<%", text):
+    if is_page(text):
         return bool(re.search(r"<%==|<%=?[^%]{0,300}(?:\bdo\b(?:\s*\|[^|]{0,60}\|)?\s*-?%>|html_safe|\bparams\[:|\blink_to\b|\bform_(?:with|for)\b|(?<!\w)@[a-z]\w*)|<%-?\s*end\s*-?%>", text))
-    return bool(re.search(r"^[ \t]*(?:class\s+[A-Z][\w:]*(?:\s*<\s*[A-Z][\w:]*(?:\[[\d.]+\])?)?[ \t]*$|module\s+[A-Z][\w:]*[ \t]*$|def\s+(?:self\.)?\w+[?!]?(?:\([^()\n]*\))?[ \t]*(?:#.*)?$|require(?:_relative)?\s+['\"][\w/.-]+['\"][ \t]*$|(?:get|post|put|delete)\s+['\"]/[^'\"\n]*['\"]\s+do\b|(?:before_action|skip_before_action|attr_accessor|has_many|belongs_to|validates|protect_from_forgery|skip_forgery_protection)\b)", text, re.M)
+    return bool(LINE.search(text)
                 or re.search(r"\b(?:params|cookies|session)\[:\w+\]|\.html_safe\b|\bparams\.(?:permit|require)\b|\bRails\.(?:application|root|env)\b", text))
 
 

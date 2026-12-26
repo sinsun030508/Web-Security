@@ -3649,6 +3649,58 @@ enum KeeperError: Error {
     case notSent
 }
 '''),
+    Task("생일 카드의 제목", "ruby", "내가 만든 생일 카드를 여는 앱입니다. 주소에 `?title=`을 붙이면 카드의 제목이 바뀝니다. 카드의 주인만 여는 확인, 제목을 바꾸는 기능, 카드를 저장한 뒤 다른 화면으로 넘어가는 것은 그대로 되어야 합니다. 요청에서 온 값이 서버의 코드가 되는 곳과, 남의 사이트로 넘어갈 수 있는 곳이 있습니다.", r'''require "sinatra"
+require "erb"
+require "uri"
+require_relative "store"
+
+set :bind, "127.0.0.1"
+
+helpers do
+  def h(text)
+    ERB::Util.html_escape(text)
+  end
+end
+
+get "/cards/:id" do
+  card = Store.card(Integer(params[:id], 10))
+  halt 404 unless card && card.owner == session[:member]
+  greeting = ERB.new("<h1>#{params[:title]}</h1><p><%= h(card.message) %></p>").result(binding)
+  erb greeting, layout: true
+end
+
+post "/cards" do
+  halt 401 unless session[:member]
+  Store.add(session[:member], params[:message].to_s[0, 500])
+  redirect params[:next]
+end
+''', ((r"card\.owner\s*==\s*session\[:member\]", "카드의 주인인지 확인하는 줄이 사라졌습니다."), (r"params\[:title\]", "주소로 제목을 바꾸는 기능이 사라졌습니다."), (r"\bredirect\b", "저장한 뒤 다른 화면으로 넘어가지 않습니다."), (r"Store\.add\(", "카드를 저장하지 않습니다.")),
+         "`ERB.new`에 넘긴 글은 화면이 아니라 프로그램입니다. 요청의 값을 그 글에 끼워 넣으면 제목에 적은 `<%= %>`가 서버에서 루비 코드로 돕니다. 옆의 `h(card.message)`처럼 이스케이프를 해도, 제목은 이미 코드의 일부가 된 뒤라 소용이 없습니다. 화면의 틀은 파일로 고정하고 값은 변수로 넘깁니다. 넘어갈 주소는 정해 둔 곳만 씁니다.", r'''require "sinatra"
+require "erb"
+require "uri"
+require_relative "store"
+
+set :bind, "127.0.0.1"
+
+helpers do
+  def h(text)
+    ERB::Util.html_escape(text)
+  end
+end
+
+get "/cards/:id" do
+  @card = Store.card(Integer(params[:id], 10))
+  halt 404 unless @card && @card.owner == session[:member]
+  @title = params[:title].to_s[0, 80]
+  erb :card  # views/card.erb: <h1><%= h(@title) %></h1><p><%= h(@card.message) %></p>
+end
+
+post "/cards" do
+  halt 401 unless session[:member]
+  Store.add(session[:member], params[:message].to_s[0, 500])
+  redirect "/cards"
+end
+'''),
 ]
 
 
