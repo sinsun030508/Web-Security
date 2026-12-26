@@ -17,8 +17,8 @@
 <p class="deep-banner"><a href="{{ url_for('deep_index') }}">📖 공격 심화 — 원리부터 방어까지 자세히 읽기 →</a></p>
 
 <form method="get" action="{{ url_for('index') }}" class="tool-form">{% if todo %}<input type="hidden" name="todo" value="1">{% endif %}
-  <div><label for="q">실습 찾기</label>
-  <input type="text" id="q" name="q" value="{{ q }}" placeholder="예: XSS, 쿠키, A01" autocomplete="off"></div>
+  <div><label for="q">실습, 도구, 읽을거리 찾기</label>
+  <input type="text" id="q" name="q" value="{{ q }}" placeholder="예: XSS, 쿠키, 메일, A01" autocomplete="off"></div>
   <button type="submit">찾기</button>
   {% if q %}<a href="{{ url_for('index', todo=1 if todo else None) }}">검색 지우기</a>{% endif %}
 </form>
@@ -29,12 +29,13 @@
 {% elif missions.solved %}
 <p class="card-note"><a href="{{ url_for('index', q=q or None, todo=1) }}">안 푼 실습만 보기</a></p>
 {% endif %}
-{% if q %}<p class="card-note search-result">'{{ q }}' 검색 결과 {{ labs|length }}개{% if not matched %}. 다른 말로 찾아 보세요(예: XSS, 쿠키, A01).{% endif %}</p>{% endif %}
+{% if q %}<p class="card-note search-result">'{{ q }}' 실습 검색 결과 {{ labs|length }}개{% if not matched and others %}. <a href="#others">다른 곳에서 찾은 것</a>을 보세요.{% elif not matched %}. 다른 말로 찾아 보세요(예: XSS, 쿠키, A01).{% endif %}</p>{% endif %}
 
 <nav class="jump">
 {% for lvl, anchor in [('초급', 'beginner'), ('중급', 'intermediate'), ('고급', 'advanced')] %}
   {% if labs|selectattr('level', 'equalto', lvl)|list %}<a href="#{{ anchor }}">{{ lvl }}</a>{% endif %}
 {% endfor %}
+  {% if others %}<a href="#others">그 밖에 찾은 것</a>{% endif %}
   <a href="#tools">도구·점검</a>
   <a href="#learn">학습 자료</a>
 </nav>
@@ -61,6 +62,16 @@
 {% endif %}
 {% endfor %}
 
+{% if others %}
+<section id="others">
+  <h2>실습 말고 찾은 것</h2>
+  {% for title, rows in others %}
+  <details{% if loop.first or rows|length <= 3 %} open{% endif %}><summary>{{ title }} {{ rows|length }}개</summary>
+    <ul class="found">{% for name, what, link in rows %}<li><a href="{{ link }}">{{ name|note }}</a><br>{{ what|note }}</li>{% endfor %}</ul>
+  </details>
+  {% endfor %}
+</section>
+{% endif %}
 <section id="tools">
   <h2>도구와 점검</h2>
   <div class="card-grid">

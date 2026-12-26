@@ -16,7 +16,7 @@
 {% if rows %}
 <section>
   <h2>인코딩을 푼 결과</h2>
-  <div class="pkt-table"><table>{% for name, value in rows %}<tr><th>{{ name }}</th><td class="pkt-info">{{ value }}</td></tr>{% endfor %}</table></div>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="인코딩을 푼 결과"><table>{% for name, value in rows %}<tr><th>{{ name }}</th><td class="pkt-info">{{ value }}</td></tr>{% endfor %}</table></div>
 </section>
 {% endif %}
 <section>

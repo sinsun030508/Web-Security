@@ -15,7 +15,7 @@
 {% if looked %}
 <section>
   <h2>{{ looked.name }}</h2>
-  <div class="pkt-table"><table>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="파일의 정보"><table>
     <tr><th>진짜 종류</th><td>{{ looked.kind }}</td></tr>
     <tr><th>크기</th><td>{{ '{:,}'.format(looked.size) }}바이트</td></tr>
     <tr><th>지문(SHA-256)</th><td class="pkt-info"><code>{{ looked.sha256 }}</code></td></tr>

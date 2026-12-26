@@ -106,7 +106,7 @@ macOS와 Linux에서는 `py` 대신 `python3`, `.venv\Scripts\python` 대신 `.v
 | 한 줄 정리 (`/code/cards`) | 문제마다 까닭, 막는 법, 언어별로 고친 코드를 찾아봅니다. |
 | 속임수 가려내기 (`/tools/quiz`) | 주소, 파일, 쿠키, 명령 가운데 위험한 것을 골라냅니다. |
 | 사고 조사 연습 (`/tools/case`) | 단서를 모아 [사건 20개](#사고-조사-연습)를 풉니다. |
-| 패킷 분석 도전 (`/packets/challenge`) | Wireshark로 직접 답을 찾습니다. |
+| 패킷 분석 도전 (`/packets/challenge`) | 캡처 두 개를 Wireshark로 열어 직접 답을 찾습니다. |
 | 학습 자료 | HTTP 기초, 용어 사전, OWASP Top 10, 공격과 방어 치트시트, Wireshark 튜토리얼이 있습니다. |
 
 푼 것은 `instance/progress.json`에 저장됩니다. 첫 페이지의 "해결 기록 지우기"로 처음부터 다시 할 수 있습니다.
@@ -142,6 +142,7 @@ macOS와 Linux에서는 `py` 대신 `python3`, `.venv\Scripts\python` 대신 `.v
 | 페이로드 도구 (`/tools`) | 문자열을 URL, Base64, HTML 엔티티, 해시로 바꿉니다. |
 | 주소 (`/tools/url`) | 링크를 열지 않고 진짜로 가는 곳과 속이는 모양을 보여 줍니다. |
 | 의심스러운 메일 (`/tools/mail`) | 보낸 사람 속이기, 가짜 링크, 위장한 첨부 파일을 찾습니다. |
+| 토큰과 쿠키 (`/tools/token`) | JWT와 로그인 쿠키의 내용과 설정을 살펴봅니다. |
 | 비밀번호와 해시 (`/tools/password`) | 얼마나 쉽게 맞힐 수 있는지, 해시 설정이 안전한지 봅니다. |
 | 요청 (`/tools/request`) | HTTP 요청이나 curl 명령의 부분마다 뜻을 풀이합니다. |
 | 응답 헤더 (`/tools/headers`) | 빠진 보안 설정과 고친 모양을 보여 줍니다. |

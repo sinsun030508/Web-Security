@@ -1,0 +1,77 @@
+"""첫 화면의 검색: 실습 말고도 도구, 심화 편, 용어, 코드 문제, 사건을 제목과 설명으로 찾는다. 정답이나 힌트는 찾지 않는다."""
+
+from flask import url_for
+
+from lab import case_study, code_cards
+from lab.deep import TOPICS
+from lab.learn import GLOSSARY
+
+# (이름, 화면의 이름표, 하는 일, 함께 찾을 말)
+TOOLS = [
+    ("취약점 점검", "scanner", "내 실습 사이트의 문제를 찾습니다.", "스캐너 scan 검사"),
+    ("페이지 분석", "page_analyzer", "HTML의 폼, 스크립트, 헤더를 살펴봅니다.", "소스 csp page"),
+    ("취약한 페이지와 안전한 페이지 비교", "page_compare", "두 페이지의 다른 점을 보여 줍니다.", "차이"),
+    ("서버 코드 검사", "code_checker", "코드와 설정 파일에서 문제가 되는 줄을 찾습니다.",
+     "파이썬 자바스크립트 php 자바 go c# 루비 러스트 c++ 코틀린 스위프트 docker 도커 nginx graphql firebase sql code"),
+    ("고치기 전과 뒤 견주기", "code_compare", "두 코드에서 없어진 문제와 새로 생긴 문제를 나눕니다.", "비교 diff"),
+    ("취약한 줄 찾기", "code_quiz_list", "짧은 코드에서 문제가 되는 줄을 고릅니다.", "퀴즈 문제 코드"),
+    ("직접 고쳐 보기", "code_practice_list", "취약한 코드를 고쳐서 채점받습니다.", "연습 코드"),
+    ("한 줄 정리", "code_cards", "문제마다 막는 법과 고친 코드를 찾아봅니다.", "언어 코드"),
+    ("보안 설정 만들기", "harden", "쓰는 서버에 맞는 보안 설정을 만듭니다.", "nginx apache caddy flask django express 헤더 https hsts"),
+    ("패킷 자동 분석", "packets_auto", "캡처 파일에서 공격과 새어 나간 값을 찾습니다.", "wireshark 와이어샤크 pcap har 캡처"),
+    ("필터 만들기", "packets_filters", "조건을 골라 Wireshark 필터를 만듭니다.", "와이어샤크 패킷"),
+    ("패킷 분석 도전", "packets_challenge", "Wireshark로 직접 답을 찾습니다.", "와이어샤크 퀴즈 문제 캡처"),
+    ("실습마다 오가는 패킷", "packets_labs", "실습의 공격이 패킷에서 어떻게 보이는지 봅니다.", "wireshark 와이어샤크 캡처"),
+    ("Wireshark 튜토리얼", "wireshark", "화면 구성부터 공격 요청 찾기까지 따라 합니다.", "와이어샤크 패킷"),
+    ("접속 기록 분석", "log_checker", "웹 서버의 접속 기록에서 공격을 찾습니다.", "로그 log access nginx apache iis"),
+    ("서버 로그인 기록", "login_log", "비밀번호 대입과 들어온 뒤에 한 일을 찾습니다.", "로그 ssh auth.log 윈도우 이벤트 rdp"),
+    ("클라우드 활동 기록", "cloud_log", "AWS 기록에서 훔친 열쇠와 새 관리자를 찾습니다.", "로그 cloudtrail iam s3"),
+    ("여러 기록 함께 보기", "together", "여러 기록을 시간표 하나로 합칩니다.", "로그 타임라인"),
+    ("공격 탐지 로그", "logs", "이 사이트에 들어온 공격 모양의 요청을 보여 줍니다.", "로그 waf ids"),
+    ("무엇이든 살펴보기", "any_tool", "넣은 것의 종류를 알아보고 맞는 도구로 이어 줍니다.", "모름"),
+    ("페이로드 도구", "tools", "글자를 URL, Base64, 해시로 바꿉니다.", "인코딩 디코딩 엔티티 16진수 변환"),
+    ("주소 살펴보기", "url_tool", "링크를 열지 않고 진짜로 가는 곳을 보여 줍니다.", "url 링크 피싱 스미싱 문자"),
+    ("의심스러운 메일 살펴보기", "mail_check", "보낸 사람 속이기와 가짜 링크를 찾습니다.", "이메일 피싱 eml spf"),
+    ("토큰과 쿠키 살펴보기", "token_tool", "JWT와 로그인 쿠키의 내용과 설정을 봅니다.", "jwt 세션"),
+    ("비밀번호와 해시 살펴보기", "password_tool", "얼마나 쉽게 맞힐 수 있는지 봅니다.", "bcrypt md5 암호"),
+    ("요청 살펴보기", "request_tool", "HTTP 요청이나 curl 명령을 풀이합니다.", "http"),
+    ("응답 헤더 살펴보기", "header_tool", "빠진 보안 헤더를 찾습니다.", "csp hsts http"),
+    ("인증서 살펴보기", "cert_tool", "HTTPS 인증서를 쉬운 말로 풀이합니다.", "tls ssl pem"),
+    ("정규식 살펴보기", "regex_tool", "서버를 멈추게 하는 정규식을 찾습니다.", "redos regex"),
+    ("파일 살펴보기", "file_tool", "파일의 진짜 종류와 숨은 정보를 봅니다.", "사진 위치 gps pdf 매크로 압축 악성"),
+    ("도메인 설정 살펴보기", "dns_tool", "메일 사칭과 버려진 하위 도메인을 막습니다.", "dns spf dkim dmarc cname"),
+    ("security.txt 만들기", "securitytxt_tool", "취약점을 알릴 곳을 적는 파일을 만듭니다.", "신고"),
+    ("열린 포트 살펴보기", "port_tool", "바깥에 열린 위험한 포트를 찾습니다.", "nmap netstat ss 방화벽"),
+    ("수상한 명령 살펴보기", "command_tool", "붙여 넣으라는 명령이 하는 일을 읽습니다.", "powershell 파워셸 셸 악성"),
+    ("저절로 실행되는 것 살펴보기", "startup_tool", "자동 실행과 예약 작업에서 낯선 것을 찾습니다.", "시작 프로그램 cron 서비스 악성 뒷문"),
+    ("서버 권한 살펴보기", "perm_tool", "누구나 고치는 파일과 넓은 권한을 찾습니다.", "리눅스 suid sudo chmod"),
+    ("달라진 것 살펴보기", "changes_tool", "멀쩡할 때와 지금을 견줍니다.", "비교 변경"),
+    ("취약점 점수 풀이", "cvss_tool", "CVSS 점수를 풀이하고 계산합니다.", "cve"),
+    ("내 사이트 점검표", "site_checklist", "사이트의 기능마다 확인할 것을 모아 줍니다.", "체크리스트"),
+    ("사고 대응 순서", "respond", "당했을 때 할 일을 차례로 보여 줍니다.", "해킹 신고 랜섬웨어 유출"),
+    ("속임수 가려내기", "trick_quiz", "위험한 주소와 파일을 골라내는 퀴즈입니다.", "문제 피싱"),
+    ("자가 점검 퀴즈", "quiz", "배운 것을 확인하는 객관식 문제입니다.", "문제"),
+    ("학습 순서", "learn_path", "주제별로 무엇부터 할지 알려 줍니다.", "처음 시작"),
+    ("오늘의 연습", "today", "날마다 짧은 연습을 골라 줍니다.", "처음 시작"),
+    ("HTTP 기초", "http_basics", "요청과 응답, 상태 코드, 헤더를 배웁니다.", "쿠키 get post"),
+]
+
+
+def find(word: str) -> list[tuple[str, list[tuple[str, str, str]]]]:
+    """[(종류, [(제목, 설명, 주소)])]. 낱말이 여럿이면 모두 들어 있는 것만 찾는다."""
+    words = word.lower().split()
+    if not words:
+        return []
+
+    def hit(*texts):
+        whole = " ".join(texts).lower()
+        return all(w in whole for w in words)
+
+    groups = [
+        ("도구와 화면", [(name, what, url_for(end)) for name, end, what, more in TOOLS if hit(name, what, more)]),
+        ("공격 심화", [(t[0], t[1], url_for("deep_topic", key=key)) for key, t in TOPICS.items() if hit(key, *t[:2], t[3])]),
+        ("코드 한 줄 정리", [(card[1], card[2], url_for("code_cards", q=card[1])) for _title, cards in code_cards.find() for card in cards if hit(card[0], card[1], card[2])]),
+        ("사고 조사 연습", [(f"{n}. {c.title}", c.lead, url_for("case_study", number=n)) for n, c in enumerate(case_study.CASES, 1) if hit(c.title, c.lead)]),
+        ("용어 사전", [(name, what, url_for("glossary")) for name, what in GLOSSARY if hit(name, what)]),
+    ]
+    return [(title, rows) for title, rows in groups if rows]

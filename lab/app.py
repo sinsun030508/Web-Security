@@ -27,6 +27,7 @@ from lab import (
     more_labs4, more_labs5, more_labs6, more_labs7, more_labs8, more_labs9, more_labs10, more_labs11, more_labs12, more_labs13, more_labs14, quiz, scan_page, tools,
 )
 from lab.auto_page import register as register_auto_page
+from lab.search import find as find_everywhere
 from lab.code_check import register as register_code_check
 from lab.code_cards import register as register_code_cards
 from lab.code_compare import register as register_code_compare
@@ -176,7 +177,7 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
         if todo:
             shown = [lab for lab in shown if lab.key not in missions.solved]
         return render_template("index.html", labs=shown, total=len(lessons.LABS), q=q, todo=todo,
-                               matched=matched,
+                               matched=matched, others=find_everywhere(q),
                                owasp_tags=tags)
 
     @app.post("/reset-progress")

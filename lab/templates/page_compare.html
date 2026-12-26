@@ -24,7 +24,7 @@
 {% endif %}
 <section>
   <h2>달라진 보안 헤더</h2>
-  {% if result.headers %}<div class="pkt-table"><table><tr><th>헤더</th><th>취약</th><th>안전</th></tr>
+  {% if result.headers %}<div class="pkt-table" tabindex="0" role="region" aria-label="달라진 보안 헤더"><table><tr><th>헤더</th><th>취약</th><th>안전</th></tr>
   {% for name, was, now in result.headers %}<tr><td>{{ name }}</td><td class="page-why">{{ was or '없음' }}</td><td class="page-why">{{ now or '없음' }}</td></tr>{% endfor %}</table></div>
   {% else %}<p>같습니다.</p>{% endif %}
 </section>

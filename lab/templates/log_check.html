@@ -38,7 +38,7 @@
 
 <section>
   <h2>주소별 요청</h2>
-  <div class="pkt-table"><table>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="주소별 요청"><table>
     <tr><th>주소</th><th>요청</th><th>오류 응답</th><th>찾은 문제</th></tr>
     {% for ip, asked, failed, blamed in report.clients %}<tr><td><code>{{ ip }}</code></td><td>{{ asked }}</td><td>{{ failed }}</td><td>{{ blamed }}</td></tr>{% endfor %}
   </table></div>

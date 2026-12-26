@@ -69,7 +69,7 @@ td a { white-space: nowrap; }
 .quiz-ok { border-color: #1a7f37; background: #f2fbf4; }
 .quiz-no { border-color: #b3261e; background: #fdf3f2; }
 .quiz-tag { display: inline-block; margin-left: .3rem; padding: .05rem .4rem; border-radius: 3px; background: #1a7f37; color: #fff; font-size: .72rem; }
-.quiz-explain { margin: .5rem 0 0; color: #30404f; font-size: .92rem; }
+.quiz-q { min-width: 0; } .quiz-explain { overflow-wrap: anywhere; margin: .5rem 0 0; color: #30404f; font-size: .92rem; }
 
 .quiz-skip { border-color: #8f5200; background: #fdf8f0; }
 .quiz-skip-tag { display: inline-block; margin-left: .3rem; padding: .05rem .4rem; border-radius: 3px; background: #8f5200; color: #fff; font-size: .72rem; }
@@ -228,3 +228,4 @@ pre.result { white-space: pre-wrap; overflow-wrap: anywhere; }
 .deep:has(#show-높음:checked) :is(.finding:not(.is-높음), .one-file:not(:has(.is-높음))), .deep:has(#show-중간:checked) :is(.finding:not(.is-중간), .one-file:not(:has(.is-중간))), .deep:has(#show-낮음:checked) :is(.finding:not(.is-낮음), .one-file:not(:has(.is-낮음))) { display: none; }
 .finding:target { border-color: #4338ca; box-shadow: 0 0 0 2px #c7c3f5; }
 .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.found { padding-left: 1.2rem; } .found li { margin: .5rem 0; overflow-wrap: anywhere; }

@@ -27,7 +27,7 @@
   <form method="get" action="#answers">
     {% for i in items %}
     <fieldset class="quiz-q{{ ' quiz-ok' if i.right else ' quiz-no' if i.typed }}">
-      <legend>{{ loop.index }}. {{ i.question }}</legend>
+      <legend>{{ loop.index }}. {{ i.question|note }}</legend>
       <input name="a{{ loop.index0 }}" value="{{ i.typed }}" aria-label="{{ loop.index }}번 답" autocomplete="off" maxlength="100">
       {% if i.right or show %}<p class="quiz-explain"><strong>{{ '맞았습니다.' if i.right else '정답: ' ~ i.answer }}</strong> {{ i.explain|note }}</p>
       {% elif i.typed %}<p class="quiz-explain">아직 아닙니다. 힌트를 보고 다시 찾아보세요.</p>{% endif %}
@@ -40,7 +40,7 @@
 {% if show or score == items|length %}
 <section>
   <h2>사건의 흐름</h2>
-  <div class="pkt-table"><table><tr><th>시각</th><th>일어난 일</th></tr>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="사건의 흐름"><table><tr><th>시각</th><th>일어난 일</th></tr>
   {% for at, what in case.story %}<tr><td>{{ at }}</td><td class="page-why">{{ what|note }}</td></tr>{% endfor %}</table></div>
   <h3>이제 할 일</h3>
   <ol>{% for t in case.todo %}<li>{{ t|note }}</li>{% endfor %}</ol>

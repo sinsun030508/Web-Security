@@ -14,7 +14,7 @@
 {% if after %}<p><a class="lab-cta" href="/vulnerable/{{ after.key }}">{{ '이어서 하기' if done else '시작하기' }}: {{ after.title }}</a></p>
 {% else %}<div class="callout"><p>모든 실습을 해결했습니다. 마지막 단계의 도구로 내 코드와 서버를 점검해 보세요.</p></div>{% endif %}
 
-<div class="pkt-table"><table>
+<div class="pkt-table" tabindex="0" role="region" aria-label="연습 현황"><table>
   <tr><th>연습</th><th>푼 것</th><th>다음</th></tr>
   {% for name, home, n, all, next in drills %}<tr><td><a href="{{ home }}">{{ name }}</a></td><td>{{ all }}개 중 {{ n }}개</td><td>{% if next %}<a href="{{ next }}">{{ '이어서 하기' if n else '시작하기' }}</a>{% else %}<span class="badge safe">모두 해결</span>{% endif %}</td></tr>
   {% endfor %}

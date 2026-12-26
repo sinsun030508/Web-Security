@@ -1,6 +1,8 @@
 """패킷 분석 도전: 연습용 공격 캡처를 Wireshark로 열어 직접 답을 찾는다."""
 
-from flask import render_template, request
+from flask import Response, abort, render_template, request
+
+from lab import pcap_challenge2 as second
 
 # (질문, 받아 주는 답들, 힌트, 해설). 답은 sample-attack.pcap에 있고 테스트가 실제 파일과 맞춰 본다.
 QUESTIONS = [
@@ -52,6 +54,14 @@ def mark(questions, form):
 
 
 def register(app):
-    @app.get("/packets/challenge")
-    def packets_challenge():
-        return render_template("packets_challenge.html", **mark(QUESTIONS, request.args))
+    @app.get("/packets/challenge", defaults={"number": 1})
+    @app.get("/packets/challenge/<int:number>")
+    def packets_challenge(number):
+        if number not in (1, 2):
+            abort(404)
+        return render_template("packets_challenge.html", number=number, **mark(QUESTIONS if number == 1 else second.QUESTIONS, request.args))
+
+    @app.get("/captures/sample-shop.pcap")
+    def shop_capture():
+        return Response(second.capture(), content_type="application/vnd.tcpdump.pcap", headers={
+            "Content-Disposition": f"attachment; filename={second.FILE_NAME}"})
