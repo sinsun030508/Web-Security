@@ -9,6 +9,7 @@
 import argparse
 import ast
 import io
+import json
 import os
 import re
 import struct
@@ -22,7 +23,7 @@ from pathlib import Path, PurePosixPath
 
 from flask import Response, render_template, request
 
-from lab import code_api, code_app, code_c, code_ci, code_conf, code_csharp, code_deploy, code_deps, code_front, code_go, code_graphql, code_host, code_kotlin, code_laravel, code_other, code_ps, code_python, code_ruby, code_rules, code_rust, code_shell, code_spring, code_sql, code_swift, code_template
+from lab import code_api, code_app, code_c, code_ci, code_conf, code_csharp, code_deploy, code_deps, code_front, code_go, code_graphql, code_host, code_kotlin, code_laravel, code_other, code_ps, code_python, code_race, code_ruby, code_rules, code_rust, code_shell, code_spring, code_sql, code_swift, code_template
 from lab.code_base import KNOWN_KEY, Problem
 from lab.deep import TOPICS
 from lab.page_analyze import marked_source
@@ -829,6 +830,8 @@ def check_code(text: str, name: str = "붙여 넣은 코드", lang: str = "") ->
         return result
     if lang in code_host.FROM:
         code_host.add_links(text, found)
+    if lang in code_race.LANGS:
+        code_race.add_races(text, found)
     found.add_secrets()
     if TEST_FILE.search(name):
         if lang == "ps":  # 시험 파일은 일부러 명령을 글로 만들고, 비밀번호를 지어낸다
@@ -976,37 +979,81 @@ def register(app):
                                counts=[(s, count[s]) for s in SEVERITY_ORDER], total=sum(count.values()))
 
 
+LEVELS = {"high": "높음", "medium": "중간", "low": "낮음"}
+
+
+def as_rows(results) -> list[dict]:
+    """JSON으로 적을 문제 목록. 비밀 값은 화면에서처럼 가려져 있다."""
+    return [{"file": r.name.replace("\\", "/"), "line": i.line, "severity": i.severity, "key": i.key, "title": i.title, "source": i.source, "why": i.why, "fix": i.fix}
+            for r in results for i in r.issues]
+
+
+def without_known(results, path):
+    """지난번 JSON에 있던 문제를 뺀다. 줄 번호는 밀릴 수 있어 파일, 종류, 줄의 글로 견준다."""
+    rows = json.loads(Path(path).read_text(encoding="utf-8"))
+    known = Counter((row["file"], row["key"], row["source"]) for row in rows)
+    for r in results:
+        fresh = []
+        for i in sorted(r.issues, key=lambda i: i.line):
+            mark = (r.name.replace("\\", "/"), i.key, i.source)
+            if known[mark] > 0:
+                known[mark] -= 1
+            else:
+                fresh.append(i)
+        r.issues = sorted(fresh, key=lambda i: (SEVERITY_ORDER.index(i.severity), i.line))
+
+
 def main(argv=None) -> int:
+    kinds = ".py .js .ts .tsx .vue .php .java .kt .swift .sh .sql .ps1 .rs .c .cpp .graphql .rules .go .rb .erb .html .conf .yml, Dockerfile"
     parser = argparse.ArgumentParser(prog="python -m lab.code_check", description="서버 코드 검사")
-    parser.add_argument("path", help="검사할 코드 파일이나 폴더(.py .js .ts .tsx .vue .php .java .kt .swift .sh .sql .ps1 .rs .c .cpp .graphql .rules .go .rb .erb .html .conf .yml, Dockerfile)")
+    parser.add_argument("path", nargs="+", help=f"검사할 코드 파일이나 폴더({kinds})")
     parser.add_argument("--out", help="보고서를 저장할 텍스트 파일")
+    parser.add_argument("--json", metavar="파일", help="찾은 문제를 JSON으로 저장할 파일(-이면 화면에)")
+    parser.add_argument("--baseline", metavar="파일", help="지난번에 --json으로 저장한 파일. 거기 있던 문제는 빼고 새로 생긴 것만 보여 준다")
+    parser.add_argument("--fail-on", choices=[*SEVERITY_ORDER, *LEVELS], help="이 심각도 이상의 문제가 있으면 2로 끝낸다(커밋 전 확인용)")
     args = parser.parse_args(argv)
-    root = Path(args.path)
-    if not root.exists():
-        print(f"파일이나 폴더가 없습니다: {root}", file=sys.stderr)
-        return 1
     results = []
-    for path in find_files(root):
-        if len(results) >= MAX_FILES:
-            print(f"파일이 많아 {MAX_FILES}개까지만 검사했습니다.", file=sys.stderr)
-            break
-        try:
-            with open(path, "rb") as file:
-                text = file.read(MAX_CODE * 4).decode("utf-8", "replace")
-        except OSError as exc:
-            print(f"{path}: 읽지 못했습니다. {exc}", file=sys.stderr)
-            continue
-        results.append(check_code(text, str(path if root.is_file() else path.relative_to(root))))
-    if not results:
-        print("검사할 코드 파일이 없습니다(.py .js .ts .tsx .vue .php .java .kt .swift .sh .sql .ps1 .rs .c .cpp .graphql .rules .go .rb .erb .html .conf .yml, Dockerfile).", file=sys.stderr)
+    for root in map(Path, args.path):
+        if not root.exists():
+            print(f"파일이나 폴더가 없습니다: {root}", file=sys.stderr)
+            return 1
+        if len(args.path) > 1 and root.is_file() and not is_code(str(root)):
+            continue  # 바뀐 파일을 모두 넘겨받았을 때 그림이나 문서는 건너뛴다
+        for path in find_files(root):
+            if len(results) >= MAX_FILES:
+                print(f"파일이 많아 {MAX_FILES}개까지만 검사했습니다.", file=sys.stderr)
+                break
+            try:
+                with open(path, "rb") as file:
+                    text = file.read(MAX_CODE * 4).decode("utf-8", "replace")
+            except OSError as exc:
+                print(f"{path}: 읽지 못했습니다. {exc}", file=sys.stderr)
+                continue
+            results.append(check_code(text, str(path if root.is_file() else path.relative_to(root))))
+    if not results and len(args.path) == 1:
+        print(f"검사할 코드 파일이 없습니다({kinds}).", file=sys.stderr)
         return 1
+    if args.baseline:
+        try:
+            without_known(results, args.baseline)
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            print(f"지난번 결과를 읽지 못했습니다: {args.baseline} ({type(exc).__name__})", file=sys.stderr)
+            return 1
+    sys.stdout.reconfigure(errors="replace")  # 한글 Windows 콘솔에 없는 글자 대비
     if args.out:
         Path(args.out).write_text(as_text(results), encoding="utf-8")
         print(f"보고서를 저장했습니다: {args.out}")
-    else:
-        sys.stdout.reconfigure(errors="replace")  # 한글 Windows 콘솔에 없는 글자 대비
+    if args.json:
+        text = json.dumps(as_rows(results), ensure_ascii=False, indent=1) + "\n"
+        if args.json == "-":
+            print(text, end="")
+        else:
+            Path(args.json).write_text(text, encoding="utf-8")
+            print(f"JSON을 저장했습니다: {args.json}")
+    if not args.out and not args.json:
         print(as_text(results))
-    return 0
+    worst = LEVELS.get(args.fail_on, args.fail_on)
+    return 2 if worst and any(SEVERITY_ORDER.index(i.severity) <= SEVERITY_ORDER.index(worst) for r in results for i in r.issues) else 0
 
 
 if __name__ == "__main__":

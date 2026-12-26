@@ -31,6 +31,8 @@ from lab.pcap_web import JNDI, TOOLS
 
 MAX_LOG, MAX_LINES = 20_000_000, 300_000
 BRUTE_COUNT, SWEEP_COUNT, ID_COUNT = 10, 20, 20
+SAME_COUNT = 5  # 같은 초에 같은 기능을 부른 횟수
+ONCE = re.compile(r"redeem|coupon|gift|points?\b|withdraw|transfer|refund|checkout|payment|/pay\b|vote|claim|reward|cash", re.I)
 SPREAD_COUNT, SPREAD_CLIENTS = 30, 5  # 여러 주소가 나눠서 하는 비밀번호 대입
 FLOOD_COUNT, FLOOD_SECONDS = 300, 10
 LOGIN = re.compile(r"login|signin|sign-in|logon|/auth\b|/session|wp-login|xmlrpc|/token\b|admin", re.I)
@@ -273,6 +275,17 @@ def find_sweeps(entries, out):
                     out.add(("ids", client, shape), e.no, evidence(e), severity="중간", title="번호를 바꿔 가며 자료를 훑음", where=clean(shape, 100),
                             why=f"번호 {len({v for _t, v, _e in rows})}개를 짧은 시간에 열었습니다. 남의 자료를 모으는 것일 수 있습니다. 검색 로봇도 이렇게 보입니다.",
                             fix="그 자료가 요청한 사람의 것인지 서버에서 확인합니다.", filter="", actor=client, verdict=VERDICTS[1], deep="access")
+        together = defaultdict(list)
+        for e in group:
+            if e.method == "POST" and ONCE.search(e.path):
+                together[e.path, int(e.ts)].append(e)
+        for (path, _second), rows in together.items():
+            passed = sum(200 <= e.status < 400 for e in rows)
+            if len(rows) >= SAME_COUNT and passed > 1:
+                for e in rows:
+                    out.add(("race", client, path), e.no, evidence(e), severity="중간", title="같은 순간에 같은 기능을 여러 번 부름", where=f"POST {clean(path, 100)}",
+                            why=f"같은 초에 {len(rows)}번 불렀고 {passed}번이 오류 없이 끝났습니다. 한 번만 되어야 하는 쿠폰, 출금, 투표가 여러 번 된 것일 수 있습니다.",
+                            fix="그 시각의 장부에서 같은 사람의 줄이 겹치는지 보고, 확인과 바꾸기를 SQL 한 문장으로 합칩니다.", filter="", actor=client, verdict=VERDICTS[1], deep="race")
         if len(group) >= FLOOD_COUNT and burst([(e.ts, e.no) for e in group], FLOOD_COUNT, FLOOD_SECONDS):
             for e in group:
                 out.add(("flood", client), e.no, evidence(e), severity="중간", title="요청을 한꺼번에 퍼부음", where="여러 주소",

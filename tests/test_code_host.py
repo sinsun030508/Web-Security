@@ -31,11 +31,22 @@ def test_js(body, lines):
     assert links(f'app.post("/forgot", (req, res) => {{\n  {body}\n}});\n', "js") == lines
 
 
+@pytest.mark.parametrize("lang, row, clean", [
+    ("php", "$link = 'https://' . $_SERVER['HTTP_HOST'] . '/reset?token=' . $token;", "$_SERVER['HTTP_HOST']"), ("ruby", 'link = "https://#{request.host}/reset?token=#{token}"', "#{request.host}"), ("go", 'link := fmt.Sprintf("https://%s/reset?token=%s", r.Host, token)', "r.Host"),
+    ("java", 'String link = "https://" + request.getHeader("Host") + "/reset?token=" + token;', 'request.getHeader("Host")'), ("cs", 'var link = $"https://{Request.Host}/reset?token={token}";', "Request.Host"),
+])
+def test_other_languages(lang, row, clean):
+    assert links(f"\n{row}\n", lang) == [2] and links(f"\n{row.replace(clean, 'SITE')}\n", lang) == []
+    name = {"php": "$host = $_SERVER['HTTP_HOST'];", "ruby": "host = request.host", "go": "host := r.Host", "java": 'String host = request.getServerName();', "cs": "var host = Request.Host;"}[lang]
+    assert links(f"{name}\n{row.replace(clean, {'php': '$host', 'ruby': '#{host}'}.get(lang, 'host'))}\n", lang) == [2]
+
+
 def test_large_input():
     for piece in ("request.host ", "host = request.host\n", "if ", "reset/", "a = b\n", " "):
         start = time.time()
         check_code("host = request.host\n" + piece * (200_000 // len(piece)), lang="python")
         check_code("host = req.hostname;\n" + piece * (200_000 // len(piece)), lang="js")
+        check_code("host := r.Host\n" + piece * (200_000 // len(piece)), lang="go")
         assert time.time() - start < 6, piece
 
 

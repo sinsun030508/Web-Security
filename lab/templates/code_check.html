@@ -88,11 +88,27 @@
 </section>
 
 <section>
+  <h2>고친 뒤에 확인하기</h2>
+  <p class="lead">고치기 전과 뒤의 코드를 나란히 넣으면 없어진 문제, 남은 문제, 새로 생긴 문제를 나눠 보여 줍니다.</p>
+  <p><a class="lab-cta" href="{{ url_for('code_compare') }}">고치기 전과 뒤 견주기</a></p>
+</section>
+
+<section>
   <h2>프로젝트 폴더 통째로 검사</h2>
   <p class="lead">실습 사이트 폴더에서 명령으로 실행합니다. 설치한 라이브러리 폴더는 건너뜁니다.</p>
   <code class="sqlbox">.venv\Scripts\python -m lab.code_check C:\내프로젝트 --out 보고서.txt</code>
   <p class="lead">Git 저장소라면 지금은 지웠어도 예전 커밋에 남아 있는 비밀번호와 키도 찾습니다.</p>
   <code class="sqlbox">.venv\Scripts\python -m lab.code_history C:\내프로젝트</code>
+  <details><summary>커밋하기 전에 저절로 검사하려면</summary>
+    <p>먼저 지금 있는 문제를 적어 둡니다. 다음부터는 새로 생긴 문제만 알려 줍니다.</p>
+    <code class="sqlbox">.venv\Scripts\python -m lab.code_check C:\내프로젝트 --json C:\내프로젝트\.code-check.json</code>
+    <p>그다음 <code>C:\내프로젝트\.git\hooks\pre-commit</code> 파일을 만들어 아래처럼 적습니다. <code>cd</code> 뒤에는 이 실습 사이트의 폴더를 적으세요. 심각도가 높은 문제가 새로 생기면 커밋이 멈춥니다.</p>
+    <pre tabindex="0" role="region" aria-label="커밋 전에 검사하는 스크립트">#!/bin/sh
+project=$(git rev-parse --show-toplevel)
+cd "C:/실습사이트/Web-Security" || exit 1
+.venv/Scripts/python -m lab.code_check "$project" --baseline "$project/.code-check.json" --fail-on high</pre>
+    <p class="card-note">여기서는 보여 주기만 하고 파일을 만들지 않습니다. 급할 때는 <code>git commit --no-verify</code>로 건너뛸 수 있으므로, 여럿이 쓰는 저장소라면 빌드 서버에서도 한 번 더 검사하세요.</p>
+  </details>
 </section>
 
 <section>

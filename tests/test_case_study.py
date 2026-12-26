@@ -14,6 +14,7 @@ from lab import case_study14 as fourteenth
 from lab import case_study15 as fifteenth
 from lab import case_study16 as sixteenth
 from lab import case_study17 as seventeenth
+from lab import case_study18 as eighteenth
 from lab import case_study2 as second
 from lab import case_study3 as third
 from lab import case_study4 as fourth
@@ -233,7 +234,7 @@ def test_marking(client):  # noqa: F811
     assert "/tools/case" in client.get("/").text and "/tools/case" in client.get("/tools").text
     page = client.get("/tools/case/2", query_string={f"a{i}": q[1][-1] for i, q in enumerate(second.QUESTIONS)}).text
     assert "7개</strong> 맞혔습니다" in page and "사건의 흐름" in page and "정답:" not in page
-    assert client.get("/tools/case/18").status_code == client.get("/tools/case/0").status_code == 404
+    assert client.get("/tools/case/19").status_code == client.get("/tools/case/0").status_code == 404
 
 
 def test_example_addresses_are_not_called_internal():
@@ -303,3 +304,15 @@ def test_seventeenth_case_agrees_with_the_tools():
     assert mine["POST /reset"] == changed and clock(changed) - clock(mine["POST /forgot"]) == int(seconds) and list(mine)[-1] == f"POST {gift}"
     assert next(r for r in rows if r.startswith(seventeenth.OWNER) and '" 401 ' in r).split("2027:")[1][:8] == failed
     assert len({c.title for c in CASES}) == len(CASES)
+
+
+def test_eighteenth_case_agrees_with_the_tools():
+    refused, when, sent, passed, money, line, slow = [answers[0] for _q, answers, _h, _e in eighteenth.QUESTIONS]
+    assert [(i.key, i.line) for i in check_code(eighteenth.CODE).issues] == [("race", int(line))] and f"{slow}(" in eighteenth.CODE
+    finding = next(f for f in analyze_log(eighteenth.ACCESS).findings if "같은 순간" in f.title)
+    assert finding.actor == eighteenth.THIEF and f"같은 초에 {sent}번" in finding.why and f"{passed}번이 오류 없이" in finding.why
+    burst = [r for r in eighteenth.ACCESS.split("\n") if f"2027:{when} " in r]
+    assert len(burst) == int(sent) and sum('" 302 ' in r for r in burst) == int(passed) and int(passed) * eighteenth.WORTH == int(money)
+    assert [r.split('" ')[1][:3] for r in eighteenth.ACCESS.split("\n") if r.startswith(eighteenth.SHOPPER) and "redeem" in r] == ["302", refused]
+    body = eighteenth.REQUEST.split("\n\n")[1].strip()
+    assert f"Content-Length: {len(body)}\n" in eighteenth.REQUEST

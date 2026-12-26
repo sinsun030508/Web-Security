@@ -28,6 +28,7 @@ from lab import (
 )
 from lab.auto_page import register as register_auto_page
 from lab.code_check import register as register_code_check
+from lab.code_compare import register as register_code_compare
 from lab.code_practice import register as register_code_practice
 from lab.code_quiz import register as register_code_quiz
 from lab.db import create_db
@@ -390,6 +391,7 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
     register_code_check(app)
     register_code_quiz(app)
     register_code_practice(app)
+    register_code_compare(app)
     register_learn_path(app, missions)
     register_today(app, missions)
     register_log_check(app)

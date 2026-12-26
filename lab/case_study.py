@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 from flask import Response, abort, render_template, request
 
-from lab import case_study10, case_study11, case_study12, case_study13, case_study14, case_study15, case_study16, case_study17, case_study2, case_study3, case_study4, case_study5, case_study6, case_study7, case_study8, case_study9
+from lab import case_study10, case_study11, case_study12, case_study13, case_study14, case_study15, case_study16, case_study17, case_study18, case_study2, case_study3, case_study4, case_study5, case_study6, case_study7, case_study8, case_study9
 from lab.pcap_challenge import mark
 
 MAIL = """\
@@ -128,6 +128,8 @@ CASES = [
          case_study16.CLUES, case_study16.QUESTIONS, case_study16.STORY, case_study16.TODO),
     Case("진짜 회사가 보낸 메일", "3월 11일 밤, 한 회원이 적립금을 모두 잃었습니다. 비밀번호를 다시 정하라는 메일을 받고 눌렀는데, 조사해 보니 그 메일은 가짜가 아니라 정말 쇼핑몰이 보낸 것이었습니다. 네 가지 단서를 보고 밝혀 보세요.",
          case_study17.CLUES, case_study17.QUESTIONS, case_study17.STORY, case_study17.TODO),
+    Case("한 번만 쓸 수 있는 쿠폰", "3월 21일 아침, 적립금 장부의 숫자가 맞지 않습니다. 어제 만든 계정 하나가 한 번만 쓸 수 있는 환영 쿠폰으로 정해진 것보다 훨씬 많은 적립금을 받았습니다. 이미 쓴 쿠폰인지 확인하는 코드도 있습니다. 세 가지 단서를 보고 밝혀 보세요.",
+         case_study18.CLUES, case_study18.QUESTIONS, case_study18.STORY, case_study18.TODO),
 ]
 
 
