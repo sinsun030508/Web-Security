@@ -2473,6 +2473,36 @@ header('Content-Type: application/json');
 echo json_encode(['closed' => $kiosk['total']]);
 ''', "계산대가 하루 매출을 마감할 때 부르는 코드입니다. 계산대마다 다른 비밀 토큰이 있어야 합니다. 토큰의 값을 몰라도 지나갈 수 있는 줄이 있습니다.",
            "23행입니다. JSON에는 글만이 아니라 `true`도 올 수 있습니다. PHP의 `!=`는 한쪽이 `true`면 다른 쪽도 참, 거짓으로 바꿔 견주므로 `{\"kiosk\": 3, \"token\": true}`를 보내면 어떤 토큰과도 같다고 봅니다. 2행의 `strict_types`는 함수에 넘기는 값만 엄격하게 볼 뿐 `==`와 `!=`는 바꾸지 않습니다. `!is_string($body->token) || !hash_equals($kiosk['device_token'], $body->token)`으로 고칩니다."),
+    Puzzle("내보낸 자료 받기", "java", r'''@RestController
+@RequestMapping("/exports")
+public class ExportController {
+    private final Path home = Path.of("/srv/exports");
+    private final MemberService members;
+
+    public ExportController(MemberService members) {
+        this.members = members;
+    }
+
+    @GetMapping
+    public List<String> list(Principal principal) throws IOException {
+        Path mine = home.resolve(members.folderOf(principal.getName()));
+        try (Stream<Path> files = Files.list(mine)) {
+            return files.map(f -> f.getFileName().toString()).toList();
+        }
+    }
+
+    @GetMapping("/file")
+    public Resource file(@RequestParam String name, Principal principal) {
+        Path folder = home.resolve(members.folderOf(principal.getName()));
+        Path full = folder.resolve(name).normalize();
+        if (!full.toString().startsWith(folder.toString())) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
+        return new FileSystemResource(full);
+    }
+}
+''', "회원마다 `kim`, `kimberly`처럼 이름을 붙인 폴더에 자료를 넣어 두고, 자기 폴더의 파일만 받게 하는 코드입니다. 폴더 밖으로 나가는 이름은 막았습니다.",
+           "23행입니다. `toString()`으로 바꾼 글끼리 견주어서, `kim`이 `../kimberly/all.csv`를 적으면 `/srv/exports/kimberly/all.csv`가 `/srv/exports/kim`으로 시작한다고 봅니다. `full.startsWith(folder)`처럼 `Path`끼리 견주면 폴더 이름을 통째로 보므로 막힙니다. 22행에서 `normalize()`로 정리한 것은 맞습니다. 14행의 목록은 자기 폴더만 읽습니다."),
 ]
 
 

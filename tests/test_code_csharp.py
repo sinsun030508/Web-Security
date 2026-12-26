@@ -50,7 +50,7 @@ HIGH, MID = "높음", "중간"
     ('return PhysicalFile(Path.Combine(root, name), "image/png");', ("traversal", HIGH)),
     ('var text = System.IO.File.ReadAllText("files/" + name);', ("traversal", HIGH)),
     ('var text = System.IO.File.ReadAllText(Path.Combine(root, Path.GetFileName(name)));', None),
-    ('var full = Path.GetFullPath(Path.Combine(root, name));\n        if (!full.StartsWith(root)) return NotFound();\n        var text = System.IO.File.ReadAllText(full);', None),
+    ('var full = Path.GetFullPath(Path.Combine(root, name));\n        if (!full.StartsWith(root + Path.DirectorySeparatorChar)) return NotFound();\n        var text = System.IO.File.ReadAllText(full);', None),
     ('using var reader = new StreamReader(Request.Body);', None),
     # 이동과 접속
     ('return Redirect(name);', ("redirect", HIGH)),

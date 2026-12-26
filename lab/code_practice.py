@@ -4520,6 +4520,30 @@ end
   end
 end
 '''),
+    Task("옆 폴더까지 열리는 설명서", "cs", "설명서 폴더의 PDF를 보내는 ASP.NET Core 코드입니다. `..`로 나가는 것을 막았지만, 옆에 있는 `manuals-internal` 폴더의 파일은 `../manuals-internal/pay.pdf`로 받을 수 있습니다. 설명서 폴더의 파일만 보내도록 고쳐 보세요.", r'''app.MapGet("/manuals/{**name}", (string name, IWebHostEnvironment env) =>
+{
+    var root = Path.GetFullPath(Path.Combine(env.ContentRootPath, "manuals"));
+    var full = Path.GetFullPath(Path.Combine(root, name));
+    if (!full.StartsWith(root))
+    {
+        return Results.NotFound();
+    }
+
+    return File.Exists(full) ? Results.File(full, "application/pdf") : Results.NotFound();
+}).RequireAuthorization();
+''', ((r"GetFullPath\(Path\.Combine\(root,\s*name\)|GetRelativePath|GetFullPath\(name,\s*root\)", "이름을 폴더와 합쳐 정리하지 않습니다."), (r"Results\.File\(", "파일을 보내지 않습니다."), (r"NotFound\(", "없는 파일과 폴더 밖의 파일을 물리치지 않습니다."), (r"RequireAuthorization", "로그인을 보는 확인이 사라졌습니다.")),
+         "`StartsWith`는 글의 앞만 봅니다. `manuals`로 시작하는 옆 폴더도 지나갑니다. 바탕 뒤에 폴더를 나누는 글자를 붙이면 폴더 이름이 끝나는 자리까지 봅니다. `StringComparison.Ordinal`을 적어 두면 서버의 언어 설정에 따라 비교가 달라지지 않습니다.", r'''app.MapGet("/manuals/{**name}", (string name, IWebHostEnvironment env) =>
+{
+    var root = Path.GetFullPath(Path.Combine(env.ContentRootPath, "manuals"));
+    var full = Path.GetFullPath(Path.Combine(root, name));
+    if (!full.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+    {
+        return Results.NotFound();
+    }
+
+    return File.Exists(full) ? Results.File(full, "application/pdf") : Results.NotFound();
+}).RequireAuthorization();
+'''),
 ]
 
 
