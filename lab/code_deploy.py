@@ -1,8 +1,11 @@
-"""배포 파일 검사: Dockerfile, docker-compose, GitHub Actions 워크플로에서 (쿠버네티스와 Terraform은 code_cloud.py) 위험한 줄을 찾는다. 실행하지 않고 글자로만 읽는다."""
+"""배포 파일 검사: Dockerfile, docker-compose, GitHub Actions 워크플로에서 위험한 줄을 찾는다. 실행하지 않고 글자로만 읽는다.
+
+쿠버네티스와 Terraform은 code_cloud.py, GitLab CI와 Jenkinsfile, Ansible은 code_ci.py에 있다.
+"""
 
 import re
 
-from lab import code_cloud, code_policy
+from lab import code_ci, code_cloud, code_policy
 from lab.code_base import PLACEHOLDER, Problems, is_secret
 from lab.code_conf import Out
 
@@ -36,6 +39,9 @@ def add_secret(out, no, name, value, stays):
         out.add("높음", "비밀 값을 배포 파일에 적음", no, stays, "값은 실행할 때 넣고, 이미 올린 값은 새로 바꿉니다.", {
             "docker": "docker run --env-file .env my-app   # .env는 .gitignore와 .dockerignore에 적는다",
             "compose": f"environment:\n  {name}: ${{{name}}}   # 값은 .env에 두고 .gitignore에 적는다",
+            "gitlab": f"# 저장소의 Settings > CI/CD > Variables에 {name}을 넣고 Masked와 Protected를 켠다\nscript:\n  - ./deploy.sh  # ${name}으로 읽는다",
+            "jenkins": f"environment {{\n    {name} = credentials('{name.lower().replace('_', '-')}')  // Jenkins의 보관함에서 읽는다\n}}",
+            "ansible": f"{name}: \"{{{{ vault_{name} }}}}\"  # 값은 ansible-vault로 잠근 파일에 둔다",
             "actions": f"env:\n  {name}: ${{{{ secrets.{name.upper()} }}}}"}[out.kind], "")
 
 
@@ -205,7 +211,7 @@ def check_actions(text, out):
 
 
 def looks_like_deploy(text) -> bool:
-    return bool(code_policy.is_policy(text) or code_cloud.is_kube(text) or code_cloud.is_terraform(text) or DOCKER.search(text) and re.search(r"^[ \t]*(?:RUN|COPY|CMD|ENTRYPOINT|WORKDIR|ENV|USER)\s", text, re.M) or COMPOSE.search(text) or
+    return bool(code_policy.is_policy(text) or code_cloud.is_kube(text) or code_cloud.is_terraform(text) or code_ci.looks_like_ci(text) or DOCKER.search(text) and re.search(r"^[ \t]*(?:RUN|COPY|CMD|ENTRYPOINT|WORKDIR|ENV|USER)\s", text, re.M) or COMPOSE.search(text) or
                 ACTIONS.search(text) and re.search(r"^[ \t]*(?:runs-on|uses|['\"]?on['\"]?)\s*:", text, re.M))
 
 
@@ -218,10 +224,14 @@ def check(text: str, terraform: bool = False) -> Problems:
         code_cloud.check_kube(text, out)
     elif code_cloud.is_terraform(text) or terraform:
         code_cloud.check_terraform(text, out)
+    elif code_ci.is_jenkins(text):
+        code_ci.check_jenkins(text, out)
     elif ACTIONS.search(text):
         check_actions(text, out)
     elif COMPOSE.search(text):
         check_compose(text, out)
+    elif code_ci.check(text, out):
+        pass
     elif DOCKER.search(text):
         check_docker(text, out)
     return problems

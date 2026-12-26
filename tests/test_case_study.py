@@ -10,6 +10,7 @@ from lab import case_study10 as tenth
 from lab import case_study11 as eleventh
 from lab import case_study12 as twelfth
 from lab import case_study13 as thirteenth
+from lab import case_study14 as fourteenth
 from lab import case_study2 as second
 from lab import case_study3 as third
 from lab import case_study4 as fourth
@@ -229,7 +230,7 @@ def test_marking(client):  # noqa: F811
     assert "/tools/case" in client.get("/").text and "/tools/case" in client.get("/tools").text
     page = client.get("/tools/case/2", query_string={f"a{i}": q[1][-1] for i, q in enumerate(second.QUESTIONS)}).text
     assert "7개</strong> 맞혔습니다" in page and "사건의 흐름" in page and "정답:" not in page
-    assert client.get("/tools/case/14").status_code == client.get("/tools/case/0").status_code == 404
+    assert client.get("/tools/case/15").status_code == client.get("/tools/case/0").status_code == 404
 
 
 def test_example_addresses_are_not_called_internal():
@@ -248,3 +249,15 @@ def test_thirteenth_case_agrees_with_the_tools():
     assert len(changed) == 2 and raised in changed[0] and lowered in changed[1] and all(f"/users/{uid}?" in r for r in changed)
     assert len([r for r in rows if r.startswith(thirteenth.THIEF) and "/entries?" in r and '" 200 ' in r]) == int(count)
     assert "비밀 값" not in " ".join(f.title for f in analyze_log(thirteenth.ACCESS, "a").findings)
+
+
+def test_fourteenth_case_agrees_with_the_tools():
+    line, sink, name, wide, raised, count = [answers[0] for _q, answers, _h, _e in fourteenth.QUESTIONS]
+    wrong, = check_code(fourteenth.PIPELINE).issues
+    assert (wrong.key, str(wrong.line)) == ("cmdi", line) and f"{name} = credentials(" in fourteenth.PIPELINE.split("\n")[int(wide) - 1]
+    assert sink in fourteenth.HIDDEN and sink not in fourteenth.TITLE and sink in str(look_command(fourteenth.TITLE))
+    rows = [r for r in fourteenth.ACCESS.split("\n") if r]
+    assert [r.split("2027:")[1][:8] for r in rows] == sorted(r.split("2027:")[1][:8] for r in rows)
+    put, = [r for r in rows if '"PUT ' in r and not r.startswith(fourteenth.BUILDER)]
+    assert raised in put and put.startswith(fourteenth.THIEF)
+    assert len({r.split()[0] for r in rows if f"GET /shop-sdk/-/shop-sdk-{fourteenth.BAD}.tgz" in r and '" 200 ' in r}) == int(count)

@@ -22,19 +22,19 @@ from pathlib import Path, PurePosixPath
 
 from flask import Response, render_template, request
 
-from lab import code_app, code_conf, code_csharp, code_deploy, code_deps, code_front, code_go, code_kotlin, code_laravel, code_other, code_python, code_ruby, code_rules, code_shell, code_spring, code_sql, code_swift, code_template
+from lab import code_app, code_ci, code_conf, code_csharp, code_deploy, code_deps, code_front, code_go, code_kotlin, code_laravel, code_other, code_python, code_ruby, code_rules, code_shell, code_spring, code_sql, code_swift, code_template
 from lab.code_base import KNOWN_KEY, Problem
 from lab.deep import TOPICS
 from lab.page_analyze import marked_source
 from lab.pcap_base import SEVERITY_ORDER, clean
 
 LANGS = {"python": "파이썬", "js": "자바스크립트(Node, React, Vue)", "php": "PHP(라라벨)", "java": "자바(스프링, 안드로이드)", "kotlin": "코틀린(안드로이드, 스프링, Ktor)", "swift": "스위프트(iOS, Vapor)", "go": "Go", "cs": "C#", "ruby": "루비(Rails)", "shell": "셸 스크립트", "html": "HTML 템플릿", "conf": "서버 설정(nginx, Apache)",
-         "deploy": "배포 파일(Docker, GitHub Actions, 쿠버네티스, Terraform, AWS 정책)",
+         "deploy": "배포 파일(Docker, GitHub Actions, GitLab CI, Jenkins, Ansible, 쿠버네티스, Terraform, AWS 정책)",
          "deps": "라이브러리 목록(requirements.txt, package.json, Gemfile 등)", "app": "모바일 앱 설정(안드로이드, iOS)", "rules": "Firebase 규칙", "sql": "SQL(Supabase, PostgreSQL, MySQL)"}
 SUFFIXES = {"AndroidManifest.xml": "app", "network_security_config.xml": "app", ".plist": "app", ".py": "python", ".js": "js", ".mjs": "js", ".cjs": "js", ".ts": "js", ".jsx": "js", ".tsx": "js", ".vue": "js", ".svelte": "js", ".mts": "js", ".cts": "js",
             ".php": "php", ".java": "java", ".kt": "kotlin", ".kts": "kotlin", ".swift": "swift", ".sh": "shell", ".rules": "rules", ".sql": "sql", ".bash": "shell", ".mapper.xml": "java", ".properties": "java", ".application.yml": "java", ".go": "go", ".cs": "cs", ".cshtml": "cs", ".razor": "cs", ".rb": "ruby", ".erb": "ruby", ".rake": "ruby", ".ru": "ruby",
             ".requirements": "deps", ".npmrc": "deps", "package.json": "deps", "go.mod": "deps", "composer.json": "deps", "Gemfile": "deps", "Gemfile.lock": "deps", "pom.xml": "deps", "settings.xml": "deps", ".gradle": "deps", ".versions.toml": "deps",
-            ".html": "html", ".htm": "html", ".jinja": "html", ".jinja2": "html", ".j2": "html", ".conf": "conf", ".htaccess": "conf", ".yml": "deploy", ".yaml": "deploy", ".dockerfile": "deploy", ".tf": "deploy", ".tfvars": "deploy", ".policy.json": "deploy"}
+            ".html": "html", ".htm": "html", ".jinja": "html", ".jinja2": "html", ".j2": "html", ".conf": "conf", ".htaccess": "conf", ".yml": "deploy", ".yaml": "deploy", ".dockerfile": "deploy", ".tf": "deploy", ".tfvars": "deploy", ".policy.json": "deploy", ".jenkinsfile": "deploy", ".ansible": "deploy"}
 TEST_FILE = re.compile(r"(?:^|[/\\])(?:tests?|__tests__|spec|testdata|fixtures)[/\\]|(?:^|[/\\])(?:test_[^/\\]*|conftest)\.py$|(?:_test\.(?:go|py)|_spec\.rb|\.(?:test|spec)\.[jt]sx?|Tests?\.(?:java|kt|swift|php|cs))$")
 SKIP_FOLDERS = {"node_modules", "venv", "env", "vendor", "dist", "build", "target", "__pycache__", "site-packages", "bower_components"}
 MAX_CODE, MAX_FILES, MAX_UPLOADS = 400_000, 3000, 50
@@ -509,6 +509,10 @@ def suffix(name: str) -> str:
     """파일 종류를 정하는 이름의 끝. 확장자가 없는 이름도 있다."""
     if re.match(r"(?:docker|container)file(?:\.|$)", Path(name).name, re.I):
         return ".dockerfile"
+    if re.match(r"jenkinsfile(?:\.|$)", Path(name).name, re.I):
+        return ".jenkinsfile"
+    if re.fullmatch(r"ansible\.cfg|(?:hosts|inventory)(?:\.ini)?", Path(name).name, re.I):
+        return ".ansible"
     if Path(name).name in ("package.json", ".npmrc", "go.mod", "composer.json", "Gemfile", "Gemfile.lock", "pom.xml", "settings.xml", "AndroidManifest.xml"):
         return Path(name).name
     if m := re.search(r"(\.gradle)(?:\.kts)?$|(\.versions\.toml)$", name):
@@ -541,6 +545,8 @@ def guess_lang(text: str) -> str:
         return "deps"
     if code_spring.looks_like_settings(text) or re.search(r"<mapper\s+namespace=", text):
         return "java"
+    if code_ci.is_jenkins(text):
+        return "deploy"
     if code_conf.looks_like_conf(text):
         return "conf"
     if code_deploy.looks_like_deploy(text):
@@ -580,6 +586,8 @@ def guess_lang(text: str) -> str:
 def check_code(text: str, name: str = "붙여 넣은 코드", lang: str = "") -> Checked:
     text = text.replace("\r\n", "\n").replace("\r", "\n").lstrip("\ufeff")
     lang = lang if lang in LANGS else SUFFIXES.get(suffix(name)) or guess_lang(text)
+    if suffix(name) == ".application.yml" and code_ci.is_ansible(text):
+        lang = "deploy"
     result = Checked(clean(name, 200), lang)
     if len(text) > MAX_CODE:
         result.error = f"파일이 너무 큽니다({MAX_CODE // 1000}KB까지)."

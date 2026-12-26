@@ -1012,6 +1012,70 @@ service cloud.firestore {
   }
 }
 '''),
+    Task("서버를 준비하는 플레이북", "deploy", "Ansible로 웹 서버를 준비합니다. 고칠 곳이 네 군데입니다. 배포 계정은 `systemctl restart shop`만 하면 됩니다.", '''- name: 쇼핑몰 서버를 준비한다
+  hosts: web
+  become: true
+  vars:
+    db_password: shop-3f9c1e77
+  tasks:
+    - name: 새 버전을 받는다
+      ansible.builtin.get_url:
+        url: https://files.example/shop.tar.gz
+        dest: /srv/shop.tar.gz
+        validate_certs: false
+
+    - name: 사진 폴더를 만든다
+      ansible.builtin.file:
+        path: /srv/shop/uploads
+        state: directory
+        owner: shop
+        group: www-data
+        mode: "0777"
+
+    - name: 데이터베이스를 고친다
+      ansible.builtin.command: /srv/shop/bin/migrate
+      environment:
+        DB_PASSWORD: "{{ db_password }}"
+
+    - name: 배포 계정이 다시 시작할 수 있게 한다
+      ansible.builtin.copy:
+        dest: /etc/sudoers.d/deploy
+        content: "deploy ALL=(ALL) NOPASSWD: ALL\\n"
+        mode: "0440"
+''',
+         ((r"get_url:[\s\S]{0,300}https://files\.example/shop\.tar\.gz", "새 버전을 받는 작업이 없어졌습니다."), (r"path:\s*/srv/shop/uploads[\s\S]{0,300}\bmode:", "사진 폴더의 권한을 정하는 줄이 없어졌습니다."),
+          (r"DB_PASSWORD:\s*[\"']?\{\{", "데이터베이스를 고치는 작업에 비밀번호를 넘기지 않습니다."), (r"/etc/sudoers\.d/deploy[\s\S]{0,300}systemctl restart shop", "배포 계정이 서비스를 다시 시작하는 기능이 없어졌습니다.")),
+         "비밀번호는 `ansible-vault`로 잠근 파일에 `vault_db_password`라는 이름으로 있다고 보고 `{{ }}`로 읽습니다. 폴더에는 주인과 그룹이 이미 정해져 있습니다.",
+         '''- name: 쇼핑몰 서버를 준비한다
+  hosts: web
+  become: true
+  vars:
+    db_password: "{{ vault_db_password }}"
+  tasks:
+    - name: 새 버전을 받는다
+      ansible.builtin.get_url:
+        url: https://files.example/shop.tar.gz
+        dest: /srv/shop.tar.gz
+
+    - name: 사진 폴더를 만든다
+      ansible.builtin.file:
+        path: /srv/shop/uploads
+        state: directory
+        owner: shop
+        group: www-data
+        mode: "0770"
+
+    - name: 데이터베이스를 고친다
+      ansible.builtin.command: /srv/shop/bin/migrate
+      environment:
+        DB_PASSWORD: "{{ db_password }}"
+
+    - name: 배포 계정이 다시 시작할 수 있게 한다
+      ansible.builtin.copy:
+        dest: /etc/sudoers.d/deploy
+        content: "deploy ALL=(root) NOPASSWD: /usr/bin/systemctl restart shop\\n"
+        mode: "0440"
+'''),
 ]
 
 

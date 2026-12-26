@@ -376,6 +376,27 @@ as $$ select * from public.items where title ilike '%' || word || '%' $$;
 ''', "정책의 이름이 아니라 괄호 안의 조건을 읽어 보세요.",
            "10행은 로그인했는지만 봅니다. 이름은 '판매자가 고친다'이지만 회원이면 누구나 남의 물건 값을 1원으로 바꿀 수 있습니다. `(select auth.uid()) = seller`로 비교합니다. "
            "5행은 모두에게 보여 주려는 목록이라 괜찮습니다. 16행의 `||`는 글자를 이어 찾을 말을 만들 뿐, SQL 문장을 만들어 실행하지 않습니다."),
+    Puzzle("병합 요청을 시험하는 작업", "deploy", r'''stages: [test, deploy]
+
+test:
+  stage: test
+  image: node:22.11
+  script:
+    - npm ci
+    - echo "$CI_MERGE_REQUEST_TITLE" >> build.txt
+    - test -n "$DEPLOY_HOST"
+    - eval "npm test -- --label=$CI_COMMIT_REF_NAME"
+
+deploy:
+  stage: deploy
+  image: alpine:3.21
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
+  script:
+    - ssh deploy@"$DEPLOY_HOST" "deploy $CI_COMMIT_SHORT_SHA"
+''', "GitLab CI의 `$이름`은 셸의 환경 변수입니다. 값이 명령으로 다시 읽히는 곳을 찾으세요.",
+           "10행의 `eval`은 값을 끼워 넣은 글을 한 번 더 명령으로 읽습니다. 브랜치 이름에는 빈칸은 못 쓰지만 `;`, `$`, `|`는 쓸 수 있어 명령이 실행됩니다. `eval`을 빼고 `npm test -- --label=\"$CI_COMMIT_REF_NAME\"`로 적습니다. "
+           "8행은 제목에 무엇이 있든 셸이 값으로만 넣습니다. Jenkinsfile의 큰따옴표였다면 위험합니다. 18행의 값은 GitLab이 만든 16진수뿐입니다."),
 ]
 
 
