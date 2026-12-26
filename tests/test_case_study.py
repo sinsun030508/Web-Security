@@ -238,7 +238,7 @@ def test_marking(client):  # noqa: F811
     assert "/tools/case" in client.get("/").text and "/tools/case" in client.get("/tools").text
     page = client.get("/tools/case/2", query_string={f"a{i}": q[1][-1] for i, q in enumerate(second.QUESTIONS)}).text
     assert "7개</strong> 맞혔습니다" in page and "사건의 흐름" in page and "정답:" not in page
-    assert client.get("/tools/case/55").status_code == client.get("/tools/case/0").status_code == 404
+    assert client.get("/tools/case/56").status_code == client.get("/tools/case/0").status_code == 404
 
 
 def test_example_addresses_are_not_called_internal():
@@ -769,3 +769,15 @@ def test_fifty_fourth_case_agrees_with_the_tools():
     found = {f.title: f.files for f in look_webroot(case.FILES).findings}
     assert set(found) == {"고친 때를 다른 파일에 맞춰 놓음", "웹 서버가 만든 코드"} and all(len(rows) == 1 and answers[2] in rows[0] and f"손댄 때 {answers[3]}" in rows[0] and f"주인 {answers[4]}" in rows[0] for rows in found.values())
     assert answers[2] not in case.REPO and [r for r in case.ACCESS.split("\n") if "04/Apr/2028:03" in r][0].startswith(answers[5])
+
+
+def test_fifty_fifth_case_agrees_with_the_tools():
+    from lab import case_study55 as case
+    from lab.ssh_tool import look_ssh, mark_of
+    answers = [q[1][0] for q in case.QUESTIONS]
+    looked = look_ssh(case.HOSTS)
+    marks = {k.no: k.mark for k, *_ in looked.hosts}
+    assert marks[int(answers[2])] == mark_of(case.FAKE) and mark_of(case.FAKE) in case.TERMINAL and mark_of(case.REAL) in case.CHECK and mark_of(case.FAKE) != mark_of(case.REAL)
+    assert answers[1] in case.TERMINAL and any("지문이 둘" in f.title and len(f.proof) == 2 for f in looked.findings)
+    login = case.LOGIN.split("\n")
+    assert f"haru from {answers[3]}" in login[2] and login[3].endswith(answers[4]) and login[6].startswith("Apr  9 03:20") and f"for {answers[4]} " in login[6] and "publickey for miso" in login[0]

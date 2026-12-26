@@ -1199,6 +1199,42 @@ $save->execute([$_SESSION['member'], $name]);
 echo '올렸습니다: ' . htmlspecialchars($name);
 ''', "로그인, 크기, 종류를 모두 확인합니다. 그 확인에 쓴 값은 누가 정한 것이고, 마지막에 디스크에 남는 이름은 누가 정한 것일까요?",
            "`$name`은 보낸 사람이 정한 이름입니다. `ridge.php`라고 보내면 웹 폴더에 실행되는 파일이 놓입니다. 14행의 `type`도 보낸 쪽이 적어 넣는 값이라 `image/jpeg`라고 적기만 하면 지나갑니다. `bin2hex(random_bytes(16)) . '.jpg'`처럼 새 이름을 지어 저장하고, 종류는 `finfo`로 내용을 보고 정합니다. 18행의 폴더는 날짜로만 만들고, 25행은 자리표시자를 쓰며, 27행은 화면에 넣기 전에 바꿉니다."),
+    Puzzle("밤마다 올리는 영상", "java", r'''import com.jcraft.jsch.ChannelSftp;
+import com.jcraft.jsch.JSch;
+import com.jcraft.jsch.Session;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.LocalDate;
+
+public class RenderUpload {
+    private static final Path KEY = Path.of("/etc/studio/upload_key");
+    private static final Path OUT = Path.of("/srv/render/out");
+
+    public static void main(String[] args) throws Exception {
+        String host = System.getenv("STUDIO_HOST");
+        Path movie = OUT.resolve(LocalDate.now() + ".mp4");
+        if (!Files.exists(movie)) {
+            System.err.println("오늘 만든 영상이 없습니다");
+            return;
+        }
+
+        JSch jsch = new JSch();
+        jsch.addIdentity(KEY.toString());
+        Session session = jsch.getSession("upload", host, 22);
+        session.setTimeout(10_000);
+        session.setConfig("StrictHostKeyChecking", "no");
+        session.connect();
+
+        ChannelSftp sftp = (ChannelSftp) session.openChannel("sftp");
+        sftp.connect();
+        sftp.put(movie.toString(), "/works/" + movie.getFileName());
+        sftp.exit();
+        session.disconnect();
+    }
+}
+''', "비밀번호 대신 열쇠를 쓰고, 이름도 코드가 정합니다. 그런데 접속한 상대가 정말 우리 서버인지는 누가 확인하나요?",
+           "25행은 서버의 지문이 처음 보는 것이거나 바뀌었어도 묻지 않고 믿습니다. 중간에 끼어든 컴퓨터가 서버인 척하면 아직 공개하지 않은 영상을 그대로 넘겨줍니다. `jsch.setKnownHosts(파일)`로 미리 적어 둔 지문을 읽고 이 값은 `yes`로 둡니다. 22행의 열쇠는 파일의 자리만 적혀 있어 비밀이 코드에 없고, 15행의 이름은 날짜로만 만듭니다."),
 ]
 
 

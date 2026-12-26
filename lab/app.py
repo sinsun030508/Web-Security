@@ -87,6 +87,7 @@ from lab.key_tool import register as register_key_tool
 from lab.mcp_tool import register as register_mcp_tool
 from lab.backup_tool import register as register_backup_tool
 from lab.webroot_tool import register as register_webroot_tool
+from lab.ssh_tool import register as register_ssh_tool
 from lab.sso_tool import register as register_sso_tool
 from lab.mail_log import register as register_mail_log
 from lab.mail_check import register as register_mail_check
@@ -149,7 +150,7 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
         # 본문을 읽기 전(CSRF 확인보다 먼저)에 정해야 적용된다.
         if request.path.endswith("/upload") or request.path in ("/code", "/code/routes"):
             request.max_content_length = MAX_UPLOAD
-        elif request.path in ("/packets/auto", "/tools/mail", "/tools/file", "/tools/extension", "/tools/integrity", "/tools/accounts", "/tools/firewall", "/tools/container", "/tools/repo", "/tools/libs", "/tools/sso", "/tools/keys", "/tools/mcp", "/tools/backup", "/tools/webroot", "/tools/any", "/logs/file", "/logs/login", "/logs/firewall", "/logs/waf", "/logs/dns", "/logs/mail", "/logs/database", "/logs/audit", "/logs/run", "/logs/history", "/logs/app", "/logs/cloud", "/logs/together"):
+        elif request.path in ("/packets/auto", "/tools/mail", "/tools/file", "/tools/extension", "/tools/integrity", "/tools/accounts", "/tools/firewall", "/tools/container", "/tools/repo", "/tools/libs", "/tools/sso", "/tools/keys", "/tools/mcp", "/tools/backup", "/tools/webroot", "/tools/ssh", "/tools/any", "/logs/file", "/logs/login", "/logs/firewall", "/logs/waf", "/logs/dns", "/logs/mail", "/logs/database", "/logs/audit", "/logs/run", "/logs/history", "/logs/app", "/logs/cloud", "/logs/together"):
             request.max_content_length = MAX_CAPTURE
     app.add_template_filter(format_note, "note")
     app.add_template_global(csrf_token)
@@ -405,6 +406,7 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
     register_mcp_tool(app)
     register_backup_tool(app)
     register_webroot_tool(app)
+    register_ssh_tool(app)
     register_libs_tool(app)
     register_mail_check(app)
     register_password_tool(app)

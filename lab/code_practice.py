@@ -2643,6 +2643,51 @@ public class AlbumController : ControllerBase
     }
 }
 '''),
+    Task("영상 회사의 남은 자리", "ruby", "파일 서버에 접속해 남은 자리를 보여 주고, 작품 폴더의 크기를 재는 Sinatra 코드입니다. 서버의 지문은 이 컴퓨터의 `known_hosts`에 이미 적혀 있습니다. 고칠 곳이 세 군데이고, 두 화면은 모두 남아야 합니다.", r'''
+require "sinatra"
+require "net/ssh"
+
+HOST = "files.studio.example"
+PASSWORD = "Reel-to-Reel-88"
+
+# 서버에 남은 자리를 보여 준다
+get "/disk" do
+  content_type "text/plain"
+  Net::SSH.start(HOST, "status", password: PASSWORD, verify_host_key: :never) do |ssh|
+    ssh.exec!("df -h /srv/works")
+  end
+end
+
+# 작품 폴더의 크기를 잰다
+get "/size" do
+  content_type "text/plain"
+  `du -sh /srv/works/#{params[:work]}`
+end
+''',
+         ((r"Net::SSH\.start\(", "파일 서버에 접속하는 일이 남아야 합니다."), (r"df -h /srv/works", "남은 자리를 보여 주는 일이 남아야 합니다."), (r"\bdu\b", "폴더의 크기를 재는 일이 남아야 합니다.")),
+         "비밀번호 대신 환경 변수에 적힌 열쇠 파일을 `keys:`로 넘기고, `verify_host_key`는 `:always`로 둡니다. 크기는 `Open3.capture2`에 인자를 따로따로 넘기면 셸을 거치지 않습니다.", r'''
+require "sinatra"
+require "net/ssh"
+require "open3"
+
+HOST = "files.studio.example"
+
+# 서버에 남은 자리를 보여 준다
+get "/disk" do
+  content_type "text/plain"
+  Net::SSH.start(HOST, "status", keys: [ENV.fetch("STATUS_KEY")], verify_host_key: :always) do |ssh|
+    ssh.exec!("df -h /srv/works")
+  end
+end
+
+# 작품 폴더의 크기를 잰다
+get "/size" do
+  content_type "text/plain"
+  work = File.basename(params[:work].to_s)
+  out, _status = Open3.capture2("du", "-sh", "--", File.join("/srv/works", work))
+  out
+end
+'''),
 ]
 
 
