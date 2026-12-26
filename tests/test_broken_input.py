@@ -8,7 +8,7 @@ import sys
 import pytest
 from test_pcap_auto import client, send  # noqa: F401
 
-from lab import passkey_tool, sigma_tool, account_tool, app_log, audit_log, run_log, history_log, case_study2, case_study4, cloud_log, command_tool, container_tool, db_log, dns_log, proxy_log, dns_tool, extension_tool, fire_log, waf_log, header_tool, log_check, login_log, mail_log, perm_tool, random_tool, libs_tool, repo_tool, key_tool, mcp_tool, backup_tool, webroot_tool, mailserver_tool, nameserver_tool, share_tool, ssh_tool, sudo_tool, unit_tool, dbgrant_tool, ctlog_tool, process_tool, ghrepo_tool, router_tool, windows_tool, vpn_tool, sso_tool, port_tool, securitytxt_tool, startup_tool
+from lab import csp_log, passkey_tool, sigma_tool, account_tool, app_log, audit_log, run_log, history_log, case_study2, case_study4, cloud_log, command_tool, container_tool, db_log, dns_log, proxy_log, dns_tool, extension_tool, fire_log, waf_log, header_tool, log_check, login_log, mail_log, perm_tool, random_tool, libs_tool, repo_tool, key_tool, mcp_tool, backup_tool, webroot_tool, mailserver_tool, nameserver_tool, share_tool, ssh_tool, sudo_tool, unit_tool, dbgrant_tool, ctlog_tool, process_tool, ghrepo_tool, router_tool, windows_tool, vpn_tool, sso_tool, port_tool, securitytxt_tool, startup_tool
 
 SECRET = "Zq7CanaryX9k2Lm4"
 JUNK = ["\0", "\x1b[31m", "%", "%s", "{{7*7}}", "<script>", '"', "'", "\\", "[", "]", "(", ")", "::", "-1", "9" * 20, "\u2028", "٣", "²", "=", ";", "\r", "\t", " " * 50]
@@ -42,6 +42,7 @@ CASES = {
     "/tools/dbgrant": ([dbgrant_tool.sample_dbgrant()], f"\nGRANT USAGE ON *.* TO `kim`@`%` IDENTIFIED BY PASSWORD '{SECRET}'\n"),
     "/tools/ghrepo": ([ghrepo_tool.sample_ghrepo()], f'\n[{{"type":"Repository","id":1,"active":true,"events":["push"],"config":{{"url":"http://a:{SECRET}@x.example/{SECRET}?k={SECRET}"}}}}]\n'),
     "/tools/ctlog": ([ctlog_tool.sample_ctlog()], f'\n[{{"issuer_name":"O=x","name_value":"kim:{SECRET}@a.example","not_before":"2026-01-01T00:00:00","serial_number":"{SECRET}"}}]\n'),
+    "/logs/csp": ([csp_log.sample_csp_log()], "\n" + csp_log.row(f"https://shop.example/a?token={SECRET}&password={SECRET}", "script-src", f"https://kim:{SECRET}@x.example/a.js?token={SECRET}", sample=f"password={SECRET}") + "\n"),
     "/tools/passkey": ([passkey_tool.sample()], f'\n{{"challenge": "AAAA", "rpId": "https://kim:{SECRET}@a.example/", "allowCredentials": []}}\n'),
     "/tools/sigma": ([sigma_tool.SAMPLE], f"\n    extra:\n        CommandLine|contains: 'tool --password {SECRET} https://a:{SECRET}@b.example/'\n"),
     "/tools/process": ([process_tool.sample_process()], f"\n   999       1 kim                Mon Dec 14 09:12:03 2026  0.0 /opt/app --password {SECRET} --url https://a:{SECRET}@b.example/\n"),

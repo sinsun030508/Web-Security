@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 from flask import render_template, request
 
+from lab.csp_log import SETUP
 from lab.proxy_log import FORMAT
 
 CHECKED = "2026년 12월 26일"
@@ -96,6 +97,9 @@ log-replies: yes""",
            """# /etc/squid/squid.conf : 보낸 크기까지 적는다
 """ + FORMAT,
            "석 달. 사람이 어디에 갔는지가 남으니 알리고 볼 사람을 정합니다.", "HTTPS는 어디로 갔는지만 남습니다. 프록시를 거치지 않고 나갈 수 있으면 이 기록은 반쪽입니다. 방화벽에서 프록시만 나가게 합니다.", "proxy_log"),
+    Source("csp", "CSP 위반 신고", "정책에 신고할 주소를 적어야 옵니다. 적지 않으면 브라우저가 막고도 아무 말을 하지 않습니다.",
+           SETUP,
+           "석 달. 페이지의 주소에 토큰이나 이름이 들어올 수 있으니 물음표 뒤는 지우고 남깁니다.", "누구나 지어낸 신고를 보낼 수 있습니다. 신고만 보고 정책을 저절로 고치게 하지 않습니다.", "csp_log"),
     Source("mail", "메일 서버", "Postfix와 Dovecot은 처음부터 남깁니다. 우분투는 4주쯤이면 지웁니다.",
            """# /etc/dovecot/conf.d/10-logging.conf : 어느 주소에서 왜 틀렸는지 적는다. 비밀번호는 적지 않는다
 auth_verbose = yes
@@ -151,7 +155,7 @@ QUESTIONS = [
     ("어떻게 들어왔나?", {"web": "공격 요청", "app": "로그인 성공과 실패", "linux": "SSH 로그인", "windows": "원격 로그인", "mail": "메일 계정 로그인", "aws": "콘솔과 열쇠의 사용", "github": "새 토큰과 앱", "kube": "이름 없는 요청"}),
     ("들어와서 무엇을 했나?", {"app": "바꾼 권한과 자료", "linux": "실행한 프로그램", "windows": "실행한 프로그램", "aws": "만들고 지운 자원", "github": "바꾼 설정", "kube": "만든 파드와 권한"}),
     ("어떤 자료를 봤나?", {"app": "누가 누구의 정보를 봤는지", "db": "오래 걸린 문장", "aws": "저장소의 파일(따로 켰을 때)", "github": "내려받은 저장소(7일)", "kube": "읽은 비밀"}),
-    ("바깥으로 무엇이 나갔나?", {"wall": "어디로 얼마나", "dns": "찾아간 이름", "proxy": "접속한 곳과 보낸 크기", "web": "크게 나간 응답", "mail": "보낸 메일의 수"}),
+    ("바깥으로 무엇이 나갔나?", {"wall": "어디로 얼마나", "dns": "찾아간 이름", "proxy": "접속한 곳과 보낸 크기", "web": "크게 나간 응답", "mail": "보낸 메일의 수", "csp": "막힌 요청이 가려던 곳"}),
     ("다시 들어올 길을 남겼나?", {"linux": "새 계정과 sudo", "windows": "새 계정", "aws": "새 열쇠와 사용자", "github": "배포 키와 소유자", "kube": "권한 연결", "app": "새 관리자"}),
 ]
 

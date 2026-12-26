@@ -3584,6 +3584,71 @@ $save = $db->prepare('UPDATE parcels SET state = ? WHERE no = ?');
 $save->execute([$event['state'], $event['no']]);
 http_response_code(204);
 '''),
+    Task("일기 앱의 로그인 보관", "swift", "일기 앱이 로그인 토큰을 키체인에 두고, 쓴 글을 서버(`api.diary.example`)에 올립니다. 토큰을 키체인에 적는 일과 올리는 일은 그대로 되어야 합니다. 토큰을 꺼낼 수 있는 때와 서버로 가는 길을 고쳐 보세요.", r'''import Foundation
+import Security
+
+final class LoginKeeper {
+    private let service = "diary.example"
+
+    func save(token: String) throws {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccessible as String: kSecAttrAccessibleAlways,
+            kSecValueData as String: Data(token.utf8)
+        ]
+        SecItemDelete([kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service] as CFDictionary)
+        let status = SecItemAdd(query as CFDictionary, nil)
+        guard status == errSecSuccess else { throw KeeperError.notSaved(status) }
+    }
+
+    func upload(_ page: Data, token: String) async throws {
+        var request = URLRequest(url: URL(string: "http://api.diary.example/pages")!)
+        request.httpMethod = "POST"
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        let (_, answer) = try await URLSession.shared.upload(for: request, from: page)
+        guard (answer as? HTTPURLResponse)?.statusCode == 201 else { throw KeeperError.notSent }
+    }
+}
+
+enum KeeperError: Error {
+    case notSaved(OSStatus)
+    case notSent
+}
+''',
+         ((r"\bSecItemAdd\s*\(", "토큰을 키체인에 적지 않습니다."), (r"kSecAttrAccessible\s+as\s+String\s*:\s*kSecAttrAccessible(?:WhenUnlocked|AfterFirstUnlock|WhenPasscodeSet)", "토큰을 언제 꺼낼 수 있는지 정하지 않았습니다."), (r"https://api\.diary\.example/pages", "일기를 https로 api.diary.example에 올리지 않습니다."), (r"Bearer\s+\\\(token\)", "서버에 토큰을 보내지 않습니다.")),
+         "`kSecAttrAccessibleAlways`는 화면이 잠겨 있어도 꺼낼 수 있다는 뜻이고, 애플도 쓰지 말라고 한 값입니다. `WhenUnlockedThisDeviceOnly`는 잠금을 푼 동안에만 꺼내게 하고 다른 기기의 백업에도 넘어가지 않습니다. `http://`로 보내면 같은 와이파이에 있는 사람이 토큰과 일기를 그대로 읽습니다.", r'''import Foundation
+import Security
+
+final class LoginKeeper {
+    private let service = "diary.example"
+
+    func save(token: String) throws {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
+            kSecValueData as String: Data(token.utf8)
+        ]
+        SecItemDelete([kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service] as CFDictionary)
+        let status = SecItemAdd(query as CFDictionary, nil)
+        guard status == errSecSuccess else { throw KeeperError.notSaved(status) }
+    }
+
+    func upload(_ page: Data, token: String) async throws {
+        var request = URLRequest(url: URL(string: "https://api.diary.example/pages")!)
+        request.httpMethod = "POST"
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        let (_, answer) = try await URLSession.shared.upload(for: request, from: page)
+        guard (answer as? HTTPURLResponse)?.statusCode == 201 else { throw KeeperError.notSent }
+    }
+}
+
+enum KeeperError: Error {
+    case notSaved(OSStatus)
+    case notSent
+}
+'''),
 ]
 
 

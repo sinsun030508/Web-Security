@@ -1884,6 +1884,37 @@ def save_passkey():
     return jsonify(ok=True), 201
 ''', "로그인한 회원만 등록하고, 출처와 도메인도 정해진 값과 견줍니다. 견주는 값마다 어디에서 왔는지 하나씩 따라가 보세요.",
            "19행입니다. challenge는 서버가 만들어 세션에 적어 둔 값과 견주어야 하는데, 답과 함께 온 요청에서 읽습니다. 보낸 쪽이 둘 다 적으니 언제나 같습니다. 예전에 만든 답을 그대로 다시 보내도 통과합니다. `expected_challenge=session.pop(\"challenge\")`로 바꾸면 한 번 쓴 값도 함께 지워집니다."),
+    Puzzle("도서관의 출입 규칙", "java", r'''@Service
+public class LibraryRules {
+    private final Document rules;
+    private final XPathFactory factory = XPathFactory.newInstance();
+
+    public LibraryRules(@Value("${rules.file}") Path file) throws Exception {
+        DocumentBuilderFactory builder = DocumentBuilderFactory.newInstance();
+        builder.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+        this.rules = builder.newDocumentBuilder().parse(file.toFile());
+    }
+
+    public List<String> names() throws XPathExpressionException {
+        NodeList found = (NodeList) factory.newXPath().evaluate("/rules/branch/@name", rules, XPathConstants.NODESET);
+        List<String> names = new ArrayList<>();
+        for (int i = 0; i < found.getLength(); i++) {
+            names.add(found.item(i).getNodeValue());
+        }
+        return names;
+    }
+
+    public boolean canEnter(HttpServletRequest request) throws XPathExpressionException {
+        String card = request.getParameter("card");
+        String pin = request.getParameter("pin");
+        XPath path = factory.newXPath();
+        path.setXPathVariableResolver(name -> "card".equals(name.getLocalPart()) ? card : pin);
+        String found = path.evaluate("/rules/member[@card='" + card + "' and @pin=$pin]/@name", rules);
+        return !found.isEmpty();
+    }
+}
+''', "XML의 바깥 개체는 막았습니다. 카드 번호와 PIN은 같은 요청에서 왔는데, 규칙에 들어가는 방법이 서로 다릅니다.",
+           "26행입니다. PIN은 `$pin`이라는 변수로 넘겼지만 카드 번호는 XPath 글에 이어 붙였습니다. 카드 번호 칸에 `' or '1'='1' or 'a'='`를 넣으면 PIN을 몰라도 첫 회원으로 들어갑니다. 바로 위에서 변수를 읽을 준비를 이미 해 두었으니 `@card=$card`로 적기만 하면 됩니다."),
 ]
 
 
