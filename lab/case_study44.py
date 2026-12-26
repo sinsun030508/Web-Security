@@ -32,9 +32,9 @@ CODE = '''\
 require 'db.php';
 
 $email = $_POST['email'] ?? '';
-$find = $pdo->prepare('SELECT id FROM members WHERE email = ?');
+$find = $pdo->prepare('SELECT id, email FROM members WHERE email = ?');
 $find->execute([$email]);
-$id = $find->fetchColumn();
+[$id, $email] = $find->fetch(PDO::FETCH_NUM) ?: [null, null];
 
 if ($id) {
     // 겹치지 않는 값이라 토큰으로 씀

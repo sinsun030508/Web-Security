@@ -2439,6 +2439,40 @@ def download(report):
     return render_template("report.html", report=report)
 ''', "보고서를 30분 동안만 받을 수 있는 주소를 만드는 코드입니다. 서울에 있는 서버에서 돌아갑니다. 주소를 만들 때의 지금과 확인할 때의 지금이 같은지 보세요.",
            "28행입니다. `utcnow()`는 시간대가 적히지 않은 UTC 시각을 돌려주는데, `timestamp()`는 그것을 서버의 시간대로 읽습니다. 서울 서버에서는 진짜 지금보다 9시간 이른 수가 되어, 30분짜리 주소가 9시간 30분 동안 열립니다. 18행의 `datetime.now()`는 서버의 시각이라 `timestamp()`가 맞게 바꿉니다. 28행을 `time.time()`이나 `datetime.now(timezone.utc).timestamp()`로 바꿉니다. UTC로 맞춘 컴퓨터에서 시험하면 드러나지 않습니다."),
+    Puzzle("무인 계산대의 하루 마감", "php", r'''<?php
+declare(strict_types=1);
+
+require __DIR__ . '/../vendor/autoload.php';
+
+$db = new PDO(getenv('SHOP_DSN'), getenv('SHOP_USER'), getenv('SHOP_PASS'));
+
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    http_response_code(405);
+    exit;
+}
+
+$body = json_decode(file_get_contents('php://input'));
+$find = $db->prepare('SELECT id, total, device_token FROM kiosks WHERE id = ?');
+$find->execute([(int) ($body->kiosk ?? 0)]);
+$kiosk = $find->fetch(PDO::FETCH_ASSOC);
+
+if ($kiosk === false) {
+    http_response_code(404);
+    exit;
+}
+
+if (!isset($body->token) || $body->token != $kiosk['device_token']) {
+    http_response_code(403);
+    exit;
+}
+
+$close = $db->prepare('UPDATE kiosks SET total = 0, closed_at = NOW() WHERE id = ?');
+$close->execute([$kiosk['id']]);
+
+header('Content-Type: application/json');
+echo json_encode(['closed' => $kiosk['total']]);
+''', "계산대가 하루 매출을 마감할 때 부르는 코드입니다. 계산대마다 다른 비밀 토큰이 있어야 합니다. 토큰의 값을 몰라도 지나갈 수 있는 줄이 있습니다.",
+           "23행입니다. JSON에는 글만이 아니라 `true`도 올 수 있습니다. PHP의 `!=`는 한쪽이 `true`면 다른 쪽도 참, 거짓으로 바꿔 견주므로 `{\"kiosk\": 3, \"token\": true}`를 보내면 어떤 토큰과도 같다고 봅니다. 2행의 `strict_types`는 함수에 넘기는 값만 엄격하게 볼 뿐 `==`와 `!=`는 바꾸지 않습니다. `!is_string($body->token) || !hash_equals($kiosk['device_token'], $body->token)`으로 고칩니다."),
 ]
 
 

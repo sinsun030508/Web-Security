@@ -4490,6 +4490,36 @@ public class BadgeController {
   res.sendStatus(204);
 });
 '''),
+    Task("재설정 메일이 가는 곳", "ruby", "비밀번호를 다시 정하는 링크를 메일로 보내는 레일스 코드입니다. DB는 MySQL 8이고 비교 규칙은 처음 그대로라, `mina@café.example`을 적으면 `mina@cafe.example`인 사람을 찾아 줍니다. 링크가 언제나 계정 주인에게 가도록 고쳐 보세요.", r'''class PasswordResetsController < ApplicationController
+  rate_limit to: 5, within: 10.minutes, only: :create
+
+  def create
+    user = User.find_by(email: params[:email])
+
+    if user
+      link = edit_password_reset_url(user.generate_token_for(:password_reset))
+      ResetMailer.with(email: params[:email], link: link).instructions.deliver_later
+    end
+
+    redirect_to login_path, notice: "가입한 주소라면 메일을 보냈습니다."
+  end
+end
+''', ((r"rate_limit", "여러 번 부탁하지 못하게 하는 한도가 사라졌습니다."), (r"generate_token_for\(:password_reset\)", "링크에 넣을 토큰을 만들지 않습니다."), (r"ResetMailer", "메일을 보내지 않습니다."), (r"if user|unless user|user&\.|user\.nil\?|return", "없는 주소일 때를 다루지 않습니다."), (r"가입한 주소라면", "가입한 주소인지 알 수 없게 하던 안내가 달라졌습니다.")),
+         "DB가 같다고 본 두 주소는 글자까지 같은 것이 아닙니다. 찾은 뒤에는 적어 낸 값을 버리고 `user.email`을 씁니다. DB의 비교 규칙을 글자까지 가리는 것으로 바꾸는 것도 좋지만, 코드를 먼저 고쳐야 DB가 바뀌어도 안전합니다. 한도와 똑같은 안내는 그대로 둡니다.", r'''class PasswordResetsController < ApplicationController
+  rate_limit to: 5, within: 10.minutes, only: :create
+
+  def create
+    user = User.find_by(email: params[:email])
+
+    if user
+      link = edit_password_reset_url(user.generate_token_for(:password_reset))
+      ResetMailer.with(email: user.email, link: link).instructions.deliver_later
+    end
+
+    redirect_to login_path, notice: "가입한 주소라면 메일을 보냈습니다."
+  end
+end
+'''),
 ]
 
 
