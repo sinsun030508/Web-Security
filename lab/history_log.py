@@ -271,7 +271,7 @@ def look_history(text, name="붙여 넣은 기록"):
     if bad:
         at = next(i for i, d in enumerate(done) if d.no == bad[0])
         looked.after = [(d.no, stamp(d.ts) if d.ts else "", "****" if d.no in typed else hidden(d, 200)) for d in done[max(0, at - 10):at + 40]]
-    looked.often = Counter(clean(d.line.split()[1 if d.line.startswith("sudo ") and len(d.line.split()) > 1 else 0], 40) for d in done if d.no not in typed and not secret_in(d.line.split()[0])).most_common(12)
+    looked.often = Counter(clean(next((w for w in d.line.split()[1:] if d.line.startswith("sudo ") and w[0] != "-"), d.line.split()[0]), 40) for d in done if d.no not in typed and not secret_in(d.line.split()[0])).most_common(12)
     note = looked.notes.append
     if cut or text.count("\n") >= MAX_LINES:
         note("기록이 커서 앞부분만 봤습니다.")

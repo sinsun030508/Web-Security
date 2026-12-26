@@ -1170,6 +1170,35 @@ get "/lyrics" do
 end
 ''', "검색, 표지, 가사가 모두 주소에서 온 값을 씁니다. 값이 숫자로 바뀌거나 자리표시자로 가지 않고 그대로 파일 이름이 되는 곳은 어디일까요?",
            "`name`에 `../../../etc/passwd`를 넣으면 가사 폴더를 벗어난 파일이 열립니다. 25행은 비었는지만 봅니다. `File.basename(params[:name])`으로 폴더를 떼어 내고 `File.open`으로 엽니다. 앞에 `lyrics/`가 없었다면 더 나빴습니다. 루비 3의 `open`은 `|`로 시작하는 이름을 명령으로 실행합니다. 20행은 번호로 바꾼 값을 쓰고, 15행은 검색어를 값으로 넘기며, 16행은 화면에 넣기 전에 바꿉니다."),
+    Puzzle("산행 사진 올리기", "php", r'''<?php
+require __DIR__ . '/inc/db.php';
+session_start();
+
+if (!isset($_SESSION['member'])) {
+    http_response_code(401);
+    exit('로그인해 주세요');
+}
+
+$photo = $_FILES['photo'] ?? null;
+if (!$photo || $photo['error'] !== UPLOAD_ERR_OK || $photo['size'] > 3_000_000) {
+    exit('사진을 받지 못했습니다');
+}
+if (!in_array($photo['type'], ['image/jpeg', 'image/png'], true)) {
+    exit('사진만 올릴 수 있습니다');
+}
+
+$folder = __DIR__ . '/uploads/' . date('Y/m');
+if (!is_dir($folder)) {
+    mkdir($folder, 0755, true);
+}
+$name = $photo['name'];
+move_uploaded_file($photo['tmp_name'], $folder . '/' . $name);
+
+$save = $db->prepare('INSERT INTO photos (member, name) VALUES (?, ?)');
+$save->execute([$_SESSION['member'], $name]);
+echo '올렸습니다: ' . htmlspecialchars($name);
+''', "로그인, 크기, 종류를 모두 확인합니다. 그 확인에 쓴 값은 누가 정한 것이고, 마지막에 디스크에 남는 이름은 누가 정한 것일까요?",
+           "`$name`은 보낸 사람이 정한 이름입니다. `ridge.php`라고 보내면 웹 폴더에 실행되는 파일이 놓입니다. 14행의 `type`도 보낸 쪽이 적어 넣는 값이라 `image/jpeg`라고 적기만 하면 지나갑니다. `bin2hex(random_bytes(16)) . '.jpg'`처럼 새 이름을 지어 저장하고, 종류는 `finfo`로 내용을 보고 정합니다. 18행의 폴더는 날짜로만 만들고, 25행은 자리표시자를 쓰며, 27행은 화면에 넣기 전에 바꿉니다."),
 ]
 
 

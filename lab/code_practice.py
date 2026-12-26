@@ -2551,6 +2551,98 @@ func main() {
 	http.ListenAndServe("127.0.0.1:8080", nil)
 }
 '''),
+    Task("산악회의 사진첩", "cs", "산행 사진을 올리고, 산 이름으로 산행을 찾고, 사진을 보여 주는 ASP.NET Core 코드입니다. 고칠 곳이 세 군데이고, 세 기능은 모두 남아야 합니다. 올린 사진의 이름은 바뀌어도 됩니다.", r'''
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Data.SqlClient;
+
+[ApiController]
+[Authorize]
+[Route("album")]
+public class AlbumController : ControllerBase
+{
+    private const string Folder = "/srv/album";
+    private readonly SqlConnection _db;
+
+    public AlbumController(SqlConnection db) => _db = db;
+
+    // 산행 사진을 올린다
+    [HttpPost("photo")]
+    public async Task<IActionResult> Upload(IFormFile photo)
+    {
+        var path = Path.Combine(Folder, photo.FileName);
+        using var stream = System.IO.File.Create(path);
+        await photo.CopyToAsync(stream);
+        return Ok();
+    }
+
+    // 산 이름으로 산행을 찾는다
+    [HttpGet("trips")]
+    public IActionResult Trips(string mountain)
+    {
+        _db.Open();
+        using var command = new SqlCommand("SELECT title FROM trips WHERE mountain = '" + mountain + "'", _db);
+        using var rows = command.ExecuteReader();
+        var titles = new List<string>();
+        while (rows.Read()) titles.Add(rows.GetString(0));
+        return Ok(titles);
+    }
+
+    // 사진을 보여 준다
+    [HttpGet("photo")]
+    public IActionResult Photo(string name)
+    {
+        return PhysicalFile(Path.Combine(Folder, name), "image/jpeg");
+    }
+}
+''',
+         ((r"CopyToAsync\(", "사진을 저장하는 일이 남아야 합니다."), (r"SELECT title FROM trips", "산 이름으로 산행을 찾는 일이 남아야 합니다."), (r"PhysicalFile\(", "사진을 보여 주는 일이 남아야 합니다.")),
+         "저장할 이름은 `Guid.NewGuid()`로 새로 짓습니다. 검색어는 `@mountain` 자리에 `Parameters.AddWithValue`로 넘깁니다. 보여 줄 때는 `Path.GetFileName`으로 폴더를 떼어 냅니다.", r'''
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Data.SqlClient;
+
+[ApiController]
+[Authorize]
+[Route("album")]
+public class AlbumController : ControllerBase
+{
+    private const string Folder = "/srv/album";
+    private readonly SqlConnection _db;
+
+    public AlbumController(SqlConnection db) => _db = db;
+
+    // 산행 사진을 올린다
+    [HttpPost("photo")]
+    public async Task<IActionResult> Upload(IFormFile photo)
+    {
+        var name = Guid.NewGuid().ToString("N") + ".jpg";
+        using var stream = System.IO.File.Create(Path.Combine(Folder, name));
+        await photo.CopyToAsync(stream);
+        return Ok(name);
+    }
+
+    // 산 이름으로 산행을 찾는다
+    [HttpGet("trips")]
+    public IActionResult Trips(string mountain)
+    {
+        _db.Open();
+        using var command = new SqlCommand("SELECT title FROM trips WHERE mountain = @mountain", _db);
+        command.Parameters.AddWithValue("@mountain", mountain);
+        using var rows = command.ExecuteReader();
+        var titles = new List<string>();
+        while (rows.Read()) titles.Add(rows.GetString(0));
+        return Ok(titles);
+    }
+
+    // 사진을 보여 준다
+    [HttpGet("photo")]
+    public IActionResult Photo(string name)
+    {
+        return PhysicalFile(Path.Combine(Folder, Path.GetFileName(name)), "image/jpeg");
+    }
+}
+'''),
 ]
 
 
