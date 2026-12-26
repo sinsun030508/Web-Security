@@ -74,6 +74,7 @@ from lab.yaml_tool import is_yaml
 from lab.json_tool import is_json
 from lab.csv_tool import is_csv
 from lab.address_tool import is_addresses
+from lab.zip_tool import is_zip_text, splits
 from lab.frame_tool import is_frame
 from lab.sbom_tool import is_sbom
 from lab.sigma_tool import is_sigma
@@ -100,6 +101,7 @@ TOOLS = [
     ("dbgrant_tool", "데이터베이스 계정과 권한", "앱이 쓰는 계정이 너무 많은 것을 할 수 있는지, 모든 계정에 열린 표와 비밀번호 없는 계정이 있는지 찾습니다."),
     ("ghrepo_tool", "GitHub 저장소 설정", "검토 없이 합쳐지는 가지, 쓰기 되는 자동 토큰과 배포 열쇠, 서명하지 않는 웹훅을 찾습니다."),
     ("ctlog_tool", "인증서 발급 기록", "신청한 적 없는 인증서, 갱신이 멈춘 이름, 잊고 있던 시험용 서버를 찾습니다."),
+    ("zip_tool", "같은 ZIP을 다르게 읽는 프로그램들", "ZIP을 프로그램마다 어떤 파일들로 읽는지 보여 줍니다."),
     ("address_tool", "같은 메일 주소를 다르게 읽는 프로그램들", "메일 주소를 프로그램마다 누구에게 보낼 주소로 읽는지 보여 줍니다."),
     ("csv_tool", "같은 CSV를 다르게 읽는 프로그램들", "CSV의 줄과 칸을 라이브러리마다 어떻게 나누는지 보여 줍니다."),
     ("json_tool", "같은 JSON을 다르게 읽는 프로그램들", "JSON을 라이브러리마다 받는지, 어떤 값으로 읽는지 보여 줍니다."),
@@ -178,7 +180,7 @@ TOOLS = [
 # (주소에 쓰는 이름, 언제 쓰는지, 그때 쓰는 도구). 모든 도구가 꼭 한 묶음에 들어간다.
 GROUPS = [
     ("received", "받은 것이 수상할 때", ["url_tool", "mail_check", "command_tool", "file_tool", "repo_tool", "sbom_tool", "libs_tool", "extension_tool", "mcp_tool"]),
-    ("build", "내 사이트를 만들 때", ["code_checker", "ghrepo_tool", "page_analyzer", "header_tool", "cookie_tool", "cors_tool", "cache_tool", "https_tool", "mime_tool", "referrer_tool", "frame_tool", "filename_tool", "route_tool", "param_tool", "number_tool", "anchor_tool", "when_tool", "same_tool", "join_tool", "yaml_tool", "json_tool", "csv_tool", "address_tool", "token_tool", "passkey_tool", "sso_tool", "random_tool", "request_tool", "password_tool", "regex_tool", "integrity_tool", "report_tool"]),
+    ("build", "내 사이트를 만들 때", ["code_checker", "ghrepo_tool", "page_analyzer", "header_tool", "cookie_tool", "cors_tool", "cache_tool", "https_tool", "mime_tool", "referrer_tool", "frame_tool", "filename_tool", "route_tool", "param_tool", "number_tool", "anchor_tool", "when_tool", "same_tool", "join_tool", "yaml_tool", "json_tool", "csv_tool", "address_tool", "zip_tool", "token_tool", "passkey_tool", "sso_tool", "random_tool", "request_tool", "password_tool", "regex_tool", "integrity_tool", "report_tool"]),
     ("server", "내 서버와 도메인을 지킬 때", ["port_tool", "firewall_tool", "share_tool", "mailserver_tool", "process_tool", "nameserver_tool", "ctlog_tool", "dbgrant_tool", "router_tool", "windows_tool", "perm_tool", "sudo_tool", "unit_tool", "ssh_tool", "vpn_tool", "webroot_tool", "container_tool", "account_tool", "startup_tool", "backup_tool", "changes_tool", "cert_tool", "dns_tool", "securitytxt_tool", "log_ready"]),
     ("incident", "공격받았는지 조사할 때", ["log_checker", "login_log", "waf_log", "sigma_tool", "csp_log", "fire_log", "dns_log", "proxy_log", "mail_log", "db_log", "cloud_log", "audit_log", "run_log", "history_log", "app_log", "together", "packets_auto", "key_tool"]),
 ]
@@ -223,6 +225,8 @@ def tool_for_text(text: str) -> str:
     single = "\n" not in text
     if inside := tools_in_boxes(text[:2_000_000]):
         return inside[0]
+    if is_zip_text(text):
+        return "zip_tool"
     if is_csp_log(text):
         return "csp_log"
     if is_cors(text):
@@ -398,6 +402,8 @@ def tool_for_file(name: str, data: bytes) -> str:
     if b"\0" not in data[:5000] and end in ("txt", "json", "csv", "rules", "v4", "v6", "nft", "conf") and is_firewall(data[:200_000].decode("utf-8", "replace")):
         return "firewall_tool"
     if data.startswith(b"PK\x03\x04"):
+        if splits(data):
+            return "zip_tool"
         try:
             with zipfile.ZipFile(io.BytesIO(data)) as box:
                 names = box.namelist()[:3000]

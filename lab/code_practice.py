@@ -1953,6 +1953,7 @@ using Microsoft.Data.SqlClient;
 public class ThemeController(SqlConnection db, ILogger<ThemeController> logger) : ControllerBase
 {
     private const string Folder = "/srv/library/themes";
+    private const long MaxTotal = 50_000_000;
 
     [HttpPost("/login")]
     public IActionResult Login(string name, string password)
@@ -1974,6 +1975,7 @@ public class ThemeController(SqlConnection db, ILogger<ThemeController> logger) 
     public IActionResult Upload(IFormFile file)
     {
         using var zip = new ZipArchive(file.OpenReadStream());
+        if (zip.Entries.Count > 200 || zip.Entries.Sum(entry => entry.Length) > MaxTotal) return BadRequest();
         foreach (var entry in zip.Entries)
         {
             var target = Path.GetFullPath(Path.Combine(Folder, entry.FullName));
@@ -4702,6 +4704,47 @@ foreach ($db->query('SELECT name, phone, memo FROM visitors ORDER BY id') as $ro
     await mailer.SendSignupLinkAsync(email.Address, token);
     return Results.Ok("메일을 확인해 주세요.");
 }).RequireRateLimiting("signup");
+'''),
+    Task("사진첩에 한꺼번에 올리기", "js", "사진 여러 장을 ZIP 하나로 올리는 Express 코드입니다. 5MB까지만 받지만, 풀었을 때 몇 GB가 되는 ZIP이면 서버가 멈춥니다. 풀기 전에 크기를 확인하게 고쳐 보세요.", r'''const AdmZip = require("adm-zip");
+const multer = require("multer");
+const { requireLogin, savePhoto } = require("./board");
+
+const upload = multer({ limits: { fileSize: 5_000_000, files: 1 } });
+
+app.post("/albums/:id/photos", requireLogin, upload.single("photos"), async (req, res) => {
+  const zip = new AdmZip(req.file.buffer);
+  let saved = 0;
+  for (const entry of zip.getEntries()) {
+    if (entry.isDirectory || !/\.(?:png|jpe?g)$/i.test(entry.entryName)) continue;
+    const photo = entry.getData();
+    await savePhoto(req.user.id, Number(req.params.id), photo);
+    saved += 1;
+  }
+  res.json({ saved });
+});
+''', ((r"/albums/:id/photos", "사진을 받지 않습니다."), (r"requireLogin", "로그인을 확인하지 않습니다."), (r"savePhoto\(", "사진을 저장하지 않습니다."), (r"getData\(|getDataAsync\(", "압축에서 사진을 꺼내지 않습니다."), (r"fileSize", "올리는 파일의 크기를 막던 것이 사라졌습니다."), (r"header\.size", "풀린 크기(`entry.header.size`)를 더하지 않습니다."), (r"[<>]=?\s*[A-Z0-9_]{3,}", "더한 크기를 정한 값과 견주지 않습니다.")),
+         "`entry.header.size`는 ZIP에 적힌 풀린 크기입니다. 올린 사람이 거짓으로 작게 적을 수도 있지만, adm-zip 0.6은 적힌 크기를 넘으면 풀기를 멈춥니다. 다른 라이브러리라면 읽은 바이트를 직접 세어야 합니다. 사진의 수와 크기의 합을 모두 정하고, 하나라도 넘으면 풀기 전에 돌려보냅니다.", r'''const AdmZip = require("adm-zip");
+const multer = require("multer");
+const { requireLogin, savePhoto } = require("./board");
+
+const upload = multer({ limits: { fileSize: 5_000_000, files: 1 } });
+const MAX_PHOTOS = 50;
+const MAX_TOTAL = 50_000_000;
+
+app.post("/albums/:id/photos", requireLogin, upload.single("photos"), async (req, res) => {
+  const zip = new AdmZip(req.file.buffer);
+  const photos = zip.getEntries().filter((entry) => !entry.isDirectory && /\.(?:png|jpe?g)$/i.test(entry.entryName));
+  const total = photos.reduce((sum, entry) => sum + entry.header.size, 0);
+  if (photos.length > MAX_PHOTOS || total > MAX_TOTAL) {
+    return res.status(413).json({ error: "사진 50장, 모두 50MB까지 올릴 수 있습니다." });
+  }
+
+  for (const entry of photos) {
+    const photo = entry.getData();
+    await savePhoto(req.user.id, Number(req.params.id), photo);
+  }
+  res.json({ saved: photos.length });
+});
 '''),
 ]
 

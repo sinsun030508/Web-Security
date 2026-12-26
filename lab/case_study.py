@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 from flask import Response, abort, render_template, request
 
-from lab import case_study10, case_study11, case_study12, case_study13, case_study14, case_study15, case_study16, case_study17, case_study18, case_study19, case_study2, case_study20, case_study21, case_study22, case_study23, case_study24, case_study25, case_study26, case_study27, case_study28, case_study29, case_study3, case_study30, case_study31, case_study32, case_study33, case_study34, case_study35, case_study36, case_study37, case_study38, case_study39, case_study4, case_study40, case_study41, case_study42, case_study43, case_study44, case_study45, case_study46, case_study47, case_study48, case_study49, case_study5, case_study50, case_study51, case_study52, case_study53, case_study54, case_study55, case_study56, case_study57, case_study58, case_study59, case_study60, case_study61, case_study62, case_study63, case_study64, case_study65, case_study66, case_study67, case_study68, case_study69, case_study70, case_study71, case_study72, case_study73, case_study74, case_study75, case_study76, case_study77, case_study78, case_study79, case_study80, case_study81, case_study82, case_study83, case_study84, case_study85, case_study86, case_study87, case_study88, case_study89, case_study90, case_study91, case_study92, case_study93, case_study94, case_study95, case_study6, case_study7, case_study8, case_study9
+from lab import case_study10, case_study11, case_study12, case_study13, case_study14, case_study15, case_study16, case_study17, case_study18, case_study19, case_study2, case_study20, case_study21, case_study22, case_study23, case_study24, case_study25, case_study26, case_study27, case_study28, case_study29, case_study3, case_study30, case_study31, case_study32, case_study33, case_study34, case_study35, case_study36, case_study37, case_study38, case_study39, case_study4, case_study40, case_study41, case_study42, case_study43, case_study44, case_study45, case_study46, case_study47, case_study48, case_study49, case_study5, case_study50, case_study51, case_study52, case_study53, case_study54, case_study55, case_study56, case_study57, case_study58, case_study59, case_study60, case_study61, case_study62, case_study63, case_study64, case_study65, case_study66, case_study67, case_study68, case_study69, case_study70, case_study71, case_study72, case_study73, case_study74, case_study75, case_study76, case_study77, case_study78, case_study79, case_study80, case_study81, case_study82, case_study83, case_study84, case_study85, case_study86, case_study87, case_study88, case_study89, case_study90, case_study91, case_study92, case_study93, case_study94, case_study95, case_study96, case_study6, case_study7, case_study8, case_study9
 from lab.pcap_challenge import mark
 
 MAIL = """\
@@ -284,6 +284,8 @@ CASES = [
          case_study94.CLUES, case_study94.QUESTIONS, case_study94.STORY, case_study94.TODO),
     Case("명단에 없는 직원", "도서관 메일로 간 링크를 열어야 가입되는 게시판에 모르는 직원이 생겼습니다. 도서관 메일함에 들어간 사람은 없습니다.",
          case_study95.CLUES, case_study95.QUESTIONS, case_study95.STORY, case_study95.TODO),
+    Case("권한이 없던 달력", "권한이 하나도 필요 없다고 심사한 기능이 회원 명단을 내보냈습니다. 심사한 파일과 설치한 파일의 지문은 같습니다.",
+         case_study96.CLUES, case_study96.QUESTIONS, case_study96.STORY, case_study96.TODO),
 ]
 
 

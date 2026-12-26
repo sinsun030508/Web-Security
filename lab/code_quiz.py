@@ -2617,6 +2617,36 @@ class SignupController {
 }
 ''', "도서관 직원만 쓰는 게시판의 가입 코드입니다. 도서관 메일로 간 링크를 열어야 가입이 끝나는데, 직원이 아닌 회원이 생겼습니다.",
            "17행입니다. 주소 가운데 어디에든 `@haneul.example`이 있으면 지나갑니다. `me@haneul.example.outside.example`은 `outside.example`의 주인이 받는 주소라서, 링크도 그 사람에게 갑니다. 14행의 길이와 20행의 토큰은 잘 되어 있습니다. `email.matches(\"[\\\\w.+-]+@haneul\\\\.example\")`처럼 처음부터 끝까지 맞는지 봅니다."),
+    Puzzle("수업 자료를 ZIP으로 올리기", "python", r'''import io
+import zipfile
+
+from fastapi import APIRouter, Depends, HTTPException, UploadFile
+
+from board import current_member, save_lesson
+
+router = APIRouter()
+MAX_UPLOAD = 2_000_000
+
+
+@router.post("/lessons/{lesson_id}/files")
+async def add_files(lesson_id: int, upload: UploadFile, member=Depends(current_member)):
+    if not member.teaches(lesson_id):
+        raise HTTPException(403, "이 수업의 선생님만 올릴 수 있습니다.")
+    data = await upload.read(MAX_UPLOAD + 1)
+    if len(data) > MAX_UPLOAD:
+        raise HTTPException(413, "2MB까지 올릴 수 있습니다.")
+
+    pages = []
+    with zipfile.ZipFile(io.BytesIO(data)) as box:
+        for entry in box.infolist()[:50]:
+            if not entry.filename.endswith(".md"):
+                continue
+            pages.append(box.read(entry).decode("utf-8", "replace"))
+
+    await save_lesson(lesson_id, member.id, pages)
+    return {"pages": len(pages)}
+''', "선생님이 수업 자료를 ZIP 하나로 올리는 FastAPI 코드입니다. 2MB까지만 받는데, 어느 날 1MB짜리 ZIP 하나에 서버의 메모리가 가득 찼습니다.",
+           "25행입니다. 17행의 2MB는 압축된 크기입니다. 같은 글자만 되풀이한 파일은 천분의 일로 줄어들어서, 1MB짜리 ZIP이 1GB로 풀립니다. 파일을 50개까지만 보는 22행도 하나가 큰 것은 막지 못합니다. `box.open(entry)`로 열어 조금씩 읽으면서 바이트를 세고, 정한 합을 넘으면 413으로 멈춥니다."),
 ]
 
 

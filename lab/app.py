@@ -101,6 +101,7 @@ from lab.ctlog_tool import register as register_ctlog_tool
 from lab.passkey_tool import register as register_passkey_tool
 from lab.process_tool import register as register_process_tool
 from lab.referrer_tool import register as register_referrer_tool
+from lab.zip_tool import register as register_zip_tool
 from lab.address_tool import register as register_address_tool
 from lab.csv_tool import register as register_csv_tool
 from lab.json_tool import register as register_json_tool
@@ -186,7 +187,7 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
         # 본문을 읽기 전(CSRF 확인보다 먼저)에 정해야 적용된다.
         if request.path.endswith("/upload") or request.path in ("/code", "/code/routes"):
             request.max_content_length = MAX_UPLOAD
-        elif request.path in ("/packets/auto", "/tools/mail", "/tools/file", "/tools/extension", "/tools/integrity", "/tools/accounts", "/tools/firewall", "/tools/container", "/tools/repo", "/tools/libs", "/tools/sso", "/tools/keys", "/tools/mcp", "/tools/backup", "/tools/webroot", "/tools/ssh", "/tools/vpn", "/tools/mailserver", "/tools/nameserver", "/tools/share", "/tools/sudo", "/tools/unit", "/tools/windows", "/tools/any", "/tools/sigma", "/tools/sbom", "/tools/passkey", "/logs/csp", "/logs/file", "/logs/login", "/logs/firewall", "/logs/waf", "/logs/dns", "/logs/proxy", "/logs/mail", "/logs/database", "/logs/audit", "/logs/run", "/logs/history", "/logs/app", "/logs/cloud", "/logs/together"):
+        elif request.path in ("/packets/auto", "/tools/mail", "/tools/file", "/tools/extension", "/tools/integrity", "/tools/accounts", "/tools/firewall", "/tools/container", "/tools/repo", "/tools/libs", "/tools/sso", "/tools/keys", "/tools/mcp", "/tools/backup", "/tools/webroot", "/tools/ssh", "/tools/vpn", "/tools/mailserver", "/tools/nameserver", "/tools/share", "/tools/sudo", "/tools/unit", "/tools/windows", "/tools/any", "/tools/zip", "/tools/sigma", "/tools/sbom", "/tools/passkey", "/logs/csp", "/logs/file", "/logs/login", "/logs/firewall", "/logs/waf", "/logs/dns", "/logs/proxy", "/logs/mail", "/logs/database", "/logs/audit", "/logs/run", "/logs/history", "/logs/app", "/logs/cloud", "/logs/together"):
             request.max_content_length = MAX_CAPTURE
     app.add_template_filter(format_note, "note")
     app.add_template_global(csrf_token)
@@ -474,6 +475,7 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
     register_json_tool(app)
     register_csv_tool(app)
     register_address_tool(app)
+    register_zip_tool(app)
     register_referrer_tool(app)
     register_cookie_tool(app)
     register_sbom_tool(app)

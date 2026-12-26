@@ -238,7 +238,7 @@ def test_marking(client):  # noqa: F811
     assert "/tools/case" in client.get("/").text and "/tools/case" in client.get("/tools").text
     page = client.get("/tools/case/2", query_string={f"a{i}": q[1][-1] for i, q in enumerate(second.QUESTIONS)}).text
     assert "7개</strong> 맞혔습니다" in page and "사건의 흐름" in page and "정답:" not in page
-    assert client.get("/tools/case/96").status_code == client.get("/tools/case/0").status_code == 404
+    assert client.get("/tools/case/97").status_code == client.get("/tools/case/0").status_code == 404
 
 
 def test_example_addresses_are_not_called_internal():
@@ -589,7 +589,7 @@ def test_forty_first_case_agrees_with_the_tools():
     answers = [q[1][0] for q in case.QUESTIONS]
     found, = look_app(case.APP).findings
     assert found.actor == answers[0] and case.INSIDE.endswith(f"{answers[3]}/{answers[1]}") and case.INSIDE in found.evidence[-1]
-    issue, = check_code(case.CODE).issues
+    issue, = [i for i in check_code(case.CODE).issues if i.key != "unpackall"]
     assert (issue.key, str(issue.line)) == ("zipslip", answers[2])
     assert f"*/{answers[4]} * * * * {answers[6]} " in case.CRON and answers[5] in repr(look_command(case.LINE))
     assert "높음" in repr(look_startup(case.CRON))
