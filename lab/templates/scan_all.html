@@ -9,7 +9,7 @@
 {% else %}
 <p><a href="{{ url_for('scan_all') }}">다시 설명 보기</a></p>
 <p>{{ rows|length }}개 페이지 합계: {% for level, n in totals.items() %}<span class="sev sev-{{ level }}">{{ level }} {{ n }}</span> {% endfor %}· 위험한 페이지부터 보여 줍니다.</p>
-<table>
+<div class="pkt-table" tabindex="0" role="region" aria-label="페이지별 점검 결과"><table>
   <tr><th>실습</th><th>등급</th><th>문제 수</th><th>높음</th><th>중간</th><th>낮음</th><th>자세히</th></tr>
   {% for r in rows %}
   <tr>
@@ -22,7 +22,7 @@
     <td><a href="{{ url_for('scanner', url=request.scheme + '://' + request.host + r.path) }}">자세히</a></td>
   </tr>
   {% endfor %}
-</table>
+</table></div>
 <p class="hint">각 페이지는 취약한 버전이라 문제가 나오는 것이 정상입니다. 안전한 버전(<code>/safe/...</code>)을 같은 방법으로 점검하면 문제가 크게 줄어듭니다.</p>
 {% endif %}
 {% endblock %}
