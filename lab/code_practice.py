@@ -3135,6 +3135,48 @@ $svg = shell_exec('qrencode -t SVG -o - -- ' . escapeshellarg($text));
 <p>이름: <?= htmlspecialchars($ssid, ENT_QUOTES) ?></p>
 <img alt="QR 코드" src="data:image/svg+xml;base64,<?= base64_encode($svg) ?>">
 '''),
+    Task("대시보드에 매출을 보여 주는 표", "sql", "PostgreSQL에 매출 대시보드의 계정과 표를 만듭니다. 대시보드는 하루 매출을 읽고, 다시 계산하는 함수를 부릅니다. 이 두 가지는 그대로 되어야 합니다. 문제는 두 가지입니다.", r'''-- 매출 대시보드가 쓸 계정과 표를 준비한다
+CREATE ROLE dashboard LOGIN;
+GRANT CONNECT ON DATABASE shop TO dashboard;
+GRANT USAGE ON SCHEMA public TO dashboard;
+
+CREATE TABLE daily_sales (
+    day date PRIMARY KEY,
+    total bigint NOT NULL
+);
+GRANT ALL ON daily_sales TO PUBLIC;
+
+CREATE FUNCTION refresh_sales(d date) RETURNS void
+LANGUAGE sql SECURITY DEFINER
+AS $$
+    INSERT INTO daily_sales
+    SELECT d, coalesce(sum(price), 0) FROM orders WHERE paid_on = d
+    ON CONFLICT (day) DO UPDATE SET total = excluded.total;
+$$;
+GRANT EXECUTE ON FUNCTION refresh_sales(date) TO dashboard;
+''',
+         ((r"(?i)create\s+role\s+dashboard\b", "대시보드의 계정을 만들지 않습니다."), (r"(?i)grant\s+[^;]*\bon\s+(?:table\s+)?(?:public\.)?daily_sales\s+to\s", "대시보드가 매출을 읽지 못합니다."), (r"(?i)create\s+(?:or\s+replace\s+)?function\s+(?:public\.)?refresh_sales", "매출을 다시 계산하는 함수가 없습니다."), (r"(?i)grant\s+execute\s+on\s+function\s+(?:public\.)?refresh_sales", "대시보드가 함수를 부르지 못합니다.")),
+         "`PUBLIC`은 앞으로 만들 계정까지 모두입니다. 읽을 계정에 읽기만 줍니다. `SECURITY DEFINER` 함수는 만든 사람의 권한으로 돌므로, 표를 찾는 순서(`search_path`)를 함수에 적고 표의 이름에 스키마를 붙입니다. 함수는 처음부터 모두가 부를 수 있으니 `PUBLIC`에서 거두는 것까지 하면 더 좋습니다.", r'''-- 매출 대시보드가 쓸 계정과 표를 준비한다
+CREATE ROLE dashboard LOGIN;
+GRANT CONNECT ON DATABASE shop TO dashboard;
+GRANT USAGE ON SCHEMA public TO dashboard;
+
+CREATE TABLE daily_sales (
+    day date PRIMARY KEY,
+    total bigint NOT NULL
+);
+GRANT SELECT ON daily_sales TO dashboard;
+
+CREATE FUNCTION refresh_sales(d date) RETURNS void
+LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $$
+    INSERT INTO public.daily_sales
+    SELECT d, coalesce(sum(price), 0) FROM public.orders WHERE paid_on = d
+    ON CONFLICT (day) DO UPDATE SET total = excluded.total;
+$$;
+REVOKE EXECUTE ON FUNCTION refresh_sales(date) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION refresh_sales(date) TO dashboard;
+'''),
 ]
 
 

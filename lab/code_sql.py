@@ -30,6 +30,7 @@ ASSIGN = re.compile(r"(?:\bset\s+)?(@?\w+)\s*:?=\s*([^;]{1,5000})", re.I)
 SAFE_PART = re.compile(r"\b(?:quote_ident|quote_literal|quote_nullable|quotename)\s*\((?:[^()]|\([^()]{0,200}\)){0,300}\)", re.I)
 CASTED = re.compile(r"\b\w+\s*::\s*(?:regclass|regtype|int\w*|bigint|uuid|numeric|date|boolean)\b", re.I)
 FORMAT = re.compile(r"\bformat\s*\(\s*(?:e)?'((?:''|[^'])*)'\s*(?:,|\))", re.I)
+DEFAULTS = re.compile(r"\s*alter\s+default\s+privileges\s[^;]{0,300}?\bgrant\s[^;]{1,300}?\son\s+tables\s+to\s[^;]{0,300}?\bpublic\b", re.I)
 GRANT = re.compile(r"\s*grant\s+(\S.{0,500}?)\son\s+(\S.{0,300}?)\sto\s+(\S.{0,300})", re.I | re.S)
 ACCOUNT = re.compile(r"\s*(?:create|alter)\s+(?:user|role|login)\b|\s*grant\b|\s*set\s+password\b", re.I)
 WORD = re.compile(r"\b(?:identified\s+(?:with\s+\w+\s+)?by|(?:encrypted\s+)?password)\s*(?:=\s*)?(?:N?)'((?:''|[^'\n]){1,200})'", re.I)
@@ -47,6 +48,7 @@ GOOD = {
     "rlsview": "create view public.order_list with (security_invoker = true) as\n  select id, title from public.orders;",
     "sqli": "execute format('select count(*) from %I where name = $1', table_name) into total using given;",
     "mssql": "EXEC sp_executesql N'SELECT * FROM users WHERE name = @name', N'@name nvarchar(50)', @name = @name;",
+    "publicgrant": "REVOKE ALL ON orders FROM PUBLIC;  -- PUBLIC은 앞으로 만들 계정까지 모두다\nGRANT SELECT, INSERT, UPDATE ON orders TO shop;",
     "dbgrant": "GRANT SELECT, INSERT, UPDATE, DELETE ON shop.* TO 'shop'@'10.0.0.5';",
     "anongrant": "grant select on public.products to anon;\ngrant select, insert on public.orders to authenticated;  -- 행 보안도 켠다",
     "secret": "CREATE USER 'shop'@'10.0.0.5' IDENTIFIED BY RANDOM PASSWORD;  -- 나온 값은 비밀번호 보관함에 둔다",
@@ -121,10 +123,14 @@ class Sql:
             self.function(row, begin, m)
         if (m := DEFINER.search(row)) and FUNCTION.match(row) and not SEARCH_PATH.search(row):
             self.add("definer", begin + m.start(), "중간")
+        if DEFAULTS.match(row):  # 앞으로 만들 표의 처음 권한
+            self.add("dbgrant", at, "중간", False, "ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON TABLES FROM PUBLIC;")
         if (m := GRANT.match(row)):
             what, where, whom = m.groups()
             everything = re.match(r"all\b", what, re.I)
-            if everything and re.search(r"@\s*['\"`]%['\"`]", whom) or everything and re.match(r"\*\s*\.\s*\*", where) and not re.search(r"@\s*['\"`]?localhost", whom):
+            if re.search(r"\bpublic\s*(?:$|with\b|,)", whom.rstrip(" ;\n"), re.I) and re.search(r"(?i)\b(?:all|insert|update|delete|truncate)\b", what) and not re.match(r"(?:schema|sequence|all\s+(?:sequences|functions|procedures|routines)|function|procedure|routine|database|type|domain|language|foreign|large|tablespace)\b", where, re.I):
+                self.add("dbgrant", at, "중간", False, GOOD["publicgrant"])
+            elif everything and re.search(r"@\s*['\"`]%['\"`]", whom) or everything and re.match(r"\*\s*\.\s*\*", where) and not re.search(r"@\s*['\"`]?localhost", whom):
                 self.add("dbgrant", at, "중간")
             elif self.supabase and everything and re.search(r"\banon\b", whom, re.I) and not re.search(r"\b(?:schema|sequences?|functions?|routines)\b", re.sub(r"\bin\s+schema\b.*", "", where, flags=re.I | re.S), re.I):
                 self.add("dbgrant", at, "중간", False, GOOD["anongrant"])

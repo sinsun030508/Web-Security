@@ -238,7 +238,7 @@ def test_marking(client):  # noqa: F811
     assert "/tools/case" in client.get("/").text and "/tools/case" in client.get("/tools").text
     page = client.get("/tools/case/2", query_string={f"a{i}": q[1][-1] for i, q in enumerate(second.QUESTIONS)}).text
     assert "7개</strong> 맞혔습니다" in page and "사건의 흐름" in page and "정답:" not in page
-    assert client.get("/tools/case/65").status_code == client.get("/tools/case/0").status_code == 404
+    assert client.get("/tools/case/66").status_code == client.get("/tools/case/0").status_code == 404
 
 
 def test_example_addresses_are_not_called_internal():
@@ -890,3 +890,14 @@ def test_sixty_fourth_case_agrees_with_the_tools():
     joined = [i for i, r in enumerate(rows) if r.endswith(f"AP-STA-CONNECTED {answers[0]}")]
     assert len(joined) == case.LOG.count("암호를 바꿈 ----") == 3 and all(f"msg={answers[2]} config_error=0" in rows[i - 1] for i in joined) and rows[joined[-1]].startswith(f"2028-{answers[1]}")
     assert case.LOG.count("config_error=18") == int(answers[4]) and f"  {answers[2]}     공유기" in case.MEANING and f"2028-{answers[5]}  계산대" in case.POSTS
+
+
+def test_sixty_fifth_case_agrees_with_the_tools():
+    from lab import case_study65 as case
+    from lab.dbgrant_tool import look_dbgrant
+    answers = [q[1][0] for q in case.QUESTIONS]
+    found = {f.title: " ".join(f.proof) for f in look_dbgrant(case.GRANTS).findings}
+    assert list(found) == ["모든 계정이 고칠 수 있는 표", "앞으로 만들 표까지 모두에게 엶"] and f"public.coupons  {answers[2]}=" in found["모든 계정이 고칠 수 있는 표"] and case.GRANTS.count(" " + answers[5]) == 2
+    done = next(r for r in case.LOG.splitlines() if "UPDATE coupons" in r)
+    assert done.startswith(f"2028-{answers[0]}") and "dashboard@shop" in done and case.LOG.index(f"UPDATE {answers[1]} ") < case.LOG.index("UPDATE coupons")
+    assert next(r for r in case.LOG.splitlines() if "DEFAULT PRIVILEGES" in r).startswith(f"2028-{answers[3]}") and f"{answers[4]} 계정으로 로그인" in case.WHY

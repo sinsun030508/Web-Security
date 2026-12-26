@@ -25,6 +25,7 @@ from flask import Response, render_template, request
 
 from lab import code_api, code_app, code_c, code_ci, code_clock, code_conf, code_csharp, code_deploy, code_deps, code_electron, code_front, code_go, code_graphql, code_guard, code_hook, code_host, code_kotlin, code_laravel, code_logs, code_other, code_ps, code_python, code_query, code_race, code_ruby, code_rules, code_rust, code_server, code_shell, code_spring, code_sshhost, code_sql, code_swift, code_template, code_unzip, code_ws
 from lab.code_base import HELP, KNOWN_KEY, Problem
+from lab.code_python import only_command
 from lab.code_tests import NODE_TESTS, TESTS
 from lab.deep import TOPICS
 from lab.page_analyze import marked_source
@@ -862,6 +863,7 @@ def check_code(text: str, name: str = "붙여 넣은 코드", lang: str = "") ->
         code_ws.add_sockets(text, found)
     if lang in code_logs.LANGS:
         code_logs.add_logs(text, found)
+    found.found = {spot: issue for spot, issue in found.found.items() if issue.key != "sqli" or issue.severity == "높음" or not (only_command(found.rows[issue.line - 1][:3000]) or only_command("\n".join(found.rows[issue.line - 1:issue.line + 3])[:3000]))}
     found.add_secrets()
     if WORDS_FILE.search(name):
         found.found = {spot: issue for spot, issue in found.found.items() if issue.key != "secret" or KNOWN_KEY.search(found.rows[issue.line - 1][:5000])}

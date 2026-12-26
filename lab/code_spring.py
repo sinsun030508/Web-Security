@@ -32,7 +32,7 @@ CLEANERS = {"htmlEscape": "html", "forHtml": "html", "forHtmlContent": "html", "
 NOT_TEXT = re.compile(r"(?:length|size|count|isEmpty|isBlank|equals|equalsIgnoreCase|contains|startsWith|endsWith|matches|indexOf|hashCode|intValue|longValue|parseInt|parseLong|fromString|ordinal|getId|getPage\w*|getSize|getLimit|getOffset|getNum|getTotal|getClass|getSimpleName|getTime|getStatus|"
                       r"currentTimeMillis|nanoTime|randomUUID|\w*Id|is[A-Z]\w*|has[A-Z]\w*)$")
 OURS_NAME = re.compile(r"^(?:log|logger|LOG)$|table|column|prefix|schema|placeholder|dialect|where|sql|query|columns|fields|orderBy|sb|builder|page|limit|offset|size|count|id$|index", re.I)
-CHECKED = re.compile(r"\b(?:\w*(?:allow|white|valid|permit|safe|known)\w*)\s*\.\s*(?:contains|containsKey|get)\s*\(\s*(\w+)|\b(?:Set|List)\.of\([^()]{0,300}\)\.contains\(\s*(\w+)|\b(\w+)\s*\.\s*matches\s*\(|\b(?:is(?:Valid|Safe|Allowed|Trusted)\w*|check\w*|validate\w*|\w*(?:Validator|Checker)\.\w+|\w*[fF]ilter\w*)\s*\(\s*(\w+)")
+CHECKED = re.compile(r"\b(?:\w*(?:allow|white|valid|permit|safe|known)\w*)\s*\.\s*(?:contains|containsKey|get)\s*\(\s*(\w+)|\b(?:Set|List)\.of\([^()]{0,300}\)\.contains\(\s*(\w+)|\b(\w+)\s*\.\s*matches\s*\(|\.\s*matcher\s*\(\s*(\w+)\s*\)\s*\.\s*matches\s*\(|\b(?:is(?:Valid|Safe|Allowed|Trusted)\w*|check\w*|validate\w*|\w*(?:Validator|Checker)\.\w+|\w*[fF]ilter\w*)\s*\(\s*(\w+)")
 CONSTANT_CHECK = re.compile(r"(?<![\w.])[A-Z][A-Z_\d]+\s*\.\s*(?:contains|containsKey)\s*\(\s*(\w+)")
 FIXED_MAP = re.compile(r"\bMap\s*(?:<[\w<>, ?]{1,80}>)?\s+(\w+)\s*=\s*Map\s*\.\s*(?:of|ofEntries)\s*\(")
 SWITCH = re.compile(r"\bswitch\s*\(\s*(\w+)\s*\)")

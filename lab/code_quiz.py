@@ -1568,6 +1568,44 @@ func main() {
 }
 ''', "`exec.Command`는 셸을 거치지 않습니다. 그런데 `ssh`가 인자를 받아서 무엇을 하는지 생각해 보세요.",
            "33행입니다. `ssh`는 서버의 이름 뒤에 오는 인자를 모두 빈칸으로 이어 붙여 한 줄로 보내고, 공유기의 셸이 그 줄을 읽습니다. 인자를 하나씩 나눠 넘긴 것은 소용이 없습니다. 암호에 `'; 명령 #`을 넣으면 작은따옴표를 닫고 공유기에서 관리자 권한으로 명령을 실행합니다. 28행은 길이만 봅니다. 22행도 글을 이어 붙여 보내지만 18행에서 영문, 숫자, 빼기만 있는지 확인한 값입니다. 고치려면 암호를 명령에 넣지 않고 표준 입력으로 보냅니다: `cmd.Stdin = strings.NewReader(key)`로 넘기고, 공유기에는 표준 입력을 읽어 `uci`에 넘기는 짧은 스크립트를 둡니다."),
+    Puzzle("분석하는 직원의 읽기 권한", "java", r'''// 분석하는 직원에게 표 하나를 읽는 권한을 주고 거두는 관리 화면
+@RestController
+@RequestMapping("/admin/readers")
+@PreAuthorize("hasRole('DBA')")
+public class ReaderController {
+    private static final Map<String, String> TABLES = Map.of("orders", "sales.orders", "stock", "sales.stock");
+    private static final Pattern NAME = Pattern.compile("[a-z][a-z0-9_]{2,30}");
+    private final JdbcTemplate db;
+
+    public ReaderController(JdbcTemplate db) {
+        this.db = db;
+    }
+
+    @PostMapping("/grant")
+    public ResponseEntity<Void> grant(@RequestParam String reader, @RequestParam String table) {
+        String target = TABLES.get(table);
+        if (target == null || !NAME.matcher(reader).matches()) {
+            return ResponseEntity.badRequest().build();
+        }
+        db.execute("GRANT SELECT ON " + target + " TO " + reader);
+        db.update("INSERT INTO reader_log (reader, target) VALUES (?, ?)", reader, target);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/revoke")
+    public ResponseEntity<Void> revoke(@RequestParam String reader, @RequestParam String table) {
+        String target = TABLES.get(table);
+        Integer known = db.queryForObject("SELECT count(*) FROM reader_log WHERE target = ?", Integer.class, target);
+        if (target == null || known == null || known == 0) {
+            return ResponseEntity.notFound().build();
+        }
+        db.execute("REVOKE SELECT ON " + target + " FROM " + reader);
+        db.update("DELETE FROM reader_log WHERE reader = ? AND target = ?", reader, target);
+        return ResponseEntity.noContent().build();
+    }
+}
+''', "권한을 주는 명령에는 `?`를 쓸 수 없어서 두 곳 모두 글을 이어 붙입니다. 이어 붙이기 전에 무엇을 확인했는지 비교해 보세요.",
+           "32행입니다. 표는 6행의 목록에서 꺼낸 값이지만 `reader`는 확인하지 않았습니다. 28행은 그 표의 기록이 있는지만 셉니다. `reader`에 `kim; ALTER ROLE web SUPERUSER`를 넣으면 권한을 거두는 관리자 화면이 권한을 주는 데 쓰입니다. 20행도 같은 모양이지만 17행에서 `NAME`으로 소문자, 숫자, 밑줄만 있는지 확인했습니다. 21행과 33행은 `?`로 값을 따로 넘깁니다. 고치려면 28행 앞에서 똑같이 `NAME.matcher(reader).matches()`를 확인합니다. 데이터베이스가 이름을 감싸게 하려면 PostgreSQL의 `format('%I', ...)`나 `quote_ident`를 씁니다."),
 ]
 
 

@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 from flask import Response, abort, render_template, request
 
-from lab import case_study10, case_study11, case_study12, case_study13, case_study14, case_study15, case_study16, case_study17, case_study18, case_study19, case_study2, case_study20, case_study21, case_study22, case_study23, case_study24, case_study25, case_study26, case_study27, case_study28, case_study29, case_study3, case_study30, case_study31, case_study32, case_study33, case_study34, case_study35, case_study36, case_study37, case_study38, case_study39, case_study4, case_study40, case_study41, case_study42, case_study43, case_study44, case_study45, case_study46, case_study47, case_study48, case_study49, case_study5, case_study50, case_study51, case_study52, case_study53, case_study54, case_study55, case_study56, case_study57, case_study58, case_study59, case_study60, case_study61, case_study62, case_study63, case_study64, case_study6, case_study7, case_study8, case_study9
+from lab import case_study10, case_study11, case_study12, case_study13, case_study14, case_study15, case_study16, case_study17, case_study18, case_study19, case_study2, case_study20, case_study21, case_study22, case_study23, case_study24, case_study25, case_study26, case_study27, case_study28, case_study29, case_study3, case_study30, case_study31, case_study32, case_study33, case_study34, case_study35, case_study36, case_study37, case_study38, case_study39, case_study4, case_study40, case_study41, case_study42, case_study43, case_study44, case_study45, case_study46, case_study47, case_study48, case_study49, case_study5, case_study50, case_study51, case_study52, case_study53, case_study54, case_study55, case_study56, case_study57, case_study58, case_study59, case_study60, case_study61, case_study62, case_study63, case_study64, case_study65, case_study6, case_study7, case_study8, case_study9
 from lab.pcap_challenge import mark
 
 MAIL = """\
@@ -222,6 +222,8 @@ CASES = [
          case_study63.CLUES, case_study63.QUESTIONS, case_study63.STORY, case_study63.TODO),
     Case("세 번 바꾼 암호", "작은 책방의 와이파이에 모르는 기기가 붙어 예약 손님의 명단을 열어 보았습니다. 주인은 사흘 밤 잇따라 길고 어려운 암호로 바꾸었습니다. 그런데 다음 날 점심이면 그 기기가 새 암호로 다시 붙어 있습니다. 암호를 아는 사람은 주인뿐입니다. 누가 알려 주었는지 찾아 주세요.",
          case_study64.CLUES, case_study64.QUESTIONS, case_study64.STORY, case_study64.TODO),
+    Case("읽기만 하는 계정", "5% 할인 쿠폰이 하룻밤 사이에 90%로 바뀌어 주문이 412건 들어왔습니다. 데이터베이스는 매출 화면의 읽기 전용 계정이 고쳤다고 적었습니다. 담당자는 그 계정에 읽기 말고는 준 적이 없다고 하고, 그 말은 사실입니다. 어떻게 고칠 수 있었는지 찾아 주세요.",
+         case_study65.CLUES, case_study65.QUESTIONS, case_study65.STORY, case_study65.TODO),
 ]
 
 

@@ -52,7 +52,21 @@ PASSING = {"str", "bytes", "repr", "json.loads", "os.path.join", "os.path.abspat
 TEXT_METHODS = {"strip", "lstrip", "rstrip", "lower", "upper", "title", "replace", "format", "join", "decode", "encode", "split", "get",
                 "getlist", "get_json", "get_data", "read", "to_dict", "removeprefix", "removesuffix", "format_map", "partition", "rsplit",
                 "splitlines", "items", "values", "json", "copy", "pop", "resolve", "joinpath"}
-SQL = re.compile(r"\b(?:select\b.{0,300}\bfrom|insert\s+into|update\b.{0,200}\bset|delete\s+from|drop\s+table|where|order\s+by)\b", re.I | re.S)
+QUERY = r"\b(?:select\b.{0,300}\bfrom|insert\s+into|update\b.{0,200}\bset|delete\s+from|drop\s+table|where|order\s+by)\b"
+# 값을 `?`로 넘길 수 없어서 이어 붙이기 쉬운 명령. 흔한 낱말이라 글의 맨 앞에 있을 때만 본다
+COMMAND = (r"(?:^|[\"'`])\s{0,40}(?:set\s+(?:local\s+|session\s+)?(?:role|search_path|session\s+authorization|\w{1,40}\.\w{1,40}\s*(?:=|to))(?!\w)"
+           r"|(?:create|alter|drop)\s+(?:or\s+replace\s+)?(?:user|role|login|database|schema|table|view|index|extension|policy|sequence)\s"
+           r"|grant\s.{1,200}\sto\s|revoke\s.{1,200}\sfrom\s|truncate\s|copy\s+\w|call\s+\w{1,60}\s*\(|show\s+(?:tables|columns|grants|databases|create)\b"
+           r"|lock\s+tables?\s|notify\s+\w|attach\s+database\s|refresh\s+materialized\s)")
+SQL = re.compile(QUERY + "|" + COMMAND, re.I | re.S)
+QUERY, COMMAND = re.compile(QUERY, re.I | re.S), re.compile(COMMAND, re.I | re.S | re.M)
+
+
+def only_command(text):
+    """표를 만들거나 권한을 바꾸는 명령뿐인가. 이런 글은 옮기는 스크립트에 흔해서, 바깥의 값이 확실히 섞일 때만 알린다."""
+    return bool(COMMAND.search(text)) and not QUERY.search(text)
+
+
 SHELL = {"os.system", "os.popen", "subprocess.getoutput", "subprocess.getstatusoutput", "commands.getoutput"}
 ONLY_THERE = {"exists", "lexists", "isfile", "isdir", "is_file", "is_dir", "len", "strip"}  # 있는지, 비었는지만 본다. ..이 든 이름도 통과한다
 RUNNERS = {"subprocess.run", "subprocess.call", "subprocess.Popen", "subprocess.check_output", "subprocess.check_call",
