@@ -3177,6 +3177,39 @@ $$;
 REVOKE EXECUTE ON FUNCTION refresh_sales(date) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION refresh_sales(date) TO dashboard;
 '''),
+    Task("올리면 배포하는 서버", "cs", "GitHub에 코드를 올리면 알림(웹훅)을 받아 홈페이지를 다시 만드는 ASP.NET 서버입니다. 알림을 받아 배포하고 기록을 남기는 일은 그대로 되어야 합니다. 서명에 쓸 비밀 값은 설정의 `GitHub:WebhookSecret`에 있습니다. 문제는 두 가지입니다.", r'''app.MapPost("/hooks/github", async (HttpRequest request, IConfiguration config, ILogger<Program> log) =>
+{
+    using var reader = new StreamReader(request.Body);
+    var body = await reader.ReadToEndAsync();
+    var push = JsonSerializer.Deserialize<PushEvent>(body)!;
+    var branch = push.Ref.Replace("refs/heads/", "");
+    log.LogInformation("배포 시작: {Branch}", branch);
+    var git = Process.Start("/bin/sh", "-c \"cd /srv/site && git fetch && git checkout " + branch + " && ./build.sh\"");
+    await git.WaitForExitAsync();
+    return Results.Ok("배포했습니다.");
+});
+''',
+         ((r"MapPost\(\s*\"/hooks/github\"", "GitHub의 알림을 받지 않습니다."), (r"\bPushEvent\b", "어느 가지에 올렸는지 읽지 않습니다."), (r"\bProcess\.Start\(|\.Start\(\)", "배포하는 프로그램을 실행하지 않습니다."), (r"\bLog(?:Information|Warning)\(", "배포한 것을 기록하지 않습니다."), (r"HMACSHA256[\s\S]*FixedTimeEquals", "보낸 쪽이 GitHub인지 확인하지 않습니다. 본문으로 HMAC-SHA256을 만들어 `X-Hub-Signature-256`과 견주세요.")),
+         "가지의 이름에는 `;`와 `$( )`를 넣을 수 있습니다. 셸을 거치지 말고 `ProcessStartInfo`의 `ArgumentList`로 하나씩 넘깁니다. 배포할 가지는 정해져 있으니 `refs/heads/main`인지만 보면 이름을 넘길 일도 없습니다. 서명은 읽은 본문 그대로 만들고, 걸리는 시간이 늘 같은 `CryptographicOperations.FixedTimeEquals`로 견줍니다.", r'''app.MapPost("/hooks/github", async (HttpRequest request, IConfiguration config, ILogger<Program> log) =>
+{
+    using var reader = new StreamReader(request.Body);
+    var body = await reader.ReadToEndAsync();
+    var key = Encoding.UTF8.GetBytes(config["GitHub:WebhookSecret"]!);
+    var wanted = "sha256=" + Convert.ToHexStringLower(HMACSHA256.HashData(key, Encoding.UTF8.GetBytes(body)));
+    var sent = request.Headers["X-Hub-Signature-256"].ToString();
+    if (!CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(wanted), Encoding.UTF8.GetBytes(sent)))
+        return Results.Unauthorized();
+    var push = JsonSerializer.Deserialize<PushEvent>(body)!;
+    if (push.Ref != "refs/heads/main")
+        return Results.Ok("배포하는 가지가 아닙니다.");
+    log.LogInformation("배포 시작: {Branch}", "main");
+    var start = new ProcessStartInfo("/srv/site/deploy.sh") { WorkingDirectory = "/srv/site" };
+    start.ArgumentList.Add("main");
+    using var deploy = Process.Start(start)!;
+    await deploy.WaitForExitAsync();
+    return Results.Ok("배포했습니다.");
+});
+'''),
 ]
 
 

@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}GitHub 저장소 설정 살펴보기{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>GitHub 저장소 설정 살펴보기</h1>
+<p class="lead">계정이나 토큰 하나가 새어 나갔을 때 제품까지 바뀌는지는 저장소의 설정이 정합니다. 내 저장소에서 받은 설정을 넣으면 검토 없이 합쳐지는 가지, 쓰기 되는 자동 토큰과 배포 열쇠, 서명하지 않는 웹훅을 찾습니다.</p>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
+<form method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>저장소의 설정(JSON) <textarea name="text" rows="12" spellcheck="false" autocomplete="off" placeholder='{"default_workflow_permissions": "write", "can_approve_pull_request_reviews": true}'></textarea></label>
+  <label>또는 파일(8MB까지) <input type="file" name="file"></label>
+  <p class="auto-form"><button>살펴보기</button> <button class="ghost" name="sample" value="1">예제로 보기</button></p>
+</form>
+<p class="demo-code-label">내 저장소의 설정을 받는 명령</p>
+<pre class="source" tabindex="0" role="region" aria-label="내 저장소의 설정을 받는 명령">{{ command }}</pre>
+<p class="card-note">읽기만 하는 명령입니다(맥, 리눅스, 윈도우의 Git Bash). 관리자인 저장소에서 <a href="https://cli.github.com/">GitHub CLI</a>로 로그인하고 실행하세요. <code>HTTP 403</code>이나 <code>404</code>가 섞여도 그대로 넣으면 됩니다. 비밀 값은 GitHub이 이름만 알려 줍니다. 넣은 것은 저장하지 않습니다.</p>
+{% if looked %}
+<section>
+  <h2>찾은 것 {{ looked.findings|length }}가지</h2>
+  {% for f in looked.findings %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title }}</h3>
+    <code class="sqlbox">{{ f.proof|join('\n') }}</code>
+    <p>{{ f.why|note }}</p>
+    <p><strong>고치는 법</strong> {{ f.fix|note }}</p>
+    {% if f.good %}<pre class="source" tabindex="0" role="region" aria-label="고친 예 {{ loop.index }}">{{ f.good }}</pre>{% endif %}
+  </article>
+  {% else %}<p>걸리는 것이 없습니다. 안전하다는 보증은 아닙니다.</p>{% endfor %}
+  {% for n in looked.notes %}<p>{{ n|note }}</p>{% endfor %}
+</section>
+{% if looked.rows %}
+<section>
+  <h2>한눈에 보기</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="한눈에 보기"><table>
+    <tr><th>항목</th><th>지금</th><th>판단</th></tr>
+    {% for name, state, verdict in looked.rows %}<tr><td>{{ name }}</td><td>{{ state }}</td><td>{{ verdict }}</td></tr>
+    {% endfor %}
+  </table></div>
+</section>
+{% endif %}
+{% endif %}
+<section>
+  <h2>규칙이 있어도 돌아가는 길</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="규칙이 있어도 돌아가는 길"><table>
+    <tr><th>믿었던 것</th><th>돌아가는 길</th><th>함께 볼 것</th></tr>
+    <tr><td>한 사람의 승인</td><td>작업 파일이 자동 토큰으로 승인합니다.</td><td><code>can_approve_pull_request_reviews</code></td></tr>
+    <tr><td>한 사람의 승인</td><td>승인을 받은 뒤에 코드를 바꿉니다.</td><td><code>dismiss_stale_reviews</code>, <code>require_last_push_approval</code></td></tr>
+    <tr><td>처음 권한 <code>read</code></td><td>작업 파일에 <code>permissions</code>를 적어 더 받습니다.</td><td>작업 파일을 CODEOWNERS에 적기</td></tr>
+    <tr><td>지키는 main</td><td>다른 가지의 작업이 제품의 비밀 값을 꺼냅니다.</td><td>환경의 <code>deployment_branch_policy</code></td></tr>
+    <tr><td>규칙(ruleset)</td><td>건너뛰는 목록에 배포 열쇠가 있습니다.</td><td><code>bypass_actors</code>, <code>read_only</code></td></tr>
+  </table></div>
+</section>
+<section>
+  <h2>고친 예</h2>
+  <pre class="source" tabindex="0" role="region" aria-label="고친 예">{{ good }}</pre>
+  <p class="card-note">보여 주기만 합니다. 이름과 모양은 GitHub이 공개한 REST API 설명서로 맞추었습니다. 배포 열쇠, 웹훅, Actions의 설정은 진짜 저장소의 답으로 확인하지 못했으니, 다르게 나오면 저장소의 설정 화면을 믿으세요.</p>
+</section>
+</div>
+{% endblock %}

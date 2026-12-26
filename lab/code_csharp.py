@@ -17,7 +17,7 @@ from lab.pcap_base import SESSION_COOKIE
 
 STRING = re.compile(r'"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'')
 START = re.compile(r"""//|/\*|[$@]{0,4}"|'""")
-SOURCE = re.compile(r"\b(?:request|req)\s*\.\s*(?:Query|QueryString|Form|Cookies|RouteValues|ReadFormAsync|ReadFromJsonAsync)\b|\bRequest\s*(?:\.\s*(?:Query|QueryString|Form|Headers|Cookies|Params|Path|RawUrl|Url|Body|InputStream|RouteValues|UserAgent|ReadFormAsync|ReadFromJsonAsync|GetDisplayUrl|GetEncodedUrl)\b|\[)"
+SOURCE = re.compile(r"\bnew\s+StreamReader\s*\(\s*(?:\w+\.)?[Rr]equest\.Body\b|\b(?:request|req)\s*\.\s*(?:Query|QueryString|Form|Cookies|RouteValues|ReadFormAsync|ReadFromJsonAsync)\b|\bRequest\s*(?:\.\s*(?:Query|QueryString|Form|Headers|Cookies|Params|Path|RawUrl|Url|Body|InputStream|RouteValues|UserAgent|ReadFormAsync|ReadFromJsonAsync|GetDisplayUrl|GetEncodedUrl)\b|\[)"
                     r"|\b(?:txt|tb|TextBox)\w*\.Text\b")
 TYPE = r"[A-Za-z_][\w.]{0,80}(?:<[^()=;{}]{0,120}>)?(?:\[\])?\??"
 METHOD = re.compile(rf"^[ \t]*(?:\[[^\n]{{0,300}}\][ \t]*)?(?:(public|private|protected|internal|static|async|virtual|override|sealed|partial|new|unsafe)[ \t]+)(?:(?:private|protected|internal|static|async|virtual|override|sealed|partial|new|unsafe)[ \t]+){{0,5}}(?:({TYPE})[ \t]+)?(\w{{1,100}})(?:<[\w, ]{{1,60}}>)?[ \t]*\(", re.M)

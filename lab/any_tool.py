@@ -51,6 +51,7 @@ from lab.share_tool import is_share
 from lab.mailserver_tool import is_mailserver
 from lab.nameserver_tool import is_nameserver
 from lab.dbgrant_tool import is_dbgrant
+from lab.ghrepo_tool import is_ghrepo
 from lab.router_tool import is_router
 from lab.windows_tool import is_windows
 from lab.vpn_tool import is_vpn
@@ -72,6 +73,7 @@ TOOLS = [
     ("file_tool", "파일", "진짜 종류, 사진에 남은 위치 정보, 숨은 스크립트를 찾습니다."),
     ("vpn_tool", "VPN 설정", "WireGuard와 OpenVPN의 설정에서 겹치는 주소, 확인하지 않는 상대, 몰래 실행되는 명령을 찾습니다."),
     ("dbgrant_tool", "데이터베이스 계정과 권한", "앱이 쓰는 계정이 너무 많은 것을 할 수 있는지, 모든 계정에 열린 표와 비밀번호 없는 계정이 있는지 찾습니다."),
+    ("ghrepo_tool", "GitHub 저장소 설정", "검토 없이 합쳐지는 가지, 쓰기 되는 자동 토큰과 배포 열쇠, 서명하지 않는 웹훅을 찾습니다."),
     ("router_tool", "공유기와 와이파이 설정", "약한 와이파이 암호, 바깥에 열린 문, 안쪽에 닿는 손님용 와이파이를 찾습니다."),
     ("windows_tool", "윈도우 보안 설정", "PowerShell에서 받은 결과로 꺼진 보호, 백신의 넓은 예외, 옛 공유 방식을 찾습니다."),
     ("nameserver_tool", "DNS 서버 설정", "BIND와 unbound의 설정, 존 파일에서 아무나 쓰는 서버와 아무나 고치는 도메인을 찾습니다."),
@@ -126,7 +128,7 @@ TOOLS = [
 # (주소에 쓰는 이름, 언제 쓰는지, 그때 쓰는 도구). 모든 도구가 꼭 한 묶음에 들어간다.
 GROUPS = [
     ("received", "받은 것이 수상할 때", ["url_tool", "mail_check", "command_tool", "file_tool", "repo_tool", "libs_tool", "extension_tool", "mcp_tool"]),
-    ("build", "내 사이트를 만들 때", ["code_checker", "page_analyzer", "header_tool", "token_tool", "sso_tool", "random_tool", "request_tool", "password_tool", "regex_tool", "integrity_tool", "report_tool"]),
+    ("build", "내 사이트를 만들 때", ["code_checker", "ghrepo_tool", "page_analyzer", "header_tool", "token_tool", "sso_tool", "random_tool", "request_tool", "password_tool", "regex_tool", "integrity_tool", "report_tool"]),
     ("server", "내 서버와 도메인을 지킬 때", ["port_tool", "firewall_tool", "share_tool", "mailserver_tool", "nameserver_tool", "dbgrant_tool", "router_tool", "windows_tool", "perm_tool", "sudo_tool", "unit_tool", "ssh_tool", "vpn_tool", "webroot_tool", "container_tool", "account_tool", "startup_tool", "backup_tool", "changes_tool", "cert_tool", "dns_tool", "securitytxt_tool", "log_ready"]),
     ("incident", "공격받았는지 조사할 때", ["log_checker", "login_log", "waf_log", "fire_log", "dns_log", "proxy_log", "mail_log", "db_log", "cloud_log", "audit_log", "run_log", "history_log", "app_log", "together", "packets_auto", "key_tool"]),
 ]
@@ -183,6 +185,8 @@ def tool_for_text(text: str) -> str:
         return "sudo_tool"
     if is_share(text):
         return "share_tool"
+    if is_ghrepo(text):
+        return "ghrepo_tool"
     if is_dbgrant(text):
         return "dbgrant_tool"
     if is_router(text):
@@ -312,6 +316,8 @@ def tool_for_file(name: str, data: bytes) -> str:
         return "sudo_tool"
     if b"\0" not in data[:5000] and (end in ("txt", "conf") or "." not in name) and is_share(data[:300_000].decode("utf-8", "replace")):
         return "share_tool"
+    if (end in ("txt", "json") or "." not in name) and b"\0" not in data[:5000] and is_ghrepo(data[:400_000].decode("utf-8-sig", "replace")):
+        return "ghrepo_tool"
     if (end in ("txt", "log", "tsv") or "." not in name) and b"\0" not in data[:5000] and is_dbgrant(data[:300_000].decode("utf-8-sig", "replace")):
         return "dbgrant_tool"
     if (end in ("txt", "conf", "xml", "log") or "." not in name) and b"\0" not in data[:5000] and is_router(data[:300_000].decode("utf-8-sig", "replace")):

@@ -55,6 +55,7 @@ TOOLS = [
     ("받은 저장소 살펴보기", "repo_tool", "남이 준 프로젝트를 열거나 설치하기만 해도 실행되는 것과 숨긴 코드를 찾습니다.", "면접 과제 코딩 테스트 github npm postinstall vscode tasks.json devcontainer git hook 공급망 악성코드"),
     ("VPN 설정 살펴보기", "vpn_tool", "WireGuard와 OpenVPN의 설정에서 겹치는 주소, 확인하지 않는 상대, 몰래 실행되는 명령을 찾습니다.", "vpn wireguard 와이어가드 openvpn 오픈vpn ovpn wg allowedips peer 재택근무"),
     ("데이터베이스 계정과 권한 살펴보기", "dbgrant_tool", "앱이 쓰는 계정이 너무 많은 것을 할 수 있는지, 모든 계정에 열린 표와 비밀번호 없는 계정이 있는지 찾습니다.", "database postgresql postgres mysql mariadb psql grant revoke public role superuser 데이터베이스 디비 권한 계정 역할 show grants mysql.user file"),
+    ("GitHub 저장소 설정 살펴보기", "ghrepo_tool", "검토 없이 합쳐지는 가지, 쓰기 되는 자동 토큰과 배포 열쇠, 서명하지 않는 웹훅을 찾습니다.", "github gitlab 깃허브 저장소 repository branch protection ruleset 가지 보호 actions 권한 토큰 GITHUB_TOKEN deploy key 배포 열쇠 webhook 웹훅 collaborator 협력자 secret scanning gh api"),
     ("공유기와 와이파이 설정 살펴보기", "router_tool", "약한 와이파이 암호, 바깥에 열린 문, 안쪽에 닿는 손님용 와이파이를 찾습니다.", "router wifi 와이파이 무선 공유기 openwrt uci hostapd wpa wpa2 wpa3 wep tkip wps upnp 포트 포워딩 dmz guest 손님 iptime netsh wlan"),
     ("윈도우 보안 설정 살펴보기", "windows_tool", "PowerShell에서 받은 결과로 꺼진 보호, 백신의 넓은 예외, 옛 공유 방식을 찾습니다.", "windows defender 디펜더 백신 예외 smbv1 uac bitlocker 비트로커 방화벽 wdigest rdp 원격 데스크톱 net accounts get-mppreference"),
     ("DNS 서버 설정 살펴보기", "nameserver_tool", "BIND와 unbound의 설정, 존 파일에서 아무나 쓰는 서버와 아무나 고치는 도메인을 찾습니다.", "bind named.conf unbound zone 존 파일 오픈 리졸버 open resolver axfr allow-transfer allow-update dnssec 네임서버"),

@@ -1606,6 +1606,43 @@ public class ReaderController {
 }
 ''', "권한을 주는 명령에는 `?`를 쓸 수 없어서 두 곳 모두 글을 이어 붙입니다. 이어 붙이기 전에 무엇을 확인했는지 비교해 보세요.",
            "32행입니다. 표는 6행의 목록에서 꺼낸 값이지만 `reader`는 확인하지 않았습니다. 28행은 그 표의 기록이 있는지만 셉니다. `reader`에 `kim; ALTER ROLE web SUPERUSER`를 넣으면 권한을 거두는 관리자 화면이 권한을 주는 데 쓰입니다. 20행도 같은 모양이지만 17행에서 `NAME`으로 소문자, 숫자, 밑줄만 있는지 확인했습니다. 21행과 33행은 `?`로 값을 따로 넘깁니다. 고치려면 28행 앞에서 똑같이 `NAME.matcher(reader).matches()`를 확인합니다. 데이터베이스가 이름을 감싸게 하려면 PostgreSQL의 `format('%I', ...)`나 `quote_ident`를 씁니다."),
+    Puzzle("댓글로 부르는 미리보기", "deploy", r'''name: preview
+on:
+  issue_comment:
+    types: [created]
+permissions:
+  contents: read
+  pull-requests: write
+jobs:
+  preview:
+    if: github.event.issue.pull_request && startsWith(github.event.comment.body, '/preview')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: 부른 사람에게 알리기
+        run: gh pr comment "$PR" --body "미리보기를 만드는 중입니다."
+        env:
+          PR: ${{ github.event.issue.number }}
+          GH_TOKEN: ${{ github.token }}
+      - name: 고친 코드 받기
+        run: gh pr checkout "$PR"
+        env:
+          PR: ${{ github.event.issue.number }}
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run build
+      - name: 미리보기 서버에 올리기
+        run: npx wrangler pages deploy dist --branch "pr-$PR"
+        env:
+          PR: ${{ github.event.issue.number }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+''', "이 작업은 댓글을 쓰면 돕니다. 누가 쓴 댓글인지, 13행과 22행이 각각 누구의 코드를 받는지 보세요.",
+           "22행입니다. `issue_comment`는 언제나 기본 가지의 작업 파일로 돌고, 그래서 비밀 값과 쓰기 토큰을 가집니다. 10행은 댓글의 첫 글자만 볼 뿐 누가 썼는지는 보지 않습니다. 공개 저장소라면 아무나 PR을 보내고 `/preview`라고 적으면 됩니다. 22행이 그 사람의 코드로 바꾸면, 29행의 `npm ci`가 `package.json`에 적힌 설치 명령을 실행합니다. 35행의 비밀 값은 아직 받지 않지만, 바꿔 놓은 `node_modules`의 `wrangler`가 32행에서 받습니다. 13행은 기본 가지의 코드이고, 17행은 번호만 씁니다. 고치려면 10행에 `contains(fromJSON('[\"OWNER\",\"MEMBER\"]'), github.event.comment.author_association)`을 더하고, 빌드는 비밀 값이 없는 작업에서 한 뒤 결과만 넘깁니다. 동료가 `/preview`를 적은 바로 뒤에 코드를 바꿔 치지 못하게, 확인한 커밋 번호로 받는 것이 더 좋습니다."),
 ]
 
 
