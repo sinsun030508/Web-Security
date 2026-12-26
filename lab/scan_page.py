@@ -203,9 +203,17 @@ def _probe_inputs(url, path, base, targets, baseline):
     return list(found.values())
 
 
+def _use_ipv4(parsed):
+    """localhost는 127.0.0.1로 접속한다. 윈도우는 IPv6(::1)부터 시도해 요청마다 몇 초를 버린다."""
+    if parsed.hostname == "localhost":
+        port = f":{parsed.port}" if parsed.port else ""
+        return parsed._replace(netloc=f"127.0.0.1{port}")
+    return parsed
+
+
 def scan_detail(url):
     """한 페이지를 점검해 응답 코드, 발견 목록, 점검한 범위를 돌려준다."""
-    parsed = urllib.parse.urlparse(url)
+    parsed = _use_ipv4(urllib.parse.urlparse(url))
     url = urllib.parse.urlunparse(parsed._replace(query="", fragment=""))
     path = parsed.path or "/"
     base = dict(urllib.parse.parse_qsl(parsed.query))

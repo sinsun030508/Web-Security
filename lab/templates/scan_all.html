@@ -9,20 +9,22 @@
 {% else %}
 <p><a href="{{ url_for('scan_all') }}">다시 설명 보기</a></p>
 <p>{{ rows|length }}개 페이지 합계: {% for level, n in totals.items() %}<span class="sev sev-{{ level }}">{{ level }} {{ n }}</span> {% endfor %}· 위험한 페이지부터 보여 줍니다.</p>
+<p class="card-note">실습 이름을 누르면 자세한 결과를 봅니다.</p>
+<div class="table-scroll">
 <table>
-  <tr><th>실습</th><th>등급</th><th>문제 수</th><th>높음</th><th>중간</th><th>낮음</th><th></th></tr>
+  <tr><th>실습</th><th>등급</th><th>문제 수</th><th>높음</th><th>중간</th><th>낮음</th></tr>
   {% for r in rows %}
   <tr>
-    <td>{{ r.lab.title }}</td>
+    <td><a href="{{ url_for('scanner', url=request.scheme + '://' + request.host + r.path) }}">{{ r.lab.title }}</a></td>
     <td>{{ (r.summary.grade or "–") if r.summary else "접속 실패" }}</td>
     <td>{{ r.total }}</td>
     <td>{% if r.counts['높음'] %}<span class="sev sev-높음">{{ r.counts['높음'] }}</span>{% endif %}</td>
     <td>{% if r.counts['중간'] %}<span class="sev sev-중간">{{ r.counts['중간'] }}</span>{% endif %}</td>
     <td>{% if r.counts['낮음'] %}<span class="sev sev-낮음">{{ r.counts['낮음'] }}</span>{% endif %}</td>
-    <td><a href="{{ url_for('scanner', url=request.scheme + '://' + request.host + r.path) }}">자세히</a></td>
   </tr>
   {% endfor %}
 </table>
+</div>
 <p class="hint">각 페이지는 취약한 버전이라 문제가 나오는 것이 정상입니다. 안전한 버전(<code>/safe/...</code>)을 같은 방법으로 점검하면 문제가 크게 줄어듭니다.</p>
 {% endif %}
 {% endblock %}
