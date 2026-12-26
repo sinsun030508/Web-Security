@@ -1,0 +1,5 @@
+<div class="card-grid">
+  {% for name, title, about in all_tools %}
+  <div class="card"><h3>{{ title }}</h3><p>{{ about }}</p><a class="tolab" href="{{ url_for(name) }}">→ {{ title }} 살펴보기</a></div>
+  {% endfor %}
+</div>

@@ -1,0 +1,176 @@
+"""취약한 줄 찾기: 짧은 서버 코드를 읽고 문제가 되는 줄을 고른다. 답과 해설은 서버 코드 검사가 만든다."""
+
+from dataclasses import dataclass
+
+from flask import abort, render_template, request
+
+from lab.code_check import LANGS, check_code
+from lab.deep import TOPICS
+
+
+@dataclass(frozen=True)
+class Puzzle:
+    title: str
+    lang: str
+    code: str
+    hint: str
+    trap: str  # 헷갈리기 쉬운 다른 줄이 왜 괜찮은지
+
+
+PUZZLES = [
+    Puzzle("주문 찾기", "python", '''@app.get("/orders")
+def orders():
+    user_id = session["user_id"]
+    word = request.args.get("word", "")
+    mine = db.execute("SELECT * FROM orders WHERE user_id = ?", (user_id,))
+    found = db.execute(f"SELECT * FROM orders WHERE memo LIKE '%{word}%'")
+    return render_template("orders.html", mine=mine, found=found, word=word)
+''', "두 SQL이 값을 넣는 방법을 비교해 보세요.",
+           "5행은 `?` 자리로 값을 따로 넘깁니다. 7행은 템플릿이 자동으로 이스케이프합니다."),
+    Puzzle("정렬 순서 고르기", "python", '''@app.get("/products")
+def products():
+    page = int(request.args.get("page", 1))
+    order = request.args.get("order", "name")
+    way = request.args.get("way", "ASC")
+    if order not in ("name", "price"):
+        abort(400)
+    start = (page - 1) * 20
+    return db.execute(f"SELECT * FROM products ORDER BY {order} {way} LIMIT 20 OFFSET {start}").fetchall()
+''', "SQL에 들어가는 값 세 개가 각각 어떤 확인을 거쳤는지 따라가 보세요.",
+           "`order`는 허용 목록으로, `page`는 `int`로 확인했습니다. `way`만 아무 확인 없이 SQL에 들어갑니다. "
+           "`ASC`와 `DESC` 가운데서만 고르게 해야 합니다."),
+    Puzzle("서버 상태 확인", "python", '''@app.post("/admin/ping")
+def ping():
+    host = request.form["host"].strip()
+    count = min(int(request.form["count"]), 5)
+    subprocess.run(["ping", "-c", str(count), "127.0.0.1"])
+    result = subprocess.run(f"ping -c {count} {host}", shell=True, capture_output=True)
+    app.logger.info("ping %s", count)
+    return {"ok": result.returncode == 0}
+''', "`;`를 넣었을 때 셸이 해석하는 줄은 어디일까요?",
+           "5행은 셸을 거치지 않고 인자를 목록으로 넘깁니다. `.strip()`은 앞뒤 빈칸만 지워서 막는 효과가 없습니다."),
+    Puzzle("첨부 파일 받기", "python", '''@app.get("/files")
+def files():
+    name = request.args["name"]
+    kind = request.args.get("kind", "doc")
+    folder = {"doc": "docs", "img": "images"}.get(kind, "docs")
+    if name.endswith(".txt"):
+        return send_from_directory(folder, name)
+    return send_file(os.path.join("files", folder, name))
+''', "`../../config.py`를 넣으면 어느 줄이 막고 어느 줄이 그냥 열까요?",
+           "7행의 `send_from_directory`는 폴더 밖으로 나가는 이름을 거부합니다. `kind`는 정해진 폴더 이름으로만 바뀝니다."),
+    Puzzle("비밀번호 재설정", "python", '''def make_reset_link(user):
+    color = random.choice(["red", "blue"])
+    token = "".join(random.choice("0123456789abcdef") for _ in range(32))
+    save_token(user.id, generate_password_hash(token), expires=900)
+    return url_for("reset", token=token, color=color, _external=True)
+''', "길이가 길다고 추측하기 어려운 것은 아닙니다.",
+           "2행도 같은 함수를 쓰지만 색은 비밀이 아닙니다. 토큰은 `secrets.token_urlsafe(32)`로 만들어야 합니다."),
+    Puzzle("로그인 뒤 이동", "js", '''app.post("/login", async (req, res) => {
+  const { id, pw } = req.body;
+  const user = await User.findOne({ id: String(id) });
+  if (!user || !(await bcrypt.compare(String(pw), user.hash))) return res.status(401).end();
+  req.session.regenerate(() => {
+    req.session.userId = user.id;
+    if (req.query.tab) return res.redirect("/home#" + encodeURIComponent(req.query.tab));
+    res.redirect(req.query.next || "/");
+  });
+});
+''', "사용자가 이동할 곳을 통째로 정하는 줄을 찾으세요.",
+           "7행은 `/home`으로 시작이 고정되어 있어 사이트 밖으로 나가지 못합니다. 3행은 `String()`으로 객체를 막습니다."),
+    Puzzle("검색 결과 보여 주기", "js", '''app.get("/search", async (req, res) => {
+  const q = req.query.q || "";
+  const limit = parseInt(req.query.limit, 10) || 20;
+  const rows = await db.query("SELECT name FROM products WHERE name LIKE ? LIMIT ?", [`%${q}%`, limit]);
+  if (!rows.length) return res.send(`<p>'${q}' 결과가 없습니다.</p>`);
+  res.render("search", { q, rows });
+});
+''', "결과가 없을 때 무슨 일이 일어나는지 보세요.",
+           "4행은 값을 `?`로 넘깁니다. 6행의 템플릿은 자동으로 이스케이프하지만, 5행은 HTML을 직접 만듭니다."),
+    Puzzle("프로필 바꾸기", "js", '''app.put("/me", login, async (req, res) => {
+  const { nickname, bio } = req.body;
+  if (String(nickname).length > 20) return res.status(400).end();
+  await Log.create({ userId: req.user.id, action: "profile" });
+  await req.user.update(req.body);
+  res.json({ nickname, bio });
+});
+''', "요청에 `role`을 끼워 넣으면 어떻게 될까요?",
+           "2행에서 항목을 골라 두었지만 저장할 때 쓰지 않았습니다. `update({ nickname, bio })`로 바꿔야 합니다."),
+    Puzzle("방명록", "php", '''<?php
+$page = (int)($_GET["page"] ?? 1);
+$name = $_GET["name"] ?? "손님";
+$rows = $pdo->query("SELECT * FROM guest LIMIT 10 OFFSET " . ($page * 10));
+echo "<h1>" . htmlspecialchars($name) . "님, 어서 오세요</h1>";
+echo "<a href='?name=" . $name . "&page=" . ($page + 1) . "'>다음</a>";
+''', "같은 값이 두 번 나옵니다. 둘 다 처리했나요?",
+           "5행은 `htmlspecialchars`로 처리했지만 6행은 잊었습니다. 4행의 `$page`는 숫자로 바꾼 값입니다."),
+    Puzzle("회원 조회", "java", '''@GetMapping("/member")
+public String member(@RequestParam String name, @RequestParam int age) throws SQLException {
+    PreparedStatement count = conn.prepareStatement("SELECT COUNT(*) FROM member WHERE name = ?");
+    count.setString(1, name);
+    PreparedStatement list = conn.prepareStatement("SELECT * FROM member WHERE name = '" + name + "'");
+    return show(count.executeQuery(), list.executeQuery());
+}
+''', "`PreparedStatement`를 쓰기만 하면 안전할까요?",
+           "3행은 `?`로 값을 넘기지만, 5행은 `PreparedStatement`에 이미 값을 이어 붙인 문장을 넣었습니다."),
+    Puzzle("그림 폴더 연결하기", "conf", '''location /css/ {
+    alias /var/www/shop/css/;
+}
+location /img {
+    alias /var/www/shop/img/;
+}
+location /docs {
+    alias /var/www/shop/docs;
+}
+''', "`/img../`로 시작하는 주소를 보내면 어떤 파일 경로가 만들어질까요?",
+           "1행은 두 줄 모두 빗금으로 끝나고, 7행은 두 줄 모두 빗금이 없어 짝이 맞습니다. 4행만 짝이 맞지 않아 `/var/www/shop/img/../`가 열립니다."),
+    Puzzle("이슈에 자동으로 답하기", "deploy", '''on: issues
+permissions:
+  issues: write
+jobs:
+  reply:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "번호 ${{ github.event.issue.number }}"
+      - run: echo "제목 ${{ github.event.issue.title }}"
+      - run: echo "내용 $BODY"
+        env:
+          BODY: ${{ github.event.issue.body }}
+''', "이슈를 쓰는 사람이 마음대로 정할 수 있는 값은 무엇이고, 그 값이 어디에 놓이나요?",
+           "8행의 번호는 GitHub이 정하는 숫자입니다. 10행은 사용자가 쓴 글이지만 환경 변수로 넘겨서 셸이 명령으로 읽지 않습니다."),
+    Puzzle("데이터베이스 띄우기", "deploy", '''services:
+  web:
+    image: shop:2.1
+    ports:
+      - "80:8000"
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    ports:
+      - "5432:5432"
+  cache:
+    image: redis:8
+    ports:
+      - "127.0.0.1:6379:6379"
+''', "포트를 연 줄 세 개가 각각 누구에게 열리는지 보세요.",
+           "5행은 손님이 들어올 웹 사이트라 열어야 합니다. 15행은 `127.0.0.1`이 붙어 이 컴퓨터에서만 닿습니다. 11행은 같은 네트워크의 누구나 데이터베이스에 닿습니다."),
+]
+
+
+def answers(puzzle):
+    return check_code(puzzle.code, lang=puzzle.lang).issues
+
+
+def register(app):
+    @app.route("/code/quiz/<int:number>", methods=["GET", "POST"])
+    def code_quiz(number):
+        if not 1 <= number <= len(PUZZLES):
+            abort(404, "그런 문제가 없습니다.")
+        puzzle = PUZZLES[number - 1]
+        picked = request.form.get("line", type=int)
+        issues = answers(puzzle) if request.method == "POST" else []
+        return render_template(
+            "code_quiz.html", puzzle=puzzle, number=number, total=len(PUZZLES), titles=[p.title for p in PUZZLES],
+            rows=list(enumerate(puzzle.code.rstrip("\n").split("\n"), 1)), picked=picked, issues=issues, tried=request.method == "POST",
+            right=picked in {i.line for i in issues}, lines={i.line for i in issues}, lang=LANGS[puzzle.lang], topics=TOPICS)

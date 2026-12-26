@@ -12,6 +12,10 @@ from collections import defaultdict
 from lab.pcap_base import VERDICTS, burst, clean, filter_text, show
 from lab.pcap_reader import ACK, SYN
 
+SECRET_FILE = re.compile(
+    r"/\.(?:env|git/|svn/|aws/|ssh/|htpasswd|DS_Store)|/(?:phpinfo|wp-config)\.php|/server-status$|/actuator/(?:env|heapdump)"
+    r"|/[\w.-]{0,40}(?:backup|dump|database|db|site|www)[\w.-]{0,40}\.(?:zip|sql|tar|gz|7z|rar|bak)$|\.(?:sql|bak|old|swp)$", re.I)
+SECRET_BODY = re.compile(rb"\A(?:[A-Z][A-Z0-9_]{2,40}=|ref: refs/|\[core\]|PK\x03\x04|\x1f\x8b)|INSERT INTO|CREATE TABLE|<title>phpinfo\(\)|PRIVATE KEY")
 TOOLS = re.compile(r"\b(sqlmap|nikto|nmap|gobuster|dirbuster|feroxbuster|ffuf|wfuzz|hydra|masscan|nuclei|"
                    r"acunetix|wpscan|zgrab|havij|commix|xsstrike)\b", re.I)
 JNDI = re.compile(r"\$\{\s*(jndi\s*:|\$\{\s*(lower|upper|env|::-))", re.I)
@@ -25,7 +29,7 @@ LDAP = re.compile(r"\)\([|&!]?\(?\w{1,30}[~<>]?=|\*\)\([|&!(\w]")
 ROLE_COOKIE = re.compile(r"(?:^|;\s*)((?:user_?)?role|user_?(?:level|grade)|(?:is_?)?admin)=([\w-]{1,12})(?=;|$)", re.I)
 ROLE_NAME = re.compile(r"(?:user_?)?(?:role|is_?admin|is_?staff|is_?superuser)", re.I)
 PRICE_NAME = re.compile(r"(?:unit_?|total_?)?(?:price|amount)\Z", re.I)
-HEADER_LINE = re.compile(r"[\r\n]+\s*([A-Za-z][\w-]{1,40}):\s*(\S[^\r\n]*)")
+HEADER_LINE = re.compile(r"[\r\n]\s*([A-Za-z][\w-]{1,40}):\s*(\S[^\r\n]*)")
 TRACE = re.compile(r"Traceback \(most recent call last\)|\bat [\w$.]+\([\w$]+\.java:\d+\)|"
                    r"(?:Fatal error|Warning|Parse error)(?:</b>)?:.{1,300} on line (?:<b>)?\d+|Stack trace:|"
                    r"Werkzeug Debugger")
@@ -88,6 +92,7 @@ def find_web_attacks(messages, packets, out, bodies):
         _operators(m, out, common)
         _role_cookie(m, out, common)
         _role_input(m, out, common)
+        _secret_file(m, out, common)
         _cors(m, out)
         _leaks(m, bodies, out, common)
     _price_changes(messages, out)
@@ -269,6 +274,23 @@ def _operators(m, out, common):
                 why="XML의 외부 개체로 서버의 파일을 읽으려는 요청입니다.",
                 fix="XML 해석기에서 DTD와 외부 개체를 끕니다.", deep="xxe",
                 verdict=VERDICTS[0] if leaked else _verdict(m), **common)
+
+
+def _secret_file(m, out, common):
+    if not SECRET_FILE.search(m.path):
+        return
+    seen = bool(SECRET_BODY.search(m.reply_body[:200_000]))
+    opened = m.status in (200, 206) and (seen or not m.reply_body)  # 본문이 있는데 표시가 없으면 다른 페이지를 준 것이다
+    out.add(("secretfile", m.client, m.server, opened), m.no,
+            f"{clean(m.path)} → " + (f"응답 {m.status}" if m.status else "응답 없음") + (" (파일 내용이 보임)" if seen and opened else ""),
+            severity="높음" if opened else "낮음",
+            title="숨겨야 할 파일이 열렸을 수 있음" if opened else "숨은 파일을 찾는 요청",
+            why="설정 파일, 소스 저장소, 백업에는 비밀번호와 키가 들어 있어 자동 도구가 늘 찾아다닙니다.",
+            fix="이런 파일은 웹 폴더 밖에 두고, 점으로 시작하는 이름은 웹 서버에서 막습니다. 열렸다면 들어 있던 비밀번호와 키를 모두 바꿉니다.",
+            verdict=VERDICTS[0] if opened and seen else VERDICTS[1] if opened or not m.status or m.status < 400 else VERDICTS[2],
+            bad="root /var/www/app;  # .env와 .git도 이 안에 있음",
+            good="root /var/www/app/public;\nlocation ~ /\\. { deny all; }",
+            **{**common, "where": f"{m.client} → {m.host}"})
 
 
 def _role_input(m, out, common):

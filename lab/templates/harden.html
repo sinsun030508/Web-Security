@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}보안 설정 만들기{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('index') }}">← 처음으로</a></p>
+
+<div class="deep-hero">
+  <p class="kicker">도구와 점검</p>
+  <h1>보안 설정 만들기</h1>
+  <p>쓰는 서버와 사이트의 사정을 고르면 보안 헤더, 쿠키, 접속 제한 설정을 만들어 줍니다.</p>
+</div>
+
+{% for text in problems %}<div class="callout warn" role="alert"><p>{{ text }}</p></div>{% endfor %}
+
+<section>
+  <h2>고르기</h2>
+  <form class="filter-form">
+    <label>서버 <select name="server">{% for key, name in servers.items() %}<option value="{{ key }}"{% if key == o.server %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
+    <label>로그인 주소 <input name="login" value="{{ o.login }}" autocomplete="off"></label>
+    <label class="wide">스크립트나 글꼴을 가져오는 다른 사이트(없으면 비움) <input name="hosts" value="{{ o.hosts|join(' ') }}" autocomplete="off" placeholder="https://cdn.jsdelivr.net"></label>
+    <label class="wide"><input type="checkbox" name="https" value="1"{% if o.https %} checked{% endif %}>HTTPS로 서비스함</label>
+    <label class="wide"><input type="checkbox" name="inline_style" value="1"{% if o.inline_style %} checked{% endif %}>HTML 안에 <code>style</code>을 직접 적음</label>
+    <label class="wide"><input type="checkbox" name="frame" value="1"{% if o.frame %} checked{% endif %}>내 사이트의 페이지를 내 사이트의 iframe에 넣음</label>
+    <p class="auto-form wide"><button>설정 만들기</button></p>
+  </form>
+</section>
+
+<section>
+  <h2>{{ servers[o.server] }} 설정</h2>
+  {% for name, text in files %}<p class="demo-code-label">{{ name }}</p><code class="sqlbox">{{ text }}</code>{% endfor %}
+  <p class="card-note"><code>my.site</code>, 인증서 위치, 앱 주소(<code>127.0.0.1:8000</code>)는 내 것으로 바꾸세요.</p>
+  <ul>{% for text in notes %}<li>{{ text|note }}</li>{% endfor %}</ul>
+</section>
+
+<section>
+  <h2>헤더마다 하는 일</h2>
+  <div class="pkt-table"><table>
+    <tr><th>헤더</th><th>하는 일</th></tr>
+    {% for name, value in headers %}<tr><td>{{ name }}</td><td class="page-guess">{{ why[name] }}</td></tr>{% endfor %}
+  </table></div>
+</section>
+
+<section>
+  <h2>적용하는 순서</h2>
+  <ol class="flow">
+    <li><p class="fl-title">CSP는 막지 말고 알려 주기만</p><p>이름을 <code>Content-Security-Policy-Report-Only</code>로 바꿔 넣고, 개발자 도구 콘솔에 막힐 것이 나오는지 봅니다.</p></li>
+    <li><p class="fl-title">빠진 주소를 더하고 진짜 이름으로</p><p>HTML 안에 직접 적은 <code>&lt;script&gt;</code>는 파일로 옮깁니다. <a href="{{ url_for('page_analyzer') }}">페이지 분석</a>이 페이지에 맞춘 CSP를 만들어 줍니다.</p></li>
+    {% if o.https %}<li><p class="fl-title">HSTS 기간 늘리기</p><p>하루(<code>86400</code>)로 시작합니다. 그동안은 HTTP로 되돌리기 어려우니, 문제가 없으면 1년(<code>31536000</code>)으로 늘립니다.</p></li>{% endif %}
+    <li><p class="fl-title">확인하기</p><p><code>curl.exe -I https://my.site</code>의 결과를 <a href="{{ url_for('page_analyzer') }}">페이지 분석</a>의 응답 헤더 칸에 넣으면 빠진 것을 알려 줍니다.</p></li>
+  </ol>
+  <div class="callout"><p>설정은 2차 방어입니다. SQL 인젝션이나 권한 확인 누락은 코드를 고쳐야 막힙니다. 이미 쓰는 설정 파일은 <a href="{{ url_for('code_checker') }}">서버 코드 검사</a>에 코드와 함께 넣어 볼 수 있습니다.</p></div>
+</section>
+</div>
+{% endblock %}

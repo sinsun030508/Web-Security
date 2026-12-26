@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block title %}의심스러운 메일 살펴보기{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>의심스러운 메일 살펴보기</h1>
+<p class="lead">메일 원본에서 보낸 사람 속이기, 가짜 링크, 위험한 첨부 파일을 찾습니다. 링크를 열거나 첨부 파일을 실행하지 않습니다.</p>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error }}</p></div>{% endif %}
+{% if mail %}
+<section>
+  <h2>{% if mail.issues %}조심할 점 {{ mail.issues|length }}가지{% else %}눈에 띄는 흔적 없음{% endif %}</h2>
+  <div class="pkt-table"><table>
+    <tr><th>제목</th><td class="page-why">{{ mail.subject or '(없음)' }}</td></tr>
+    <tr><th>보낸 사람</th><td class="page-why">{{ mail.sender }} <code>{{ mail.address or '(없음)' }}</code></td></tr>
+    <tr><th>보낸 곳 확인</th><td class="page-why">{% for name, result in mail.checks %}{{ name }} <strong>{{ {'pass': '통과', '': '결과 없음', 'fail': '실패', 'softfail': '실패(약함)', 'none': '설정 없음', 'neutral': '판단 안 함'}.get(result, result) }}</strong>{% if not loop.last %}, {% endif %}{% endfor %}</td></tr>
+  </table></div>
+  {% for i in mail.issues %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ i.severity }}">{{ i.severity }}</span> {{ i.title }}</h3>
+    <code class="sqlbox">{{ i.source }}</code>
+    <p>{{ i.why }}</p>
+    <p><strong>이렇게 하세요</strong> {{ i.fix }}</p>
+  </article>
+  {% else %}
+  <p>정해 둔 흔적은 없습니다. 안전하다는 보증은 아니니, 비밀번호나 돈을 요구하면 다른 방법으로 확인하세요.</p>
+  {% endfor %}
+</section>
+{% if mail.links %}
+<section>
+  <h2>링크</h2>
+  <p class="lead">실수로 열지 않게 진짜 주소를 <code>hxxp</code>와 <code>[.]</code>로 바꿔 적었습니다.</p>
+  <div class="pkt-table"><table>
+    <tr><th>보이는 글</th><th>진짜 주소</th></tr>
+    {% for shown, real, differs in mail.links[:50] %}<tr><td class="page-why">{{ shown }}</td><td class="pkt-info">{{ real }}{% if differs %} <span class="sev sev-높음">다름</span>{% endif %}</td></tr>{% endfor %}
+  </table></div>
+  {% if mail.links|length > 50 %}<p class="card-note">전체 {{ mail.links|length }}개 가운데 앞의 50개입니다.</p>{% endif %}
+</section>
+{% endif %}
+{% if mail.files %}
+<section>
+  <h2>첨부 파일</h2>
+  <div class="pkt-table"><table>
+    <tr><th>이름</th><th>실제 종류</th><th>크기</th><th>지문(SHA-256)</th></tr>
+    {% for name, kind, size, digest in mail.files[:50] %}<tr><td class="page-why">{{ name }}</td><td class="page-why">{{ kind }}</td><td>{{ size|filesizeformat }}</td><td class="pkt-info">{{ digest }}</td></tr>{% endfor %}
+  </table></div>
+  <p class="card-note">지문을 VirusTotal에서 검색하면, 파일을 올리지 않고도 알려진 악성 파일인지 볼 수 있습니다.</p>
+</section>
+{% endif %}
+{% if mail.path %}
+<section>
+  <h2>거쳐 온 길</h2>
+  <ol class="flow">{% for hop in mail.path %}<li><code>{{ hop }}</code></li>{% endfor %}</ol>
+  <p class="card-note">위가 처음 보낸 곳입니다. 내 메일 서버가 적은 마지막 줄만 믿을 수 있고, 그 앞은 꾸며 넣을 수 있습니다.</p>
+</section>
+{% endif %}
+{% endif %}
+<section>
+  <h2>{{ '다른 메일 살펴보기' if mail else '메일 넣기' }}</h2>
+  <form method="post" enctype="multipart/form-data">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label>메일 원본 파일(.eml) <input type="file" name="file" accept=".eml,.txt,message/rfc822"></label>
+    <label>또는 원본 붙여 넣기 <textarea name="text" rows="6" spellcheck="false" autocomplete="off"></textarea></label>
+    <p class="auto-form"><button>살펴보기</button> <button name="sample" value="1">가짜 피싱 메일로 해 보기</button></p>
+  </form>
+  <details><summary>메일 원본은 어디서 받나요?</summary>
+    <ul>
+      <li>Gmail: 메일의 점 세 개 메뉴에서 "원본 보기"를 누르고 "원본 다운로드"</li>
+      <li>네이버 메일: 메일의 더 보기 메뉴에서 "PC 저장"이나 "원문 보기"</li>
+      <li>새 Outlook: 메일의 점 세 개 메뉴에서 <code>.eml</code>로 저장(예전 앱의 <code>.msg</code> 파일은 읽지 못합니다)</li>
+    </ul>
+  </details>
+  <p class="card-note">넣은 메일은 이 컴퓨터 안에서만 읽고 저장하지 않습니다.</p>
+</section>
+</div>
+{% endblock %}

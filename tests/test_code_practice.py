@@ -1,0 +1,47 @@
+import pytest
+from test_pcap_auto import client, send  # noqa: F401
+
+from lab.code_practice import TASKS, grade
+
+NUMBERS = range(1, len(TASKS) + 1)
+
+
+@pytest.mark.parametrize("number", NUMBERS)
+def test_solution_passes_and_start_does_not(client, number):  # noqa: F811
+    task, path = TASKS[number - 1], f"/code/practice/{number}"
+    passed, issues, lost, error = grade(task, task.solution)
+    assert passed, (issues, lost, error)
+    assert not grade(task, task.code)[0] and grade(task, task.code)[1]
+    assert "채점하기" in client.get(path).text and "아직 남았습니다" not in client.get(path).text
+    assert "잘 고쳤습니다" in send(client, path, code=task.solution.replace("\n", "\r\n")).text
+    assert "아직 남았습니다" in send(client, path, code=task.code).text
+
+
+@pytest.mark.parametrize("task", TASKS, ids=lambda t: t.title)
+def test_deleting_the_feature_is_not_a_fix(task):
+    mark = "#" if task.lang == "python" else "//"
+    hidden = "\n".join(f"{mark} {row}" for row in task.solution.split("\n"))
+    for code in ("", hidden, {"php": "<?php\n"}.get(task.lang, "") + hidden):
+        assert not grade(task, code)[0]
+
+
+def test_other_right_answers():
+    members, order, ping, hello = TASKS[:4]
+    assert grade(members, members.code.replace("f\"", '"').replace("'{name}'\"", ':name", {"name": name}'))[0]
+    assert grade(order, '''
+ORDERS = {"name": "name", "price": "price DESC"}
+@app.get("/products")
+def products():
+    order = ORDERS.get(request.args.get("order"), "name")
+    return db.execute(f"SELECT * FROM products ORDER BY {order}").fetchall()
+''')[0]
+    assert grade(ping, ping.code.replace('"ping -c 1 " + host, shell=True', '["ping", "-c", "1", host]'))[0]
+    assert grade(hello, '@app.get("/hello/<name>")\ndef hello(name):\n    return render_template("hello.html", name=name)')[0]
+
+
+def test_edges(client):  # noqa: F811
+    assert client.get("/code/practice/0").status_code == client.get("/code/practice/99").status_code == 404
+    page = send(client, "/code/practice/1", code="def (").text
+    assert "파이썬 문법으로 읽지 못했습니다" in page
+    assert "</textarea><script>" not in send(client, "/code/practice/1", code="</textarea><script>alert(1)</script>").text
+    assert "/code/practice/1" in client.get("/code").text

@@ -7,7 +7,7 @@
   <p class="kicker">웹 보안 실습</p>
   <h1>공격하고, 막아 보기</h1>
   <p>취약한 버전에서 공격을 성공시킨 뒤, 안전한 버전에서는 왜 막히는지 코드로 확인해 보세요.
-     처음이라면 <strong>초급</strong>부터 하나씩 해 보시길 권합니다.</p>
+     처음이라면 <a href="{{ url_for('learn_path') }}">학습 순서</a>를 따라가 보세요.</p>
   <div class="deep-chips">
     <span class="chip">도전 과제 {{ total }}개</span>
     <span class="chip owasp">{{ missions.solved|length }}개 해결</span>
@@ -75,13 +75,28 @@
       <a class="tolab" href="{{ url_for('page_analyzer') }}">→ 분석하기</a>
     </div>
     <div class="card">
+      <h3>서버 코드 검사</h3>
+      <p>파이썬·자바스크립트·PHP·자바 코드, HTML 템플릿, 서버 설정과 배포 파일에서 취약한 줄과 고친 코드를 보여 줍니다.</p>
+      <a class="tolab" href="{{ url_for('code_checker') }}">→ 코드 검사</a>
+    </div>
+    <div class="card">
+      <h3>접속 기록 분석</h3>
+      <p>nginx·Apache·IIS 접속 기록에서 공격한 주소와 새어 나간 파일을 찾습니다.</p>
+      <a class="tolab" href="{{ url_for('log_checker') }}">→ 기록 분석</a>
+    </div>
+    <div class="card">
+      <h3>보안 설정 만들기</h3>
+      <p>내 서버에 맞는 보안 헤더와 접속 제한 설정을 만들어 줍니다.</p>
+      <a class="tolab" href="{{ url_for('harden') }}">→ 설정 만들기</a>
+    </div>
+    <div class="card">
       <h3>페이로드 도구</h3>
-      <p>URL·Base64·HTML 엔티티·해시로 바꾸고, <a href="{{ url_for('token_tool') }}">쿠키와 JWT</a>를 풀어 봅니다.</p>
+      <p>URL·Base64·해시로 바꾸고, 주소·메일·파일·토큰·인증서를 살펴봅니다. 무엇인지 몰라도 <a href="{{ url_for('any_tool') }}">그대로 붙여 넣으면</a> 알아봅니다.</p>
       <a class="tolab" href="{{ url_for('tools') }}">→ 도구 열기</a>
     </div>
     <div class="card">
       <h3>패킷 자동 분석</h3>
-      <p>Wireshark 캡처에서 비밀번호 노출과 공격 흔적을 자동으로 찾습니다.</p>
+      <p>Wireshark 캡처나 브라우저 기록(HAR)에서 비밀번호 노출과 공격 흔적을 찾습니다.</p>
       <a class="tolab" href="{{ url_for('packets_auto') }}">→ 자동 분석</a>
     </div>
     <div class="card">
@@ -107,11 +122,11 @@
   <div class="card-grid">
     <div class="card">
       <h3>기초 다지기</h3>
-      <p><a href="{{ url_for('http_basics') }}">HTTP 기초</a> · <a href="{{ url_for('glossary') }}">용어 사전</a> · <a href="{{ url_for('owasp') }}">OWASP Top 10</a></p>
+      <p><a href="{{ url_for('learn_path') }}">학습 순서</a> · <a href="{{ url_for('http_basics') }}">HTTP 기초</a> · <a href="{{ url_for('glossary') }}">용어 사전</a> · <a href="{{ url_for('owasp') }}">OWASP Top 10</a></p>
     </div>
     <div class="card">
       <h3>치트시트와 퀴즈</h3>
-      <p><a href="{{ url_for('cheatsheet') }}">공격 치트시트</a> · <a href="{{ url_for('defense') }}">방어 치트시트</a> · <a href="{{ url_for('quiz') }}">자가 점검 퀴즈</a></p>
+      <p><a href="{{ url_for('cheatsheet') }}">공격 치트시트</a> · <a href="{{ url_for('defense') }}">방어 치트시트</a> · <a href="{{ url_for('quiz') }}">자가 점검 퀴즈</a> · <a href="{{ url_for('trick_quiz') }}">속임수 가려내기</a></p>
     </div>
   </div>
 </section>
