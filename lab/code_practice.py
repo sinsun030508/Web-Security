@@ -4812,6 +4812,93 @@ if ($new !== '') {
 $_SESSION['albums'][$album['id']] = true;
 header('Location: /albums/' . $album['id']);
 '''),
+    Task("주문 서버 앞의 작은 프록시", "go", "밖에서 온 요청을 직접 읽어 뒤의 주문 서버로 넘기고, `/admin`은 막는 Go 코드입니다. 본문에 다른 요청을 숨겨 보내면 막아 둔 `/admin`이 열립니다. 앞뒤의 서버가 요청을 같은 자리에서 끊게 고쳐 보세요.", r'''package main
+
+import (
+	"bufio"
+	"fmt"
+	"io"
+	"log"
+	"net"
+	"strconv"
+	"strings"
+)
+
+// 가게의 주문을 받아 뒤의 주문 서버로 넘기는 작은 프록시. /admin은 밖에서 열지 못한다.
+func main() {
+	door, err := net.Listen("tcp", ":8000")
+	if err != nil {
+		log.Fatal(err)
+	}
+	for {
+		guest, err := door.Accept()
+		if err != nil {
+			continue
+		}
+		go serve(guest)
+	}
+}
+
+func serve(guest net.Conn) {
+	defer guest.Close()
+	back, err := net.Dial("tcp", "127.0.0.1:8080")
+	if err != nil {
+		return
+	}
+	defer back.Close()
+	go io.Copy(guest, back)
+
+	in := bufio.NewReader(guest)
+	for {
+		head, length := "", 0
+		for {
+			line, err := in.ReadString('\n')
+			if err != nil {
+				return
+			}
+			head += line
+			if strings.HasPrefix(strings.ToLower(line), "content-length:") {
+				length, _ = strconv.Atoi(strings.TrimSpace(line[15:]))
+			}
+			if strings.TrimSpace(line) == "" {
+				break
+			}
+		}
+		if strings.Contains(strings.SplitN(head, "\n", 2)[0], "/admin") {
+			fmt.Fprint(guest, "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+			return
+		}
+		io.WriteString(back, head)
+		io.CopyN(back, in, int64(length))
+	}
+}
+''', ((r"127\.0\.0\.1:8080", "뒤의 주문 서버로 넘기지 않습니다."), (r":8000", "8000번 포트로 받지 않습니다."), (r"/admin", "`/admin`을 막던 것이 사라졌습니다."), (r"403|StatusForbidden", "막은 주소에 403으로 답하지 않습니다.")),
+         "`httputil.ReverseProxy`는 `net/http`가 읽어 낸 요청을 새로 적어 넘깁니다. 길이를 두 가지로 적은 요청이 와도 뒤의 서버에는 한 가지로만 적혀 가므로, 숨긴 글이 새 요청이 되지 않습니다. 소켓에서 직접 읽는 코드를 남겨 두려면 `Transfer-Encoding`이 있거나 `Content-Length`가 둘 이상인 요청을 400으로 답하고 연결을 닫습니다. 두 번째부터 이어서 오는 요청도 같은 확인을 거치는지 봅니다.", r'''package main
+
+import (
+	"log"
+	"net/http"
+	"net/http/httputil"
+	"net/url"
+	"path"
+	"strings"
+)
+
+// 가게의 주문을 받아 뒤의 주문 서버로 넘기는 작은 프록시. /admin은 밖에서 열지 못한다.
+func main() {
+	back := &url.URL{Scheme: "http", Host: "127.0.0.1:8080"}
+	proxy := &httputil.ReverseProxy{Rewrite: func(r *httputil.ProxyRequest) {
+		r.SetURL(back) // 읽어 낸 요청을 새로 적어 넘긴다
+	}}
+	log.Fatal(http.ListenAndServe(":8000", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(strings.ToLower(path.Clean(r.URL.Path)), "/admin") {
+			http.Error(w, "밖에서는 열 수 없습니다.", http.StatusForbidden)
+			return
+		}
+		proxy.ServeHTTP(w, r)
+	})))
+}
+'''),
 ]
 
 

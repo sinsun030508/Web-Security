@@ -2686,6 +2686,42 @@ class Workshop < Sinatra::Base
 end
 ''', "회원 서버가 멈춰도 오늘 다녀간 사람은 들어올 수 있게, 확인한 로그인을 열두 시간 기억하는 Sinatra 코드입니다. 회원 서버가 멈춘 날, 메일 주소가 아주 긴 회원의 계정에 아무 비밀번호나 넣어도 로그인됐습니다.",
            "11행입니다. bcrypt는 앞의 72바이트까지만 읽습니다. 공방 이름과 메일 주소가 72바이트를 채우면 그 뒤의 비밀번호는 해시에 들어가지 않습니다. 18행이 같은 글을 만들어 견주므로 무엇을 넣어도 맞다고 나옵니다. Redis의 열쇠에 이미 회원 번호가 들어 있으니, 두 곳 모두 `password`만 넣으면 됩니다."),
+    Puzzle("도서관 홈페이지의 앞문", "conf", r'''# 도서관 홈페이지. 앞의 Apache가 받아 뒤의 예약 서버로 넘긴다.
+ServerTokens Prod
+TraceEnable Off
+HttpProtocolOptions Unsafe Allow0.9
+
+<VirtualHost *:443>
+    ServerName library.example
+    SSLEngine on
+    SSLProtocol -all +TLSv1.2 +TLSv1.3
+    SSLCertificateFile /etc/ssl/library/fullchain.pem
+    SSLCertificateKeyFile /etc/ssl/library/privkey.pem
+
+    DocumentRoot /srv/library/public
+    <Directory /srv/library/public>
+        Options -Indexes
+        AllowOverride None
+        Require all granted
+    </Directory>
+    <LocationMatch "/\.(?!well-known)">
+        Require all denied
+    </LocationMatch>
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set Content-Security-Policy "default-src 'self'; frame-ancestors 'self'"
+
+    # 직원 화면은 도서관 안에서만 연다.
+    <Location /staff>
+        Require ip 10.20.0.0/16
+    </Location>
+
+    ProxyPreserveHost On
+    ProxyPass /booking http://127.0.0.1:8080/booking
+    ProxyPassReverse /booking http://127.0.0.1:8080/booking
+    ProxyTimeout 30
+</VirtualHost>
+''', "예약 서버의 앞에 놓은 Apache 설정입니다. 옛 대출 기계가 접속하지 못해 설정 한 줄을 바꾼 뒤로, 두 서버의 기록에 적힌 요청의 수가 가끔 다릅니다.",
+           "4행입니다. `Unsafe`는 줄 끝이나 머리글에 이상한 글자가 든 요청을 막던 확인을 끕니다. Apache와 뒤의 예약 서버가 그런 요청을 다른 자리에서 끊으면, Apache의 기록에 없는 요청이 뒤에서 생깁니다. 이 줄을 지우면 기본값인 `Strict`가 됩니다. 옛 기계는 따로 둔 주소로 받습니다. 직원 화면처럼 앞에서 막은 곳은 뒤의 서버에서도 확인해야 합니다."),
 ]
 
 

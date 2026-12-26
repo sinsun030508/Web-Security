@@ -8,7 +8,7 @@ from lab.code_base import Problem, Problems, cover
 from lab.pcap_base import clean
 
 NGINX = re.compile(r"^[ \t]*(?:server|location\b[^{\n]*|http|events|upstream\s+\S+)\s*\{", re.M)
-APACHE = re.compile(r"^[ \t]*(?:<(?:VirtualHost|Directory|Location|Files|IfModule)|(?:RewriteRule|RewriteEngine|ServerName|DocumentRoot|Options|AllowOverride)[ \t]+(?![=:.,({]))", re.M | re.I)
+APACHE = re.compile(r"^[ \t]*(?:<(?:VirtualHost|Directory|Location|Files|IfModule)|(?:RewriteRule|RewriteEngine|ServerName|DocumentRoot|Options|AllowOverride|HttpProtocolOptions|ServerTokens)[ \t]+(?![=:.,({]))", re.M | re.I)
 TOKEN = re.compile(r"\s+|#[^\n]*|\"(?:[^\"\\]|\\.)*\"|'(?:[^'\\]|\\.)*'|[{};]|(?:\$\{\w+\}|\\.|[^\s{};\"'])+(?:\{\d+,?\d*\}[^\s{};]*)*|.", re.S)
 MAX_DEPTH = 20
 HEADERS = ("Content-Security-Policy", "X-Content-Type-Options", "X-Frame-Options")
@@ -265,6 +265,8 @@ def check_apache_row(out, no, name, rest, words, where):
         out.add("낮음", "서버 버전을 알려 줌", no, "버전을 보고 그 버전의 알려진 취약점을 바로 시도할 수 있습니다.", "버전을 숨기고, 업데이트를 꾸준히 합니다.", "ServerTokens Prod\nServerSignature Off")
     elif name == "traceenable" and lower[:1] == ["on"]:
         out.add("낮음", "TRACE 메서드를 켬", no, "보낸 요청을 그대로 돌려주어, 쿠키 같은 헤더가 드러날 수 있습니다.", "쓰지 않으므로 끕니다.", "TraceEnable Off", "method")
+    elif name == "httpprotocoloptions" and "unsafe" in lower:
+        out.add("중간", "규격에 어긋난 요청도 받음", no, "줄 끝이나 이름에 이상한 글자가 든 요청을 막던 확인이 꺼집니다. 뒤에 놓인 서버와 요청을 다르게 끊으면, 앞에서 막은 주소가 열리거나 남의 요청에 섞입니다(요청 밀수).", "이 줄을 지웁니다. 기본값이 `Strict`입니다.", "HttpProtocolOptions Strict", "")
     elif name == "proxyrequests" and lower[:1] == ["on"]:
         out.add("높음", "누구나 쓰는 프록시를 엶", no, "아무나 이 서버를 거쳐 다른 곳을 공격하거나 내부 주소에 접속할 수 있습니다.", "역방향 프록시(ProxyPass)에는 이 설정이 필요 없으니 끕니다.", "ProxyRequests Off", "ssrf")
     elif name in ("rewriterule", "proxypassmatch") and (m := re.search(r"https?://([^/\s\"]*)", rest)) and re.search(r"[$%]\d|%\{(?:QUERY_STRING|HTTP|REQUEST_URI)", m.group(1)):
