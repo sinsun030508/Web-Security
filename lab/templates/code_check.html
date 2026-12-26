@@ -29,7 +29,7 @@
 <ul class="plain-list">{% for title, worst, spots in kinds %}<li><span class="sev sev-{{ worst }}">{{ worst }}</span> <strong>{{ title }}</strong> <span class="level">{{ spots|length }}곳</span><br>{% for name, line, spot, severity in spots[:30] %}<a class="chip-link" href="#{{ spot }}">{% if results|length > 1 %}{{ name }} {% endif %}{{ line }}행</a> {% endfor %}{% if spots|length > 30 %}그 밖에 {{ spots|length - 30 }}곳{% endif %}</li>{% endfor %}</ul></details>{% endif %}
 {% endif %}
 {% for r in results %}{% set r_at = loop.index %}
-<section{% if r.issues %} class="file"{% endif %}>
+<section{% if r.issues %} class="one-file"{% endif %}>
   <h2>{{ r.name }} <span class="level">{{ r.lang_name }}</span></h2>
   {% if r.error %}<div class="callout warn" role="alert"><p>{{ r.error }}</p></div>
   {% elif not r.issues %}<p>알려진 모양의 문제는 찾지 못했습니다. 안전하다는 보증은 아닙니다.</p>{% endif %}
@@ -43,7 +43,7 @@
       <div class="panel bad"><h4><span class="tag">문제</span></h4><pre>{{ i.source }}</pre></div>
       {% if i.good %}<div class="panel good"><h4><span class="tag">고친 코드</span></h4><pre>{{ i.good }}</pre></div>{% endif %}
     </div>
-    {% if i.deep %}<p><a class="back" href="{{ url_for('deep_topic', key=i.deep) }}">{{ topics[i.deep][0] }} 읽기</a></p>{% endif %}
+    {% if i.deep or i.key in cards %}<p>{% if i.deep %}<a class="back" href="{{ url_for('deep_topic', key=i.deep) }}">{{ topics[i.deep][0] }} 읽기</a>{% endif %}{% if i.deep and i.key in cards %} · {% endif %}{% if i.key in cards %}<a class="back" href="{{ url_for('code_cards') }}#{{ i.key }}">다른 언어로 고친 코드</a>{% endif %}</p>{% endif %}
   </article>
   {% endfor %}
   {% if r.source %}
@@ -90,7 +90,7 @@
 <section>
   <h2>고친 뒤에 확인하기</h2>
   <p class="lead">고치기 전과 뒤의 코드를 나란히 넣으면 없어진 문제, 남은 문제, 새로 생긴 문제를 나눠 보여 줍니다.</p>
-  <p><a class="lab-cta" href="{{ url_for('code_compare') }}">고치기 전과 뒤 견주기</a></p>
+  <p><a class="lab-cta" href="{{ url_for('code_compare') }}">고치기 전과 뒤 견주기</a> <a class="lab-cta ghost" href="{{ url_for('code_cards') }}">한 줄 정리</a></p>
 </section>
 
 <section>

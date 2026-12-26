@@ -48,6 +48,7 @@ class Event:
     answer: dict
     extra: dict
     robot: bool  # AWS의 서비스가 대신 부른 일
+    server: str = ""  # 서버(EC2)에 붙인 역할로 한 일이면 그 서버의 이름
 
 
 @dataclass
@@ -149,7 +150,8 @@ def read_event(no, item) -> Event:
     error = word(item, "errorCode") or word(item, "errorMessage")
     robot = word(who, "type") == "AWSService" or word(item, "eventType") == "AwsServiceEvent" or (not ip and word(item, "sourceIPAddress").endswith(".amazonaws.com"))
     return Event(no, when.timestamp(), when.strftime("%Y-%m-%d %H:%M:%S"), clean(name, 80), word(who, "type"), person(who), ip, clean(word(item, "awsRegion"), 30),
-                 word(who, "accessKeyId"), clean(error, 80), table(part(item, "requestParameters")), table(part(item, "responseElements")), table(part(item, "additionalEventData")), robot)
+                 word(who, "accessKeyId"), clean(error, 80), table(part(item, "requestParameters")), table(part(item, "responseElements")), table(part(item, "additionalEventData")), robot,
+                 m[1] if (m := re.search(r":assumed-role/[^/]{1,64}/(i-[0-9a-f]{8,17})$", word(who, "arn"))) else "")
 
 
 # ---- 무엇을 했는지 ----
@@ -322,6 +324,20 @@ def find_keys(events, out):
             seen[here] += 1
 
 
+def find_server_keys(events, out):
+    """서버에 붙인 역할의 열쇠는 그 서버에서만 써야 한다. 다른 곳에서 쓰면 꺼내 간 것이다."""
+    homes = defaultdict(Counter)
+    for e in events:
+        if not e.server or not e.ip or e.robot or not ipaddress.ip_address(e.ip).is_global and not re.match(r"192\.0\.2\.|198\.51\.100\.|203\.0\.113\.", e.ip):
+            continue
+        seen, here = homes[e.server], near(e.ip)
+        if here not in seen and seen and seen.most_common(1)[0][1] >= 3:
+            add(out, ("server", e.server, here), e, "높음", "서버의 열쇠를 다른 곳에서 씀", f"서버 {e.server}에 붙인 역할의 임시 열쇠입니다. 그때까지는 {seen.most_common(1)[0][0].network_address} 근처에서만 쓰였습니다. 서버 안에서만 열리는 주소(169.254.169.254)에서 꺼내 갔을 수 있습니다.",
+                "역할의 지금 세션을 모두 끊고, 서버가 남이 정한 주소를 대신 여는 기능이 있는지 봅니다. IMDSv2만 받게 합니다.", "ssrf")
+        else:
+            seen[here] += 1
+
+
 def find_visitors(events, out):
     """늘 한 주인의 저장소가 맡던 역할을 다른 주인의 저장소가 맡은 일. 받아 간 임시 열쇠로 한 일까지 묶는다."""
     owners, taken = defaultdict(Counter), {}
@@ -405,7 +421,7 @@ def look_cloud(text: str, name="붙여 넣은 기록") -> Looked:
         raise ValueError("CloudTrail 기록을 찾지 못했습니다. `eventTime`과 `eventName`이 들어 있는 JSON을 넣어 주세요.")
     events.sort(key=lambda e: e.ts)
     out = Findings()
-    for find in (find_logins, find_root, find_keys, find_visitors, find_single, find_bursts):
+    for find in (find_logins, find_root, find_keys, find_server_keys, find_visitors, find_single, find_bursts):
         find(events, out)
     findings = out.sorted()[:200]
     marked = {no for f in findings for no in f.frames}

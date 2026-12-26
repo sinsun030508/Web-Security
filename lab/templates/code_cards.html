@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}한 줄 정리{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('code_checker') }}">← 서버 코드 검사</a></p>
+
+<div class="deep-hero">
+  <p class="kicker">서버 코드 검사가 아는 문제 {{ total }}가지</p>
+  <h1>한 줄 정리</h1>
+  <p>문제마다 왜 위험한지, 어떻게 막는지, 언어별로 고친 코드는 어떤 모양인지 찾아봅니다.</p>
+</div>
+
+<form method="get" class="auto-form">
+  <input name="q" value="{{ word }}" aria-label="찾을 말" placeholder="예: 쿠키, 비밀번호, 주소" maxlength="60">
+  <select name="lang" aria-label="고친 코드의 언어"><option value="">모든 언어</option>{% for key, name in langs.items() %}<option value="{{ key }}"{% if key == lang %} selected{% endif %}>{{ name }}</option>{% endfor %}</select>
+  <button>찾기</button>
+</form>
+{% if not groups %}<p>찾는 문제가 없습니다. 다른 말로 찾아보세요. <a href="{{ url_for('code_cards') }}">모두 보기</a></p>{% endif %}
+{% if groups|length > 1 %}<nav class="jump" aria-label="묶음 고르기">{% for title, cards in groups %}<a href="#g{{ loop.index }}">{{ title }} {{ cards|length }}</a>{% endfor %}</nav>{% endif %}
+{% for title, cards in groups %}
+<section id="g{{ loop.index }}">
+  <h2>{{ title }}</h2>
+  {% for key, name, why, fix, deep, good in cards %}
+  <article class="finding" id="{{ key }}">
+    <h3>{{ name }}</h3>
+    <p>{{ why|note }}</p>
+    <p><strong>막는 법</strong> {{ fix|note }}</p>
+    {% if good %}<details{% if lang %} open{% endif %}><summary>고친 코드 ({{ good|length }}가지 언어)</summary>
+      {% for k, code in good %}<div class="panel good"><h4><span class="tag">{{ langs[k] }}</span></h4><pre>{{ code }}</pre></div>{% endfor %}
+    </details>{% endif %}
+    {% if deep %}<p><a class="back" href="{{ url_for('deep_topic', key=deep) }}">{{ topics[deep][0] }} 읽기</a></p>{% endif %}
+  </article>
+  {% endfor %}
+</section>
+{% endfor %}
+</div>
+{% endblock %}

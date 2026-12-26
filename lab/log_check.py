@@ -28,6 +28,7 @@ from lab.pcap_auto import ATTACK_HELP, match_attacks
 from lab.pcap_base import PASSWORD_FIELD, SEVERITY_ORDER, TOKEN_FIELD, VERDICTS, Finding, Findings, burst, clean, mask, show
 from lab.pcap_block import nftables, windows
 from lab.pcap_web import JNDI, TOOLS
+from lab.url_tool import ip_of, read_host
 
 MAX_LOG, MAX_LINES = 20_000_000, 300_000
 BRUTE_COUNT, SWEEP_COUNT, ID_COUNT = 10, 20, 20
@@ -264,6 +265,31 @@ def find_stored(entries, out):
                     fix="앱이 모르는 주소에 404로 답하게 하고, 캐시는 파일만 있는 폴더에만 켭니다.", filter="", verdict=VERDICTS[1], deep="cachetrick")
 
 
+def inner_address(value) -> str:
+    """값이 내부를 가리키는 주소면 그 IP. 숫자로 바꿔 적은 것도 푼다."""
+    if len(value) > 2000 or not re.match(r"(?:https?|ftp|gopher|dict)://", value, re.I):
+        return ""
+    try:
+        host = urllib.parse.urlsplit(value).hostname or ""
+        if host == "localhost" or host.endswith(".localhost"):
+            return "127.0.0.1"
+        ip = ip_of(read_host(host) if ":" not in host else host)
+    except ValueError:
+        return ""
+    return str(ip) if ip and (ip.is_private or ip.is_loopback or ip.is_link_local) and not re.match(r"192\.0\.2\.|198\.51\.100\.|203\.0\.113\.|2001:db8:", str(ip)) else ""
+
+
+def find_inner(entries, out):
+    for e in entries:
+        for name, value in e.params[:20]:
+            if not (ip := inner_address(value)):
+                continue
+            opened = e.status == 200
+            out.add(("inner", e.client, e.path, opened), e.no, evidence(e), severity="높음" if opened else "중간", title="서버에게 내부 주소를 열어 보게 함" if opened else "서버에게 내부 주소를 열게 하려다 막힘", where=f"{clean(e.path, 100)}의 {clean(name, 40)}",
+                    why=f"값이 {ip}을 가리킵니다. 서버만 닿을 수 있는 곳입니다." + (" 200으로 답해, 내부의 내용을 보여 줬을 수 있습니다." if opened else ""),
+                    fix="서버가 접속하기 전에 이름을 IP로 풀어 공개된 주소인지 확인하고, 리다이렉트를 따라가지 않습니다.", filter="", actor=e.client, verdict=VERDICTS[1] if opened else VERDICTS[2], deep="ssrf")
+
+
 def find_sweeps(entries, out):
     by_client = defaultdict(list)
     for e in entries:
@@ -347,7 +373,7 @@ def analyze_log(text: str, name: str = "접속 기록") -> LogReport:
     # 요청이 끝난 순서로 적히므로 시각이 조금씩 뒤섞인다.
     entries.sort(key=lambda e: e.ts)
     out = Findings()
-    for find in (find_strings, find_exposed, find_storage, find_guessing, find_sweeps, find_stored):
+    for find in (find_strings, find_exposed, find_storage, find_guessing, find_sweeps, find_stored, find_inner):
         find(entries, out)
     findings = sorted(out.sorted(), key=lambda f: (
         SEVERITY_ORDER.index(f.severity), VERDICTS.index(f.verdict) if f.verdict else 1))

@@ -23,7 +23,7 @@ STEPS = [
      [("설명서 내려받기 코드 고치기", "/code/practice/5")]),
     ("설계와 구조의 빈틈", "코드 한 줄이 아니라 여러 부분이 맞물리는 곳에서 생깁니다.",
      ["errors", "graphql", "race", "redos", "deserialize", "proto", "takeover", "cachetrick", "cachepoison", "smuggle"],
-     [("취약한 줄 찾기", "/code/quiz"), ("직접 고쳐 보기", "/code/practice")]),
+     [("취약한 줄 찾기", "/code/quiz"), ("직접 고쳐 보기", "/code/practice"), ("한 줄 정리", "/code/cards")]),
     ("지키는 쪽에서 보기", "내 코드와 서버를 점검하고, 공격 흔적을 찾습니다.", [],
      [("내 코드 검사", "/code"), ("보안 설정 만들기", "/harden"), ("접속 기록 분석", "/logs/file"), ("패킷 자동 분석", "/packets/auto"), ("사고 조사 연습", "/tools/case"),
       ("자가 점검 퀴즈", "/quiz")]),

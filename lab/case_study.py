@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 from flask import Response, abort, render_template, request
 
-from lab import case_study10, case_study11, case_study12, case_study13, case_study14, case_study15, case_study16, case_study17, case_study18, case_study19, case_study2, case_study3, case_study4, case_study5, case_study6, case_study7, case_study8, case_study9
+from lab import case_study10, case_study11, case_study12, case_study13, case_study14, case_study15, case_study16, case_study17, case_study18, case_study19, case_study2, case_study20, case_study3, case_study4, case_study5, case_study6, case_study7, case_study8, case_study9
 from lab.pcap_challenge import mark
 
 MAIL = """\
@@ -132,6 +132,8 @@ CASES = [
          case_study18.CLUES, case_study18.QUESTIONS, case_study18.STORY, case_study18.TODO),
     Case("진짜 주소로 보낸 함정", "3월 24일 낮, 한 회원의 주문 내역이 바깥에 나돌았습니다. 회원은 진짜 쇼핑몰의 주소를 눌렀을 뿐이고, 비밀번호를 적은 적도 없습니다. 범인은 로그인한 적이 없습니다. 네 가지 단서를 보고 밝혀 보세요.",
          case_study19.CLUES, case_study19.QUESTIONS, case_study19.STORY, case_study19.TODO),
+    Case("링크 미리 보기", "3월 28일 낮, 데이터베이스의 비밀번호를 회사 밖에서 읽어 간 기록이 나왔습니다. 클라우드의 열쇠는 어느 파일에도 적혀 있지 않고, 직원의 계정도 새지 않았습니다. 내부 주소를 막는 코드도 있습니다. 네 가지 단서를 보고 밝혀 보세요.",
+         case_study20.CLUES, case_study20.QUESTIONS, case_study20.STORY, case_study20.TODO),
 ]
 
 

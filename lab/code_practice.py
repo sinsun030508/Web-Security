@@ -1255,6 +1255,84 @@ int main(int argc, char **argv) {
     return 0;
 }
 '''),
+    Task("비밀번호 재설정 메일", "python", "비밀번호를 잊은 회원에게 링크를 보내는 코드입니다. 요청에 적힌 이름을 믿지 않게 고치세요. 사이트의 주소는 `https://shop.example`입니다.",
+         '''@app.post("/forgot")
+def forgot():
+    user = User.query.filter_by(email=request.form["email"]).first()
+    if user:
+        token = secrets.token_urlsafe(32)
+        save_reset(user.id, token)
+        link = f"https://{request.host}/reset?token={token}"
+        send_mail(user.email, "reset.html", link=link)
+    return render_template("forgot_done.html")
+''',
+         ((r"secrets\.token_urlsafe\(", "토큰을 만들지 않습니다."), (r"/reset\?token=", "메일에 링크를 담지 않습니다."), (r"\bsend_mail\(", "메일을 보내지 않습니다."), (r"https://shop\.example|config|environ", "사이트의 주소가 어디에도 없습니다.")),
+         "`request.host`는 요청을 보낸 사람이 적은 값입니다. 우리 주소는 우리가 이미 알고 있습니다.",
+         '''SITE = "https://shop.example"
+
+@app.post("/forgot")
+def forgot():
+    user = User.query.filter_by(email=request.form["email"]).first()
+    if user:
+        token = secrets.token_urlsafe(32)
+        save_reset(user.id, token)
+        link = f"{SITE}/reset?token={token}"
+        send_mail(user.email, "reset.html", link=link)
+    return render_template("forgot_done.html")
+'''),
+    Task("한 번만 쓰는 쿠폰", "python", "쿠폰을 적립금으로 바꿉니다. 같은 요청을 한꺼번에 여러 번 보내도 한 번만 되게 고치세요.",
+         '''@app.post("/coupons/use")
+def use_coupon():
+    me = session["user_id"]
+    code = request.form["code"]
+    coupon = db.execute("SELECT id, worth, used FROM coupons WHERE code = ? AND user_id = ?", (code, me)).fetchone()
+    if coupon is None or coupon["used"]:
+        abort(409)
+    db.execute("UPDATE coupons SET used = 1 WHERE id = ?", (coupon["id"],))
+    db.execute("INSERT INTO point_log (user_id, amount) VALUES (?, ?)", (me, coupon["worth"]))
+    db.commit()
+    return redirect("/me/points")
+''',
+         ((r"UPDATE\s+coupons\s+SET\s+used", "쿠폰을 쓴 것으로 적지 않습니다."), (r"INSERT\s+INTO\s+point_log", "적립금을 넣지 않습니다."), (r"rowcount|RETURNING|FOR\s+UPDATE|BEGIN\s+IMMEDIATE", "바뀐 줄이 하나인지 확인하거나, 읽을 때부터 잠가야 합니다."), (r"abort\(\s*4", "이미 쓴 쿠폰을 거절하지 않습니다.")),
+         "`UPDATE`의 조건에 '아직 안 씀'을 넣으면 데이터베이스가 하나만 통과시킵니다. 몇 줄이 바뀌었는지는 `rowcount`로 압니다.",
+         '''@app.post("/coupons/use")
+def use_coupon():
+    me = session["user_id"]
+    code = request.form["code"]
+    coupon = db.execute("SELECT id, worth FROM coupons WHERE code = ? AND user_id = ?", (code, me)).fetchone()
+    if coupon is None:
+        abort(404)
+    done = db.execute("UPDATE coupons SET used = 1 WHERE id = ? AND used = 0", (coupon["id"],))
+    if done.rowcount != 1:
+        abort(409)
+    db.execute("INSERT INTO point_log (user_id, amount) VALUES (?, ?)", (me, coupon["worth"]))
+    db.commit()
+    return redirect("/me/points")
+'''),
+    Task("그림을 저장해 두는 설정", "conf", "그림과 글꼴을 빨리 보여 주려고 앞의 웹 서버가 저장해 둡니다. 그런데 회원의 화면까지 저장될 수 있습니다. 빠르게 보여 주는 기능은 남기고 고치세요. 파일은 모두 `/static/` 아래에 있습니다.",
+         '''location / {
+    proxy_pass http://127.0.0.1:8000;
+}
+
+location ~* \\.(?:css|js|png|woff2)$ {
+    proxy_cache files;
+    proxy_cache_valid 200 10m;
+    proxy_ignore_headers Cache-Control Set-Cookie;
+    proxy_pass http://127.0.0.1:8000;
+}
+''',
+         ((r"proxy_cache\s+files", "저장해 두는 기능이 없어졌습니다."), (r"proxy_cache_valid\s+200", "얼마나 저장할지 적혀 있지 않습니다."), (r"location\s+(?:\^~\s+)?/static/", "`/static/` 아래만 저장하게 정하지 않았습니다."), (r"location\s+/\s*\{", "나머지 주소를 앱에 넘기지 않습니다.")),
+         "주소의 끝(`.css`)은 누구나 붙일 수 있습니다. 앱이 저장하지 말라고 한 것은 따라야 합니다.",
+         '''location / {
+    proxy_pass http://127.0.0.1:8000;
+}
+
+location /static/ {
+    proxy_cache files;
+    proxy_cache_valid 200 10m;
+    proxy_pass http://127.0.0.1:8000;
+}
+'''),
 ]
 
 

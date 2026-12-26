@@ -459,6 +459,116 @@ int join_room(int client, char *reply, size_t size) {
 ''', "`strcpy`는 두 번 나옵니다. 베끼기 전에 길이를 본 것은 어느 쪽인지 보세요.",
            "18행은 `/` 뒤의 글을 32칸짜리 자리에 베끼는데, 길이를 보지 않습니다. 손님이 200자를 보내면 옆의 메모리를 덮어씁니다. "
            "17행은 바로 윗줄에서 길이를 확인했습니다. 9행은 받을 수 있는 크기를 한 칸 남겨 정했고, 19행은 `size`를 넘지 않게 씁니다."),
+    Puzzle("수업 게시판의 스키마", "graphql", '''type Query {
+  me: Student @auth
+  notices: [Notice!]!
+  classmates(first: Int = 30): [Student!]! @auth
+}
+
+type Notice {
+  id: ID!
+  title: String!
+  passwordRequired: Boolean!
+}
+
+type Student {
+  id: ID!
+  name: String!
+  lastLoginAt: String
+  passwordHash: String
+  passwordChangedAt: String
+}
+
+type Mutation {
+  login(name: String!, password: String!): String
+  rename(name: String!): Student @auth
+}
+''', "`password`가 들어간 이름이 여러 개입니다. 그 자리에서 무엇이 나오는지 보세요.",
+           "17행은 같은 반 학생을 보다가 비밀번호의 해시까지 물어볼 수 있게 합니다. 해시가 나가면 자기 컴퓨터에서 비밀번호를 맞혀 볼 수 있습니다. "
+           "10행은 참과 거짓, 18행은 날짜만 나옵니다. 22행의 비밀번호는 응답이 아니라 보내는 값입니다."),
+    Puzzle("병원 예약의 설명서", "api", '''openapi: 3.1.0
+info: { title: 병원 예약, version: "1.0" }
+servers:
+  - url: https://api.clinic.example/v1
+paths:
+  /login:
+    post:
+      responses: { "200": { description: 토큰 } }
+  /doctors:
+    get:
+      responses: { "200": { description: 의사 목록 } }
+  /bookings:
+    get:
+      security: [{ login: [] }]
+      responses: { "200": { description: 내 예약 } }
+  /bookings/{id}:
+    delete:
+      responses: { "204": { description: 취소 } }
+  /me:
+    put:
+      security: [{ login: [] }]
+      responses: { "200": { description: 바꾼 정보 } }
+components:
+  securitySchemes:
+    login: { type: http, scheme: bearer }
+''', "`security`가 적히지 않은 기능은 로그인 없이 부를 수 있습니다. 그래도 되는 것과 안 되는 것을 나눠 보세요.",
+           "17행의 예약 취소에 로그인이 빠졌습니다. 번호만 알면 남의 예약을 지울 수 있습니다. 7행의 로그인과 10행의 의사 목록은 누구나 써야 합니다."),
+    Puzzle("독서 모임의 규칙", "rules", '''rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /books/{bookId} {
+      allow read: if true;
+      allow write: if request.auth.token.admin == true;
+    }
+    match /notes/{userId}/items/{noteId} {
+      allow read, write: if request.auth.uid == userId;
+    }
+    match /reviews/{reviewId} {
+      allow read: if true;
+      allow create: if request.auth.uid == request.resource.data.writer;
+      allow update, delete: if request.auth != null;
+    }
+  }
+}
+''', "누가 쓴 것인지까지 보는 줄과, 로그인했는지만 보는 줄을 나눠 보세요.",
+           "14행은 로그인만 하면 남의 감상문도 고치고 지울 수 있습니다. `resource.data.writer`가 나인지 봐야 합니다. 5행과 12행은 누구나 봐도 되는 책과 감상문입니다. 6행의 `token.admin`은 서버만 줄 수 있는 표시입니다."),
+    Puzzle("댓글이 보이는 화면", "html", '''<h1>{{ post.title }}</h1>
+<article>{{ post.body }}</article>
+<ul>
+  {% for c in comments %}
+  <li id="c{{ c.id }}">
+    <a href="/users/{{ c.user_id }}">{{ c.name }}</a>
+    <p>{{ c.text|safe }}</p>
+  </li>
+  {% endfor %}
+</ul>
+<form method="post" action="/comments">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input name="text" value="{{ draft }}" maxlength="300">
+  <button>쓰기</button>
+</form>
+<script>const post = {{ post_info|tojson }};</script>
+''', "`{{ }}`는 스스로 이스케이프합니다. 그 일을 하지 않게 한 곳을 찾으세요.",
+           "7행의 `safe`는 이스케이프하지 말라는 뜻입니다. 댓글에 적은 `<script>`가 보는 사람마다 실행됩니다. 13행은 따옴표로 감쌌고, 16행의 `tojson`은 스크립트 안에 넣어도 되게 바꿔 줍니다."),
+    Puzzle("일기 앱의 매니페스트", "app", '''<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.example.diary">
+  <uses-permission android:name="android.permission.INTERNET" />
+  <application
+      android:label="일기"
+      android:allowBackup="false"
+      android:usesCleartextTraffic="false">
+    <activity android:name=".MainActivity" android:exported="true">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity>
+    <activity android:name=".LockActivity" android:exported="false" />
+    <provider android:name=".PhotoProvider" android:authorities="com.example.diary.photo" android:exported="false" />
+    <provider android:name=".DiaryProvider" android:authorities="com.example.diary.pages" android:exported="true" />
+  </application>
+</manifest>
+''', "`exported`가 `true`인 두 곳을 견주어 보세요. 다른 앱이 불러야 하는 것은 어느 쪽일까요?",
+           "15행은 휴대전화의 모든 앱이 일기의 내용을 읽을 수 있게 합니다. 잠금 화면도 거치지 않습니다. 7행은 아이콘을 눌러 여는 첫 화면이라 열려 있어야 합니다."),
 ]
 
 
