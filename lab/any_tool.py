@@ -12,6 +12,7 @@ from flask import redirect, render_template, request, url_for
 from lab.access_log import is_row
 from lab.account_tool import is_account_list
 from lab.cert_tool import BLOCK
+from lab.audit_log import is_audit_log
 from lab.cloud_log import is_cloud_log
 from lab.code_app import looks_like_app
 from lab.code_check import SUFFIXES, guess_lang, is_code, suffix
@@ -64,6 +65,8 @@ TOOLS = [
     ("dns_log", "DNS 질의 기록", "Pi-hole, dnsmasq, BIND의 기록에서 이름에 실어 내보낸 자료와 무작위 이름을 찾습니다."),
     ("mail_log", "메일 서버 기록", "Postfix와 Dovecot의 기록에서 빼앗긴 계정이 보낸 메일과 열린 서버를 찾습니다."),
     ("db_log", "데이터베이스 기록", "PostgreSQL과 MySQL의 기록에서 인젝션이 닿은 흔적과 통째로 읽거나 지운 표를 찾습니다."),
+    ("audit_log", "GitHub와 쿠버네티스 감사 기록", "공개로 바뀐 저장소, 꺼진 보호 규칙, 읽힌 비밀, 컨테이너 안에서 실행한 명령을 찾습니다."),
+    ("log_ready", "기록 준비 안내", "사고가 나기 전에 켜 둘 기록과 설정, 보관 기간을 고른 것에 맞춰 보여 줍니다."),
     ("cloud_log", "클라우드 활동 기록", "AWS CloudTrail 기록에서 뺏긴 계정과 그 계정이 한 일을 찾습니다."),
     ("together", "여러 기록 함께", "접속 기록, 로그인 기록, 클라우드 기록, 패킷을 합쳐 같은 주소가 한 일을 시간표로 봅니다."),
     ("packets_auto", "패킷 캡처", "Wireshark 캡처나 브라우저 기록(HAR)을 분석합니다."),
@@ -72,8 +75,8 @@ TOOLS = [
 GROUPS = [
     ("received", "받은 것이 수상할 때", ["url_tool", "mail_check", "command_tool", "file_tool", "extension_tool"]),
     ("build", "내 사이트를 만들 때", ["code_checker", "page_analyzer", "header_tool", "token_tool", "request_tool", "password_tool", "regex_tool", "integrity_tool", "report_tool"]),
-    ("server", "내 서버와 도메인을 지킬 때", ["port_tool", "firewall_tool", "perm_tool", "account_tool", "startup_tool", "changes_tool", "cert_tool", "dns_tool", "securitytxt_tool"]),
-    ("incident", "공격받았는지 조사할 때", ["log_checker", "login_log", "fire_log", "dns_log", "mail_log", "db_log", "cloud_log", "together", "packets_auto"]),
+    ("server", "내 서버와 도메인을 지킬 때", ["port_tool", "firewall_tool", "perm_tool", "account_tool", "startup_tool", "changes_tool", "cert_tool", "dns_tool", "securitytxt_tool", "log_ready"]),
+    ("incident", "공격받았는지 조사할 때", ["log_checker", "login_log", "fire_log", "dns_log", "mail_log", "db_log", "cloud_log", "audit_log", "together", "packets_auto"]),
 ]
 CAPTURE = (b"\xd4\xc3\xb2\xa1", b"\xa1\xb2\xc3\xd4", b"\x4d\x3c\xb2\xa1", b"\xa1\xb2\x3c\x4d", b"\x0a\x0d\x0d\x0a")
 MAIL_HEAD = re.compile(r"^(?:from|to|subject|date|received|return-path|message-id|mime-version|dkim-signature|authentication-results|delivered-to|reply-to)[ \t]*:", re.I | re.M)
@@ -105,6 +108,8 @@ def tool_for_text(text: str) -> str:
         return "firewall_tool"
     if is_security_txt(text):
         return "securitytxt_tool"
+    if is_audit_log(text):
+        return "audit_log"
     if is_cloud_log(text):
         return "cloud_log"
     if BLOCK.search(text[:200_000].encode("utf-8", "replace")) or text.startswith("-----BEGIN "):
@@ -178,6 +183,8 @@ def tool_for_file(name: str, data: bytes) -> str:
         return "code_checker" if any(is_code(n) for n in names) and "[Content_Types].xml" not in names else "file_tool"
     if (suffix(name) in SUFFIXES or is_policy(data[:400_000].decode("utf-8", "replace"))) and b"\0" not in data[:5000]:
         return "code_checker"
+    if b"\0" not in data[:5000] and is_audit_log(data[:60_000].decode("utf-8", "replace")):
+        return "audit_log"
     if data.startswith(b"\x1f\x8b") and "cloudtrail" in name.lower() or b"\0" not in data[:5000] and is_cloud_log(data[:60_000].decode("utf-8", "replace")):
         return "cloud_log"
     if data.startswith(b"\x1f\x8b") and re.search(r"log", name, re.I):

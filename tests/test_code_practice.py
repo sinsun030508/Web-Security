@@ -23,6 +23,8 @@ def test_deleting_the_feature_is_not_a_fix(task):
     hidden = "\n".join(f"{mark} {row}" for row in task.solution.split("\n"))
     if task.lang == "deps":
         hidden = f"<project><modelVersion>4.0.0</modelVersion>\n<!--\n{task.solution}\n-->\n</project>"
+    if task.lang == "html":
+        hidden = "\n".join(f"<!-- {row} -->" for row in task.solution.split("\n"))
     for code in ("", hidden, {"php": "<?php\n"}.get(task.lang, "") + hidden):
         assert not grade(task, code)[0]
 

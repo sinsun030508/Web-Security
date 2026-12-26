@@ -238,7 +238,7 @@ def test_marking(client):  # noqa: F811
     assert "/tools/case" in client.get("/").text and "/tools/case" in client.get("/tools").text
     page = client.get("/tools/case/2", query_string={f"a{i}": q[1][-1] for i, q in enumerate(second.QUESTIONS)}).text
     assert "7개</strong> 맞혔습니다" in page and "사건의 흐름" in page and "정답:" not in page
-    assert client.get("/tools/case/38").status_code == client.get("/tools/case/0").status_code == 404
+    assert client.get("/tools/case/39").status_code == client.get("/tools/case/0").status_code == 404
 
 
 def test_example_addresses_are_not_called_internal():
@@ -525,3 +525,23 @@ def test_thirty_seventh_case_agrees_with_the_tools():
     issue, = check_code(case.CODE).issues
     assert (issue.key, str(issue.line)) == ("sqli", answers[3])
     assert answers[4] in case.DATABASE and f"string_agg({answers[5]}" in case.SECOND and f"GET {answers[6]}" in [r for r in case.WEBLOG.split("\n") if case.THIEF in r][-1]
+
+
+def test_thirty_eighth_case_agrees_with_the_tools():
+    from datetime import datetime, timedelta
+
+    from lab import case_study38 as case
+    from lab.audit_log import look_audit
+    from lab.log_check import analyze_log
+    answers = [q[1][0] for q in case.QUESTIONS]
+    looked = look_audit(case.AUDIT)
+    stolen = next(f for f in looked.findings if f.title == "파드의 열쇠를 클러스터 바깥에서 씀")
+    assert stolen.actor == case.THIEF and stolen.where == f"system:serviceaccount:shop:{answers[3]}"
+    first = next(e for e in looked.events if e.no == stolen.frames[0])
+    assert (datetime.strptime(first.at, "%Y-%m-%d %H:%M:%S") + timedelta(hours=9)).strftime("%H:%M") == answers[2]
+    entered = next(f for f in looked.findings if f.title == "컨테이너 안에서 명령을 실행함")
+    assert f"{answers[5]} (shop)에서 {answers[6]} 실행" in entered.evidence[0]
+    assert any(f.actor == case.THIEF and "경로 조작" in f.title for f in analyze_log(case.WEBLOG, "web").findings)
+    assert str(check_code(case.CODE).issues[0].line) == answers[1]
+    rows = case.RIGHTS.split("\n")
+    assert [answers[4] in rows[i.line - 1] for i in check_code(case.RIGHTS, lang="deploy").issues].count(True) == 1

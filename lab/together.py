@@ -1,4 +1,4 @@
-"""여러 기록 함께 보기: 웹 접속 기록, 서버 로그인 기록, 방화벽, DNS, 메일 서버, 데이터베이스 기록, 클라우드 활동 기록, 패킷 캡처에서 같은 주소가 한 일을 한 시간표로 합친다.
+"""여러 기록 함께 보기: 웹 접속 기록, 서버 로그인 기록, 방화벽, DNS, 메일 서버, 데이터베이스 기록, GitHub와 쿠버네티스 감사 기록, 클라우드 활동 기록, 패킷 캡처에서 같은 주소가 한 일을 한 시간표로 합친다.
 
 기록 하나만 보면 별일 아닌 것도, 웹에서 파일을 가져간 주소가 몇 분 뒤 SSH로 들어왔다면 이야기가 달라진다.
 """
@@ -12,6 +12,7 @@ from flask import Response, render_template, request
 
 from lab.any_tool import tool_for_file
 from lab.case_study4 import CLUES
+from lab.audit_log import look_audit
 from lab.cloud_log import look_cloud
 from lab.db_log import look_db
 from lab.dns_log import look_dns
@@ -23,7 +24,7 @@ from lab.pcap_auto import analyze
 from lab.pcap_base import clean, duration
 
 MAX_FILES, MAX_STEPS, MAX_PEOPLE = 6, 60, 20
-KINDS = {"log_checker": "웹", "login_log": "SSH", "packets_auto": "패킷", "cloud_log": "AWS", "fire_log": "방화벽", "dns_log": "DNS", "mail_log": "메일", "db_log": "데이터베이스"}
+KINDS = {"log_checker": "웹", "login_log": "SSH", "packets_auto": "패킷", "cloud_log": "AWS", "fire_log": "방화벽", "dns_log": "DNS", "mail_log": "메일", "db_log": "데이터베이스", "audit_log": "감사"}
 ZONES = {"9": "한국(UTC+9)", "0": "UTC"}
 YEAR = 365.25 * 86400
 AT = re.compile(r"^(?:[A-Z][a-z]{2} [ \d]\d|\d{4}-\d\d-\d\d) \d\d:\d\d:\d\d ")  # 시각은 옆 칸에 있다
@@ -127,8 +128,22 @@ def from_service(looked, shift):
     yield from from_logins(looked, shift, {row.no: row.ts for row in (*rows, *looked.events)})
 
 
+def from_audit(looked, shift):
+    """GitHub와 쿠버네티스. 시각이 언제나 UTC라 shift는 0이다."""
+    seen = defaultdict(list)
+    for e in looked.events:
+        if e.ip:
+            seen[e.ip].append(e)
+    for ip, rows in seen.items():
+        names = list(dict.fromkeys(e.who for e in rows))
+        yield ip, Step(rows[0].ts + shift, looked.place, f"처음 나타남, 모두 {len(rows)}번 활동", f"계정 {', '.join(names[:3])}" + (f" 외 {len(names) - 3}개" if len(names) > 3 else ""), "", rows[-1].ts - rows[0].ts)
+    for ip, step in from_findings(looked.findings, {e.no: e.ts for e in looked.events}, looked.place, shift):
+        step.detail = AT.sub("", step.detail)
+        yield ip, step
+
+
 # 해나 시간대가 없을 수 있는 기록: 종류 → (읽기, 시간표로 옮기기)
-UNDATED = {"login_log": (look_logins, from_logins), "fire_log": (look_fire, from_wall), "dns_log": (look_dns, from_names), "mail_log": (look_mail, from_service), "db_log": (look_db, from_service)}
+UNDATED = {"login_log": (look_logins, from_logins), "fire_log": (look_fire, from_wall), "dns_log": (look_dns, from_names), "mail_log": (look_mail, from_service), "db_log": (look_db, from_service), "audit_log": (look_audit, from_audit)}
 
 
 def year_shift(looked, zone_hours, others):
@@ -159,7 +174,7 @@ def look_together(files, zone_hours=9) -> Together:
                 raise ValueError("접속 기록, 로그인 기록, 방화벽 기록, DNS 질의 기록, 메일 서버 기록, 데이터베이스 기록, 클라우드 활동 기록, 패킷 캡처가 아닙니다.")
             if kind in UNDATED:
                 read, steps = UNDATED[kind]
-                logins.append((name, read(unpack(data), name), "" if kind == "login_log" else KINDS[kind], steps))
+                logins.append((name, read(unpack(data), name), "" if kind in ("login_log", "audit_log") else KINDS[kind], steps))
                 continue
             if kind == "log_checker":
                 report = analyze_log(unpack(data), name)

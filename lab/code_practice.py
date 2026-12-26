@@ -1714,6 +1714,40 @@ public class ReviewController {
     }
 }
 '''),
+    Task("공지를 보여 주는 화면", "html", "파이썬 서버(Jinja)의 화면입니다. 공지의 제목과 내용, 자세한 화면으로 가는 링크를 보여 주고, 창의 제목에 쓴 사람을 넣고, 아래에 댓글을 씁니다. 다섯 곳을 고칩니다.", '''<!doctype html>
+<h1>{{ notice.title }}</h1>
+<div class="body">{{ notice.body|safe }}</div>
+<p><a href="{{ notice.link }}">자세히 보기</a></p>
+<script>
+  const writer = "{{ notice.writer }}";
+  document.title = writer + "의 공지";
+</script>
+<form method="post" action="/notices/{{ notice.id }}/comments">
+  <input name="text" maxlength="200">
+  <button>댓글 쓰기</button>
+</form>
+{% for c in comments %}
+<p data-id={{ c.writer }}>{{ c.text }}</p>
+{% endfor %}
+''',
+         ((r"notice\.body", "공지의 내용이 없습니다."), (r"<a [^>]*href=", "자세히 보기 링크가 없습니다."), (r"<script>[^<]*notice\.writer", "창의 제목에 쓴 사람을 넣지 않습니다."), (r"<form[^>]*method=.post", "댓글을 쓰는 칸이 없습니다."), (r"c\.text", "댓글을 보여 주지 않습니다.")),
+         "화면의 자리마다 막는 법이 다릅니다. 본문에서는 `|safe`를 빼고, 스크립트 안에서는 따옴표 대신 `|tojson`을 쓰고, 속성은 따옴표로 감쌉니다. 링크는 앞부분을 우리가 적고, 폼에는 숨은 토큰을 넣습니다.", '''<!doctype html>
+<h1>{{ notice.title }}</h1>
+<div class="body">{{ notice.body }}</div>   {# 줄바꿈은 CSS의 white-space: pre-line 으로 살린다 #}
+<p><a href="https://shop.example/{{ notice.path }}">자세히 보기</a></p>
+<script>
+  const writer = {{ notice.writer|tojson }};
+  document.title = writer + "의 공지";
+</script>
+<form method="post" action="/notices/{{ notice.id }}/comments">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input name="text" maxlength="200">
+  <button>댓글 쓰기</button>
+</form>
+{% for c in comments %}
+<p data-id="{{ c.writer }}">{{ c.text }}</p>
+{% endfor %}
+'''),
 ]
 
 
@@ -1724,7 +1758,7 @@ def without_comments(code, lang):
     """주석에 적어 둔 것은 기능으로 치지 않는다."""
     if lang == "python":
         return ast.unparse(ast.parse(textwrap.dedent(code)))
-    if lang in ("deps", "app"):
+    if lang in ("deps", "app", "html"):
         return blank(code, "<!--", "-->")
     if lang == "shell":
         return read_shell(code)[0]

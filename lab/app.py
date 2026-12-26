@@ -38,6 +38,8 @@ from lab.db import create_db
 from lab.filter_helper import register as register_filter_helper
 from lab.any_tool import register as register_any_tool
 from lab.case_study import register as register_case_study
+from lab.audit_log import register as register_audit_log
+from lab.log_ready import register as register_log_ready
 from lab.cloud_log import register as register_cloud_log
 from lab.login_log import register as register_login_log
 from lab.together import register as register_together
@@ -132,7 +134,7 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
         # 본문을 읽기 전(CSRF 확인보다 먼저)에 정해야 적용된다.
         if request.path.endswith("/upload") or request.path in ("/code", "/code/routes"):
             request.max_content_length = MAX_UPLOAD
-        elif request.path in ("/packets/auto", "/tools/mail", "/tools/file", "/tools/extension", "/tools/integrity", "/tools/accounts", "/tools/firewall", "/tools/any", "/logs/file", "/logs/login", "/logs/firewall", "/logs/dns", "/logs/mail", "/logs/database", "/logs/cloud", "/logs/together"):
+        elif request.path in ("/packets/auto", "/tools/mail", "/tools/file", "/tools/extension", "/tools/integrity", "/tools/accounts", "/tools/firewall", "/tools/any", "/logs/file", "/logs/login", "/logs/firewall", "/logs/dns", "/logs/mail", "/logs/database", "/logs/audit", "/logs/cloud", "/logs/together"):
             request.max_content_length = MAX_CAPTURE
     app.add_template_filter(format_note, "note")
     app.add_template_global(csrf_token)
@@ -394,6 +396,8 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
     register_dns_log(app)
     register_mail_log(app)
     register_db_log(app)
+    register_audit_log(app)
+    register_log_ready(app)
     register_account_tool(app)
     register_case_study(app, missions)
     register_site_checklist(app)

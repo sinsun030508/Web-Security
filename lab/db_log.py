@@ -227,7 +227,7 @@ def find_sentences(log, out):
             how = "뒤에 남은 문장을 주석으로 지움"
         cut = re.search(r"'…'\s*(?:--(?:\s|$)|#)", bare) and not re.search(r"\n", a.sql.strip())
         if how:
-            tell("sqli" + ("-error" if a.error else ""), a, "중간" if a.error else "높음", "SQL 인젝션이 데이터베이스까지 옴", f"{how}. " + ("이 문장은 오류로 끝났지만, 값이 문장의 일부가 되었다는 증거입니다. 모양을 고쳐 가며 다시 옵니다." if a.error else "문장이 오류 없이 실행되었습니다. 값이 아니라 문장이 되었으니, 코드에 구멍이 있는 것이 확실합니다."),
+            tell("sqli" + ("-error" if a.error else ""), a, "중간" if a.error else "높음", "SQL 인젝션이 데이터베이스까지 옴", f"{how}. " + ("이 문장은 오류로 끝났지만, 값이 문장의 일부가 되었다는 증거입니다. 모양을 고쳐 가며 다시 옵니다." if a.error else "문장이 오류 없이 실행되었습니다. 값이 아니라 문장이 되었으니, 사람이 직접 친 문장이 아니라면 코드에 구멍이 있습니다."),
                  "이 문장을 만드는 코드를 찾아 값을 `?`나 `$1`로 넘기게 고칩니다. 같은 때의 웹 접속 기록에서 어느 주소가 보냈는지 찾습니다.", "sqli")
         elif a.error and BROKEN.search(a.error) and (cut or "'" in a.error or "unterminated" in a.error or "UNION" in a.error) or cut and not a.error and "where" in bare.lower():
             tell("quote", a, "중간", "따옴표로 문장이 깨지거나 잘림", "사용자가 넣은 따옴표나 주석 표시가 문장을 바꾸었습니다. 인젝션을 처음 시험할 때 이렇게 됩니다. 이름에 따옴표가 든 손님 때문일 수도 있지만, 어느 쪽이든 코드가 값을 이어 붙이고 있다는 뜻입니다.",

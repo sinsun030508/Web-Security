@@ -182,3 +182,38 @@ def test_broken_and_large_files():
         check_code(policy + (part * 30 + "\n") * (300_000 // len(part) // 30) + "EOF\n}\n", "a.tf")
     assert time.perf_counter() - began < 20
     assert read_docs("a: 1")[0].get("a").value == "1" and read_terraform("a = 1").values == {"a": ("1", 1)}
+
+
+RULE = """apiVersion: rbac.authorization.k8s.io/v1
+kind: {}
+metadata: {{name: a}}
+rules:
+- apiGroups: [""]
+  resources: [{}]
+  verbs: [{}]
+"""
+
+
+@pytest.mark.parametrize("kind, resources, verbs, title, level", [
+    ("ClusterRole", '"secrets"', '"list"', "비밀을 모두 읽을 수 있는 역할", "중간"),
+    ("Role", '"secrets", "configmaps"', '"get", "watch"', "비밀을 모두 읽을 수 있는 역할", "낮음"),
+    ("Role", '"secrets"', '"get"', None, ""),
+    ("Role", '"pods/exec"', '"create"', "다른 컨테이너에 들어갈 수 있는 권한: pods/exec", "중간"),
+    ("Role", '"pods/log"', '"get"', None, ""),
+    ("ClusterRole", '"clusterroles"', '"bind"', "더 큰 권한으로 올라갈 수 있는 동작: bind", "중간"),
+])
+def test_role_rules(kind, resources, verbs, title, level):
+    assert [(i.severity, i.title) for i in check_code(RULE.format(kind, resources, verbs), lang="deploy").issues] == ([(level, title)] if title else [])
+
+
+def test_one_named_secret_is_fine():
+    assert not check_code(RULE.format("Role", '"secrets"', '"get", "list"') + '  resourceNames: ["registry"]\n', lang="deploy").issues
+
+
+@pytest.mark.parametrize("who, title", [
+    ("kind: Group, name: system:serviceaccounts:shop", "모든 앱의 계정에 권한을 줌"), ("kind: Group, name: system:serviceaccounts", "모든 앱의 계정에 권한을 줌"), ("kind: Group, name: system:serviceaccounts:kube-system", None),
+    ("kind: ServiceAccount, name: default, namespace: shop", "기본 계정(default)에 권한을 줌"), ("kind: ServiceAccount, name: web, namespace: shop", None),
+])
+def test_binding_people(who, title):
+    text = f"apiVersion: rbac.authorization.k8s.io/v1\nkind: RoleBinding\nmetadata: {{name: a}}\nroleRef: {{kind: Role, name: b}}\nsubjects:\n- {{{who}}}\n"
+    assert [i.title for i in check_code(text, lang="deploy").issues] == ([title] if title else [])

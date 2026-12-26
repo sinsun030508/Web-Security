@@ -780,6 +780,41 @@ class MemberController(private val jdbc: JdbcTemplate, private val files: FileSt
 }
 ''', "`$`로 값을 끼운 곳이 둘입니다. 끼운 값이 어떤 종류인지도 보세요.",
            "`word`는 글자라 `%' UNION SELECT ... --` 같은 말이 그대로 문장이 됩니다. `LIKE ?`로 두고 `\"%$word%\"`를 값으로 넘깁니다. 10행의 `id`는 `Long`이라 숫자가 아니면 함수에 닿기 전에 400으로 끝납니다. 그래도 `?`로 맞춰 두면 나중에 글자로 바뀌어도 안전합니다."),
+    Puzzle("배포 프로그램의 권한", "deploy", r"""apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: deployer
+  namespace: shop
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: deployer
+  namespace: shop
+rules:
+- apiGroups: ["apps"]
+  resources: ["deployments"]
+  verbs: ["get", "list", "patch"]
+- apiGroups: [""]
+  resources: ["secrets"]
+  resourceNames: ["registry"]
+  verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: deployer
+  namespace: shop
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: deployer
+subjects:
+- kind: Group
+  apiGroup: rbac.authorization.k8s.io
+  name: system:serviceaccounts:shop
+""", "역할에 적힌 일은 배포에 필요한 만큼입니다. 그 일을 누가 할 수 있게 되는지 보세요.",
+           "`system:serviceaccounts:shop`은 `shop` 안의 모든 서비스 계정입니다. 손님의 요청을 받는 웹 파드도 다른 앱의 이미지를 바꾸고 레지스트리의 비밀번호를 읽을 수 있게 됩니다. 맨 위에서 만든 `deployer` 계정 하나만 적으면 됩니다. 17행은 비밀을 다루지만 `resourceNames`로 하나만 읽게 해서 괜찮습니다."),
 ]
 
 

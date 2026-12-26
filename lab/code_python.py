@@ -53,6 +53,7 @@ TEXT_METHODS = {"strip", "lstrip", "rstrip", "lower", "upper", "title", "replace
                 "splitlines", "items", "values", "json", "copy", "pop", "resolve", "joinpath"}
 SQL = re.compile(r"\b(?:select\b.{0,300}\bfrom|insert\s+into|update\b.{0,200}\bset|delete\s+from|drop\s+table|where|order\s+by)\b", re.I | re.S)
 SHELL = {"os.system", "os.popen", "subprocess.getoutput", "subprocess.getstatusoutput", "commands.getoutput"}
+ONLY_THERE = {"exists", "lexists", "isfile", "isdir", "is_file", "is_dir", "len", "strip"}  # 있는지, 비었는지만 본다. ..이 든 이름도 통과한다
 RUNNERS = {"subprocess.run", "subprocess.call", "subprocess.Popen", "subprocess.check_output", "subprocess.check_call",
            "asyncio.create_subprocess_shell"}
 REVIVERS = {"pickle.loads", "pickle.load", "cPickle.loads", "dill.loads", "dill.load", "marshal.loads", "marshal.load",
@@ -440,7 +441,7 @@ class Checker:
                 return yes, no
             if self.value(inner.comparators[0], env).level != INPUT:
                 good[inner.left.id] = Value()
-        elif isinstance(inner, ast.Call) and not weak_start(inner, whole):
+        elif isinstance(inner, ast.Call) and not weak_start(inner, whole) and names(inner.func).rpartition(".")[2] not in ONLY_THERE:
             # 형식을 확인하는 함수를 거쳤다. 얼마나 엄격한지는 모르므로 '확인 필요'로만 낮춘다.
             for arg in [*inner.args, getattr(inner.func, "value", None)]:
                 if isinstance(arg, ast.Name) and env.get(arg.id, OPAQUE).level == INPUT:

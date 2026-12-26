@@ -214,3 +214,11 @@ def test_signing_keys(name, value, found):
     for code, lang in ((f'{name} = "{value}"\n', "python"), (f'const {name} = "{value}";\n', "js")):
         checked = check_code(code, lang=lang)
         assert bool(checked.issues) == found and (not found or value not in str([i.source for i in checked.issues]))
+
+
+@pytest.mark.parametrize("look, sure", [("not os.path.isfile(path)", True), ("not os.path.exists(path)", True), ("len(path) > 200", True), ("not is_inside(path)", False)])
+def test_file_being_there_is_not_a_check(look, sure):
+    """있는 파일인지만 본 것은 폴더 밖의 이름을 막지 못한다."""
+    code = f'import os\nfrom flask import request, abort, send_file\n@app.get("/m")\ndef manual():\n    path = os.path.join("/srv/m", request.args.get("name", ""))\n    if {look}:\n        abort(404)\n    return send_file(path)\n'
+    found = [(i.key, i.severity) for i in check_code(code).issues]
+    assert (("traversal", "높음") in found) == sure

@@ -139,6 +139,8 @@ def check_kube(text, out):
                 if all("*" in [row.value for row in rule.get(name).rows] for name in ("resources", "verbs")):
                     out.add("중간", "모든 것을 할 수 있는 역할", rule.line, "이 역할을 받은 프로그램이 뚫리면 비밀 값을 모두 읽고 새 컨테이너까지 띄울 수 있습니다.", "쓰는 자원과 동작만 적습니다.",
                             'resources: ["configmaps"]\nverbs: ["get", "list"]', "access")
+                else:
+                    check_rule(rule, kind, out)
         elif kind == "Service":
             check_service(doc, out)
         else:
@@ -150,6 +152,23 @@ def check_kube(text, out):
             elif kind != "Pod":
                 continue
             check_pod(spec, out)
+
+
+def check_rule(rule, kind, out):
+    """역할의 규칙 하나: 이름은 작아 보여도 클러스터를 넘겨주는 권한."""
+    what, does = ([row.value for row in rule.get(name).rows] for name in ("resources", "verbs"))
+    if "secrets" in what and {"list", "watch", "*"} & set(does) and not rule.get("resourceNames").rows:
+        wide = kind == "ClusterRole"
+        out.add("중간" if wide else "낮음", "비밀을 모두 읽을 수 있는 역할", next(row.line for row in rule.get("resources").rows if row.value == "secrets"),
+                "`list`는 이름만 주는 것처럼 보이지만 값까지 함께 줍니다. 이 역할을 받은 앱 하나가 뚫리면 " + ("모든 네임스페이스의" if wide else "네임스페이스의 다른") + " 비밀이 함께 나갑니다.",
+                "쓰는 비밀의 이름을 적고 `get`만 허락합니다. 비밀을 볼륨이나 환경 변수로 받으면 이 권한이 아예 필요 없습니다. 배포 프로그램처럼 꼭 필요한 것도 있습니다.",
+                'resources: ["secrets"]\nresourceNames: ["shop"]\nverbs: ["get"]', "access")
+    for row in rule.get("resources").rows:
+        if row.value in ("pods/exec", "pods/attach", "nodes/proxy") and {"create", "get", "*"} & set(does):
+            out.add("중간", f"다른 컨테이너에 들어갈 수 있는 권한: {row.value}", row.line, "이 역할을 받은 앱이 뚫리면 데이터베이스를 포함한 다른 컨테이너 안에서 명령을 실행할 수 있습니다.", "앱의 역할에서는 뺍니다. 사람이 고칠 때 쓰는 역할은 따로 만들어 필요한 사람에게만 줍니다.", 'resources: ["pods/log"]\nverbs: ["get"]', "access")
+    for row in rule.get("verbs").rows:
+        if row.value in ("escalate", "bind", "impersonate"):
+            out.add("중간", f"더 큰 권한으로 올라갈 수 있는 동작: {row.value}", row.line, "자기에게 없는 권한을 스스로에게 주거나 다른 계정으로 일할 수 있습니다.", "권한을 다루는 프로그램이 아니면 뺍니다.", 'verbs: ["get", "list"]', "access")
 
 
 def check_values(doc, kind, out):
@@ -186,6 +205,12 @@ def check_binding(doc, kind, out):
         if name.value in ("system:anonymous", "system:unauthenticated", "system:authenticated"):
             out.add("높음", "로그인하지 않은 사람에게 권한을 줌" if name.value != "system:authenticated" else "로그인한 모든 계정에 권한을 줌", name.line, "API 주소에 닿기만 하면 이 권한을 쓸 수 있습니다." if name.value != "system:authenticated" else
                     "다른 앱의 계정까지 이 권한을 함께 받습니다.", "권한이 필요한 계정의 이름을 적습니다.", "subjects:\n- kind: ServiceAccount\n  name: shop\n  namespace: shop", "access")
+        elif name.value == "system:serviceaccounts" or name.value.startswith("system:serviceaccounts:") and not name.value.startswith("system:serviceaccounts:kube-"):
+            out.add("중간", "모든 앱의 계정에 권한을 줌", name.line, ("네임스페이스" if name.value.count(":") == 2 else "클러스터") + " 안의 모든 파드가 이 권한을 받습니다. 나중에 띄우는 것까지 포함해서, 그 가운데 가장 허술한 앱 하나가 뚫리면 권한도 넘어갑니다.",
+                    "권한이 필요한 앱의 계정 하나만 적습니다.", "subjects:\n- kind: ServiceAccount\n  name: deployer\n  namespace: shop", "access")
+        elif row.get("kind").value == "ServiceAccount" and name.value == "default" and row.get("namespace").value != "kube-system":
+            out.add("중간", "기본 계정(default)에 권한을 줌", name.line, "계정을 따로 적지 않은 파드는 모두 이 계정을 씁니다. 상관없는 앱까지 권한을 받습니다.", "앱마다 계정을 만들고 `serviceAccountName`으로 정합니다.",
+                    "subjects:\n- kind: ServiceAccount\n  name: deployer\n  namespace: shop", "access")
 
 
 def check_service(doc, out):
