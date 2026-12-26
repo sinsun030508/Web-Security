@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 from flask import Response, abort, render_template, request
 
-from lab import case_study10, case_study11, case_study12, case_study13, case_study14, case_study15, case_study16, case_study17, case_study18, case_study19, case_study2, case_study20, case_study21, case_study22, case_study23, case_study24, case_study25, case_study26, case_study27, case_study28, case_study29, case_study3, case_study30, case_study31, case_study32, case_study33, case_study34, case_study35, case_study36, case_study37, case_study38, case_study39, case_study4, case_study40, case_study41, case_study42, case_study43, case_study44, case_study45, case_study46, case_study47, case_study48, case_study49, case_study5, case_study50, case_study51, case_study52, case_study53, case_study54, case_study55, case_study56, case_study57, case_study58, case_study59, case_study60, case_study61, case_study62, case_study63, case_study64, case_study65, case_study66, case_study67, case_study68, case_study69, case_study70, case_study71, case_study72, case_study73, case_study74, case_study75, case_study76, case_study77, case_study78, case_study79, case_study80, case_study81, case_study82, case_study83, case_study84, case_study85, case_study86, case_study87, case_study88, case_study89, case_study90, case_study91, case_study92, case_study93, case_study94, case_study95, case_study96, case_study97, case_study98, case_study6, case_study7, case_study8, case_study9
+from lab import case_study10, case_study11, case_study12, case_study13, case_study14, case_study15, case_study16, case_study17, case_study18, case_study19, case_study2, case_study20, case_study21, case_study22, case_study23, case_study24, case_study25, case_study26, case_study27, case_study28, case_study29, case_study3, case_study30, case_study31, case_study32, case_study33, case_study34, case_study35, case_study36, case_study37, case_study38, case_study39, case_study4, case_study40, case_study41, case_study42, case_study43, case_study44, case_study45, case_study46, case_study47, case_study48, case_study49, case_study5, case_study50, case_study51, case_study52, case_study53, case_study54, case_study55, case_study56, case_study57, case_study58, case_study59, case_study60, case_study61, case_study62, case_study63, case_study64, case_study65, case_study66, case_study67, case_study68, case_study69, case_study70, case_study71, case_study72, case_study73, case_study74, case_study75, case_study76, case_study77, case_study78, case_study79, case_study80, case_study81, case_study82, case_study83, case_study84, case_study85, case_study86, case_study87, case_study88, case_study89, case_study90, case_study91, case_study92, case_study93, case_study94, case_study95, case_study96, case_study97, case_study98, case_study99, case_study6, case_study7, case_study8, case_study9
 from lab.pcap_challenge import mark
 
 MAIL = """\
@@ -290,6 +290,8 @@ CASES = [
          case_study97.CLUES, case_study97.QUESTIONS, case_study97.STORY, case_study97.TODO),
     Case("첫 화면 대신 온 명단", "전시회의 첫 화면을 연 손님이 직원용 명단을 받았습니다. 앞에 놓인 프록시의 기록에는 그 명단을 연 사람이 없습니다.",
          case_study98.CLUES, case_study98.QUESTIONS, case_study98.STORY, case_study98.TODO),
+    Case("반년 뒤에 깨어난 댓글", "글 목록을 열기만 한 회원 84명의 이름으로 광고 댓글이 달렸습니다. 목록 첫 쪽에는 반년 전 댓글이 하나 보입니다.",
+         case_study99.CLUES, case_study99.QUESTIONS, case_study99.STORY, case_study99.TODO),
 ]
 
 

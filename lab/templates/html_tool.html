@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}같은 HTML을 다르게 읽는 거르개와 브라우저{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>같은 HTML을 다르게 읽는 거르개와 브라우저</h1>
+<p class="lead">받은 글에서 태그를 지우면 안전할 것 같지만, 지우는 쪽과 브라우저는 태그의 시작과 끝을 다르게 찾습니다. 조각 하나를 넣으면 흔한 지우기 일곱 가지가 무엇을 남기고, 브라우저가 남은 글에서 무엇을 실행하는지 견줍니다.</p>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
+<form method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>HTML 조각 <textarea name="text" rows="7" spellcheck="false" autocomplete="off" placeholder="&lt;b&gt;안녕&lt;/b&gt;&lt;img src=x onerror=alert(1)&gt;">{{ text }}</textarea></label>
+  <label>또는 파일 <input type="file" name="file"></label>
+  <p class="auto-form"><button>살펴보기</button> <button class="ghost" name="sample" value="1">예제로 보기</button></p>
+</form>
+<p class="card-note">넣은 조각은 글자로만 보여 주고 실행하지 않습니다. 저장하지도 않습니다.</p>
+{% if looked %}
+<section>
+  <h2>짚을 곳 {{ looked.findings|length }}가지</h2>
+  {% for f in looked.findings %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title|note }}</h3>
+    <code class="sqlbox">{{ f.proof|join('\n') }}</code>
+    <p>{{ f.why|note }}</p>
+    <p><strong>고치는 법</strong> {{ f.fix|note }}</p>
+  </article>
+  {% else %}<p>지우기 전에도 뒤에도 실행되는 것이 없습니다.</p>{% endfor %}
+</section>
+<section>
+  <h2>방법마다 남은 글</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="방법마다 남은 글"><table>
+    <tr><th>지우는 방법</th><th>남은 글</th><th>브라우저가 보는 태그</th><th>실행되는 것</th></tr>
+    {% for r in looked.rows %}<tr><td class="page-why">{{ r.name }}{% if r.how %}<br><code>{{ r.how }}</code>{% endif %}</td><td class="page-why">{% if r.left %}<code>{{ r.left }}</code>{% else %}없음{% endif %}</td><td class="page-why">{% if r.tags %}<code>{{ r.tags }}</code>{% else %}없음{% endif %}</td><td class="page-why">{% for one in r.runs %}<code>{{ one }}</code>{% if not loop.last %}<br>{% endif %}{% else %}없음{% endfor %}</td></tr>
+    {% endfor %}
+  </table></div>
+  <p class="card-note">파이썬 줄은 이 사이트를 돌리는 파이썬 {{ looked.python }}의 답입니다. 파이썬은 판마다 닫지 않은 태그를 다르게 읽습니다.</p>
+</section>
+{% endif %}
+<section>
+  <h2>다르게 읽는 곳</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="다르게 읽는 곳"><table>
+    <tr><th>조각</th><th>지우는 쪽</th><th>브라우저</th></tr>
+    <tr><td class="page-why"><code>&lt;img src=x onerror=a() </code></td><td class="page-why">정규식은 <code>&gt;</code>가 없으면 태그로 보지 않아 그대로 남깁니다.</td><td class="page-why">이것만으로는 버리지만, 뒤에 이어지는 페이지의 <code>&gt;</code>에서 태그가 끝나 실행됩니다.</td></tr>
+    <tr><td class="page-why"><code>&lt;b title="a&gt;b"&gt;</code></td><td class="page-why">정규식은 따옴표를 모르고 첫 <code>&gt;</code>에서 끊어 <code>b"&gt;</code>를 남깁니다.</td><td class="page-why">따옴표가 닫힐 때까지 값으로 봅니다.</td></tr>
+    <tr><td class="page-why"><code>&lt;scr&lt;script&gt;&lt;/script&gt;ipt&gt;</code></td><td class="page-why">가운데를 지우고 다시 보지 않습니다.</td><td class="page-why">앞뒤가 붙어 <code>&lt;script&gt;</code>가 됩니다.</td></tr>
+    <tr><td class="page-why"><code>&lt;svg/onload=a()&gt;</code></td><td class="page-why">속성 앞에 빈칸이 있을 때만 지웁니다.</td><td class="page-why"><code>/</code>도 속성을 나눕니다.</td></tr>
+    <tr><td class="page-why"><code>&lt;b onclick=a()&gt;</code></td><td class="page-why">허용 목록을 준 <code>strip_tags</code>는 태그의 이름만 보고 속성을 남깁니다.</td><td class="page-why">누르면 실행합니다.</td></tr>
+    <tr><td class="page-why"><code>&amp;lt;img onerror=a()&amp;gt;</code></td><td class="page-why">글자만 꺼내면서 <code>&lt;</code>로 풉니다.</td><td class="page-why">푼 글을 HTML로 다시 넣으면 태그가 됩니다.</td></tr>
+  </table></div>
+  <p class="card-note">브라우저와 PHP의 규칙은 옮겨 적은 것입니다. 지어낸 조각 200,000개를 진짜 크로미움과 PHP 8.3, 자바스크립트 정규식에 넣어 견주었더니, 서식 태그가 잘못 겹친 2개에서만 브라우저가 본 태그가 달랐습니다. 표와 선택 목록, 페이지 전체의 뼈대(<code>html</code>, <code>head</code>, <code>body</code>)에서 태그의 자리가 바뀌는 규칙은 보지 않습니다. CSP처럼 실행을 막는 다른 장치도 셈하지 않습니다.</p>
+</section>
+</div>
+{% endblock %}

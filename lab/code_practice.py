@@ -4899,6 +4899,61 @@ func main() {
 	})))
 }
 '''),
+    Task("동아리 쪽지", "java", "회원들이 쓴 쪽지를 보여 주는 자바 서블릿입니다. 태그를 모두 지웠다고 하는데, 따옴표가 든 쪽지나 끝을 닫지 않은 태그가 든 쪽지에서 스크립트가 돕니다. 쪽지가 글자로만 보이게 고쳐 보세요.", r'''import java.io.IOException;
+import java.io.PrintWriter;
+import java.util.List;
+
+import jakarta.servlet.annotation.WebServlet;
+import jakarta.servlet.http.HttpServlet;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+
+@WebServlet("/notes")
+public class NotesServlet extends HttpServlet {
+    private final NoteStore store = NoteStore.open();
+
+    @Override
+    protected void doGet(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        response.setContentType("text/html; charset=utf-8");
+        PrintWriter out = response.getWriter();
+        out.println("<!doctype html><title>동아리 쪽지</title><h1>동아리 쪽지</h1><ul>");
+        List<Note> notes = store.latest(30);
+        for (Note note : notes) {
+            String text = note.text().replaceAll("<[^>]*>", "");
+            out.println("<li title=\"" + text + "\">" + text + "</li>");
+        }
+        out.println("</ul>");
+    }
+}
+''', ((r"note\.text\(\)", "쪽지의 글을 보여 주지 않습니다."), (r"title=", "쪽지에 마우스를 올리면 보이던 `title`이 사라졌습니다."), (r"latest\(30\)", "쪽지를 30개 불러오던 것이 사라졌습니다.")),
+         "`HtmlUtils.htmlEscape`는 `<`, `>`, `&`와 두 가지 따옴표를 모두 바꿉니다. 그래서 `title` 안에 넣어도 값이 끝나지 않고, `3 < 5` 같은 글도 잘리지 않습니다. JSP라면 `<c:out>`이나 `fn:escapeXml`이 같은 일을 합니다. 받은 글은 그대로 저장하고, 보여 주는 자리에서 이스케이프합니다.", r'''import java.io.IOException;
+import java.io.PrintWriter;
+import java.util.List;
+
+import jakarta.servlet.annotation.WebServlet;
+import jakarta.servlet.http.HttpServlet;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.web.util.HtmlUtils;
+
+@WebServlet("/notes")
+public class NotesServlet extends HttpServlet {
+    private final NoteStore store = NoteStore.open();
+
+    @Override
+    protected void doGet(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        response.setContentType("text/html; charset=utf-8");
+        PrintWriter out = response.getWriter();
+        out.println("<!doctype html><title>동아리 쪽지</title><h1>동아리 쪽지</h1><ul>");
+        List<Note> notes = store.latest(30);
+        for (Note note : notes) {
+            String text = HtmlUtils.htmlEscape(note.text());
+            out.println("<li title=\"" + text + "\">" + text + "</li>");
+        }
+        out.println("</ul>");
+    }
+}
+'''),
 ]
 
 

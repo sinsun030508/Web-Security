@@ -2722,6 +2722,52 @@ HttpProtocolOptions Unsafe Allow0.9
 </VirtualHost>
 ''', "예약 서버의 앞에 놓은 Apache 설정입니다. 옛 대출 기계가 접속하지 못해 설정 한 줄을 바꾼 뒤로, 두 서버의 기록에 적힌 요청의 수가 가끔 다릅니다.",
            "4행입니다. `Unsafe`는 줄 끝이나 머리글에 이상한 글자가 든 요청을 막던 확인을 끕니다. Apache와 뒤의 예약 서버가 그런 요청을 다른 자리에서 끊으면, Apache의 기록에 없는 요청이 뒤에서 생깁니다. 이 줄을 지우면 기본값인 `Strict`가 됩니다. 옛 기계는 따로 둔 주소로 받습니다. 직원 화면처럼 앞에서 막은 곳은 뒤의 서버에서도 확인해야 합니다."),
+    Puzzle("동네 식당 후기", "cs", r'''// ReviewsController.cs  동네 식당 후기
+using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+[Route("reviews")]
+public class ReviewsController : Controller
+{
+    private readonly ReviewStore store;
+
+    public ReviewsController(ReviewStore store) => this.store = store;
+
+    [HttpGet("{shopId:int}")]
+    public IActionResult List(int shopId)
+    {
+        return View(store.ForShop(shopId));
+    }
+
+    [Authorize]
+    [HttpPost("{shopId:int}")]
+    [ValidateAntiForgeryToken]
+    public IActionResult Add(int shopId, ReviewForm form)
+    {
+        if (!ModelState.IsValid || form.Text.Length > 2000)
+            return BadRequest();
+
+        // 손님이 굵은 글씨와 줄 바꿈은 쓸 수 있게 두고, 위험한 태그만 지운다.
+        // Views/Reviews/List.cshtml은 이 글을 그대로 그린다.
+        var text = Regex.Replace(form.Text, @"<script[^>]*>.*?</script>", "", RegexOptions.IgnoreCase | RegexOptions.Singleline);
+
+        store.Add(shopId, User.Identity!.Name!, text);
+        return RedirectToAction(nameof(List), new { shopId });
+    }
+
+    [Authorize]
+    [HttpPost("{shopId:int}/{id:int}/delete")]
+    [ValidateAntiForgeryToken]
+    public IActionResult Delete(int shopId, int id)
+    {
+        if (!store.DeleteOwn(id, User.Identity!.Name!))
+            return Forbid();
+        return RedirectToAction(nameof(List), new { shopId });
+    }
+}
+''', "손님이 쓴 후기를 저장하는 C# 코드입니다. 굵은 글씨는 쓸 수 있고 스크립트는 못 쓰게 했다고 합니다.",
+           "29행입니다. 정규식은 `<script>`부터 `</script>`까지만 지웁니다. `<img src=x onerror=…>`에는 손대지 않고, `<scr<script></script>ipt>`는 가운데를 지운 뒤 앞뒤가 붙어 `<script>`가 됩니다. 화면이 이 글을 그대로 그리므로 후기를 연 손님의 브라우저에서 실행됩니다. `HtmlSanitizer`처럼 허용할 태그와 속성만 남겨 새로 적는 라이브러리를 쓰고, 굵은 글씨가 필요 없다면 그대로 저장한 뒤 `@Model.Text`로 보여 줍니다."),
 ]
 
 
