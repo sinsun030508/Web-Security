@@ -63,6 +63,32 @@ def read_nginx(text) -> Rule:
     return top
 
 
+PASSES = ("proxy_pass", "fastcgi_pass", "uwsgi_pass", "grpc_pass", "scgi_pass")
+
+
+def tells_early(rule) -> bool:
+    """앱으로 넘기는 규칙이 0-RTT로 온 요청임을 알려 주나. 안쪽에 헤더를 하나라도 적으면 바깥의 것은 이어받지 않는다."""
+    setters = {"proxy_pass": "proxy_set_header", "grpc_pass": "grpc_set_header"}
+    setter = setters.get(rule.name, rule.name.replace("_pass", "_param"))
+    here = rule.parent
+    while here:
+        if rows := here.all(setter):
+            return any("$ssl_early_data" in " ".join(r.args) for r in rows)
+        here = here.parent
+    return False
+
+
+def check_early(rule, out):
+    scope = rule.parent
+    if any(r.name == "if" and "$ssl_early_data" in " ".join(r.args) for r in scope.walk()):
+        return  # 스스로 425로 돌려보낸다
+    if any(r.name in PASSES and not tells_early(r) for r in scope.walk()):
+        out.add("중간", "미리 온 요청(0-RTT)을 앱에 알리지 않음", rule.line,
+                "0-RTT는 전에 만난 손님이 인사와 요청을 한꺼번에 보내게 합니다. 엿들은 사람은 내용을 몰라도 그 패킷을 그대로 다시 보낼 수 있고, 앱은 같은 주문을 한 번 더 처리합니다.",
+                "미리 온 요청임을 앱에 알리고, 앱은 값을 바꾸는 요청이면 425로 돌려보냅니다. `proxy_set_header`를 안쪽에 하나라도 적으면 바깥의 것이 사라지므로 같은 곳에 적습니다. 쓰지 않는다면 끕니다.",
+                "proxy_set_header Early-Data $ssl_early_data;   # 또는 ssl_early_data off;", "")
+
+
 class Out:
     def __init__(self, problems, key="conf"):
         self.problems, self.key = problems, key
@@ -76,6 +102,8 @@ class Out:
 def check_nginx(text, out):
     top = read_nginx(text)
     check_cache(top, out)
+    for rule in [r for r in top.walk() if r.name == "ssl_early_data" and r.args == ["on"]][:20]:
+        check_early(rule, out)
     for rule in top.walk():
         words = " ".join(rule.args)
         if rule.name == "location":

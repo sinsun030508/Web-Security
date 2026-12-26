@@ -19,7 +19,7 @@ TOOLS = [
     ("내 코드의 주소 목록", "code_routes", "주소마다 로그인 확인이 보이는지 표로 정리합니다.", "라우트 권한 인가 접근 제어 관리자 route"),
     ("한 줄 정리", "code_cards", "문제마다 막는 법과 고친 코드를 찾아봅니다.", "언어 코드"),
     ("보안 설정 만들기", "harden", "쓰는 서버에 맞는 보안 설정을 만듭니다.", "nginx apache caddy flask django express 헤더 https hsts"),
-    ("패킷 자동 분석", "packets_auto", "캡처 파일에서 공격과 새어 나간 값을 찾습니다.", "wireshark 와이어샤크 pcap har 캡처"),
+    ("패킷 자동 분석", "packets_auto", "캡처 파일에서 공격과 새어 나간 값을 찾습니다.", "wireshark 와이어샤크 pcap har 캡처 http3 quic 0-RTT 재전송 replay"),
     ("필터 만들기", "packets_filters", "조건을 골라 Wireshark 필터를 만듭니다.", "와이어샤크 패킷"),
     ("패킷 분석 도전", "packets_challenge", "Wireshark로 직접 답을 찾습니다.", "와이어샤크 퀴즈 문제 캡처"),
     ("실습마다 오가는 패킷", "packets_labs", "실습의 공격이 패킷에서 어떻게 보이는지 봅니다.", "wireshark 와이어샤크 캡처"),

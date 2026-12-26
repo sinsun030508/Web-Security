@@ -22,7 +22,7 @@ from lab.pcap_from_lab import CASES, lab_capture
 from lab.pcap_quiz import make_quiz
 from lab.pcap_reader import CaptureError
 
-SAMPLE = Path(__file__).parent / "captures" / "sample-attack.pcap"
+SAMPLES = {"1": "sample-attack.pcap", "http3": "sample-http3.pcapng"}
 LIVE_SECONDS = (10, 30, 60)
 MAX_KEYLOG = 5_000_000
 MAX_PAGES = 100  # 한 번에 분석하는 페이지 수
@@ -54,8 +54,8 @@ def register(app):
 
     @app.post("/packets/auto")
     def packets_auto_upload():
-        if request.form.get("sample"):
-            data, name = SAMPLE.read_bytes(), SAMPLE.name
+        if name := SAMPLES.get(request.form.get("sample", "")):
+            data = (Path(__file__).parent / "captures" / name).read_bytes()
         elif request.form.get("case"):
             data, name = case_study3.capture(), case_study3.FILE_NAME
         else:

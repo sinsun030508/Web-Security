@@ -377,6 +377,11 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
         folder = os.path.join(app.root_path, "captures")
         return send_from_directory(folder, "sample-attack.pcap", as_attachment=True)
 
+    @app.get("/captures/sample-http3.pcapng")
+    def http3_capture():
+        folder = os.path.join(app.root_path, "captures")
+        return send_from_directory(folder, "sample-http3.pcapng", as_attachment=True)
+
     more_labs.register(app, query, missions)
     more_labs2.register(app, query, missions)
     more_labs3.register(app, query, missions)

@@ -393,9 +393,3 @@ def find_large_upload(packets, out):
                 why="사진 백업이나 영상 통화일 수도 있지만, 자료를 빼돌릴 때도 이렇게 보입니다.",
                 fix="어떤 프로그램이 보낸 것인지 확인합니다(Windows는 `netstat -bno`).",
                 filter=f"{'ipv6' if ':' in src else 'ip'}.dst == {dst}")
-
-
-def count_quic(packets) -> int:
-    """HTTP/3(QUIC) 연결을 시작하는 패킷 수."""
-    return sum(p.proto == "UDP" and p.dport == 443 and len(p.payload) >= 1200 and p.payload[0] & 0xC0 == 0xC0
-               for p in packets)

@@ -24,6 +24,9 @@ def add_races(text, out):
         if rows[line - 1].lstrip().startswith(("#", "//", "*", "--")):
             continue
         table, column = re.escape(m[1]), re.escape(m[2])
+        # 더하기만 하는 것(받는 사람의 잔액 등)은 앞에서 읽은 값과 상관없다. 쓴 횟수를 더하는 것은 다르다.
+        if re.match(rf"[ \t]*[`\"]?{column}[`\"]?[ \t]*\+", m[3], re.I) and not re.match(r"(?:is_)?(?:used|redeemed|claimed)", m[2], re.I):
+            continue
         where = re.search(r"\bWHERE\b(.*)", m[3], re.I)
         # 조건이 다음 줄에 있을 수도 있다.
         where = where[1] if where else " ".join(row[:300] for row in rows[line:line + 3])

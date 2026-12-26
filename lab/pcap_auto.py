@@ -23,7 +23,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from lab import access_log, har, http2, pcap_db, pcap_files, pcap_leak, pcap_login, pcap_more, pcap_remote, pcap_rules, pcap_web, pcap_ws, tls_decrypt
+from lab import access_log, har, http2, pcap_db, pcap_files, pcap_leak, pcap_login, pcap_more, pcap_quic, pcap_remote, pcap_rules, pcap_web, pcap_ws, tls_decrypt
 from lab.detect import RULES
 from lab.pcap_base import (
     HTTPS_FIX, PASSWORD_FIELD, SESSION_COOKIE, SEVERITY_ORDER, TOKEN_FIELD, VERDICTS, WINDOW, Finding, Findings,
@@ -66,6 +66,8 @@ class Message:
     reply_body: bytes = b""
     encrypted: bool = False  # TLS로 암호화된 것을 키로 풀어 본 대화
     http2: bool = False
+    http3: bool = False
+    early: bool = False  # 연결을 마치기 전에 미리 보낸 요청(0-RTT)
     hidden: set[str] = field(default_factory=set)  # 비밀 값으로 밝혀져 가릴 칸의 이름
 
     @property
@@ -285,23 +287,51 @@ def read_http2(stream, chunks) -> list[Message]:
     answers = http2.read_side(replies, client=False)
     found = []
     for number, asked in http2.read_side(data, client=True).items():
-        fields = asked.fields
-        packet = packet_at(ends, asked.end - 1)
-        path, _, query_text = fields.get(":path", "/").partition("?")
-        query = _parse_pairs(query_text)
-        body = bytes(asked.body)
-        message = Message(
-            packet.no, packet.ts, stream.client[0], "%s:%d" % stream.server, clean(fields.get(":method", "?"), 20),
-            clean(fields.get(":authority") or fields.get("host") or stream.server[0]), urllib.parse.unquote(path),
-            query + body_params(fields.get("content-type", ""), body),
-            _plain_headers(asked.headers), query, body=body, http2=True)
         answer = answers.get(number)
-        if answer and re.fullmatch(r"[2-9][0-9]{2}", answer.fields.get(":status", "")):
-            message.status = int(answer.fields[":status"])
-            message.response_no = packet_at(reply_ends, answer.end - 1).no
-            message.reply_headers, message.reply_body = _plain_headers(answer.headers), bytes(answer.body)
-        found.append(message)
+        found.append(read_pair(stream, asked, packet_at(ends, asked.end - 1), answer,
+                               packet_at(reply_ends, answer.end - 1) if answer else None))
+        found[-1].http2 = True
     return found
+
+
+def read_pair(stream, asked, packet, answer, reply) -> Message:
+    """HTTP/2나 HTTP/3의 요청 하나와 그 답."""
+    fields = asked.fields
+    path, _, query_text = fields.get(":path", "/").partition("?")
+    query = _parse_pairs(query_text)
+    body = bytes(asked.body)
+    message = Message(
+        packet.no, packet.ts, stream.client[0], "%s:%d" % stream.server, clean(fields.get(":method", "?"), 20),
+        clean(fields.get(":authority") or fields.get("host") or stream.server[0]), urllib.parse.unquote(path),
+        query + body_params(fields.get("content-type", ""), body),
+        _plain_headers(asked.headers), query, body=body)
+    if answer and re.fullmatch(r"[2-9][0-9]{2}", answer.fields.get(":status", "")):
+        message.status = int(answer.fields[":status"])
+        message.response_no = reply.no
+        message.reply_headers, message.reply_body = _plain_headers(answer.headers), bytes(answer.body)
+    return message
+
+
+def read_quic(packets, keys, tls_hosts, out):
+    """HTTP/3 접속에서 (요청들, 패킷 번호들, 풀린 접속 수, 보고서에 적을 말)."""
+    connections, missed = pcap_quic.read_connections(packets)
+    found, names, used, opened = [], [], set(), 0
+    for conn in connections:
+        name = tls_hello(conn.said(True), 1) or conn.server[0]
+        names.append(name)
+        used.update(p.no for p, _mine, _part in conn.later)
+        used.update(p.no for side in conn.hello.values() for _start, _data, p, _early in side)
+        if not keys or not pcap_quic.open_later(conn, keys, tls_decrypt.server_choice):
+            tls_hosts[name] += 1
+            continue
+        opened += 1
+        for asked, packet, early, answer, reply in pcap_quic.read_talks(conn):
+            message = read_pair(conn, asked, packet, answer, reply)
+            message.encrypted = message.http3 = True
+            message.early = early
+            found.append(message)
+    pcap_quic.find_copies(connections, names, out)
+    return found, used, opened, pcap_quic.notes(connections, missed, names)
 
 
 def _plain_headers(headers):
@@ -856,7 +886,9 @@ def find_old_protocols(stream, chunks, out):
                     fix="서버에서 TLS 1.2와 1.3만 켭니다.", filter=f"tls.handshake.type == 2 && tcp.port == {port}")
 
 
-def label(p, http_frames, tls_frames) -> str:
+def label(p, http_frames, tls_frames, quic_frames=()) -> str:
+    if p.no in quic_frames:
+        return "QUIC"
     if p.no in http_frames:
         return "HTTP"
     if p.no in tls_frames:
@@ -902,6 +934,7 @@ def check_messages(messages, packets, out) -> list[pcap_files.File]:
     find_path_sweep(messages, out)
     pcap_rules.find_stolen_session(messages, out)
     pcap_rules.find_cookie_flags(messages, out)
+    pcap_quic.find_replay(messages, out)
     return files
 
 
@@ -972,6 +1005,9 @@ def analyze(data: bytes, name: str = "캡처", keylog: str = "") -> Report:
         pcap_login.find_logins(stream, chunks, out)
         pcap_remote.find_remote(stream, chunks, out, tries)
         pcap_rules.find_weak_tls(stream, chunks, out)
+    talks, quic_frames, quic_opened, quic_notes = read_quic(packets, keys, tls_hosts, out)
+    messages += talks
+    opened_count += quic_opened
     messages.sort(key=lambda m: m.no)
     files = check_messages(messages, packets, out)
     pcap_web.find_slow_requests(slow, out)
@@ -993,11 +1029,15 @@ def analyze(data: bytes, name: str = "캡처", keylog: str = "") -> Report:
     http_frames = {m.no for m in messages} | {m.response_no for m in messages}
     times = [p.ts for p in packets]
     findings = out.sorted()[:MAX_FINDINGS]
+    newer = {m.no for m in messages if m.http2 or m.http3} | {m.response_no for m in messages if m.http2 or m.http3}
+    for f in findings:
+        if f.filter.startswith("http.") and newer.issuperset(f.frames):  # Wireshark의 http 필터는 HTTP/1만 본다
+            f.filter = "frame.number in {" + ", ".join(map(str, f.frames[:50])) + "}"
     talkers = Counter(tuple(sorted((p.src, p.dst))) for p in packets if p.src)
     return Report(
         name=clean(name, 80), total=len(packets), seconds=max(times) - min(times),
         truncated=truncated,
-        protocols=Counter(label(p, http_frames, tls_frames) for p in packets).most_common(),
+        protocols=Counter(label(p, http_frames, tls_frames, quic_frames) for p in packets).most_common(),
         talkers=[(a, b, n) for (a, b), n in talkers.most_common(10)],
         hosts=host_summary(packets),
         names=list(dict.fromkeys(q for _no, q in queries))[:30],
@@ -1006,9 +1046,7 @@ def analyze(data: bytes, name: str = "캡처", keylog: str = "") -> Report:
         stories=tell_stories(findings, {p.no: p.ts for p in packets}, min(times)),
         timeline=count_over_time(packets, findings),
         files=files, when=times_of(findings, {p.no: p.ts for p in packets}),
-        notes=tls_notes(bool(keys), opened_count) + packed_notes(messages) + ([
-            "HTTP/3(QUIC) 접속이 있습니다. 아직 풀지 못하므로, 내용을 보려면 브라우저에서 QUIC을 끄고 다시 캡처하세요."]
-            if pcap_web.count_quic(packets) else []))
+        notes=tls_notes(bool(keys), opened_count) + packed_notes(messages) + quic_notes)
 
 
 def times_of(findings, times) -> dict:

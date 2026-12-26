@@ -1707,6 +1707,36 @@ app.get("/albums/:id/zip", async (req, res) => {
 app.listen(3000, "127.0.0.1");
 ''', "명령어 주입은 없습니다. 이 서버에 계정이 있는 다른 사람이 `ps`를 치면 무엇이 보일지 생각해 보세요.",
            "18행입니다. `execFile`은 셸을 거치지 않으니 암호에 무엇을 넣어도 다른 명령이 되지는 않습니다. 하지만 손님이 정한 암호가 `7z`의 인자가 되어, 압축하는 몇 분 동안 같은 서버의 모든 계정에게 `ps`로 보입니다. 감시 도구의 기록에도 남습니다. 26행도 같은 방법으로 프로그램을 부르지만 넘기는 것은 번호뿐입니다. 17행과 27행의 파일 이름은 데이터베이스에서 꺼낸 번호로 만들고, 13행과 24행은 `?`로 값을 넘긴 다음 주인인지 확인합니다. 고치려면 암호를 인자로 받지 않는 방법으로 바꿉니다. 프로그램 안에서 압축하는 라이브러리를 쓰거나, 암호 대신 로그인한 손님만 잠깐 받을 수 있는 주소를 줍니다."),
+    Puzzle("회원끼리 선물하는 포인트", "php", r'''<?php
+// 회원끼리 포인트를 선물하는 화면. 로그인과 CSRF 토큰은 앞의 파일에서 확인했다.
+$from = (int) $_SESSION['member_id'];
+$to = (int) ($_POST['to'] ?? 0);
+$amount = (int) ($_POST['amount'] ?? 0);
+
+if ($amount < 1 || $amount > 100000 || $to === $from) {
+    http_response_code(400);
+    exit('금액이나 받는 분을 확인해 주세요.');
+}
+
+$pdo->beginTransaction();
+$ask = $pdo->prepare('SELECT balance FROM wallets WHERE member_id = ?');
+$ask->execute([$from]);
+$balance = (int) $ask->fetchColumn();
+
+if ($balance < $amount) {
+    $pdo->rollBack();
+    exit('포인트가 모자랍니다.');
+}
+
+$left = $balance - $amount;
+$pdo->prepare('UPDATE wallets SET balance = ? WHERE member_id = ?')->execute([$left, $from]);
+$pdo->prepare('UPDATE wallets SET balance = balance + ? WHERE member_id = ?')->execute([$amount, $to]);
+$pdo->prepare('INSERT INTO gifts (sender, receiver, amount) VALUES (?, ?, ?)')->execute([$from, $to, $amount]);
+$pdo->commit();
+
+echo '선물했습니다. 남은 포인트: ' . $left;
+''', "SQL은 모두 `?`로 넘기고 트랜잭션도 있습니다. 같은 회원이 선물 단추를 똑같은 순간에 열 번 누르면, 열 개의 요청이 각각 어떤 잔액을 읽을지 따라가 보세요.",
+           "23행입니다. 트랜잭션은 '모두 되거나 모두 안 되거나'를 지켜 줄 뿐, 다른 요청이 같은 줄을 읽는 것은 막지 않습니다. 1만 포인트가 있을 때 1만을 선물하는 요청 열 개가 함께 오면, 모두 1만을 읽고 모두 통과한 다음 잔액을 0으로 적습니다. 받는 쪽에는 10만이 더해집니다. 24행은 데이터베이스가 지금 값에 더하는 것이라 괜찮습니다. 고치려면 `UPDATE wallets SET balance = balance - ? WHERE member_id = ? AND balance >= ?`로 확인과 빼기를 한 문장에 넣고, `rowCount()`가 1이 아니면 되돌립니다. 13행의 `SELECT`에 `FOR UPDATE`를 붙여 줄을 잠그는 방법도 있습니다."),
 ]
 
 

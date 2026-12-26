@@ -87,3 +87,9 @@ def test_command_json_baseline_and_exit_code(tmp_path, capsys):
     assert run(note, code, "--fail-on", "high") == 2 and run(note, note, "--fail-on", "low") == 0
     kept.write_text("{", "utf-8")
     assert run(tmp_path, "--baseline", kept) == run(tmp_path, "--baseline", tmp_path / "none") == 1
+
+
+def test_only_adding_is_fine():
+    text = "<?php\nfunction gift($pdo) {\n  $b = $pdo->query('SELECT balance FROM wallets WHERE id = 1');\n  if ($b < 5) { return; }\n  $pdo->exec('UPDATE wallets SET %s WHERE id = 2');\n}\n"
+    assert not [i for i in check_code(text % "balance = balance + 5", lang="php").issues if i.key == "race"]
+    assert [i for i in check_code(text % "balance = 5", lang="php").issues if i.key == "race"]

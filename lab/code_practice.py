@@ -3300,6 +3300,66 @@ fun Route.reports(db: Database) {
     }
 }
 '''),
+    Task("더 빠른 HTTP/3 켜기", "conf", "꽃집의 주문 사이트에 HTTP/3을 켠 nginx 설정입니다. HTTP/3과, 다시 온 손님을 빨리 맞는 `ssl_early_data`는 그대로 켜 두어야 합니다. 앱은 `Early-Data` 헤더가 1인 주문을 425로 돌려보낼 준비가 되어 있습니다. 문제는 두 가지입니다.", r'''# 꽃집의 주문 사이트. 앱은 127.0.0.1:8000에서 돈다.
+server {
+    listen 443 ssl;
+    listen 443 quic reuseport;
+    server_name flower.example;
+    server_tokens off;
+
+    ssl_certificate     /etc/letsencrypt/live/flower.example/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/flower.example/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_early_data on;
+
+    add_header Content-Security-Policy "default-src 'self'" always;
+    add_header X-Content-Type-Options nosniff always;
+    add_header X-Frame-Options DENY always;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+
+    location ~ /\.(?!well-known) {
+        deny all;
+    }
+
+    location / {
+        add_header Alt-Svc 'h3=":443"; ma=86400' always;
+        proxy_pass http://127.0.0.1:8000;
+        proxy_set_header Host flower.example;
+        proxy_set_header X-Forwarded-For $remote_addr;
+    }
+}
+''',
+         ((r"listen 443 quic", "HTTP/3을 꺼 버렸습니다."), (r"ssl_early_data\s+on;", "`ssl_early_data`는 켜 두어야 합니다."), (r"add_header\s+Alt-Svc", "브라우저에 HTTP/3이 있다고 알리지 않습니다(Alt-Svc)."), (r"proxy_pass\s+http://127\.0\.0\.1:8000", "앱으로 넘기지 않습니다."), (r"proxy_set_header\s+Host\b", "앱에 사이트의 이름을 넘기지 않습니다."), (r"max-age=31536000", "HSTS 헤더가 없습니다."), (r"proxy_set_header\s+Early-Data\s+\$ssl_early_data", "미리 온 요청임을 앱에 알리지 않습니다.")),
+         "nginx는 안쪽에 `add_header`를 하나라도 적으면 바깥의 것을 모두 버립니다. HTTP/3을 알리는 `Alt-Svc` 한 줄을 `location`에 더한 순간 CSP와 HSTS가 사라졌습니다. 경고도 오류도 없습니다. 헤더는 한곳에 모읍니다. `proxy_set_header`도 똑같이 이어받지 않으므로, `Early-Data`는 다른 `proxy_set_header`가 있는 `location` 안에 적습니다.", r'''# 꽃집의 주문 사이트. 앱은 127.0.0.1:8000에서 돈다.
+server {
+    listen 443 ssl;
+    listen 443 quic reuseport;
+    server_name flower.example;
+    server_tokens off;
+
+    ssl_certificate     /etc/letsencrypt/live/flower.example/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/flower.example/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_early_data on;
+
+    add_header Content-Security-Policy "default-src 'self'" always;
+    add_header X-Content-Type-Options nosniff always;
+    add_header X-Frame-Options DENY always;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    add_header Alt-Svc 'h3=":443"; ma=86400' always;
+
+    location ~ /\.(?!well-known) {
+        deny all;
+    }
+
+    location / {
+        proxy_pass http://127.0.0.1:8000;
+        proxy_set_header Host flower.example;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header Early-Data $ssl_early_data;
+    }
+}
+'''),
 ]
 
 
