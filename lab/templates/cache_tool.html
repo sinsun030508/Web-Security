@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}캐시 살펴보기{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>캐시 살펴보기</h1>
+<p class="lead">캐시는 한 번 받은 답을 두었다가 다시 주는 곳입니다. 브라우저에 있는 것은 나만 쓰지만, 사이트 앞의 캐시(CDN, 프록시)는 모두가 함께 씁니다. 응답 헤더를 넣으면 누가 저장하고 얼마나 다시 쓰는지 보여 줍니다.</p>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
+<form method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>요청과 응답의 헤더 <textarea name="text" rows="14" spellcheck="false" autocomplete="off" placeholder="GET /mypage HTTP/1.1&#10;Host: www.shop.example&#10;Cookie: sid=...&#10;&#10;HTTP/1.1 200 OK&#10;Cache-Control: no-store">{{ text }}</textarea></label>
+  <label>또는 파일 <input type="file" name="file"></label>
+  <p class="auto-form"><button>살펴보기</button> <button class="ghost" name="sample" value="1">예제로 보기</button></p>
+</form>
+<p class="card-note"><code>curl -v</code>의 출력도 그대로 넣을 수 있습니다. 요청이 있으면 로그인한 사람의 답인지까지 봅니다. 넣은 것은 저장하지 않습니다.</p>
+{% if looked %}
+<section>
+  <h2>누가 저장하나</h2>
+  {% for r in looked.rows %}
+  <article class="finding">
+    <h3><code>{{ r.what }}</code></h3>
+    {% if r.marks %}<p>{% for m in r.marks %}<code>{{ m }}</code>{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+    {% if r.personal %}<p><strong>한 사람의 답으로 보이는 까닭</strong> {{ (r.personal|join('. ') ~ '.')|note }}</p>{% endif %}
+    <div class="pkt-table" tabindex="0" role="region" aria-label="{{ loop.index }}번째 답을 저장하는 곳"><table>
+      <tr><th>누가</th><th>어떻게</th><th>얼마나</th><th>까닭</th></tr>
+      {% for who, state, how, why in r.keepers %}<tr><td>{{ who }}</td><td>{{ state }}</td><td>{{ how or '-' }}</td><td class="page-why">{{ why|note }}</td></tr>
+      {% endfor %}
+    </table></div>
+  </article>
+  {% endfor %}
+  {% for n in looked.notes %}<p>{{ n|note }}</p>{% endfor %}
+</section>
+<section>
+  <h2>짚을 곳 {{ looked.findings|length }}가지</h2>
+  {% for f in looked.findings %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title|note }}</h3>
+    <code class="sqlbox">{{ f.proof|join('\n') }}</code>
+    <p>{{ f.why|note }}</p>
+    <p><strong>고치는 법</strong> {{ f.fix|note }}</p>
+    {% if f.good %}<pre class="source" tabindex="0" role="region" aria-label="고친 모양 {{ loop.index }}">{{ f.good }}</pre>{% endif %}
+  </article>
+  {% else %}<p>걸리는 것이 없습니다. CDN에서 따로 정한 규칙은 헤더만으로는 알 수 없습니다.</p>{% endfor %}
+</section>
+{% endif %}
+<section>
+  <h2>무엇을 적을까</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="쓰임별 Cache-Control"><table>
+    <tr><th>답</th><th>Cache-Control</th><th>까닭</th></tr>
+    <tr><td>로그인한 화면, 쿠키를 주는 답</td><td><code>no-store</code></td><td class="page-why">어디에도 남지 않습니다.</td></tr>
+    <tr><td>누구에게나 같은 화면</td><td><code>no-cache</code></td><td class="page-why">두었다가 쓸 때마다 바뀌었는지 묻습니다.</td></tr>
+    <tr><td>이름에 지문이 든 파일</td><td><code>public, max-age=31536000, immutable</code></td><td class="page-why">내용이 바뀌면 이름도 바뀌므로 오래 두어도 됩니다.</td></tr>
+  </table></div>
+  <ul class="checklist">
+    <li>아무것도 적지 않는 것은 "저장하지 마"가 아닙니다. 브라우저는 저장하고, 기간을 짐작하기도 합니다.</li>
+    <li><code>no-cache</code>는 저장해도 되지만 쓰기 전에 물으라는 뜻입니다.</li>
+    <li>중간 캐시는 주소로 답을 찾습니다. 쿠키가 달라도 주소가 같으면 같은 답이 나갑니다.</li>
+  </ul>
+  <p class="card-note">응답 7,500가지를 두 번씩 받게 해 진짜 크로미움 159와는 1가지, 진짜 nginx 1.24와는 10가지(잘못 적은 숫자와 <code>X-Accel-Expires</code>를 함께 쓴 것)가 달랐습니다. CDN은 저마다 규칙이 더 있어 그 회사의 문서를 함께 보아야 합니다. 직접 해 보려면 <a href="/vulnerable/cachetrick">캐시 속이기 실습</a>을 여세요.</p>
+</section>
+</div>
+{% endblock %}

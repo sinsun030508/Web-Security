@@ -3819,6 +3819,79 @@ window.addEventListener("message", (event) => {
 
 document.querySelector("#start").addEventListener("click", start);
 '''),
+    Task("모두에게 같은 화면을 주는 가게", "conf", "가게 사이트 앞의 nginx입니다. 앱이 느려서 답을 5분 동안 저장합니다. 앱이 `no-store`와 쿠키를 붙여 저장되지 않자 그 헤더를 무시하게 해 두었습니다. 누구에게나 같은 상품 목록(`/catalog/`)만 저장하고 나머지는 저장하지 않게 고쳐 보세요. `/static/`의 파일은 지금처럼 30일 동안 둡니다.", r'''proxy_cache_path /var/cache/nginx/shop keys_zone=shop:20m inactive=10m;
+
+server {
+    listen 443 ssl;
+    server_name www.shop.example;
+    server_tokens off;
+    ssl_certificate /etc/ssl/shop.crt;
+    ssl_certificate_key /etc/ssl/shop.key;
+    ssl_protocols TLSv1.2 TLSv1.3;
+
+    add_header X-Content-Type-Options nosniff always;
+    add_header X-Frame-Options DENY always;
+    add_header Content-Security-Policy "default-src 'self'" always;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+
+    location ~ /\. {
+        deny all;
+    }
+
+    location / {
+        proxy_pass http://127.0.0.1:8000;
+        proxy_set_header Host $host;
+        proxy_cache shop;
+        proxy_cache_valid 200 5m;
+        proxy_ignore_headers Cache-Control Set-Cookie;
+    }
+
+    location /static/ {
+        root /srv/shop;
+        autoindex on;
+        expires 30d;
+    }
+}
+''', ((r"location\s+(?:\^~\s+)?/\s*\{[^}]*proxy_pass", "가게 화면이 열리지 않습니다."), (r"location\s+(?:\^~\s+)?/catalog/?\s*\{[^}]*proxy_cache\s+shop", "상품 목록을 저장하지 않습니다."), (r"location\s+(?:\^~\s+)?/static/\s*\{[^}]*expires\s+30d", "파일을 30일 동안 두지 않습니다.")),
+         "앱이 `no-store`와 `Set-Cookie`를 붙인 것은 그 답이 한 사람의 것이라는 뜻입니다. 그것을 무시하면 5분 동안 모든 손님이 앞사람의 장바구니와 로그인 쿠키를 받습니다. 저장할 곳을 주소로 좁히고 헤더는 그대로 따르게 합니다. 로그인 쿠키나 `Authorization`이 있는 요청은 저장한 것을 쓰지도 새로 저장하지도 않게 한 번 더 막습니다. `/static/`의 폴더 목록도 끕니다.", r'''proxy_cache_path /var/cache/nginx/shop keys_zone=shop:20m inactive=10m;
+
+server {
+    listen 443 ssl;
+    server_name www.shop.example;
+    server_tokens off;
+    ssl_certificate /etc/ssl/shop.crt;
+    ssl_certificate_key /etc/ssl/shop.key;
+    ssl_protocols TLSv1.2 TLSv1.3;
+
+    add_header X-Content-Type-Options nosniff always;
+    add_header X-Frame-Options DENY always;
+    add_header Content-Security-Policy "default-src 'self'" always;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+
+    location ~ /\. {
+        deny all;
+    }
+
+    location / {
+        proxy_pass http://127.0.0.1:8000;
+        proxy_set_header Host $host;
+    }
+
+    location /catalog/ {
+        proxy_pass http://127.0.0.1:8000;
+        proxy_set_header Host $host;
+        proxy_cache shop;
+        proxy_cache_valid 200 5m;
+        proxy_cache_bypass $http_authorization $cookie_sid;
+        proxy_no_cache $http_authorization $cookie_sid;
+    }
+
+    location /static/ {
+        root /srv/shop;
+        expires 30d;
+    }
+}
+'''),
 ]
 
 

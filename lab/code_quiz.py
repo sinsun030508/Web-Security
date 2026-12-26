@@ -2040,6 +2040,41 @@ header('Content-Type: application/json; charset=utf-8');
 echo json_encode($path === '/api/card' ? $member->card() : $member->loans(), JSON_THROW_ON_ERROR);
 ''', "다른 출처에 답을 읽게 해 주는 확인이 세 가지입니다. 이름의 끝이 어디인지까지 보는지 견주어 보세요.",
            "28행입니다. 정규식의 끝에 `$`가 없어 앞부분만 맞으면 통과합니다. `https://www.library.example.evil.example`에서 연 페이지가 로그인한 사람의 회원증을 읽어 갑니다. 15행은 하위 도메인을 넓게 받지만 `^`와 `$`가 있고 점도 `\\.`로 적어 남의 이름은 통과하지 못합니다. 정해 둔 곳이 두 군데뿐이면 10행처럼 목록과 글자까지 견주는 것이 가장 쉽습니다."),
+    Puzzle("강의 노트와 진도", "python", r'''from django.contrib.auth.decorators import login_required
+from django.http import JsonResponse
+from django.shortcuts import get_object_or_404, render
+from django.views.decorators.cache import cache_control, cache_page, never_cache
+
+from .models import Lecture, Note
+
+
+@cache_page(60 * 10)
+def lectures(request):
+    rows = Lecture.objects.filter(open=True).values("id", "title", "teacher")
+    return JsonResponse({"lectures": list(rows)})
+
+
+@login_required
+@never_cache
+def notes(request):
+    rows = Note.objects.filter(owner=request.user).values("id", "title")
+    return render(request, "notes.html", {"notes": rows})
+
+
+@login_required
+@cache_control(private=True, max_age=60)
+def note(request, number):
+    found = get_object_or_404(Note, pk=number, owner=request.user)
+    return render(request, "note.html", {"note": found})
+
+
+@login_required
+@cache_control(public=True, max_age=60)
+def progress(request):
+    done = Note.objects.filter(owner=request.user, done=True).count()
+    return JsonResponse({"name": request.user.first_name, "done": done})
+''', "화면마다 저장해도 되는 곳이 다릅니다. 저장한 것을 나중에 누가 받는지 생각해 보세요.",
+           "30행입니다. `public=True`라 사이트 앞의 캐시가 한 학생의 이름과 진도를 저장하고, 60초 동안 같은 주소를 연 다른 학생에게 그대로 줍니다. `@login_required`는 앱까지 온 요청만 막으므로 캐시가 대신 답하면 돌지 않습니다. 9행은 누구에게나 같은 강의 목록이라 저장해도 되고, 16행은 저장하지 않으며, 23행의 `private`은 그 학생의 브라우저에만 둡니다."),
 ]
 
 
