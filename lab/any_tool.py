@@ -36,6 +36,7 @@ from lab.pcap_files import sniff
 from lab.perm_tool import is_perm_list
 from lab.port_tool import is_port_list
 from lab.random_tool import is_values
+from lab.libs_tool import lock_kind
 from lab.repo_tool import is_repo
 from lab.securitytxt_tool import is_security_txt
 from lab.startup_tool import is_startup_list
@@ -52,6 +53,7 @@ TOOLS = [
     ("command_tool", "수상한 명령", "붙여 넣으라는 PowerShell이나 셸 명령을 실행하지 않고 풀어서 무엇을 하는지 봅니다."),
     ("startup_tool", "저절로 실행되는 것", "자동 실행, 예약 작업, 서비스, cron의 목록에서 악성코드가 숨은 자리를 찾습니다."),
     ("file_tool", "파일", "진짜 종류, 사진에 남은 위치 정보, 숨은 스크립트를 찾습니다."),
+    ("libs_tool", "설치된 라이브러리", "잠금 파일과 라이브러리 파일에서 낯선 주소, 악성 코드가 들어 있던 버전, 설치할 때 실행되는 것을 찾습니다."),
     ("repo_tool", "받은 저장소", "남이 준 프로젝트를 열거나 설치하기만 해도 실행되는 것과 숨긴 코드를 찾습니다."),
     ("extension_tool", "브라우저 확장 프로그램", "manifest.json의 권한을 풀이하고, 쿠키나 비밀번호를 내보내는 코드를 찾습니다."),
     ("token_tool", "쿠키와 JWT", "토큰을 풀어 내용과 약한 점을 보여 줍니다."),
@@ -89,7 +91,7 @@ TOOLS = [
 ]
 # (주소에 쓰는 이름, 언제 쓰는지, 그때 쓰는 도구). 모든 도구가 꼭 한 묶음에 들어간다.
 GROUPS = [
-    ("received", "받은 것이 수상할 때", ["url_tool", "mail_check", "command_tool", "file_tool", "repo_tool", "extension_tool"]),
+    ("received", "받은 것이 수상할 때", ["url_tool", "mail_check", "command_tool", "file_tool", "repo_tool", "libs_tool", "extension_tool"]),
     ("build", "내 사이트를 만들 때", ["code_checker", "page_analyzer", "header_tool", "token_tool", "random_tool", "request_tool", "password_tool", "regex_tool", "integrity_tool", "report_tool"]),
     ("server", "내 서버와 도메인을 지킬 때", ["port_tool", "firewall_tool", "perm_tool", "container_tool", "account_tool", "startup_tool", "changes_tool", "cert_tool", "dns_tool", "securitytxt_tool", "log_ready"]),
     ("incident", "공격받았는지 조사할 때", ["log_checker", "login_log", "waf_log", "fire_log", "dns_log", "mail_log", "db_log", "cloud_log", "audit_log", "run_log", "app_log", "together", "packets_auto"]),
@@ -139,6 +141,8 @@ def tool_for_text(text: str) -> str:
         return "waf_log"
     if is_repo(text):
         return "repo_tool"
+    if lock_kind(text):
+        return "libs_tool"
     if has_entities(text):
         return "file_tool"
     if is_manifest(text):
@@ -209,6 +213,8 @@ def tool_for_file(name: str, data: bytes) -> str:
         return "cert_tool"
     if is_image(data):
         return "container_tool"
+    if end in ("tgz", "whl") or b"\0" not in data[:5000] and lock_kind(data[:5000].decode("utf-8", "replace")):
+        return "libs_tool"
     if data.startswith(b"Cr24") or end in ("json", "txt") and is_manifest(data.decode("utf-8", "replace")):
         return "extension_tool"
     if is_container(data[:200_000].decode("utf-8", "replace")):

@@ -4,7 +4,9 @@
 버전은 2026-12-26에 PyPI와 npm이 공개한 권고, OSV가 모은 GitHub 권고에서 확인했다.
 """
 
+import json
 import re
+from pathlib import Path
 
 from lab import code_deps_java as java
 from lab import code_deps_ruby as ruby
@@ -112,6 +114,9 @@ STOLEN = {
     "github.com/boltdb-go/bolt": {"*"}, "intercom/intercom-php": {"5.0.2"},  # *는 이름부터 가짜인 것
     **ruby.STOLEN,
 }
+for _kind, _prefix in (("npm", ""), ("pip", "pip:")):  # 파이썬 이름은 npm과 겹치지 않게 앞에 표시를 붙인다
+    for _name, _versions in json.loads((Path(__file__).parent / "stolen_versions.json").read_text(encoding="utf-8"))[_kind].items():
+        STOLEN[_prefix + _name] = STOLEN.get(_prefix + _name, set()) | set(_versions)
 # 만든 사람이 관리를 그만두고 대신 쓸 것을 알려 준 패키지
 LEFT = {"swiftmailer/swiftmailer": "symfony/mailer", "fzaninotto/faker": "fakerphp/faker"}
 POPULAR = {
@@ -167,10 +172,10 @@ class Deps:
     def version(self, name, spec, line, low, ceiling, same=None):
         """low: 설치될 수 있는 가장 낮은 버전, ceiling: 이 버전부터는 설치되지 않음(정확히 고정했으면 None), same: 표에서 대신 찾을 이름"""
         key = same or self.key(name)
-        stolen = STOLEN.get(key, ()) if self.kind != "pip" else ()
+        stolen = STOLEN.get(f"pip:{key}" if self.kind == "pip" else key, ())
         if "*" in stolen or ceiling is None and spec.lstrip("=v ") in stolen:
             self.out.add("높음", f"악성 코드가 들어 있던 버전: {name} {spec}", line, "이 버전은 공격자가 악성 코드를 넣어 올린 적이 있어 저장소에서 내려졌습니다.",
-                         "다른 버전으로 바꾸고, 설치한 적이 있다면 그 컴퓨터에 있던 비밀번호와 토큰을 모두 새로 발급받습니다.", "go get github.com/boltdb/bolt" if "*" in stolen else ("npm install {}@latest" if self.kind == "npm" else "composer require {}").format(name), "")
+                         "다른 버전으로 바꾸고, 설치한 적이 있다면 그 컴퓨터에 있던 비밀번호와 토큰을 모두 새로 발급받습니다.", "go get github.com/boltdb/bolt" if "*" in stolen else ("{}==<다른 버전>" if self.kind == "pip" else "npm install {}@latest" if self.kind == "npm" else "composer require {}").format(name), "")
             return
         for start, fixed, severity, what, number_, deep in KNOWN[self.kind].get(key, ()):
             if not number(start) <= low < number(fixed):

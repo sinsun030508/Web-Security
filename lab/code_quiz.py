@@ -955,6 +955,31 @@ export default defineConfig(async () => {
 });
 ''', "다른 서버에서 받은 값이 두 군데에 쓰입니다. 하나는 글자로, 하나는 다르게 쓰입니다.",
            "`new Function`은 글을 코드로 바꿉니다. `formula`에 무엇이 적힐지는 그 서버의 주인이 정하므로, 빌드하는 컴퓨터에서 아무 코드나 실행됩니다. 빌드 설정은 `npm run dev`만 해도 돌고, 그 컴퓨터에는 배포 열쇠가 있습니다. 저장소만 검사해서는 나쁜 코드가 보이지 않습니다. 5행과 9행의 JSON은 값만 만들고, 11행은 앞의 일곱 글자만 글자로 씁니다."),
+    Puzzle("관리자가 플러그인을 더하는 서버", "cs", r'''using System.Diagnostics;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+[ApiController]
+[Route("api/plugins")]
+public class PluginController(ILogger<PluginController> log) : ControllerBase
+{
+    private static readonly string Folder = "/srv/app/plugins";
+
+    [HttpPost]
+    [Authorize(Roles = "admin")]
+    public IActionResult Install([FromForm] string name, [FromForm] string version)
+    {
+        if (!Version.TryParse(version, out var parsed)) return BadRequest();
+        log.LogInformation("플러그인 설치 요청 {Version}", parsed);
+        var info = new ProcessStartInfo("dotnet") { WorkingDirectory = Folder };
+        info.ArgumentList.Add("restore");
+        Process.Start(info);
+        Process.Start("/bin/sh", "-c \"dotnet add package " + name + " --version " + parsed + "\"");
+        return Accepted();
+    }
+}
+''', "프로그램을 두 번 실행합니다. 받은 값이 어떤 모양으로 넘어가는지 견주어 보세요.",
+           "`/bin/sh -c`에 글을 이어 붙이면 `name`에 `x; curl ...`처럼 적은 것까지 셸이 명령으로 실행합니다. `ArgumentList`에 하나씩 넣으면 셸을 거치지 않습니다. `version`은 15행에서 숫자로 된 버전으로 읽어 냈으므로 다른 글이 섞일 수 없습니다. 관리자만 쓰는 주소라도 관리자의 계정을 빼앗기면 서버까지 넘어갑니다. 셸을 거치지 않게 고쳐도 아무 이름이나 받으면 악성 라이브러리를 까는 길이 되니, 허락한 이름의 목록과도 견줍니다."),
 ]
 
 

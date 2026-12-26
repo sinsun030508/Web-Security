@@ -238,7 +238,7 @@ def test_marking(client):  # noqa: F811
     assert "/tools/case" in client.get("/").text and "/tools/case" in client.get("/tools").text
     page = client.get("/tools/case/2", query_string={f"a{i}": q[1][-1] for i, q in enumerate(second.QUESTIONS)}).text
     assert "7개</strong> 맞혔습니다" in page and "사건의 흐름" in page and "정답:" not in page
-    assert client.get("/tools/case/47").status_code == client.get("/tools/case/0").status_code == 404
+    assert client.get("/tools/case/48").status_code == client.get("/tools/case/0").status_code == 404
 
 
 def test_example_addresses_are_not_called_internal():
@@ -669,3 +669,15 @@ def test_forty_sixth_case_agrees_with_the_tools():
     found = {f.title: f for f in look_audit(case.GITHUB).findings}
     assert found["저장소를 한꺼번에 내려받음"].actor == answers[4] and case.GITHUB.count("git.clone") == int(answers[5])
     assert answers[6] in "".join([found["저장소에 새 배포 키를 넣음"].where, *found["저장소에 새 배포 키를 넣음"].evidence])
+
+
+def test_forty_seventh_case_agrees_with_the_tools():
+    from lab import case_study47 as case
+    from lab.libs_tool import in_address, look_lock, read_npm
+    answers = [q[1][0] for q in case.QUESTIONS]
+    looked = look_lock(case.LOCK)
+    found, = looked.findings
+    assert found.title == "낯선 주소에서 받는 라이브러리" and f"https://{answers[2]}/" in found.source and answers[1] in found.why
+    assert [s.name for s in looked.scripts] == [answers[1]] == [r.name for r in read_npm(case.LOCK) if in_address(r.url)[0] == answers[1]]
+    assert answers[0] in case.ASK and f'a1="{answers[3]}"' in case.RUNS and f'a0="cat" a1="{answers[4]}"' in case.RUNS
+    assert answers[5] in case.PUBLISHED and "출처 증명" in next(r for r in case.PUBLISHED.split("\n") if r.startswith(answers[6]))

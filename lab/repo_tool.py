@@ -38,10 +38,14 @@ NET = re.compile(r"\baxios\b|\bfetch[ \t]*\(|\bhttps?\.(?:get|request)\b|\brequi
 AS_CODE = r"(?:(?<![.\w])eval|new[ \t]+Function(?:\.constructor)?|\bFunction\.constructor|\bvm\.run\w{0,20}|\bmodule\._compile)[ \t]*\("
 FETCHED = re.compile(AS_CODE + r"[^\n;]{0,120}?(?:\bres(?:p|ponse|ult)?\b|\.data\b|\bbody\b|\.text\b|\bawait\b)", re.I)
 JS_AWAY = re.compile(r"\baxios\b|(?<![.\w])fetch[ \t]*\(|\bhttps?\.(?:get|request)\b|\brequire\([\"']https?[\"']\)\.(?:get|request)\b|\brequest(?:\.get)?[ \t]*\([ \t]*[\"'`h{]|\bgot[ \t]*\(")
-PY_FETCHED = re.compile(r"(?<![.\w])exec[ \t]*\([^\n]{0,120}(?:requests\.|urlopen|urllib|httpx\.)|(?<![.\w])exec[ \t]*\([ \t]*(?:\w{1,40}\.)?(?:text|content|read\(\))")
+PY_FETCHED = re.compile(r"(?<![.\w])exec[ \t]*\([^\n]{0,120}(requests\.|urlopen|urllib|httpx\.)|(?<![.\w])exec[ \t]*\([ \t]*(?!f\w{0,3}\.)(?:\w{1,40}\.)?(?:text|content|read\(\))")
 VEILED = re.compile(r"(?<![.\w])(?:eval|exec)[ \t]*\([ \t]*(?:atob|unescape|Buffer\.from|(?:compile[ \t]*\([ \t]*)?(?:base64|zlib|codecs|marshal|bytes\.fromhex|__import__\([\"'](?:base64|zlib|marshal)[\"']\)))|(?:_0x[0-9a-f]{4,6}\b[^\n]{0,200}?){6}|new[ \t]+Function[ \t]*\([^\n]{0,60}atob\(|\bBuffer\.from\([^\n]{0,4000}?[\"'](?:base64|hex)[\"']\)[^\n]{0,40}\.toString\([^\n]{0,12}\)[^\n]{0,20}\)[ \t]*\(")
 WHOLE_ENV = re.compile(r"JSON\.stringify\([ \t]*process\.env[ \t]*[,)]|\.\.\.process\.env[ \t]*\}[ \t]*\)|(?:data|json|body)[ \t]*[:=][ \t]*(?:process\.env|dict\(os\.environ\)|os\.environ)[ \t]*[,)}\n]|json\.dumps\([ \t]*dict\([ \t]*os\.environ|\(process\.env[ \t]*\)")
 KEYS = re.compile(r"\.ssh[/\\\\]{1,2}(?:id_|\*|[\"'])|id_(?:rsa|ed25519)\b|\.aws[/\\\\]{1,2}credentials|[\"'/]\.npmrc\b|Login Data\b|\bLocal State\b|cookies\.sqlite|key4\.db|nkbihfbeogaeaoehlefnkodbefgpgknn|Exodus[/\\\\]|\bwallet\.dat\b|login\.keychain|\.config[/\\\\]{1,2}gcloud|\.kube[/\\\\]{1,2}config", re.I)
+# 널리 쓰는 라이브러리가 두는 .pth의 줄: 편집 설치, setuptools, virtualenv, coverage
+USUAL_PTH = re.compile(r"""__editable__|_distutils_hack'\)\.add_shim|_virtualenv|types\.ModuleType|sys\.__plen|\Aimport sys; exec\('import os\\n\\nif os\.getenv\("COVERAGE_PROCESS_START"\)[^;]{0,250}\Z""")
+KEY_WORDS = (".ssh", "id_rsa", "id_ed25519", ".aws", "npmrc", "login data", "local state", "cookies.sqlite", "key4.db", "nkbihf", "exodus", "wallet.dat", "login.keychain", "gcloud", ".kube")
+JS_CODE = re.compile(r"eval|Function|\.run|_compile")
 FAR = re.compile(r"(?<=[^ \t\n])[ \t]{120,}(?=[^ \t\n])|^[ \t]{250,}(?=[^ \t\n])", re.M)
 TURN = "\u202a-\u202e\u2066-\u2069"
 BIDI = re.compile(f"(?<![-\\[])[{TURN}](?!-)")  # 정규식의 범위에 적은 것은 뺀다
@@ -151,15 +155,18 @@ def signals(text):
         out.append(("높음", "보이는 순서를 뒤집는 글자가 코드에 있음", m.start(), "화면에 보이는 코드와 실제로 실행되는 코드가 다를 수 있습니다(Trojan Source)."))
     if (m := GHOST.search(text)) and len(re.findall(GHOST, text[:200_000])) and sum(map(len, GHOST.findall(text[:500_000]))) >= 24:
         out.append(("높음", "보이지 않는 글자에 내용을 숨김", m.start(), f"눈에 보이지 않는 글자가 {sum(map(len, GHOST.findall(text[:500_000]))):,}개 이어져 있습니다. 이 글자들을 코드로 되돌려 실행하는 악성코드가 있었습니다."))
-    away = JS_AWAY.search(text)
-    if m := away and FETCHED.search(text) or PY_FETCHED.search(text):
+    m = JS_CODE.search(text) and FETCHED.search(text)  # 싼 것부터 본다. 큰 라이브러리 폴더도 이 함수로 읽는다
+    if not (m and JS_AWAY.search(text)):
+        m = PY_FETCHED.search(text) if "exec" in text else None
+        m = m if m and (m[1] or NET.search(text)) else None
+    if m:
         out.append(("높음", "인터넷에서 받은 글을 코드로 실행함", m.start(), "저장소에는 나쁜 코드가 없어 보이지만, 그 주소의 주인이 언제든 무엇이든 실행합니다. 검사할 때는 얌전한 답을 주기도 합니다."))
-    if m := VEILED.search(text):
+    if m := ("_0x" in text or JS_CODE.search(text) or "exec" in text or "Buffer.from" in text) and VEILED.search(text):
         out.append(("높음", "내용을 숨긴 코드를 풀어서 실행함", m.start(), "하는 일을 읽을 수 없게 바꿔 적었습니다. 줄여 쓴 것(minify)과 달리 숨기려는 모양입니다."))
-    net = NET.search(text)
-    if net and (m := WHOLE_ENV.search(text)) and re.search(r"\bpost\b|method|request|send|url", text, re.I):
+    if (m := "env" in text and WHOLE_ENV.search(text)) and NET.search(text) and re.search(r"\bpost\b|method|request|send|url", text, re.I):
         out.append(("중간", "환경 변수를 통째로 넘김", m.start(), "환경 변수에는 토큰과 비밀번호가 들어 있습니다. 같은 파일에 밖으로 접속하는 코드도 있습니다. 어디로 가는지 확인하세요."))
-    if net and len(set(k.lower() for k in KEYS.findall(text))) >= 2:
+    lowered = text.lower()
+    if any(w in lowered for w in KEY_WORDS) and len(set(k.lower() for k in KEYS.findall(text))) >= 2 and NET.search(text):
         out.append(("높음", "열쇠와 저장된 비밀번호를 찾고 바깥과 통신함", KEYS.search(text).start(), "SSH 열쇠, 클라우드 열쇠, 브라우저의 비밀번호, 지갑이 있는 자리를 둘 넘게 찾습니다."))
     for m in FAR.finditer(text):
         rest = text[m.end():m.end() + 300].split("\n")[0]
@@ -374,7 +381,7 @@ def read_other(looked, path, text, files):
                 add_run(looked, ENTERING, path, no, row, files)
     elif name.endswith(".pth"):
         for no, row in enumerate(text.split("\n")[:200], 1):
-            if re.match(r"import[ \t]", row) and len(row) > 40 and not re.search(r"__editable__|distutils-precedence|_virtualenv|types\.ModuleType|sys\.__plen", row):
+            if re.match(r"import[ \t]", row) and len(row) > 40 and not USUAL_PTH.search(row):
                 looked.runs.append(Run("파이썬을 켤 때", path, no, told(row), "중간"))
                 looked.add("중간", "파이썬을 켤 때마다 실행됨", path, no, told(row), "`.pth` 파일의 `import`로 시작하는 줄은 파이썬이 켜질 때마다 실행됩니다. 라이브러리를 부르지 않아도 돕니다.", "이 파일을 만든 라이브러리를 지우고, 그 컴퓨터에 있던 토큰을 새로 발급받습니다.")
     elif name == ".npmrc":
