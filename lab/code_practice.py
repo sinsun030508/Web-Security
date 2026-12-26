@@ -4987,6 +4987,34 @@ app.get("/coupons", async (req, res) => {
 
 app.listen(3000, "127.0.0.1");
 '''),
+    Task("밤마다 받는 회원 목록", "shell", "회원 목록을 받아 보고서 폴더에 넣는 스크립트입니다. 여러 사람이 로그인하는 서버에서 돕니다. 받는 동안 다른 사람이 목록을 읽거나 바꿔치지 못하게 고쳐 보세요.", r'''#!/bin/bash
+# 매일 밤 회원 목록을 받아 보고서 폴더에 넣는다. 다른 사람도 로그인하는 서버에서 돈다
+set -euo pipefail
+
+curl -fsS --max-time 60 -o /tmp/members.csv https://api.shop.example/export/members
+
+if [ "$(wc -l < /tmp/members.csv)" -lt 2 ]; then
+  echo "받은 목록이 비었습니다" >&2
+  exit 1
+fi
+
+install -m 600 /tmp/members.csv /srv/reports/members.csv
+''', ((r"\bcurl\b[^\n]*api\.shop\.example", "회원 목록을 받지 않습니다."), (r"\bwc\s+-l\b", "빈 목록인지 확인하지 않습니다."), (r"\bexit\s+1\b", "빈 목록일 때 멈추지 않습니다."), (r"/srv/reports/members\.csv", "보고서 폴더에 넣지 않습니다.")),
+         "`/tmp`는 누구나 쓰는 폴더입니다. 정해진 이름으로 만들면 다른 계정이 그 이름의 파일을 먼저 만들어 두고, 받은 목록을 읽거나 확인이 끝난 뒤에 바꿀 수 있습니다. `mktemp -d`는 짐작할 수 없는 이름의 폴더를 만들고 나만 열 수 있게 합니다. 옮길 때 `install -m 600`으로 권한을 정해도, 받는 동안의 파일은 지켜 주지 않습니다.", r'''#!/bin/bash
+# 매일 밤 회원 목록을 받아 보고서 폴더에 넣는다. 다른 사람도 로그인하는 서버에서 돈다
+set -euo pipefail
+
+work=$(mktemp -d)
+
+curl -fsS --max-time 60 -o "$work/members.csv" https://api.shop.example/export/members
+
+if [ "$(wc -l < "$work/members.csv")" -lt 2 ]; then
+  echo "받은 목록이 비었습니다" >&2
+  exit 1
+fi
+
+install -m 600 "$work/members.csv" /srv/reports/members.csv
+'''),
 ]
 
 

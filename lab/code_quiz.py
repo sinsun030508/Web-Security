@@ -2797,6 +2797,35 @@ fun Route.staffRoutes(shifts: ShiftStore) {
 }
 ''', "봉사자 명단은 직원만 볼 수 있습니다. 그런데 이름을 조금 이상하게 지은 봉사자에게도 명단이 열립니다.",
            "13행입니다. 쿠키 한 줄 전체에서 `role=staff`라는 글자를 찾습니다. 이름을 `role=staff`로 지은 봉사자는 `name=role=staff`를 보내므로 직원이 됩니다. 브라우저의 쿠키는 고칠 수도 있으니 `role`이라는 쿠키의 값만 꺼내 비교해도 모자랍니다. `call.request.cookies`에서 로그인 쿠키를 꺼내고, 서버에 저장한 로그인에서 직원인지 읽습니다."),
+    Puzzle("다가오는 상담 예약", "sql", r'''-- 상담 예약 (PostgreSQL 16, Supabase)
+create table public.bookings (
+  id bigint generated always as identity primary key,
+  owner uuid not null references auth.users (id),
+  day date not null,
+  phone text not null,
+  memo text not null default ''
+);
+
+alter table public.bookings enable row level security;
+
+create policy "내 예약만 보기" on public.bookings
+  for select to authenticated
+  using ((select auth.uid()) = owner);
+
+create policy "내 이름으로만 예약" on public.bookings
+  for insert to authenticated
+  with check ((select auth.uid()) = owner);
+
+create index bookings_owner on public.bookings (owner, day);
+
+create view public.upcoming as
+  select id, day, phone, memo
+  from public.bookings
+  where day >= current_date;
+
+grant select on public.upcoming to authenticated;
+''', "표에는 행 보안을 켰고, 시험해 보니 남의 예약은 나오지 않았습니다. 그런데 며칠 뒤 다른 손님의 전화번호가 보인다는 연락을 받았습니다.",
+           "22행입니다. 뷰는 부른 사람이 아니라 뷰를 만든 사람의 권한으로 표를 읽습니다. 만든 사람은 표의 주인이라 행 보안을 거치지 않으므로, `upcoming`에는 모든 손님의 예약이 나옵니다. 표만 시험해서는 보이지 않습니다. PostgreSQL 15부터는 `create view public.upcoming with (security_invoker = true) as`로 적어 부른 사람의 권한으로 읽게 합니다."),
 ]
 
 
