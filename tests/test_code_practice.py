@@ -46,7 +46,7 @@ def test_edges(client):  # noqa: F811
     page = send(client, "/code/practice/1", code="def (").text
     assert "파이썬 문법으로 읽지 못했습니다" in page
     assert "</textarea><script>" not in send(client, "/code/practice/1", code="</textarea><script>alert(1)</script>").text
-    assert "/code/practice/1" in client.get("/code").text
+    assert '"/code/practice"' in client.get("/code").text
 
 
 def task(title):

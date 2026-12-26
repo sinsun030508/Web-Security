@@ -13,6 +13,7 @@ from lab import case_study13 as thirteenth
 from lab import case_study14 as fourteenth
 from lab import case_study15 as fifteenth
 from lab import case_study16 as sixteenth
+from lab import case_study17 as seventeenth
 from lab import case_study2 as second
 from lab import case_study3 as third
 from lab import case_study4 as fourth
@@ -232,7 +233,7 @@ def test_marking(client):  # noqa: F811
     assert "/tools/case" in client.get("/").text and "/tools/case" in client.get("/tools").text
     page = client.get("/tools/case/2", query_string={f"a{i}": q[1][-1] for i, q in enumerate(second.QUESTIONS)}).text
     assert "7개</strong> 맞혔습니다" in page and "사건의 흐름" in page and "정답:" not in page
-    assert client.get("/tools/case/17").status_code == client.get("/tools/case/0").status_code == 404
+    assert client.get("/tools/case/18").status_code == client.get("/tools/case/0").status_code == 404
 
 
 def test_example_addresses_are_not_called_internal():
@@ -287,3 +288,18 @@ def test_sixteenth_case_agrees_with_the_tools():
     first = next(at for at, size in mine if size == 7511)
     assert next(at for at, size in mine if size > 7511) == hit and int(hit[-2:]) - int(first[-2:]) == int(seconds)
     assert mine[mine.index((first, 7511)) - 1][0] == sent and len([1 for _at, size in mine if size == 7511]) == 12
+
+
+def test_seventeenth_case_agrees_with_the_tools():
+    dmarc, fake, name, line, changed, seconds, gift, failed = [answers[0] for _q, answers, _h, _e in seventeenth.QUESTIONS]
+    mail = read_mail(seventeenth.MAIL.encode())
+    assert ("DMARC", dmarc) in mail.checks and mail.links[0][1].replace("hxxps", "https").replace("[.]", ".").startswith(f"https://{fake}/")
+    assert [(i.key, i.line) for i in check_code(seventeenth.CODE).issues] == [("hostlink", int(line))] and f"{name}: {fake}\n" in seventeenth.REQUEST
+    rows = [r for r in seventeenth.ACCESS.split("\n") if r]
+    at = [r.split("2027:")[1][:8] for r in rows]
+    assert at == sorted(at)
+    mine = {r.split('"')[1].split(" HTTP")[0]: r.split("2027:")[1][:8] for r in rows if r.startswith(seventeenth.THIEF)}
+    clock = lambda t: sum(int(n) * k for n, k in zip(t.split(":"), (3600, 60, 1)))  # noqa: E731
+    assert mine["POST /reset"] == changed and clock(changed) - clock(mine["POST /forgot"]) == int(seconds) and list(mine)[-1] == f"POST {gift}"
+    assert next(r for r in rows if r.startswith(seventeenth.OWNER) and '" 401 ' in r).split("2027:")[1][:8] == failed
+    assert len({c.title for c in CASES}) == len(CASES)

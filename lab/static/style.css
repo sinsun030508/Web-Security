@@ -222,3 +222,8 @@ td a { white-space: nowrap; }
 .source code { white-space: pre-wrap; overflow-wrap: anywhere; background: none; padding: 0; } .source tr.mark { background: #fff4e5; } .source tr.gap td { color: #4b5563; }
 .auto-form button.ghost { background: #fff; color: var(--accent); border: 1px solid var(--accent); }
 pre.result { white-space: pre-wrap; overflow-wrap: anywhere; }
+.pick, .group { margin: 0 0 1rem; padding: .3rem 1rem .8rem; border: 1px solid #d5dce5; border-radius: 8px; } .pick legend, .group legend { padding: 0 .4rem; font-weight: 600; }
+.pick label { display: inline-block; margin-right: 1rem; } .group button { margin: .2rem .1rem; padding: .4rem .8rem; border-radius: 8px; background: #fff; color: var(--accent); border: 1px solid var(--accent); font-size: .9rem; } .group button:hover { background: var(--accent-bg); }
+/* 고른 심각도만 보여 준다. 해당하는 문제가 없는 파일은 통째로 숨긴다. */
+.deep:has(#show-높음:checked) :is(.finding:not(.is-높음), .file:not(:has(.is-높음))), .deep:has(#show-중간:checked) :is(.finding:not(.is-중간), .file:not(:has(.is-중간))), .deep:has(#show-낮음:checked) :is(.finding:not(.is-낮음), .file:not(:has(.is-낮음))) { display: none; }
+.finding:target { border-color: #4338ca; box-shadow: 0 0 0 2px #c7c3f5; }

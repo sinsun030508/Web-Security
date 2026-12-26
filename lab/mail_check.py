@@ -273,6 +273,10 @@ def check_link(shown, url, mail, add):
     if (real := fake_brand(host)):
         add("높음", "유명한 주소를 흉내 낸 링크", line, f"진짜 주소인 {real}과 비슷해 보이지만 다른 곳입니다.",
             f"{real}을 직접 쳐서 들어가세요.")
+    sender = mail.address.rpartition("@")[2].lower()
+    if "." in sender and f".{sender}." in f".{host}" and site(host) != site(sender):
+        add("높음", "보낸 곳의 이름을 앞에 붙인 남의 주소", line, f"{sender} 뒤에 다른 이름이 더 붙어 있습니다. 주소의 주인은 맨 끝의 {site(host)}입니다. 보낸 사람이 진짜여도 링크가 바뀌었을 수 있습니다.",
+            "누르지 말고, 평소 쓰는 주소로 직접 들어가 확인하세요.")
     if site(host) in SHORT or host in SHORT:
         add("낮음", "줄인 주소", line, "어디로 가는지 눌러 보기 전에는 알 수 없습니다.", "보낸 사람을 확실히 알 때만 여세요.")
 

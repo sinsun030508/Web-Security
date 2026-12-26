@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 from flask import abort, render_template, request
 
-from lab.code_check import LANGS, check_code
+from lab.code_check import LANGS, check_code, grouped
 from lab.deep import TOPICS
 
 
@@ -435,6 +435,30 @@ async fn cover(Path((id, size)): Path<(i64, String)>) -> Result<Vec<u8>, AppErro
 ''', "`format!`에 들어가는 값마다, 어떤 글자가 올 수 있는지 따져 보세요.",
            "15행이 여는 파일의 이름에는 주소에서 온 `size`가 그대로 들어갑니다. `../../private`처럼 적으면 다른 폴더의 파일이 열립니다. 주소에서 `/`는 `%2F`로 적으면 한 칸 안에 들어갑니다. `match`로 `small`과 `large`만 받습니다. "
            "8행은 `sort`를 두 이름 가운데서 고르고, `page`는 숫자이며, 찾을 말은 `bind`로 따로 넘깁니다."),
+    Puzzle("방 이름을 받는 서버", "c", r'''#include <stdio.h>
+#include <string.h>
+#include <sys/socket.h>
+
+#define ROOM 32
+
+int join_room(int client, char *reply, size_t size) {
+    char line[256], room[ROOM], owner[ROOM];
+    ssize_t got = recv(client, line, sizeof line - 1, 0);
+    if (got <= 0) return -1;
+    line[got] = '\0';
+
+    char *slash = strchr(line, '/');
+    if (!slash) return -1;
+    *slash = '\0';
+    if (strlen(line) >= sizeof room) return -1;
+    strcpy(room, line);
+    strcpy(owner, slash + 1);
+    snprintf(reply, size, "%s: %s", room, owner);
+    return 0;
+}
+''', "`strcpy`는 두 번 나옵니다. 베끼기 전에 길이를 본 것은 어느 쪽인지 보세요.",
+           "18행은 `/` 뒤의 글을 32칸짜리 자리에 베끼는데, 길이를 보지 않습니다. 손님이 200자를 보내면 옆의 메모리를 덮어씁니다. "
+           "17행은 바로 윗줄에서 길이를 확인했습니다. 9행은 받을 수 있는 크기를 한 칸 남겨 정했고, 19행은 `size`를 넘지 않게 씁니다."),
 ]
 
 
@@ -443,6 +467,11 @@ def answers(puzzle):
 
 
 def register(app):
+    @app.get("/code/quiz")
+    def code_quiz_list():
+        return render_template("code_list.html", heading="취약한 줄 찾기", about="짧은 코드를 읽고 공격할 수 있는 줄을 고릅니다. 비슷하지만 안전한 줄이 섞여 있습니다.",
+                               items=PUZZLES, groups=grouped(p.lang for p in PUZZLES), endpoint="code_quiz", langs=LANGS)
+
     @app.route("/code/quiz/<int:number>", methods=["GET", "POST"])
     def code_quiz(number):
         if not 1 <= number <= len(PUZZLES):
@@ -451,6 +480,6 @@ def register(app):
         picked = request.form.get("line", type=int)
         issues = answers(puzzle) if request.method == "POST" else []
         return render_template(
-            "code_quiz.html", puzzle=puzzle, number=number, total=len(PUZZLES), titles=[p.title for p in PUZZLES],
+            "code_quiz.html", puzzle=puzzle, number=number, total=len(PUZZLES),
             rows=list(enumerate(puzzle.code.rstrip("\n").split("\n"), 1)), picked=picked, issues=issues, tried=request.method == "POST",
             right=picked in {i.line for i in issues}, lines={i.line for i in issues}, lang=LANGS[puzzle.lang], topics=TOPICS)

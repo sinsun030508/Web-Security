@@ -10,7 +10,7 @@ from dataclasses import dataclass
 
 from flask import abort, render_template, request
 
-from lab.code_check import LANGS, check_code
+from lab.code_check import LANGS, check_code, grouped
 from lab.code_deps_java import blank
 from lab.code_other import PIECES
 from lab.code_shell import read as read_shell
@@ -1223,6 +1223,38 @@ type Mutation {
   deleteRecipe(id: ID!): Boolean @auth
 }
 '''),
+    Task("인사하는 C 프로그램", "c", "이름을 받아 인사하고, 알림이 있으면 함께 보여 주는 프로그램입니다. 긴 이름과 이상한 알림에도 안전하게 고치세요. 문제는 두 가지입니다.",
+         r'''#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+int main(int argc, char **argv) {
+    char name[24];
+    if (argc < 2) return 1;
+    strcpy(name, argv[1]);
+    printf("%s 님, ", name);
+    char *notice = getenv("NOTICE");
+    if (notice) printf(notice);
+    return 0;
+}
+''',
+         ((r"argv\s*\[\s*1\s*\]", "이름을 받지 않습니다."), (r"getenv\s*\(\s*\"NOTICE\"", "알림을 읽지 않습니다."), (r"님, ", "인사하지 않습니다."), (r"\bnotice\s*(?:\)|,)", "알림을 보여 주지 않습니다.")),
+         "`strcpy`는 자리의 크기를 모릅니다. `printf`의 첫 번째 값은 글이 아니라 형식입니다.",
+         r'''#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+int main(int argc, char **argv) {
+    char name[24];
+    if (argc < 2) return 1;
+    int size = snprintf(name, sizeof name, "%s", argv[1]);
+    if (size < 0 || (size_t)size >= sizeof name) return 1;
+    printf("%s 님, ", name);
+    char *notice = getenv("NOTICE");
+    if (notice) printf("%s", notice);
+    return 0;
+}
+'''),
 ]
 
 
@@ -1239,7 +1271,7 @@ def without_comments(code, lang):
         return read_shell(code)[0]
     if lang == "sql":
         return split(code)[0]
-    return PIECES.get("java" if lang in ("kotlin", "rules") else lang, HASH_NOTE).sub(lambda m: m.group() if m.group()[0] in "\"'`" else " ", code)
+    return PIECES.get("java" if lang in ("kotlin", "rules", "c") else lang, HASH_NOTE).sub(lambda m: m.group() if m.group()[0] in "\"'`" else " ", code)
 
 
 def grade(task, code):
@@ -1254,6 +1286,11 @@ def grade(task, code):
 
 
 def register(app):
+    @app.get("/code/practice")
+    def code_practice_list():
+        return render_template("code_list.html", heading="직접 고쳐 보기", about="취약한 코드를 고쳐서 내면 채점합니다. 낸 코드는 실행하지 않습니다.",
+                               items=TASKS, groups=grouped(t.lang for t in TASKS), endpoint="code_practice", langs=LANGS)
+
     @app.route("/code/practice/<int:number>", methods=["GET", "POST"])
     def code_practice(number):
         if not 1 <= number <= len(TASKS):
@@ -1262,5 +1299,5 @@ def register(app):
         code, tried = request.form.get("code", "")[:MAX_ANSWER], request.method == "POST"
         passed, issues, lost, error = grade(task, code) if tried else (False, [], [], "")
         return render_template(
-            "code_practice.html", task=task, number=number, total=len(TASKS), titles=[t.title for t in TASKS], tried=tried,
+            "code_practice.html", task=task, number=number, total=len(TASKS), tried=tried,
             code=code if tried else task.code, passed=passed, issues=issues, lost=lost, error=error, lang=LANGS[task.lang], topics=TOPICS)

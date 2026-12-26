@@ -4,7 +4,8 @@
 <div class="deep">
 <p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
 <h1>사고 조사 연습: {{ case.title }}</h1>
-<nav class="jump" aria-label="사건 고르기">{% for c in cases %}<a href="{{ url_for('case_study', number=loop.index) }}"{% if loop.index == number %} aria-current="page"{% endif %}>사건 {{ loop.index }}. {{ c.title }}</a>{% endfor %}</nav>
+<details><summary>다른 사건 고르기 ({{ number }} / {{ cases|length }})</summary>
+<nav class="jump" aria-label="사건 고르기">{% for c in cases %}<a href="{{ url_for('case_study', number=loop.index) }}"{% if loop.index == number %} aria-current="page"{% endif %}>사건 {{ loop.index }}. {{ c.title }}</a>{% endfor %}</nav></details>
 <p class="lead">{{ case.lead }}</p>
 {% if tried or show %}<p class="result" role="status">{{ items|length }}문제 중 <strong>{{ score }}개</strong> 맞혔습니다.</p>{% endif %}
 {% for title, about, text, tool in case.clues %}

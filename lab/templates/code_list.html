@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}{{ heading }}{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('code_checker') }}">← 서버 코드 검사</a></p>
+
+<div class="deep-hero">
+  <p class="kicker">연습 문제 {{ items|length }}개</p>
+  <h1>{{ heading }}</h1>
+  <p>{{ about }}</p>
+</div>
+
+<nav class="jump" aria-label="묶음 고르기">{% for title, spots in groups %}<a href="#g{{ loop.index }}">{{ title }} {{ spots|length }}</a>{% endfor %}</nav>
+{% for title, spots in groups %}
+<section id="g{{ loop.index }}">
+  <h2>{{ title }}</h2>
+  <ul class="plain-list">
+    {% for n in spots %}<li><a href="{{ url_for(endpoint, number=n + 1) }}">{{ items[n].title }}</a> <span class="level">{{ langs[items[n].lang] }}</span>{% if items[n].story %}<br>{{ items[n].story|note }}{% endif %}</li>
+    {% endfor %}
+  </ul>
+</section>
+{% endfor %}
+</div>
+{% endblock %}

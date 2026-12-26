@@ -20,13 +20,21 @@
 
 {% for note in notes %}<p class="card-note">{{ note }}</p>{% endfor %}
 {% if notes and not results %}<p>알려진 모양의 문제는 찾지 못했습니다. 안전하다는 보증은 아닙니다.</p>{% endif %}
-{% for r in results %}
-<section>
+{% if total > 1 %}
+<fieldset class="pick"><legend>심각도 골라 보기</legend>
+  <label><input type="radio" name="show" id="show-all" checked> 모두 {{ total }}</label>
+  {% for name, n in counts if n %}<label><input type="radio" name="show" id="show-{{ name }}"> {{ name }} {{ n }}</label>{% endfor %}
+</fieldset>
+{% if kinds|length > 1 %}<details class="kinds"><summary>문제 종류별로 보기 ({{ kinds|length }}가지)</summary>
+<ul class="plain-list">{% for title, worst, spots in kinds %}<li><span class="sev sev-{{ worst }}">{{ worst }}</span> <strong>{{ title }}</strong> <span class="level">{{ spots|length }}곳</span><br>{% for name, line, spot, severity in spots[:30] %}<a class="chip-link" href="#{{ spot }}">{% if results|length > 1 %}{{ name }} {% endif %}{{ line }}행</a> {% endfor %}{% if spots|length > 30 %}그 밖에 {{ spots|length - 30 }}곳{% endif %}</li>{% endfor %}</ul></details>{% endif %}
+{% endif %}
+{% for r in results %}{% set r_at = loop.index %}
+<section{% if r.issues %} class="file"{% endif %}>
   <h2>{{ r.name }} <span class="level">{{ r.lang_name }}</span></h2>
   {% if r.error %}<div class="callout warn" role="alert"><p>{{ r.error }}</p></div>
   {% elif not r.issues %}<p>알려진 모양의 문제는 찾지 못했습니다. 안전하다는 보증은 아닙니다.</p>{% endif %}
   {% for i in r.issues %}
-  <article class="finding">
+  <article class="finding is-{{ i.severity }}" id="f{{ r_at }}-{{ loop.index }}">
     <h3><span class="sev sev-{{ i.severity }}">{{ i.severity }}</span> {{ i.title }}</h3>
     <p class="demo-code-label">{{ i.line }}행</p>
     <p>{{ i.why|note }}</p>
@@ -56,7 +64,7 @@
   <form method="post" enctype="multipart/form-data">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <textarea name="code" rows="10" aria-label="검사할 코드" spellcheck="false" placeholder='db.execute(f"SELECT * FROM users WHERE name = &#39;{name}&#39;")'></textarea>
-    <p class="auto-form"><input type="file" name="files" multiple accept=".py,.js,.mjs,.cjs,.ts,.jsx,.tsx,.mts,.cts,.vue,.svelte,.php,.java,.kt,.kts,.swift,.sh,.bash,.sql,.rs,.graphql,.graphqls,.gql,.ps1,.psm1,.rules,.go,.cs,.cshtml,.razor,.rb,.erb,.rake,.ru,.html,.htm,.jinja,.jinja2,.j2,.conf,.htaccess,.yml,.yaml,.tf,.tfvars,Dockerfile,.dockerfile,Jenkinsfile,.cfg,.ini,.txt,.json,.mod,.xml,.properties,.gradle,.plist,.toml,Gemfile,.lock,.npmrc,.zip" aria-label="코드 파일(여러 개 가능)">
+    <p class="auto-form"><input type="file" name="files" multiple accept=".py,.js,.mjs,.cjs,.ts,.jsx,.tsx,.mts,.cts,.vue,.svelte,.php,.java,.kt,.kts,.swift,.sh,.bash,.sql,.rs,.c,.h,.cc,.cpp,.cxx,.hpp,.graphql,.graphqls,.gql,.ps1,.psm1,.rules,.go,.cs,.cshtml,.razor,.rb,.erb,.rake,.ru,.html,.htm,.jinja,.jinja2,.j2,.conf,.htaccess,.yml,.yaml,.tf,.tfvars,Dockerfile,.dockerfile,Jenkinsfile,.cfg,.ini,.txt,.json,.mod,.xml,.properties,.gradle,.plist,.toml,Gemfile,.lock,.npmrc,.zip" aria-label="코드 파일(여러 개 가능)">
       <select name="lang" aria-label="언어"><option value="">언어 자동</option>{% for key, name in langs.items() %}<option value="{{ key }}">{{ name }}</option>{% endfor %}</select></p>
     <p class="auto-form"><button>검사하기</button> <button class="ghost" name="format" value="txt">결과를 텍스트로 받기</button> <button class="ghost" name="format" value="html">인쇄용 HTML로 받기</button></p>
   </form>
@@ -65,18 +73,18 @@
 
 <section>
   <h2>취약한 예제로 해 보기</h2>
-  <form method="post" class="auto-form">
+  <form method="post">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    {% for key in samples %}<button class="ghost" name="sample" value="{{ key }}">{{ langs[key] }} 예제</button>{% endfor %}
+    {% for title, keys in groups %}<fieldset class="group"><legend>{{ title }}</legend>{% for key in keys %}<button class="ghost" name="sample" value="{{ key }}">{{ langs[key].split('(')[0] }}</button> {% endfor %}</fieldset>{% endfor %}
   </form>
 </section>
 
 <section>
   <h2>직접 찾아보기</h2>
-  <p class="lead">짧은 코드를 읽고 공격할 수 있는 줄을 고르는 문제 26개입니다. 비슷하지만 안전한 줄이 섞여 있습니다.</p>
-  <p><a class="lab-cta" href="{{ url_for('code_quiz', number=1) }}">취약한 줄 찾기</a></p>
-  <p class="lead">취약한 코드를 고쳐서 내면 채점해 주는 문제도 36개 있습니다.</p>
-  <p><a class="lab-cta" href="{{ url_for('code_practice', number=1) }}">직접 고쳐 보기</a></p>
+  <p class="lead">짧은 코드를 읽고 공격할 수 있는 줄을 고르는 문제 {{ quizzes }}개입니다. 비슷하지만 안전한 줄이 섞여 있습니다.</p>
+  <p><a class="lab-cta" href="{{ url_for('code_quiz_list') }}">취약한 줄 찾기</a></p>
+  <p class="lead">취약한 코드를 고쳐서 내면 채점해 주는 문제도 {{ tasks }}개 있습니다.</p>
+  <p><a class="lab-cta" href="{{ url_for('code_practice_list') }}">직접 고쳐 보기</a></p>
 </section>
 
 <section>

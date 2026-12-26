@@ -22,7 +22,7 @@ from pathlib import Path, PurePosixPath
 
 from flask import Response, render_template, request
 
-from lab import code_api, code_app, code_ci, code_conf, code_csharp, code_deploy, code_deps, code_front, code_go, code_graphql, code_kotlin, code_laravel, code_other, code_ps, code_python, code_ruby, code_rules, code_rust, code_shell, code_spring, code_sql, code_swift, code_template
+from lab import code_api, code_app, code_c, code_ci, code_conf, code_csharp, code_deploy, code_deps, code_front, code_go, code_graphql, code_host, code_kotlin, code_laravel, code_other, code_ps, code_python, code_ruby, code_rules, code_rust, code_shell, code_spring, code_sql, code_swift, code_template
 from lab.code_base import KNOWN_KEY, Problem
 from lab.deep import TOPICS
 from lab.page_analyze import marked_source
@@ -30,9 +30,12 @@ from lab.pcap_base import SEVERITY_ORDER, clean
 
 LANGS = {"python": "파이썬", "js": "자바스크립트(Node, React, Vue)", "php": "PHP(라라벨)", "java": "자바(스프링, 안드로이드)", "kotlin": "코틀린(안드로이드, 스프링, Ktor)", "swift": "스위프트(iOS, Vapor)", "go": "Go", "cs": "C#", "ruby": "루비(Rails)", "shell": "셸 스크립트", "html": "HTML 템플릿", "conf": "서버 설정(nginx, Apache)",
          "deploy": "배포 파일(Docker, GitHub Actions, GitLab CI, Jenkins, Ansible, 쿠버네티스, Terraform, AWS 정책)",
-         "deps": "라이브러리 목록(requirements.txt, package.json, Gemfile 등)", "app": "모바일 앱 설정(안드로이드, iOS)", "rules": "Firebase 규칙", "ps": "PowerShell", "api": "API 설명서(OpenAPI, Swagger)", "graphql": "GraphQL 스키마", "rust": "러스트(Axum, Actix, Rocket)", "sql": "SQL(Supabase, PostgreSQL, MySQL)"}
+         "deps": "라이브러리 목록(requirements.txt, package.json, Gemfile 등)", "app": "모바일 앱 설정(안드로이드, iOS)", "rules": "Firebase 규칙", "ps": "PowerShell", "api": "API 설명서(OpenAPI, Swagger)", "graphql": "GraphQL 스키마", "rust": "러스트(Axum, Actix, Rocket)", "c": "C와 C++", "sql": "SQL(Supabase, PostgreSQL, MySQL)"}
+# 예제와 연습 문제를 고를 때 쓰는 묶음
+GROUPS = [("서버 언어", ["python", "js", "php", "java", "go", "cs", "ruby", "rust", "c"]), ("화면과 앱", ["html", "kotlin", "swift", "app"]),
+          ("데이터베이스와 API", ["sql", "rules", "graphql", "api"]), ("설정과 배포", ["conf", "deploy", "deps", "shell", "ps"])]
 SUFFIXES = {"AndroidManifest.xml": "app", "network_security_config.xml": "app", ".plist": "app", ".py": "python", ".js": "js", ".mjs": "js", ".cjs": "js", ".ts": "js", ".jsx": "js", ".tsx": "js", ".vue": "js", ".svelte": "js", ".mts": "js", ".cts": "js",
-            ".php": "php", ".java": "java", ".kt": "kotlin", ".kts": "kotlin", ".swift": "swift", ".sh": "shell", ".rules": "rules", ".sql": "sql", ".rs": "rust", ".graphql": "graphql", ".graphqls": "graphql", ".gql": "graphql", ".ps1": "ps", ".psm1": "ps", ".openapi.json": "api", ".bash": "shell", ".mapper.xml": "java", ".properties": "java", ".application.yml": "java", ".go": "go", ".cs": "cs", ".cshtml": "cs", ".razor": "cs", ".rb": "ruby", ".erb": "ruby", ".rake": "ruby", ".ru": "ruby",
+            ".php": "php", ".java": "java", ".kt": "kotlin", ".kts": "kotlin", ".swift": "swift", ".sh": "shell", ".rules": "rules", ".sql": "sql", ".rs": "rust", ".c": "c", ".h": "c", ".cc": "c", ".cpp": "c", ".cxx": "c", ".hpp": "c", ".graphql": "graphql", ".graphqls": "graphql", ".gql": "graphql", ".ps1": "ps", ".psm1": "ps", ".openapi.json": "api", ".bash": "shell", ".mapper.xml": "java", ".properties": "java", ".application.yml": "java", ".go": "go", ".cs": "cs", ".cshtml": "cs", ".razor": "cs", ".rb": "ruby", ".erb": "ruby", ".rake": "ruby", ".ru": "ruby",
             ".requirements": "deps", ".npmrc": "deps", "package.json": "deps", "go.mod": "deps", "composer.json": "deps", "Gemfile": "deps", "Gemfile.lock": "deps", "pom.xml": "deps", "settings.xml": "deps", ".gradle": "deps", ".versions.toml": "deps",
             ".html": "html", ".htm": "html", ".jinja": "html", ".jinja2": "html", ".j2": "html", ".conf": "conf", ".htaccess": "conf", ".yml": "deploy", ".yaml": "deploy", ".dockerfile": "deploy", ".tf": "deploy", ".tfvars": "deploy", ".policy.json": "deploy", ".jenkinsfile": "deploy", ".ansible": "deploy"}
 TEST_FILE = re.compile(r"(?:^|[/\\])(?:tests?|__tests__|spec|testdata|fixtures)[/\\]|(?:^|[/\\])(?:test_[^/\\]*|conftest)\.py$|(?:_test\.(?:go|py)|_spec\.rb|\.(?:test|spec)\.[jt]sx?|Tests?\.(?:java|kt|swift|php|cs|ps1))$")
@@ -41,6 +44,30 @@ MAX_CODE, MAX_FILES, MAX_UPLOADS = 400_000, 3000, 50
 MAX_ZIP_FILES, MAX_ZIP_TOTAL = 1000, 10_000_000  # 압축 하나에서 읽는 파일 수와 모두 푼 크기
 SECRET_FILES = re.compile(r"\.env(\.(?!example|sample|template|dist)\w+)?|id_(rsa|dsa|ecdsa|ed25519)|.+\.(pem|key|pfx|p12)|credentials\.json", re.I)
 SAMPLES = {
+    "c": '''#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static const char *db_password = "shop-7d21e0";
+
+void greet(const char *path) {
+    char line[256], name[32];
+    FILE *file = fopen(path, "r");
+    if (!file || !fgets(line, sizeof line, file)) return;
+    strcpy(name, line);
+    printf(name);
+    fclose(file);
+}
+
+int main(int argc, char **argv) {
+    char command[128];
+    if (argc < 2) return 1;
+    snprintf(command, sizeof command, "ping -c 1 %s", argv[1]);
+    system(command);
+    greet("name.txt");
+    return 0;
+}
+''',
     "python": '''from flask import Flask, request, redirect, render_template_string
 import hashlib, os, random, sqlite3
 
@@ -623,6 +650,13 @@ class Checked:
         return LANGS.get(self.lang, "")
 
 
+def grouped(langs):
+    """언어 목록을 묶음별로 나눈다. [(묶음 이름, [몇 번째인지])]"""
+    langs = list(langs)
+    groups = [(title, [n for key in keys for n, lang in enumerate(langs) if lang == key]) for title, keys in GROUPS]
+    return [(title, spots) for title, spots in groups if spots]
+
+
 def suffix(name: str) -> str:
     """파일 종류를 정하는 이름의 끝. 확장자가 없는 이름도 있다."""
     if re.match(r"(?:docker|container)file(?:\.|$)", Path(name).name, re.I):
@@ -655,6 +689,8 @@ def suffix(name: str) -> str:
 
 
 def guess_lang(text: str) -> str:
+    if code_c.looks_like_c(text):
+        return "c"
     if code_app.looks_like_app(text):
         return "app"
     if code_api.looks_like_api(text):
@@ -740,6 +776,8 @@ def check_code(text: str, name: str = "붙여 넣은 코드", lang: str = "") ->
             found = code_rules.check(text)
         elif lang == "rust":
             found = code_rust.check(text)
+        elif lang == "c":
+            found = code_c.check(text)
         elif lang == "graphql":
             found = code_graphql.check(text)
         elif lang == "ps":
@@ -789,6 +827,8 @@ def check_code(text: str, name: str = "붙여 넣은 코드", lang: str = "") ->
     except (ValueError, RecursionError, MemoryError):
         result.error = "코드가 너무 복잡하거나 읽을 수 없는 글자가 있습니다."
         return result
+    if lang in code_host.FROM:
+        code_host.add_links(text, found)
     found.add_secrets()
     if TEST_FILE.search(name):
         if lang == "ps":  # 시험 파일은 일부러 명령을 글로 만들고, 비밀번호를 지어낸다
@@ -889,7 +929,19 @@ def read_uploads(files, lang) -> tuple[list[Checked], list[str]]:
     return results, notes
 
 
+def by_kind(results):
+    """같은 문제끼리 모은 차례. [(제목, 가장 높은 심각도, [(파일, 줄, 화면에서의 자리, 심각도)])]"""
+    kinds = {}
+    for r_at, r in enumerate(results, 1):
+        for i_at, i in enumerate(r.issues, 1):
+            kinds.setdefault(i.title, []).append((r.name, i.line, f"f{r_at}-{i_at}", i.severity))
+    rows = [(title, min((s for *_, s in spots), key=SEVERITY_ORDER.index), spots) for title, spots in kinds.items()]
+    return sorted(rows, key=lambda row: (SEVERITY_ORDER.index(row[1]), -len(row[2])))
+
+
 def register(app):
+    from lab import code_practice, code_quiz  # 두 문제집이 이 파일을 쓰므로 여기서 부른다
+
     @app.route("/code", methods=["GET", "POST"])
     def code_checker():
         text, lang = request.form.get("code") or request.form.get("text", ""), request.form.get("lang", "")
@@ -919,13 +971,14 @@ def register(app):
                 notes=[f"{r.name}: {r.error}" for r in results if r.error], about=f"파일 {len(results)}개"),
                 headers={"Content-Disposition": "attachment; filename=code-report.html"})
         count = Counter(i.severity for r in results for i in r.issues)
-        return render_template("code_check.html", results=results, notes=notes, error=error, langs=LANGS, samples=SAMPLES, topics=TOPICS,
+        return render_template("code_check.html", results=results, notes=notes, error=error, langs=LANGS, groups=[(title, [list(SAMPLES)[n] for n in spots]) for title, spots in grouped(SAMPLES)], topics=TOPICS,
+                               kinds=by_kind(results), quizzes=len(code_quiz.PUZZLES), tasks=len(code_practice.TASKS),
                                counts=[(s, count[s]) for s in SEVERITY_ORDER], total=sum(count.values()))
 
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="python -m lab.code_check", description="서버 코드 검사")
-    parser.add_argument("path", help="검사할 코드 파일이나 폴더(.py .js .ts .tsx .vue .php .java .kt .swift .sh .sql .ps1 .rs .graphql .rules .go .rb .erb .html .conf .yml, Dockerfile)")
+    parser.add_argument("path", help="검사할 코드 파일이나 폴더(.py .js .ts .tsx .vue .php .java .kt .swift .sh .sql .ps1 .rs .c .cpp .graphql .rules .go .rb .erb .html .conf .yml, Dockerfile)")
     parser.add_argument("--out", help="보고서를 저장할 텍스트 파일")
     args = parser.parse_args(argv)
     root = Path(args.path)
@@ -945,7 +998,7 @@ def main(argv=None) -> int:
             continue
         results.append(check_code(text, str(path if root.is_file() else path.relative_to(root))))
     if not results:
-        print("검사할 코드 파일이 없습니다(.py .js .ts .tsx .vue .php .java .kt .swift .sh .sql .ps1 .rs .graphql .rules .go .rb .erb .html .conf .yml, Dockerfile).", file=sys.stderr)
+        print("검사할 코드 파일이 없습니다(.py .js .ts .tsx .vue .php .java .kt .swift .sh .sql .ps1 .rs .c .cpp .graphql .rules .go .rb .erb .html .conf .yml, Dockerfile).", file=sys.stderr)
         return 1
     if args.out:
         Path(args.out).write_text(as_text(results), encoding="utf-8")

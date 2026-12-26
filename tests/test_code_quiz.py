@@ -3,7 +3,7 @@ from test_pcap_auto import client, send  # noqa: F401
 
 from lab.code_quiz import PUZZLES, answers
 
-ANSWERS = [6, 9, 6, 8, 3, 8, 5, 5, 6, 5, 4, 9, 11, 11, 9, 6, 15, 24, 19, 24, 26, 10, 10, 10, 13, 15]
+ANSWERS = [6, 9, 6, 8, 3, 8, 5, 5, 6, 5, 4, 9, 11, 11, 9, 6, 15, 24, 19, 24, 26, 10, 10, 10, 13, 15, 18]
 
 
 @pytest.mark.parametrize("number", range(1, len(PUZZLES) + 1))
@@ -21,4 +21,4 @@ def test_one_answer_each(client, number):  # noqa: F811
 def test_edges(client):  # noqa: F811
     assert client.get("/code/quiz/0").status_code == client.get("/code/quiz/99").status_code == 404
     assert "고르지 않았습니다" in send(client, "/code/quiz/1").text
-    assert "/code/quiz/1" in client.get("/code").text
+    assert '"/code/quiz"' in client.get("/code").text
