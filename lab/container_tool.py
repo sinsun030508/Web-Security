@@ -3,6 +3,7 @@
 도커에 접속하지 않고 붙여 넣은 글만 읽는다. 환경 변수에는 비밀번호가 그대로 들어 있으므로, 화면에 옮기는 글은 모두 가린 다음에 보여 준다.
 """
 
+import io
 import json
 import re
 from dataclasses import dataclass, field
@@ -322,6 +323,11 @@ def look_containers(text):
             look.add("낮음", "관리자로 실행함", f"이미지 {name}", f'"User": "{user}"', "켤 때 계정을 정하지 않으면 관리자로 돕니다.", "# Dockerfile의 끝에\nUSER 1000")
     if layers:
         look.layers(layers, bool(images or boxes))
+    return finish(look, rows, [(name, n) for name, n in (("컨테이너", len(boxes)), ("이미지", len(images)), ("이미지의 층", len(layers))) if n])
+
+
+def finish(look, rows, read):
+    """화면에 옮기기 전에 비밀 값을 모두 가리고, 급한 것부터 놓는다."""
     kept = {}
     for i in look.issues:
         i.source, i.where, i.good = look.hide(i.source), look.hide(i.where, 160), "\n".join(look.hide(line, 200) for line in i.good.split("\n"))
@@ -330,10 +336,10 @@ def look_containers(text):
     if len(issues) > 200:
         look.notes.append(f"문제가 {len(issues)}개라 급한 것부터 200개만 보여 줍니다.")
     if look.secrets:
-        look.notes.append("붙여 넣은 글에 비밀 값이 있습니다. 화면에는 가렸고 저장하지 않았지만, 이 결과를 게시판이나 메신저에 그대로 올리지 마세요.")
+        look.notes.append("넣은 것에 비밀 값이 있습니다. 화면에는 가렸고 저장하지 않았지만, 이 결과를 게시판이나 메신저에 그대로 올리지 마세요.")
     for r in rows:
         r.name, r.image, r.user, r.ports, r.mounts, r.status = (look.hide(v, 300) for v in (r.name, r.image, r.user, r.ports, r.mounts, r.status))
-    return Looked(issues[:200], rows, [(name, n) for name, n in (("컨테이너", len(boxes)), ("이미지", len(images)), ("이미지의 층", len(layers))) if n], look.notes)
+    return Looked(issues[:200], rows, read, look.notes)
 
 
 def is_container(text):
@@ -364,17 +370,17 @@ SAMPLES = {"box": ("컨테이너 세 개", sample_box()), "layers": ("이미지�
 
 
 def register(app):
+    from lab.image_file import is_image, look_image  # 저쪽이 이 파일을 쓴다
+
     @app.route("/tools/container", methods=["GET", "POST"])
     def container_tool():
         looked = error = None
         sample, upload = SAMPLES.get(request.form.get("sample", "")), request.files.get("file")
         if request.method == "POST":
-            text = sample[1] if sample else upload.read().decode("utf-8-sig", "replace") if upload and upload.filename else request.form.get("text", "")
-            if upload and text.startswith("\ufffd\ufffd"):  # 파워셸의 >는 UTF-16으로 저장한다
-                upload.seek(0)
-                text = upload.read().decode("utf-16", "replace")
+            data = upload.read() if upload and upload.filename and not sample else b""
+            text = sample[1] if sample else data.decode("utf-16" if data[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8-sig", "replace") if data else request.form.get("text", "")  # 파워셸의 >는 UTF-16으로 저장한다
             try:
-                looked = look_containers(text)
+                looked = look_image(io.BytesIO(data)) if is_image(data) else look_containers(text)
             except ValueError as exc:
                 error = str(exc)
         return render_template("container_tool.html", looked=looked, error=error, samples=SAMPLES, given=sample[1] if sample else "")

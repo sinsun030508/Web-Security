@@ -853,6 +853,25 @@ USER node
 CMD ["node", "dist/server.js"]
 ''', "비밀이 들어가는 곳이 두 군데 보입니다. 다 만든 이미지에 무엇이 남는지 생각해 보세요.",
            "`.env`를 다음 줄에서 지우지만, 이미지의 층은 쌓이기만 합니다. 이미지를 받은 사람은 13행이 만든 층에서 파일을 그대로 꺼냅니다. 5행의 `--mount=type=secret`은 그 명령이 도는 동안만 보이고 층에 남지 않습니다. 설정은 켤 때 `docker run --env-file .env`로 넘깁니다."),
+    Puzzle("쇼핑몰의 상품 찾기", "python", r'''import logging
+
+from flask import Flask, jsonify, request, session
+
+app = Flask(__name__)
+log = logging.getLogger("shop")
+
+
+@app.get("/search")
+def search():
+    page = int(request.args.get("page", 1))
+    log.info(f"search page={page}")
+    log.info("search member=%s", session["user_id"])
+    log.info("search word=%r", request.args.get("q", ""))
+    log.info(f"search from={request.headers.get('Referer', '')}")
+    rows = find_items(request.args.get("q", ""), page)
+    return jsonify(rows)
+''', "기록을 남기는 줄이 넷입니다. 방문자가 줄바꿈을 넣을 수 있는 값이 어디로 들어가는지 보세요.",
+           "헤더도 보내는 사람이 마음대로 적습니다. 값에 줄바꿈이 섞여 들어오면 그 뒤가 진짜 기록처럼 보이는 새 줄이 됩니다. Flask를 켜는 서버가 헤더의 줄바꿈을 막아 주는 일이 많지만, 거기에 기대지 말고 적는 쪽에서 막습니다. 12행은 숫자이고, 13행은 서버가 정한 번호이고, 14행은 `%r`이 줄바꿈을 `\\n`이라는 글자로 바꿔 적습니다. 15행도 `%r`로 적습니다."),
 ]
 
 

@@ -1906,6 +1906,85 @@ app.post("/cards", async (req, res) => {
 
 app.listen(3000, "127.0.0.1");
 '''),
+    Task("도서관 홈페이지의 꾸밈새", "cs", "회원이 로그인하고, 꾸밈새(테마)를 찾고, ZIP으로 올립니다. 로그인한 기록은 남아야 하고, 테마의 일부 글자로 찾을 수 있어야 하며, ZIP 안의 폴더 모양도 그대로 살려야 합니다.", '''using System.IO.Compression;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Data.SqlClient;
+
+[ApiController]
+public class ThemeController(SqlConnection db, ILogger<ThemeController> logger) : ControllerBase
+{
+    private const string Folder = "/srv/library/themes";
+
+    [HttpPost("/login")]
+    public IActionResult Login(string name, string password)
+    {
+        var ok = Members.Check(name, password);
+        logger.LogInformation("login name={Name} password={Password} ok={Ok}", name, password, ok);
+        return ok ? Ok() : Unauthorized();
+    }
+
+    [HttpGet("/themes")]
+    public IActionResult Find(string word)
+    {
+        var command = new SqlCommand($"SELECT id, title FROM themes WHERE title LIKE '%{word}%'", db);
+        return Ok(Members.Read(command));
+    }
+
+    [HttpPost("/themes")]
+    public IActionResult Upload(IFormFile file)
+    {
+        using var zip = new ZipArchive(file.OpenReadStream());
+        foreach (var entry in zip.Entries)
+        {
+            var target = Path.Combine(Folder, entry.FullName);
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            entry.ExtractToFile(target, true);
+        }
+        return NoContent();
+    }
+}
+''',
+         ((r"LogInformation\([^;]*\bname\b", "누가 로그인했는지 기록하지 않습니다."), (r"SELECT id, title FROM themes", "테마를 찾지 않습니다."), (r"ExtractToFile\(", "ZIP의 파일을 꺼내지 않습니다."), (r"entry\.FullName", "ZIP 안의 폴더 모양을 살리지 않습니다.")),
+         "기록에는 비밀번호를 넘기지 않습니다. SQL의 값은 `Parameters.AddWithValue`로 따로 넘깁니다. ZIP 안의 이름은 `Path.GetFullPath`로 정리한 다음, 정한 폴더로 시작하는지 보고 나서 꺼냅니다.", '''using System.IO.Compression;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Data.SqlClient;
+
+[ApiController]
+public class ThemeController(SqlConnection db, ILogger<ThemeController> logger) : ControllerBase
+{
+    private const string Folder = "/srv/library/themes";
+
+    [HttpPost("/login")]
+    public IActionResult Login(string name, string password)
+    {
+        var ok = Members.Check(name, password);
+        logger.LogInformation("login name={Name} ok={Ok}", name, ok);
+        return ok ? Ok() : Unauthorized();
+    }
+
+    [HttpGet("/themes")]
+    public IActionResult Find(string word)
+    {
+        var command = new SqlCommand("SELECT id, title FROM themes WHERE title LIKE @word", db);
+        command.Parameters.AddWithValue("@word", $"%{word}%");
+        return Ok(Members.Read(command));
+    }
+
+    [HttpPost("/themes")]
+    public IActionResult Upload(IFormFile file)
+    {
+        using var zip = new ZipArchive(file.OpenReadStream());
+        foreach (var entry in zip.Entries)
+        {
+            var target = Path.GetFullPath(Path.Combine(Folder, entry.FullName));
+            if (!target.StartsWith(Folder + "/", StringComparison.Ordinal)) return BadRequest();
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            entry.ExtractToFile(target, true);
+        }
+        return NoContent();
+    }
+}
+'''),
 ]
 
 

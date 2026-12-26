@@ -238,7 +238,7 @@ def test_marking(client):  # noqa: F811
     assert "/tools/case" in client.get("/").text and "/tools/case" in client.get("/tools").text
     page = client.get("/tools/case/2", query_string={f"a{i}": q[1][-1] for i, q in enumerate(second.QUESTIONS)}).text
     assert "7개</strong> 맞혔습니다" in page and "사건의 흐름" in page and "정답:" not in page
-    assert client.get("/tools/case/41").status_code == client.get("/tools/case/0").status_code == 404
+    assert client.get("/tools/case/42").status_code == client.get("/tools/case/0").status_code == 404
 
 
 def test_example_addresses_are_not_called_internal():
@@ -579,3 +579,17 @@ def test_fortieth_case_agrees_with_the_tools():
     flood, = look_mail(case.MAIL_LOG).findings
     assert flood.actor == answers[2] and f"Nov 21 {answers[4]}" in flood.evidence[0] and "authentication failed" not in case.MAIL_LOG
     assert f"//{answers[5]}/" in case.MAIL and case.MAIL_LOG.count("status=") == 5 + 240
+
+
+def test_forty_first_case_agrees_with_the_tools():
+    from lab import case_study41 as case
+    from lab.app_log import look_app
+    from lab.command_tool import look_command
+    from lab.startup_tool import look_startup
+    answers = [q[1][0] for q in case.QUESTIONS]
+    found, = look_app(case.APP).findings
+    assert found.actor == answers[0] and case.INSIDE.endswith(f"{answers[3]}/{answers[1]}") and case.INSIDE in found.evidence[-1]
+    issue, = check_code(case.CODE).issues
+    assert (issue.key, str(issue.line)) == ("zipslip", answers[2])
+    assert f"*/{answers[4]} * * * * {answers[6]} " in case.CRON and answers[5] in repr(look_command(case.LINE))
+    assert "높음" in repr(look_startup(case.CRON))

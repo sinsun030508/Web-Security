@@ -29,6 +29,11 @@ SAFE = re.compile(r"(?:\b\w{0,40}(?:len|length|bool|boolean|mask|masked|redact|r
 AFTER = re.compile(r"\s{0,3}\)?\s{0,3}(?:\.(?:length|size|len|count|isEmpty|isBlank|present\?|blank\?|nil\?|is_some|is_none|is_empty|IsNullOrEmpty|HasValue)\b|\?(?!\.|\?|->)|[!=]=|\bis\b|\bif\b)")
 NOT_VALUE = re.compile(r"(?:reset|forgot|change|update|invalid|wrong|no|missing|has|have|need|needs|require[sd]?|use|using|show|is|bad|empty|encrypted|hashed|masked|redacted|min|max|expired|check|set|with|old_|new_)_?(?:password|passwd|pwd|secret|\w{0,10}token|api_?key|card\w{0,10})$", re.I)
 MOST = 400
+# 요청에서 바로 꺼낸 값. 줄바꿈을 넣어 하지 않은 일을 한 것처럼 적을 수 있다
+ASKED = {lang: re.compile(pattern) for lang, pattern in {
+    "python": r"\brequest\.(?:args|form|values|headers|GET|POST|cookies|query_params|META)\b", "js": r"\breq(?:uest)?\.(?:(?:query|body|params|headers|cookies)\b|get\()", "php": r"\$_(?:GET|POST|REQUEST|COOKIE)\b|\$request->(?:input|get|query)\b",
+    "java": r"\b(?:request|req)\.get(?:Parameter|Header|QueryString)\b", "go": r"\br(?:eq)?\.(?:FormValue|PostFormValue|Header\.Get|UserAgent|URL\.Query)\b", "cs": r"\bRequest\.(?:Query|Form|Headers)\b", "ruby": r"\bparams\[(?!:(?:controller|action)\b)|\brequest\.(?:user_agent|headers)\b"}.items()}
+ESCAPED = re.compile(r"%r|!r\b|%q|%\+q|\brepr\b|\binspect\b|(?i:json|quote|escape|encode|sanitiz|replace|strip|clean|\bint\(|parseint|number\(|to_i\b|atoi|len\(|length)")
 
 
 def arguments(text, at, ruby=False):
@@ -89,3 +94,15 @@ def add_logs(text, out):
         code = arguments(text, m.end(), lang == "ruby")[:MOST * 3]
         if leaks(code, lang):
             out.add("seclog", line, "중간")
+        elif lang in ASKED and ASKED[lang].search(joined(code, lang, m[0])) and not ESCAPED.search(code):
+            out.add("logline", line, "낮음")
+
+
+def joined(code, lang, call):
+    """글에 섞여 들어가는 값만. 값을 이름과 함께 따로 넘기면 기록하는 쪽이 줄바꿈을 바꿔 적는다."""
+    if lang == "js":  # 백틱 안이나 +로 이은 것
+        mixed = " ".join(i for m in QUOTED.finditer(code) if m[2][0] == "`" for i in re.findall(r"\$\{([^{}\n]{1,200})\}", m[2]))
+        return mixed or (values_of(code, lang) if "+" in values_of(code, lang) else "")
+    if call.startswith(("slog.", "zap.")) or lang == "go" and not re.search(r"(?:Print|Fatal|Panic)|f\($", call):
+        return ""
+    return values_of(code, lang)

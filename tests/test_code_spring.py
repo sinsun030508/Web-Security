@@ -116,7 +116,7 @@ def test_other_shapes():
     assert found("return NoOpPasswordEncoder.getInstance();") == {("storage", "중간")}
     assert found("cookie.setHttpOnly(false);") == {("cookie", "중간")}
     assert found("var key = Keys.hmacShaKeyFor(\"my-shop-key-2024\".getBytes());") == {("weakkey", "높음")}
-    assert found("e.printStackTrace(response.getWriter());") == {("errors", "중간")} and not found("e.printStackTrace(writer);\nSystem.out.println(\"a\" + request.getParameter(\"a\"));")
+    assert found("e.printStackTrace(response.getWriter());") == {("errors", "중간")} and found("e.printStackTrace(writer);\nSystem.out.println(\"a\" + request.getParameter(\"a\"));") == {("logline", "낮음")}
     assert not found("static final String ENV_API_KEY = \"SHOP_API_KEY\";")
 
 

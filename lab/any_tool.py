@@ -29,6 +29,7 @@ from lab.firewall_tool import is_firewall
 from lab.login_log import is_login_log
 from lab.mail_log import is_mail_log
 from lab.password_tool import check_hash
+from lab.image_file import is_image
 from lab.pcap_files import sniff
 from lab.perm_tool import is_perm_list
 from lab.port_tool import is_port_list
@@ -180,6 +181,8 @@ def tool_for_file(name: str, data: bytes) -> str:
         return "packets_auto"
     if end in ("crt", "cer", "der", "p7b", "pem", "csr", "key") or BLOCK.search(data[:200_000]):
         return "cert_tool"
+    if is_image(data):
+        return "container_tool"
     if data.startswith(b"Cr24") or end in ("json", "txt") and is_manifest(data.decode("utf-8", "replace")):
         return "extension_tool"
     if is_container(data[:200_000].decode("utf-8", "replace")):

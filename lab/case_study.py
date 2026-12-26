@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 from flask import Response, abort, render_template, request
 
-from lab import case_study10, case_study11, case_study12, case_study13, case_study14, case_study15, case_study16, case_study17, case_study18, case_study19, case_study2, case_study20, case_study21, case_study22, case_study23, case_study24, case_study25, case_study26, case_study27, case_study28, case_study29, case_study3, case_study30, case_study31, case_study32, case_study33, case_study34, case_study35, case_study36, case_study37, case_study38, case_study39, case_study4, case_study40, case_study5, case_study6, case_study7, case_study8, case_study9
+from lab import case_study10, case_study11, case_study12, case_study13, case_study14, case_study15, case_study16, case_study17, case_study18, case_study19, case_study2, case_study20, case_study21, case_study22, case_study23, case_study24, case_study25, case_study26, case_study27, case_study28, case_study29, case_study3, case_study30, case_study31, case_study32, case_study33, case_study34, case_study35, case_study36, case_study37, case_study38, case_study39, case_study4, case_study40, case_study41, case_study5, case_study6, case_study7, case_study8, case_study9
 from lab.pcap_challenge import mark
 
 MAIL = """\
@@ -174,6 +174,8 @@ CASES = [
          case_study39.CLUES, case_study39.QUESTIONS, case_study39.STORY, case_study39.TODO),
     Case("지웠는데 남아 있는 파일", "11월 22일 월요일 아침, 환불 메일을 받았다는 손님들의 전화가 이어집니다. 그런 메일을 보낸 사람은 없는데, 메일은 진짜 회사 서버에서 나갔습니다. 네 가지 단서를 보고 밝혀 보세요.",
          case_study40.CLUES, case_study40.QUESTIONS, case_study40.STORY, case_study40.TODO),
+    Case("이름에 점이 많은 파일", "11월 29일 월요일, 홈페이지를 만들어 주는 작은 서비스의 서버가 밤새 바깥으로 이상한 통신을 했다는 연락을 받았습니다. 앱의 기록에는 모두 성공한 업로드뿐입니다. 네 가지 단서를 보고 밝혀 보세요.",
+         case_study41.CLUES, case_study41.QUESTIONS, case_study41.STORY, case_study41.TODO),
 ]
 
 

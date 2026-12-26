@@ -9,7 +9,7 @@
 <form method="post" enctype="multipart/form-data">
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <label>명령의 결과 <textarea name="text" rows="8" spellcheck="false" autocomplete="off" placeholder='[{"Name": "/web", "HostConfig": {"Privileged": false, …'>{{ given }}</textarea></label>
-  <p class="auto-form"><input type="file" name="file" accept=".json,.txt" aria-label="결과를 저장한 파일"></p>
+  <p class="auto-form"><input type="file" name="file" accept=".json,.txt,.tar,.gz,.tgz" aria-label="결과를 저장한 파일이나 이미지 파일"></p>
   <p class="auto-form"><button>살펴보기</button>{% for key, (label, _) in samples.items() %} <button class="ghost" name="sample" value="{{ key }}">예제: {{ label }}</button>{% endfor %}</p>
 </form>
 <details><summary>내 서버에서 뽑는 명령</summary>
@@ -19,6 +19,9 @@ docker inspect $(docker ps -q) > containers.json
 # 내가 만든 이미지의 설정과 층
 docker inspect 이미지_이름 > image.json
 docker history --no-trunc 이미지_이름 > layers.txt</pre>
+  <p>이미지를 통째로 저장한 파일도 넣을 수 있습니다. 층마다 든 파일까지 보고, 뒤의 층에서 지운 비밀 파일도 찾습니다. 화면에는 20MB까지 올릴 수 있으니, 큰 이미지는 이 폴더에서 명령으로 살펴보세요. 파일을 풀거나 실행하지 않습니다.</p>
+  <pre tabindex="0" role="region" aria-label="이미지 파일을 살펴보는 명령">docker save 이미지_이름 -o image.tar
+.venv\Scripts\python -m lab.image_file image.tar</pre>
 </details>
 <p class="card-note">도커에 접속하지 않고 넣은 글만 읽습니다. 저장하지 않으며, 비밀 값은 가리고 보여 줍니다. 만들기 전의 <code>Dockerfile</code>과 <code>compose.yaml</code>은 <a href="{{ url_for('code_checker') }}">소스 코드 취약점 분석</a>에 넣으세요. 이미지에 든 프로그램의 알려진 취약점은 보지 못합니다.</p>
 {% if looked %}

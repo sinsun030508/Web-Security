@@ -43,3 +43,17 @@ def test_long_code_is_quick():
 def test_card_and_fixed_code():
     issue, = [i for i in check_code('\nlogging.info(f"{password}")', lang="python").issues if i.key == "seclog"]
     assert issue.severity == "중간" and not found("\n" + issue.good, "python")
+
+
+@pytest.mark.parametrize("lang, code, bad", [
+    ("python", "logging.info(f\"q={request.args.get('q')}\")", True), ("python", 'logging.info("q=%s", request.args.get("q"))', True), ("python", 'logging.info("q=%r", request.args.get("q"))', False), ("python", "logging.info(f\"q={request.args.get('q')!r}\")", False), ("python", 'logging.info("page %s", request.path)', False),
+    ("js", "console.log(`q=${req.query.q}`);", True), ("js", 'console.log("q=" + req.query.q);', True), ("js", "logger.info({ q: req.query.q });", False), ("js", "console.log(`q=${JSON.stringify(req.query.q)}`);", False), ("js", "console.log('q', req.query);", False),
+    ("php", 'error_log("q=" . $_GET["q"]);', True), ("php", 'error_log("q=" . json_encode($_GET["q"]));', False), ("java", 'log.info("q={}", request.getParameter("q"));', True), ("go", 'log.Printf("q=%s", r.FormValue("q"))', True), ("go", 'log.Printf("q=%q", r.FormValue("q"))', False), ("go", 'slog.Info("x", "q", r.FormValue("q"))', False),
+    ("cs", 'logger.LogInformation("q={Q}", Request.Query["q"]);', True), ("ruby", 'logger.info("q=#{params[:q]}")', True), ("ruby", 'logger.info("q=#{params[:q].inspect}")', False),
+])
+def test_fake_lines(lang, code, bad):
+    text = {"php": "<?php\n", "go": "package main\n"}.get(lang, "\n") + code
+    issues = [i for i in check_code(text, lang=lang).issues if i.key == "logline"]
+    assert bool(issues) == bad
+    if bad:
+        assert issues[0].severity == "낮음" and not [i for i in check_code("\n" + issues[0].good, lang=lang).issues if i.key == "logline"]

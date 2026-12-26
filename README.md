@@ -103,11 +103,11 @@ macOS와 Linux에서는 `py` 대신 `python3`, `.venv\Scripts\python` 대신 `.v
 | 자가 점검 퀴즈 (`/quiz`) | 실습에서 배운 까닭을 묻는 객관식 문제입니다. |
 | 종합 모의 시험 (`/exam`) | 문제집에서 20문제를 섞어 내고, 약한 주제와 다시 볼 곳을 알려 줍니다. |
 | 내 코드의 주소 목록 (`/code/routes`) | 코드에서 주소를 모두 뽑아 로그인 확인이 보이지 않는 곳부터 보여 줍니다. 접속 기록을 함께 넣으면 그 주소를 누가 불렀는지 견주고, 정말 막히는지 보는 테스트 코드도 만듭니다. nginx에서만 막은 주소와, 옛 코드와 견주어 확인이 사라진 주소도 찾습니다. |
-| 취약한 줄 찾기 (`/code/quiz`) | 짧은 코드 44개에서 문제가 되는 줄을 고릅니다. |
-| 직접 고쳐 보기 (`/code/practice`) | 취약한 코드와 설정 52개를 고쳐 내면 채점합니다. 낸 코드는 실행하지 않습니다. |
+| 취약한 줄 찾기 (`/code/quiz`) | 짧은 코드 45개에서 문제가 되는 줄을 고릅니다. |
+| 직접 고쳐 보기 (`/code/practice`) | 취약한 코드와 설정 53개를 고쳐 내면 채점합니다. 낸 코드는 실행하지 않습니다. |
 | 한 줄 정리 (`/code/cards`) | 문제마다 까닭, 막는 법, 언어별로 고친 코드, 고쳤는지 확인하는 테스트를 찾아봅니다. |
 | 속임수 가려내기 (`/tools/quiz`) | 주소, 파일, 쿠키, 명령 가운데 위험한 것을 골라냅니다. |
-| 사고 조사 연습 (`/tools/case`) | 단서를 모아 [사건 40개](#사고-조사-연습)를 풉니다. |
+| 사고 조사 연습 (`/tools/case`) | 단서를 모아 [사건 41개](#사고-조사-연습)를 풉니다. |
 | 패킷 분석 도전 (`/packets/challenge`) | 캡처 네 개를 Wireshark로 열어 직접 답을 찾습니다. |
 | 학습 자료 | HTTP 기초, 용어 사전, OWASP Top 10, 공격과 방어 치트시트, Wireshark 튜토리얼이 있습니다. |
 
@@ -168,7 +168,7 @@ macOS와 Linux에서는 `py` 대신 `python3`, `.venv\Scripts\python` 대신 `.v
 | 수상한 명령 (`/tools/command`) | 붙여 넣으라는 명령이 무엇을 하는지 실행하지 않고 읽습니다. |
 | 저절로 실행되는 것 (`/tools/startup`) | 자동 실행, 예약 작업, 서비스 목록에서 낯선 것을 찾습니다. |
 | 방화벽 규칙 (`/tools/firewall`) | iptables, nftables, ufw, AWS 보안 그룹, 윈도우의 규칙을 차례대로 따라가 인터넷에서 닿는 포트를 찾습니다. |
-| 도커 (`/tools/container`) | `docker inspect`와 `docker history`의 결과에서 너무 넓은 권한, 바깥에 연 데이터베이스, 이미지에 남은 비밀 값을 찾습니다. |
+| 도커 (`/tools/container`) | `docker inspect`와 `docker history`의 결과에서 너무 넓은 권한, 바깥에 연 데이터베이스, 이미지에 남은 비밀 값을 찾습니다. `docker save`로 만든 파일이면 지운 파일까지 봅니다. |
 | 서버 권한 (`/tools/perm`) | 누구나 고치는 파일, 낯선 SUID, 넓은 sudo 규칙을 찾습니다. |
 | 달라진 것 (`/tools/changes`) | 멀쩡할 때의 목록과 지금 목록을 견줍니다. |
 | 취약점 보고서 쓰기 (`/tools/report`) | 찾은 문제를 받는 사람이 바로 따라 해 볼 수 있는 글로 정리합니다. |
@@ -188,11 +188,12 @@ macOS와 Linux에서는 `py` 대신 `python3`, `.venv\Scripts\python` 대신 `.v
 | 데이터와 API | SQL(Supabase, PostgreSQL, MySQL, SQL Server), Firebase 규칙, GraphQL, OpenAPI |
 | 스크립트와 라이브러리 목록 | 셸, PowerShell, requirements.txt, package.json, go.mod, composer.json, Gemfile, pom.xml, build.gradle 등 |
 
-프로젝트 폴더를 통째로 검사하거나, 예전 커밋에 남은 비밀번호와 키를 찾을 수도 있습니다.
+프로젝트 폴더를 통째로 검사하거나, 예전 커밋이나 도커 이미지에 남은 비밀번호와 키를 찾을 수도 있습니다.
 
 ```powershell
 .venv\Scripts\python -m lab.code_check C:\내프로젝트 --out 보고서.txt
 .venv\Scripts\python -m lab.code_history C:\내프로젝트
+.venv\Scripts\python -m lab.image_file 이미지.tar
 ```
 
 | 붙이는 말 | 하는 일 |

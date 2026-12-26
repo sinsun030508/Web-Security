@@ -23,7 +23,7 @@ from pathlib import Path, PurePosixPath
 
 from flask import Response, render_template, request
 
-from lab import code_api, code_app, code_c, code_ci, code_conf, code_csharp, code_deploy, code_deps, code_front, code_go, code_graphql, code_guard, code_hook, code_host, code_kotlin, code_laravel, code_logs, code_other, code_ps, code_python, code_query, code_race, code_ruby, code_rules, code_rust, code_shell, code_spring, code_sql, code_swift, code_template
+from lab import code_api, code_app, code_c, code_ci, code_conf, code_csharp, code_deploy, code_deps, code_front, code_go, code_graphql, code_guard, code_hook, code_host, code_kotlin, code_laravel, code_logs, code_other, code_ps, code_python, code_query, code_race, code_ruby, code_rules, code_rust, code_shell, code_spring, code_sql, code_swift, code_template, code_unzip
 from lab.code_base import HELP, KNOWN_KEY, Problem
 from lab.code_tests import NODE_TESTS, TESTS
 from lab.deep import TOPICS
@@ -847,6 +847,8 @@ def check_code(text: str, name: str = "붙여 넣은 코드", lang: str = "") ->
         code_guard.add_guards(text, found)
     if lang in code_race.LANGS:
         code_race.add_races(text, found)
+    if lang in code_unzip.LANGS:
+        code_unzip.add_unzips(text, found)
     if lang in code_logs.LANGS:
         code_logs.add_logs(text, found)
     found.add_secrets()
