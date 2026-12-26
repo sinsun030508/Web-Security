@@ -341,7 +341,8 @@ def find_blade(text) -> list[tuple]:
     for m, end in code_template.blocks(flat, code_template.FORM, code_template.FORM_END):
         inside = text[m.start():end]
         if re.search(r"\bmethod\s*=\s*[\"']?post", m[1], re.I) and not re.search(r"csrf|_token|authenticity|@honeypot", inside, re.I) and not re.search(r"\baction\s*=\s*[\"']?https?://", m[1], re.I):
-            found.append(("중간", "POST 폼에 CSRF 토큰이 없음", *m.span(), "다른 사이트가 로그인한 사용자의 브라우저로 같은 요청을 대신 보낼 수 있습니다. 라라벨은 토큰이 없으면 419로 거절하므로, 이 폼은 확인을 뺀 주소일 때만 동작합니다.",
+            parts = re.search(r"@(?:include|livewire|component)\w*\b|<x-", inside)  # 불러오는 조각 안에 토큰이 있을 수 있다
+            found.append(("낮음" if parts else "중간", "POST 폼에 CSRF 토큰이 없음", *m.span(), ("이 폼이 불러오는 조각에 `@csrf`가 있으면 괜찮습니다. " if parts else "") + "다른 사이트가 로그인한 사용자의 브라우저로 같은 요청을 대신 보낼 수 있습니다. 라라벨은 토큰이 없으면 419로 거절하므로, 이 폼은 확인을 뺀 주소일 때만 동작합니다.",
                           '<form method="post" action="…">\n    @csrf', "csrf"))
     for start, end in scripts:
         found += code_template.find_js(flat[start:end], start)

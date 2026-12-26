@@ -11,6 +11,8 @@ RANDOM_NAME = re.compile(r"token|secret|session|otp|password|passwd|nonce|csrf|a
 PASSWORD_WORD = re.compile(r"pass(?:word|wd)?\b|\bpwd|_pw\b|\bpw\b|비밀번호", re.I)
 # 실제 비밀이 아니라 자리만 표시한 값
 PLACEHOLDER = re.compile(r"^(?:<.*>|\$\{.*\}|%\(?.*|x+|\*+|\.+|your[-_ ].*|example.*|placeholder.*|none|null|true|false|.*\s.*)$", re.I)
+# 비밀이 아니라 이름, 경로, 앞머리를 적은 값: FTP_PASS, confirmPassword, /api/password/, .data-api, whsec_
+NOT_VALUE = re.compile(r"[A-Z]+(?:_[A-Z]+)+|[a-z]+(?:Password|_pass)|/[a-z_]+(?:/[a-z_]+)+/?|\.[a-z]+(?:-[a-z]+)*|\w{1,12}[_:]")
 URL_PASSWORD = re.compile(r"(\b[a-z][a-z0-9+]{1,20}://[^:/\s\"'@{}$\[<]{0,60}:)([^@/\s\"'{}$]{3,100})(@)", re.I)
 QUOTED_SECRET = re.compile(
     r"""((?:password|passwd|pwd|secret|secret_?key|api[_-]?key|(?:access|auth)_?token|private_?key)["'\]]{0,3}\s{0,9}(?::|=>|=|,)\s{0,9})"""
@@ -357,7 +359,7 @@ def cover(text: str) -> str:
 
 def is_secret(name: str, value: str) -> bool:
     return bool(SECRET_NAME.search(re.sub(r"(?<=[a-z])(?=[A-Z])", "_", name))
-                and len(value) >= 6 and not PLACEHOLDER.match(value) and value.lower() != name.lower())
+                and len(value) >= 6 and not PLACEHOLDER.match(value) and not NOT_VALUE.fullmatch(value) and value.isascii() and value.lower() != name.lower())
 
 
 class Problems:

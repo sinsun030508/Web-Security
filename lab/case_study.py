@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 from flask import Response, abort, render_template, request
 
-from lab import case_study10, case_study11, case_study12, case_study13, case_study14, case_study15, case_study16, case_study17, case_study18, case_study19, case_study2, case_study20, case_study21, case_study22, case_study23, case_study3, case_study4, case_study5, case_study6, case_study7, case_study8, case_study9
+from lab import case_study10, case_study11, case_study12, case_study13, case_study14, case_study15, case_study16, case_study17, case_study18, case_study19, case_study2, case_study20, case_study21, case_study22, case_study23, case_study24, case_study3, case_study4, case_study5, case_study6, case_study7, case_study8, case_study9
 from lab.pcap_challenge import mark
 
 MAIL = """\
@@ -140,6 +140,8 @@ CASES = [
          case_study22.CLUES, case_study22.QUESTIONS, case_study22.STORY, case_study22.TODO),
     Case("월요일 아침, 열리지 않는 파일", "5월 3일 월요일 아침, 파일 서버의 문서가 하나도 열리지 않습니다. 파일마다 이름 끝에 `.locked`가 붙었고, 돈을 보내라는 글이 남아 있습니다. 주말에 출근한 사람은 없습니다. 네 가지 단서를 보고 어떻게 들어왔는지, 무엇으로 되살릴 수 있는지 밝혀 보세요.",
          case_study23.CLUES, case_study23.QUESTIONS, case_study23.STORY, case_study23.TODO),
+    Case("그만둔 직원의 열쇠", "5월 26일 오후, 새로 가입한 회원들이 다른 쇼핑몰의 광고 문자를 받기 시작했습니다. 사이트의 코드에서는 빈틈을 찾지 못했고, 서버의 비밀번호를 틀린 기록도 없습니다. 네 가지 단서를 보고 밝혀 보세요.",
+         case_study24.CLUES, case_study24.QUESTIONS, case_study24.STORY, case_study24.TODO),
 ]
 
 

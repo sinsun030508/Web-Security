@@ -238,7 +238,7 @@ def test_marking(client):  # noqa: F811
     assert "/tools/case" in client.get("/").text and "/tools/case" in client.get("/tools").text
     page = client.get("/tools/case/2", query_string={f"a{i}": q[1][-1] for i, q in enumerate(second.QUESTIONS)}).text
     assert "7개</strong> 맞혔습니다" in page and "사건의 흐름" in page and "정답:" not in page
-    assert client.get("/tools/case/24").status_code == client.get("/tools/case/0").status_code == 404
+    assert client.get("/tools/case/25").status_code == client.get("/tools/case/0").status_code == 404
 
 
 def test_example_addresses_are_not_called_internal():
@@ -385,3 +385,13 @@ def test_ransomware_case_fits_the_tools():
     said = str(look_logins(case.CLUES[1][2]).findings)
     assert answers[1] in said and answers[2] in said and answers[3] in said
     assert "되돌릴 길을 없앰" in str(look_command(case.COMMANDS))
+
+
+def test_left_key_case_fits_the_tools():
+    from lab import case_study24 as case
+    from lab.login_log import look_logins
+    answers = [q[1][0] for q in case.QUESTIONS]
+    row, = [r for r in case.CLUES[0][2].splitlines() if answers[0] in r]
+    assert [r.split()[2] for r in case.KEY_LIST.splitlines() if r.split()[1] in row] == [answers[1]]
+    looked = look_logins(case.CLUES[0][2])
+    assert looked.findings and "crontab" in str(looked.findings) and answers[4] in case.SCRIPT

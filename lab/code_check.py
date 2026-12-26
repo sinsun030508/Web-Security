@@ -41,6 +41,8 @@ SUFFIXES = {"AndroidManifest.xml": "app", "network_security_config.xml": "app", 
             ".php": "php", ".java": "java", ".kt": "kotlin", ".kts": "kotlin", ".swift": "swift", ".sh": "shell", ".rules": "rules", ".sql": "sql", ".rs": "rust", ".c": "c", ".h": "c", ".cc": "c", ".cpp": "c", ".cxx": "c", ".hpp": "c", ".graphql": "graphql", ".graphqls": "graphql", ".gql": "graphql", ".ps1": "ps", ".psm1": "ps", ".openapi.json": "api", ".bash": "shell", ".mapper.xml": "java", ".properties": "java", ".application.yml": "java", ".go": "go", ".cs": "cs", ".cshtml": "cs", ".razor": "cs", ".rb": "ruby", ".erb": "ruby", ".rake": "ruby", ".ru": "ruby",
             ".requirements": "deps", ".npmrc": "deps", "package.json": "deps", "go.mod": "deps", "composer.json": "deps", "Gemfile": "deps", "Gemfile.lock": "deps", "pom.xml": "deps", "settings.xml": "deps", ".gradle": "deps", ".versions.toml": "deps",
             ".html": "html", ".htm": "html", ".jinja": "html", ".jinja2": "html", ".j2": "html", ".conf": "conf", ".htaccess": "conf", ".yml": "deploy", ".yaml": "deploy", ".dockerfile": "deploy", ".tf": "deploy", ".tfvars": "deploy", ".policy.json": "deploy", ".jenkinsfile": "deploy", ".ansible": "deploy"}
+# 화면에 보일 글을 언어마다 옮겨 적은 파일. "password"의 값은 비밀번호가 아니라 번역이다.
+WORDS_FILE = re.compile(r"(?:^|[/\\])(?:langs?|locales?|i18n|translations?)[/\\]", re.I)
 TEST_FILE = re.compile(r"(?:^|[/\\])(?:tests?|__tests__|spec|testdata|fixtures)[/\\]|(?:^|[/\\])(?:test_[^/\\]*|conftest)\.py$|(?:_test\.(?:go|py)|_spec\.rb|\.(?:test|spec)\.[jt]sx?|Tests?\.(?:java|kt|swift|php|cs|ps1))$")
 SKIP_FOLDERS = {"node_modules", "venv", "env", "vendor", "dist", "build", "target", "__pycache__", "site-packages", "bower_components"}
 MAX_CODE, MAX_FILES, MAX_UPLOADS = 400_000, 3000, 50
@@ -835,11 +837,15 @@ def check_code(text: str, name: str = "붙여 넣은 코드", lang: str = "") ->
     if lang in code_race.LANGS:
         code_race.add_races(text, found)
     found.add_secrets()
+    if WORDS_FILE.search(name):
+        found.found = {spot: issue for spot, issue in found.found.items() if issue.key != "secret" or KNOWN_KEY.search(found.rows[issue.line - 1][:5000])}
     if TEST_FILE.search(name):
         if lang == "ps":  # 시험 파일은 일부러 명령을 글로 만들고, 비밀번호를 지어낸다
             found.found = {spot: issue for spot, issue in found.found.items() if issue.key not in ("cmdi", "token", "tls")}
         for issue in found.found.values():
-            if issue.key == "secret" and not KNOWN_KEY.search(found.rows[issue.line - 1][:5000]):
+            if issue.key != "secret":
+                issue.severity, issue.why = "낮음", issue.why + " 시험 파일이라 실제로 쓰이는 코드는 아닐 수 있습니다."
+            elif not KNOWN_KEY.search(found.rows[issue.line - 1][:5000]):
                 issue.severity, issue.why = "낮음", issue.why + " 시험 파일이라 지어낸 값일 수 있습니다."
     result.issues = sorted(found.found.values(), key=lambda p: (SEVERITY_ORDER.index(p.severity), p.line))
     if found.secrets:

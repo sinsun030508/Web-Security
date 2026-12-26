@@ -36,10 +36,10 @@ ASSIGN = {lang: re.compile(pattern) for lang, pattern in ASSIGN.items()}
 UNPACK = re.compile(r"\b(?:const|let|var)\s*\{([^{}]{1,500})\}\s*=\s*([^;\n]{1,300})")
 # 이 함수를 거치면 그 쓰임새에서는 안전하다. 숫자로 바꾸면 어디서나 안전하다.
 NUMBER = re.compile(r"^\s*(?:parseInt|parseFloat|Number|intval|floatval|Integer\.parseInt|Long\.parseLong|UUID\.fromString|"
-                    r"count|strlen)\s*\([^;]*\)\s*$|^\s*\((?:int|integer|float|bool)\)|^\s*\+\s*req\b|\.length\s*$")
+                    r"absint|count|strlen|substr_count)\s*\([^;]*\)\s*$|^\s*\((?:int|integer|float|bool)\)|^\s*\+\s*req\b|\.length\s*$")
 CLEAN = {
     "html": re.compile(r"\b(?:htmlspecialchars|htmlentities|escapeHtml|escapeHTML|sanitizeHtml|DOMPurify\.sanitize|forHtml|escapeHtml4|"
-                       r"_\.escape|validator\.escape|strip_tags)\s*\("),
+                       r"_\.escape|validator\.escape|strip_tags|esc_(?:html|attr|url|textarea|js|xml)\w{0,10}|wp_kses\w{0,20}|sanitize_(?:key|html_class|url))\s*\("),
     "cmd": re.compile(r"\b(?:escapeshellarg)\s*\("),
     "path": re.compile(r"\b(?:basename|path\.basename)\s*\("),
     "url": re.compile(r"\b(?:encodeURIComponent|urlencode|rawurlencode)\s*\("),
@@ -202,6 +202,33 @@ PICK = re.compile(r"(\$(?!_)\w+|\]|::[A-Z_\d]+)\[[^\[\]]{0,200}(?:\[[^\[\]]{0,10
 TAGGED = re.compile(r"(?<![\w$])(?:\w{0,30}[sS]ql|SQL|Prisma\.sql)(?:<[^<>`]{0,100}>)?`(?:\\.|[^`\\])*`")  # 값을 따로 넘기는 태그 템플릿
 
 
+# 묻기만 하고 내보내지 않는 값: isset($a[0]), 'x' === $a, $a ? 'b' : 'c'의 $a. `$a ?: 'b'`는 $a를 내보내므로 뺀다.
+ASKED = re.compile(r"\b(?:isset|empty)\s*\([^()]{0,300}\)|(?:'[^'\n]{0,60}'|\w{1,40})\s*[!=]==?\s*\$\w{1,40}(?:\[[^\[\]]{0,80}\])?(?=\s*[?)&|])|"
+                   r"\$\w{1,40}(?:\[[^\[\]]{0,80}\])?\s*(?:[!=]==?\s*(?:'[^'\n]{0,60}'|\w{1,40})\s*)?\?(?![:?>-])")
+PHP_FUNCTION = re.compile(r"(?<![\w$>])function\s+&?\s*\w+\s*\(")
+
+
+def php_scopes(text) -> list[tuple[int, str]]:
+    """변수를 함께 쓰는 덩어리: [(시작 위치, 코드)]. 맨 앞은 함수 바깥이다. 이름 없는 함수는 바깥 함수에 그대로 둔다."""
+    bare = PIECES["php"].sub(lambda m: re.sub(r"[^\n]", "_", m.group()), text)
+    ends, opened = {}, []
+    for m in re.finditer(r"[{}]", bare):
+        if m.group() == "{":
+            opened.append(m.start())
+        elif opened:
+            ends[opened.pop()] = m.end()
+    spots = []
+    for m in PHP_FUNCTION.finditer(bare):
+        body = re.compile(r"[{;]").search(bare, m.end())
+        if body and body.group() == "{" and (not spots or m.start() >= spots[-1][1]):
+            spots.append((m.start(), ends.get(body.start(), len(text))))
+    outside, at = [], 0
+    for start, end in spots:
+        outside += [text[at:start], re.sub(r"[^\n]", " ", text[start:end])]
+        at = end
+    return [(0, "".join(outside) + text[at:]), *((start, text[start:end]) for start, end in spots)]
+
+
 class Checker:
     def __init__(self, text, lang):
         self.lang, self.out = lang, Problems(text, lang)
@@ -210,13 +237,19 @@ class Checker:
         self.starts = [0] + [m.end() for m in re.finditer("\n", text)]
         self.name = re.compile(r"(?<![\w$.>])" + NAME[lang])
         # 바깥에서 온 변수 → 이미 처리한 쓰임새, SQL 문장을 담은 변수, 숫자만 담는 변수
-        self.hot, self.sql, self.numbers = {}, set(), set()
-        self.follow()
-        self.calls()
+        self.hot, self.sql, self.numbers, self.shift = {}, set(), set(), 0
+        whole, outside = self.text, {}
+        for self.shift, self.text in php_scopes(whole) if lang == "php" else [(0, whole)]:
+            shared = re.findall(r"\$\w+", " ".join(re.findall(r"(?<![\w$])global\s+([^;]{1,500});", self.text))) if self.shift else []
+            self.hot, self.sql = {name: outside[name] for name in shared if name in outside}, set()
+            self.follow()
+            self.calls()
+            outside = outside if self.shift else self.hot
+        self.shift, self.text = 0, whole
         self.shapes()
 
     def line(self, position):
-        return bisect_right(self.starts, position)
+        return bisect_right(self.starts, self.shift + position)
 
     def live(self, text):
         """글자로 적힌 부분을 지우고, 변수로 바뀌는 부분만 남긴다."""
@@ -244,7 +277,7 @@ class Checker:
                 size = sum(len(a) + 1 for a in split_args(text, match.end()))
                 text = text[:match.start()] + "0" + text[match.end() + size:]
         if self.lang == "php":
-            text = PICK.sub(r"\1[0]", text)
+            text = ASKED.sub("0", PICK.sub(r"\1[0]", text))
         source = self.source.search(text)
         live = self.live(text)
         if source and (self.lang != "js" or SOURCE["js"].search(live)):
@@ -308,6 +341,8 @@ class Checker:
                     args[0] = re.sub(r"(?i)\$\{\s*(?:\w+\.){0,5}(?:sanitiz|escape)\w*\([^{}]*\)\s*\}", "", args[0])
                 if not args or index is not None and index >= len(args):
                     continue
+                if key == "traversal" and re.match(r"\s*[\"']php://(?:input|stdin|output|memory|temp)\b", args[0]):
+                    continue  # 파일이 아니라 요청의 본문
                 value = ",".join(args) if index is None else args[index]
                 if key == "nosql" and ("=>" in value or re.search(r"\bfunction\b", value)):
                     continue  # 배열의 find
@@ -322,6 +357,8 @@ class Checker:
                     continue
                 if key == "deserialize" and len(args) > 1 and re.search(r"allowed_classes[\"']\s*=>\s*false\b", args[1]):
                     continue
+                if key == "sqli" and self.lang == "php":
+                    value = self.without_prepared(value)
                 level = self.level(value, kind)
                 if match.group().startswith("assert") and re.search(r"\binstanceof\b|[!=]=|[<>]|\bis_\w+\(|^\s*!", value):
                     continue
@@ -333,14 +370,21 @@ class Checker:
                     level = 1
                 self.report(key, match.start(), level, unsure)
         if self.lang == "php":
-            for match in re.finditer(r"(?<![\w$>])(?:echo|print)\b([^;]{1,1000})|<\?=(.{1,1000}?)(?:\?>|;)", self.text, re.S):
+            for match in re.finditer(r"(?<![\w$>'\"])(?:echo|print)\b([^;]{1,1000})|<\?=(.{1,1000}?)(?:\?>|;)", self.text, re.S):
                 for part in re.split(r"(?<!\w),(?![^()]*\))", match.group(1) or match.group(2)):
                     self.report("xss", match.start(), self.level(part, "html"), False)
-            for match in re.finditer(r"(?<![\w$>])(?:include|require)(?:_once)?\b([^;]{1,500});", self.text):
+            for match in re.finditer(r"(?<![\w$>'\"])(?:include|require)(?:_once)?\b([^;]{1,500});", self.text):
                 self.report("traversal", match.start(), self.level(match.group(1), "path"), False)
             for match in re.finditer(r"(?<![\w$>])header\s*\(\s*([\"']Location:[^;]{1,500});", self.text, re.I):
                 if not FIXED_START.match(match.group(1)):
                     self.report("redirect", match.start(), self.level(match.group(1), "url"), False)
+
+    def without_prepared(self, text):
+        """안쪽의 `->prepare(...)`는 따로 살펴보므로 빼고, 워드프레스가 정한 표 이름($wpdb->posts)은 값으로 치지 않는다."""
+        for match in reversed(list(re.finditer(r"\$\w{1,40}\s*->\s*prepare\s*\(", text))):
+            size = sum(len(a) + 1 for a in split_args(text, match.end()))
+            text = text[:match.start()] + "0" + text[match.end() + size:]
+        return re.sub(r"\$wpdb->\w{1,60}\b(?!\s*\()", "0", text)
 
     def report(self, key, position, level, unsure):
         if level == 2:

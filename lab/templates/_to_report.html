@@ -1,0 +1,6 @@
+{% if f.deep in report_kinds and f.title not in not_reported and f.verdict != verdicts[2] %}<form method="post" action="{{ url_for('report_tool') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="kind" value="{{ report_kinds[f.deep] }}"><input type="hidden" name="where" value="{{ f.where }}">
+    <input type="hidden" name="seen" value="{{ f.evidence|join('\n') }}">
+    <p class="auto-form"><button class="ghost" name="draft" value="traffic">보고서로 옮기기</button></p>
+  </form>{% endif %}

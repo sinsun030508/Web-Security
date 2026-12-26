@@ -32,6 +32,14 @@ KINDS = {
     "errors": ("오류 화면에서 서버의 구조와 설정을 알아낼 수 있습니다.", "AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N"),
     "redos": ("짧은 글 하나로 서버를 오래 멈추게 할 수 있습니다.", "AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H"),
 }
+# 패킷과 접속 기록의 결과에 붙은 심화 편 → 보고서의 종류
+FROM_TOPIC = {**{key: key for key in KINDS if key not in ("owner", "hostlink", "secret")}, "access": "owner", "hostreset": "hostlink", "ssrfip": "ssrf"}
+# 심화 편은 가깝지만 보고서의 설명과는 맞지 않는 것
+OTHER = {"숨겨야 할 파일이 열림", "로그인 없이 저장소의 파일 목록을 봄", "로그인 없이 저장소의 파일을 바꿈", "권한이 쿠키에 그대로 적혀 있음", "로그인 쿠키의 보호 속성 빠짐", "다른 사이트에서 연 웹소켓"}
+DRAFTS = {
+    "code": "코드 검사에서 찾은 문제를 옮겨 왔습니다. 코드에서 찾은 것만으로는 진짜 문제인지 알 수 없으니, 내 사이트에서 다시 해 본 순서와 결과를 채워 주세요.",
+    "traffic": "기록에 남은 공격 시도를 옮겨 왔습니다. 시도가 있었다고 해서 사이트가 취약한 것은 아닙니다. 내 사이트에서 다시 해 보고, 정말 통할 때만 보고서로 만드세요.",
+}
 LIMITS = {"where": 500, "account": 200, "steps": 5000, "seen": 2000, "vector": 200, "code": 2000, "good": 2000}
 SAMPLE = {
     "kind": "owner", "where": "https://shop.example/orders/1002", "account": "보통 회원(시험용으로 만든 계정)",
@@ -89,6 +97,8 @@ def write(form) -> tuple[str, list[str]]:
 
 
 def register(app):
+    app.context_processor(lambda: {"report_kinds": FROM_TOPIC, "not_reported": OTHER})
+
     @app.route("/tools/report", methods=["GET", "POST"])
     def report_tool():
         form = {"kind": "sqli", **dict.fromkeys(LIMITS, "")}
@@ -106,4 +116,4 @@ def register(app):
                 error = str(exc)
         if text and request.form.get("format") == "md":
             return Response(text, content_type="text/markdown; charset=utf-8", headers={"Content-Disposition": "attachment; filename=vulnerability-report.md"})
-        return render_template("report_tool.html", form=form, draft=bool(request.form.get("draft")) and not error, text=text, missing=missing, error=error, kinds=[(key, HELP[key][0]) for key in KINDS])
+        return render_template("report_tool.html", form=form, draft=DRAFTS.get(request.form.get("draft", "")) if not error else None, text=text, missing=missing, error=error, kinds=[(key, HELP[key][0]) for key in KINDS])

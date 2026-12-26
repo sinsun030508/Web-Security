@@ -15,7 +15,7 @@ ACTIONS = re.compile(r"^jobs\s*:\s*(?:#.*)?$", re.M)
 ROW = re.compile(r"(\s*)((?:- )*)\s*(?:([\w./$-]+|\"[^\"\n]*\"|'[^'\n]*')\s*:(?:\s+|$))?(.*)")
 # 누구나 글을 써서 정할 수 있는 값
 OUTSIDER = re.compile(r"\$\{\{[^}]{0,200}?\b(github\.(?:head_ref|event\.(?:issue|pull_request|comment|review|review_comment|discussion|head_commit|commits|pages|workflow_run)"
-                      r"\b[\w.*\[\]'-]{0,80}?(?:title|body|message|name|email|label|ref|default_branch|head_branch|page_name)))\s*[^}]{0,100}\}\}")
+                      r"\b[\w.*\[\]'-]{0,80}?(?:title|body|message|(?<!full_)name|email|label|ref|default_branch|head_branch|page_name)))\s*[^}]{0,100}\}\}")
 DATABASES = {"3306": "MySQL", "5432": "PostgreSQL", "6379": "Redis", "27017": "MongoDB", "9200": "Elasticsearch", "11211": "Memcached", "1433": "SQL Server", "2375": "Docker"}
 SECRET_FILE = re.compile(r"(?:^|/)(?:\.env(?:\.(?!example|sample)\w+)?|id_(?:rsa|ed25519|ecdsa)|[\w.-]+\.(?:pem|key|pfx|p12)|\.aws|\.ssh)/?$", re.I)
 PIPE_TO_SHELL = re.compile(r"\b(?:curl|wget)\b[^|;&\n]{0,500}\|\s*(?:sudo\s+)?(?:ba|z|da)?sh\b")

@@ -48,7 +48,7 @@
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <input type="hidden" name="kind" value="{{ i.key }}"><input type="hidden" name="where" value="{{ r.name }} {{ i.line }}행">
       <input type="hidden" name="code" value="{{ i.source }}"><input type="hidden" name="good" value="{{ i.good }}">
-      <p class="auto-form"><button class="ghost" name="draft" value="1">보고서로 옮기기</button></p>
+      <p class="auto-form"><button class="ghost" name="draft" value="code">보고서로 옮기기</button></p>
     </form>{% endif %}
   </article>
   {% endfor %}

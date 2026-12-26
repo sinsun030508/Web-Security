@@ -1,12 +1,13 @@
 import html
 import re
+from pathlib import Path
 
 import pytest
 from test_pcap_auto import client, send  # noqa: F401
 
 from lab.code_base import HELP
 from lab.cvss_tool import read_vector, score
-from lab.report_tool import KINDS, SAMPLE, write
+from lab.report_tool import KINDS, OTHER, SAMPLE, write
 
 
 @pytest.mark.parametrize("kind", KINDS)
@@ -39,15 +40,32 @@ def test_code_check_hands_over_a_problem(client):  # noqa: F811
     page = send(client, "/code", code='name = request.args["q"]\ndb.execute(f"SELECT * FROM users WHERE name = \'{name}\'")\n', lang="python").text
     form = page[page.index('action="/tools/report"'):].split("</form>")[0]
     given = {name: html.unescape(value) for name, value in re.findall(r'name="(\w+)" value="([^"]*)"', form) if name != "csrf_token"}
-    assert given["kind"] == "sqli" and given["where"].endswith("2행") and "SELECT" in given["code"] and "?" in given["good"] and given["draft"] == "1"
+    assert given["kind"] == "sqli" and given["where"].endswith("2행") and "SELECT" in given["code"] and "?" in given["good"] and given["draft"] == "code"
     draft = send(client, "/tools/report", **given).text
     assert "옮겨 왔습니다" in draft and "만든 보고서" not in draft and '<option value="sqli" selected>' in draft
     given.pop("draft")
     text = send(client, "/tools/report", **given, format="md").text
     assert text.index("## 까닭") < text.index(given["code"].strip("\n")) < text.index("## 고치는 법") < text.index(given["good"].strip("\n"))
-    assert "옮겨" not in send(client, "/tools/report", kind="none", draft="1").text
+    assert "옮겨" not in send(client, "/tools/report", kind="none", draft="code").text
 
 
 def test_handed_over_code_is_masked():
     text, _missing = write({**SAMPLE, "code": 'password = "pX93kd02ks"\n```'})
     assert "pX93kd02ks" not in text and "````" in text
+
+
+@pytest.mark.parametrize("path", ["/logs/file", "/packets/auto"])
+def test_attacks_are_handed_over(client, path):  # noqa: F811
+    page = send(client, path, sample="1")
+    page = (client.get(page.location) if page.location else page).text
+    forms = [part.split("</form>")[0] for part in page.split('action="/tools/report"')[1:]]
+    assert forms
+    for form in forms:
+        given = {name: html.unescape(value) for name, value in re.findall(r'name="(\w+)" value="([^"]*)"', form) if name != "csrf_token"}
+        draft = send(client, "/tools/report", **given).text
+        assert "취약한 것은 아닙니다" in draft and f'<option value="{given["kind"]}" selected>' in draft and given["where"] and given["seen"]
+
+
+def test_titles_left_out_still_exist():
+    code = "".join(path.read_text("utf-8") for path in Path("lab").glob("*.py") if path.name != "report_tool.py")
+    assert all(f'"{title}"' in code for title in OTHER)

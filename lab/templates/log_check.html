@@ -32,6 +32,7 @@
     <p><strong>막는 법</strong> {{ f.fix|note }}</p>
     {% if f.good %}<div class="panel good"><h3><span class="tag">안전</span></h3><pre>{{ f.good }}</pre></div>{% endif %}
     {% if f.deep %}<p><a class="back" href="{{ url_for('deep_topic', key=f.deep) }}">{{ topics[f.deep][0] }} 읽기</a></p>{% endif %}
+    {% include "_to_report.html" %}
   </article>
   {% else %}<p>공격 흔적을 찾지 못했습니다. 접속 기록에는 POST 본문이 없으므로 안전하다는 보증은 아닙니다.</p>{% endfor %}
 </section>

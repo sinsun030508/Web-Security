@@ -6,7 +6,7 @@
 <h1>취약점 보고서 쓰기</h1>
 <p class="lead">찾은 문제를 받는 사람이 바로 따라 해 보고 고칠 수 있는 글로 정리합니다. 글을 저장하거나 어디로 보내지 않습니다.</p>
 {% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
-{% if draft %}<div class="callout" role="status"><p>코드 검사에서 찾은 문제를 옮겨 왔습니다. 코드에서 찾은 것만으로는 진짜 문제인지 알 수 없으니, 내 사이트에서 다시 해 본 순서와 결과를 채워 주세요.</p></div>{% endif %}
+{% if draft %}<div class="callout" role="status"><p>{{ draft }}</p></div>{% endif %}
 {% if text %}
 <section>
   <h2>만든 보고서</h2>
