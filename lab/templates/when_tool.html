@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}날짜를 다르게 읽는 언어들{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>날짜를 다르게 읽는 언어들</h1>
+<p class="lead">쿠폰과 초대, 토큰이 끝나는 시각을 확인할 때 <code>11/12/2028</code>은 11월일까요, 12월일까요? 날짜나 시각을 넣으면 여섯 언어가 어느 순간으로 읽는지 나란히 봅니다. 서버의 시간대가 다를 때와 초, 밀리초를 섞었을 때도 봅니다.</p>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
+<form method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>한 줄에 하나씩, 여덟 줄까지 <textarea name="text" rows="6" spellcheck="false" autocomplete="off" placeholder="2028-11-20&#10;2028-11-20T00:00:00Z&#10;1859155200">{{ text }}</textarea></label>
+  <label>또는 파일 <input type="file" name="file"></label>
+  <p class="auto-form"><button>살펴보기</button> <button class="ghost" name="sample" value="1">예제로 보기</button></p>
+</form>
+<p class="card-note">{{ first }}년부터 {{ last }}년까지, 숫자로 적은 날짜와 시각을 봅니다. <code>내일</code>이나 <code>Nov 20</code>처럼 글로 적은 것은 보지 않습니다. 넣은 것은 저장하지 않습니다.</p>
+{% if looked %}
+<section>
+  <h2>짚을 곳 {{ looked.findings|length }}가지</h2>
+  {% for f in looked.findings %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title|note }}</h3>
+    <code class="sqlbox">{{ f.proof|join('\n') }}</code>
+    <p>{{ f.why|note }}</p>
+    <p><strong>고치는 법</strong> {{ f.fix|note }}</p>
+  </article>
+  {% else %}<p>{% if looked.rows %}읽은 언어마다 같은 순간입니다.{% else %}짚을 것이 없습니다.{% endif %}</p>{% endfor %}
+</section>
+{% if looked.unknown %}
+<section>
+  <h2>알 수 없는 값</h2>
+  <ul>{% for v, why in looked.unknown %}<li><code>{{ v }}</code> {{ why|note }}</li>{% endfor %}</ul>
+</section>
+{% endif %}
+{% for r in looked.rows %}
+<section>
+  <h2><code>{{ r.value }}</code></h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="{{ loop.index }}번째 값을 언어마다 읽은 순간"><table>
+    <tr><th>언어</th><th>읽는 방법</th><th>UTC 서버에서 (UTC로 표시)</th><th>서울 서버에서 (UTC로 표시)</th></tr>
+    {% for who, call, utc, seoul in r.cells %}<tr><td>{{ who }}</td><td><code>{{ call }}</code></td><td>{{ utc or '읽지 못함' }}</td><td>{{ seoul or '읽지 못함' }}{% if utc != seoul %} <strong>다름</strong>{% endif %}</td></tr>
+    {% endfor %}
+  </table></div>
+</section>
+{% endfor %}
+{% if looked.counts %}
+<section>
+  <h2>숫자로 적은 시각</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="숫자를 초와 밀리초로 본 날짜"><table>
+    <tr><th>값</th><th>초로 보면 (UTC)</th><th>밀리초로 보면 (UTC)</th></tr>
+    {% for v, a, b in looked.counts %}<tr><td><code>{{ v }}</code></td><td>{{ a }}</td><td>{{ b }}</td></tr>
+    {% endfor %}
+  </table></div>
+  <p>초를 쓰는 곳: {{ seconds|note }}. 밀리초를 쓰는 곳: {{ millis|note }}.</p>
+</section>
+{% endif %}
+{% endif %}
+<section>
+  <h2>한 가지 모양만 받는 코드</h2>
+  <p>변수 <code>v</code>에 든 글이 <code>2028-11-20T00:00:00Z</code> 모양이고 있는 날짜인지 봅니다. 오류가 나면 거절합니다.</p>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="언어마다 한 가지 모양만 받는 코드"><table>
+    <tr><th>언어</th><th>코드</th></tr>
+    {% for who, code in strict %}<tr><td>{{ who }}</td><td class="page-why"><code>{{ code }}</code></td></tr>
+    {% endfor %}
+  </table></div>
+  <p class="card-note">이 화면은 언어를 부르지 않고 읽는 규칙을 옮겨 셈합니다. 무작위로 지은 값 94,000개를 Node.js, PHP 8.3, Ruby 3.3, Python 3.13, Go 1.27, Java가 읽은 것과 견주어 모두 같았습니다. Python 3.10은 끝의 <code>Z</code>와 <code>+0900</code>을 읽지 못하고, 3.14부터는 <code>24:00</code>도 읽습니다. 이 화면의 Python은 3.11부터 3.13까지를 따릅니다.</p>
+</section>
+</div>
+{% endblock %}

@@ -4468,6 +4468,28 @@ public class BadgeController {
     }
 }
 '''),
+    Task("끝나지 않는 보관함", "js", "빌린 보관함을 여는 코드입니다. 끝나는 시각을 앱이 함께 보내고, 지났으면 열지 않습니다. 그런데 `until`에 `x`라고 적어 보내면 끝난 보관함도 열립니다. 고쳐 보세요. 빌릴 때 서버가 적어 둔 `locker.until`(Date)을 쓸 수 있습니다.", r'''app.post("/lockers/:id/open", requireLogin, async (req, res) => {
+  const locker = await db.lockers.findOne({ id: Number(req.params.id), owner: req.user.id });
+  if (!locker) return res.sendStatus(404);
+
+  const until = new Date(req.body.until);
+  if (until < new Date()) return res.status(410).send("이용 시간이 끝났습니다.");
+
+  await openDoor(locker.id);
+  res.sendStatus(204);
+});
+''', ((r"owner:\s*req\.user\.id", "내 보관함인지 보는 확인이 사라졌습니다."), (r"openDoor\(", "보관함을 열지 않습니다."), (r"\b410\b", "끝난 보관함을 물리치지 않습니다."), (r"locker\.until", "서버가 적어 둔 끝나는 시각을 쓰지 않습니다. 보내온 시각을 확인하기만 하면 먼 뒷날을 적어 보낼 수 있습니다.")),
+         "`new Date(\"x\")`는 오류를 내지 않고 `NaN`이 됩니다. `NaN < 지금`은 거짓이라 끝난 것으로 보지 않았습니다. 날짜인지 확인해도 먼 뒷날을 적어 보내면 그대로 열리므로, 서버가 적어 둔 시각을 써야 합니다. 비교도 `지금 < 만료`일 때만 통과하게 적으면, 값이 비었거나 날짜가 아닐 때 닫힌 쪽으로 움직입니다.", r'''app.post("/lockers/:id/open", requireLogin, async (req, res) => {
+  const locker = await db.lockers.findOne({ id: Number(req.params.id), owner: req.user.id });
+  if (!locker) return res.sendStatus(404);
+
+  // 끝나는 시각은 빌릴 때 서버가 적어 둔 것을 쓴다
+  if (!(Date.now() < locker.until.getTime())) return res.status(410).send("이용 시간이 끝났습니다.");
+
+  await openDoor(locker.id);
+  res.sendStatus(204);
+});
+'''),
 ]
 
 

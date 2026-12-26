@@ -2406,6 +2406,39 @@ func finish(w http.ResponseWriter, r *http.Request) {
 }
 ''', "돌아갈 주소를 두 곳으로만 정해 둔 코드입니다. 정규식의 `|`가 어디까지 묶는지 보세요.",
            "10행입니다. `|`는 가장 나중에 묶이므로 이 정규식은 `^https://pay.shop.example/…`로 시작하거나 `https://test.shop.example/…$`로 끝나는 것을 받습니다. 그래서 `https://evil.example/?https://test.shop.example/a`가 통과하고, 32행에서 손님이 그곳으로 갑니다. `^https://(?:pay|test)\\.shop\\.example/[a-z]+$`처럼 고르는 부분을 괄호로 묶고 그 바깥에 처음과 끝을 적습니다. 9행의 쿠폰은 앞뒤를 모두 묶었습니다."),
+    Puzzle("30분짜리 내려받기 주소", "python", r'''import hashlib
+import hmac
+import os
+from datetime import datetime, timedelta
+
+from flask import Flask, abort, render_template, request
+
+app = Flask(__name__)
+KEY = os.environb[b"DOWNLOAD_KEY"]
+LIFE = timedelta(minutes=30)
+
+
+def seal(report, until):
+    return hmac.new(KEY, f"{report}|{until}".encode(), hashlib.sha256).hexdigest()
+
+
+def link_for(report):
+    until = int((datetime.now() + LIFE).timestamp())
+    return f"/reports/{report}?until={until}&seal={seal(report, until)}"
+
+
+@app.get("/reports/<int:report>")
+def download(report):
+    until = request.args.get("until", type=int)
+    sent = request.args.get("seal", "")
+    if until is None or not hmac.compare_digest(sent, seal(report, until)):
+        abort(403)
+    now = datetime.utcnow().timestamp()
+    if not now < until:
+        abort(410)
+    return render_template("report.html", report=report)
+''', "보고서를 30분 동안만 받을 수 있는 주소를 만드는 코드입니다. 서울에 있는 서버에서 돌아갑니다. 주소를 만들 때의 지금과 확인할 때의 지금이 같은지 보세요.",
+           "28행입니다. `utcnow()`는 시간대가 적히지 않은 UTC 시각을 돌려주는데, `timestamp()`는 그것을 서버의 시간대로 읽습니다. 서울 서버에서는 진짜 지금보다 9시간 이른 수가 되어, 30분짜리 주소가 9시간 30분 동안 열립니다. 18행의 `datetime.now()`는 서버의 시각이라 `timestamp()`가 맞게 바꿉니다. 28행을 `time.time()`이나 `datetime.now(timezone.utc).timestamp()`로 바꿉니다. UTC로 맞춘 컴퓨터에서 시험하면 드러나지 않습니다."),
 ]
 
 

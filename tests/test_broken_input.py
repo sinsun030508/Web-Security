@@ -8,7 +8,7 @@ import sys
 import pytest
 from test_pcap_auto import client, send  # noqa: F401
 
-from lab import cache_tool, csp_log, https_tool, mime_tool, referrer_tool, frame_tool, filename_tool, route_tool, param_tool, number_tool, anchor_tool, cors_tool, cookie_tool, sbom_tool, passkey_tool, sigma_tool, account_tool, app_log, audit_log, run_log, history_log, case_study2, case_study4, cloud_log, command_tool, container_tool, db_log, dns_log, proxy_log, dns_tool, extension_tool, fire_log, waf_log, header_tool, log_check, login_log, mail_log, perm_tool, random_tool, libs_tool, repo_tool, key_tool, mcp_tool, backup_tool, webroot_tool, mailserver_tool, nameserver_tool, share_tool, ssh_tool, sudo_tool, unit_tool, dbgrant_tool, ctlog_tool, process_tool, ghrepo_tool, router_tool, windows_tool, vpn_tool, sso_tool, port_tool, securitytxt_tool, startup_tool
+from lab import cache_tool, csp_log, https_tool, mime_tool, referrer_tool, frame_tool, filename_tool, route_tool, param_tool, number_tool, anchor_tool, when_tool, cors_tool, cookie_tool, sbom_tool, passkey_tool, sigma_tool, account_tool, app_log, audit_log, run_log, history_log, case_study2, case_study4, cloud_log, command_tool, container_tool, db_log, dns_log, proxy_log, dns_tool, extension_tool, fire_log, waf_log, header_tool, log_check, login_log, mail_log, perm_tool, random_tool, libs_tool, repo_tool, key_tool, mcp_tool, backup_tool, webroot_tool, mailserver_tool, nameserver_tool, share_tool, ssh_tool, sudo_tool, unit_tool, dbgrant_tool, ctlog_tool, process_tool, ghrepo_tool, router_tool, windows_tool, vpn_tool, sso_tool, port_tool, securitytxt_tool, startup_tool
 
 SECRET = "Zq7CanaryX9k2Lm4"
 JUNK = ["\0", "\x1b[31m", "%", "%s", "{{7*7}}", "<script>", '"', "'", "\\", "[", "]", "(", ")", "::", "-1", "9" * 20, "\u2028", "٣", "²", "=", ";", "\r", "\t", " " * 50]
@@ -43,6 +43,7 @@ CASES = {
     "/tools/ghrepo": ([ghrepo_tool.sample_ghrepo()], f'\n[{{"type":"Repository","id":1,"active":true,"events":["push"],"config":{{"url":"http://a:{SECRET}@x.example/{SECRET}?k={SECRET}"}}}}]\n'),
     "/tools/ctlog": ([ctlog_tool.sample_ctlog()], f'\n[{{"issuer_name":"O=x","name_value":"kim:{SECRET}@a.example","not_before":"2026-01-01T00:00:00","serial_number":"{SECRET}"}}]\n'),
     "/logs/csp": ([csp_log.sample_csp_log()], "\n" + csp_log.row(f"https://shop.example/a?token={SECRET}&password={SECRET}", "script-src", f"https://kim:{SECRET}@x.example/a.js?token={SECRET}", sample=f"password={SECRET}") + "\n"),
+    "/tools/when": ([when_tool.SAMPLE, "2028-11-20T", "9999-99-99", "2028-00-00 24:60:60-23:59", "9000-12-31 24:00", "9" * 13, "2028-11-20T00:00:00.1234567890"], f"2028-11-20\npassword={SECRET}"),
     "/tools/anchor": ([anchor_tool.SAMPLE, "/((((a/\nb", "(a+)+$\naaaa", "/^" + "[a-z]?" * 49 + "$/i\n" + "a" * 200, "/a/zz\na"], "/^password={SECRET}$/\npassword={SECRET}".replace("{SECRET}", SECRET)),
     "/tools/number": ([number_tool.SAMPLE, "9" * 500, "1e99999\n-0\n\0\n²"], "password={SECRET}\n1e9".replace("{SECRET}", SECRET)),
     "/tools/params": ([param_tool.SAMPLE, "a[b][]=1&a=2&a[25]=3&%zz=;", '{"a": {"$ne": [1, 2]}, "A": NaN, "a": 99999999999999999999}'], "POST /a?token={SECRET}&token=1 HTTP/1.1\n\npassword={SECRET}&password[$ne]={SECRET}&api_key={SECRET};b".replace("{SECRET}", SECRET)),
