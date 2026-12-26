@@ -25,6 +25,8 @@ TOOLS = [
     ("실습마다 오가는 패킷", "packets_labs", "실습의 공격이 패킷에서 어떻게 보이는지 봅니다.", "wireshark 와이어샤크 캡처"),
     ("Wireshark 튜토리얼", "wireshark", "화면 구성부터 공격 요청 찾기까지 따라 합니다.", "와이어샤크 패킷"),
     ("접속 기록 분석", "log_checker", "웹 서버의 접속 기록에서 공격을 찾습니다.", "로그 log access nginx apache iis"),
+    ("메일 서버 기록", "mail_log", "빼앗긴 계정이 보낸 메일과 열린 서버를 찾습니다.", "로그 postfix dovecot 스팸 오픈 릴레이 maillog smtp"),
+    ("데이터베이스 기록", "db_log", "인젝션이 닿은 흔적과 통째로 읽거나 지운 표를 찾습니다.", "로그 postgresql mysql mariadb general log 랜섬"),
     ("DNS 질의 기록", "dns_log", "이름에 실어 내보낸 자료와 무작위 이름을 찾습니다.", "로그 pihole 파이홀 dnsmasq bind unbound 터널링 dga route53"),
     ("방화벽 기록", "fire_log", "막히다가 통과한 접속과 수상하게 나간 접속을 찾습니다.", "로그 ufw iptables vpc flow logs 흐름 기록 pfirewall 포트 스캔"),
     ("서버 로그인 기록", "login_log", "비밀번호 대입과 들어온 뒤에 한 일을 찾습니다.", "로그 ssh auth.log 윈도우 이벤트 rdp"),

@@ -1653,6 +1653,67 @@ language sql as $$
   insert into private.staff (name, password) values (given_name, extensions.crypt(given, extensions.gen_salt('bf', 12)));
 $$;
 '''),
+    Task("후기를 보여 주는 스프링 서버", "java", "상품의 후기를 찾고, 후기의 사진을 보내고, 다른 가게의 소개를 미리 보여 주고, 다 쓰면 다른 화면으로 보냅니다. 네 기능은 모두 남아야 합니다.", r'''@RestController
+public class ReviewController {
+    private static final Logger log = LoggerFactory.getLogger(ReviewController.class);
+    private final JdbcTemplate jdbc;
+    private final RestTemplate rest = new RestTemplate();
+
+    public ReviewController(JdbcTemplate jdbc) { this.jdbc = jdbc; }
+
+    @GetMapping("/reviews")
+    public List<Map<String, Object>> find(@RequestParam String item) {
+        return jdbc.queryForList("SELECT id, body FROM reviews WHERE item = '" + item + "'");
+    }
+
+    @GetMapping("/reviews/photo")
+    public byte[] photo(@RequestParam String name) throws IOException {
+        return Files.readAllBytes(Paths.get("/srv/reviews/" + name));
+    }
+
+    @GetMapping("/reviews/preview")
+    public String preview(@RequestParam String url) {
+        return rest.getForObject(url, String.class);
+    }
+
+    @GetMapping("/reviews/done")
+    public String done(@RequestParam String next) {
+        return "redirect:" + next;
+    }
+}
+''', ((r"queryForList|\.query\(", "후기를 찾지 않습니다."), (r"readAllBytes|Files\.|Resource", "사진을 보내지 않습니다."), (r"getForObject|getForEntity|exchange", "가게의 소개를 가져오지 않습니다."), (r"redirect:", "다 쓴 뒤에 다른 화면으로 보내지 않습니다.")),
+         "SQL에는 `?`를 적고 값을 따로 넘깁니다. 사진은 이름 대신 번호(`long`)로 받습니다. 가져올 주소와 돌아갈 화면은 받지 말고, 정해 둔 것 가운데서 고릅니다.", r'''@RestController
+public class ReviewController {
+    private static final Logger log = LoggerFactory.getLogger(ReviewController.class);
+    private static final Map<String, String> SHOPS = Map.of("cup", "https://cup.example/card", "book", "https://book.example/card");
+    private final JdbcTemplate jdbc;
+    private final RestTemplate rest = new RestTemplate();
+
+    public ReviewController(JdbcTemplate jdbc) { this.jdbc = jdbc; }
+
+    @GetMapping("/reviews")
+    public List<Map<String, Object>> find(@RequestParam String item) {
+        return jdbc.queryForList("SELECT id, body FROM reviews WHERE item = ?", item);
+    }
+
+    @GetMapping("/reviews/photo")
+    public byte[] photo(@RequestParam long id) throws IOException {
+        return Files.readAllBytes(Paths.get("/srv/reviews/" + id + ".png"));
+    }
+
+    @GetMapping("/reviews/preview")
+    public String preview(@RequestParam String shop) {
+        String url = SHOPS.get(shop);
+        if (url == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        return rest.getForObject(url, String.class);
+    }
+
+    @GetMapping("/reviews/done")
+    public String done() {
+        return "redirect:/reviews";
+    }
+}
+'''),
 ]
 
 

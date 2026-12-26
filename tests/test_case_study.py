@@ -238,7 +238,7 @@ def test_marking(client):  # noqa: F811
     assert "/tools/case" in client.get("/").text and "/tools/case" in client.get("/tools").text
     page = client.get("/tools/case/2", query_string={f"a{i}": q[1][-1] for i, q in enumerate(second.QUESTIONS)}).text
     assert "7개</strong> 맞혔습니다" in page and "사건의 흐름" in page and "정답:" not in page
-    assert client.get("/tools/case/37").status_code == client.get("/tools/case/0").status_code == 404
+    assert client.get("/tools/case/38").status_code == client.get("/tools/case/0").status_code == 404
 
 
 def test_example_addresses_are_not_called_internal():
@@ -514,3 +514,14 @@ def test_thirty_sixth_case_agrees_with_the_tools():
     first = next(e.name for e in look_dns(case.NAMES).events if e.name.endswith(answers[2]))
     assert dict(transform(first.split(".")[0][2:]))["16진수(hex) 디코딩"] == answers[3]
     assert int(answers[5]) == int(answers[4]) * 16 and answers[6] in case.STARTUP
+
+
+def test_thirty_seventh_case_agrees_with_the_tools():
+    from lab import case_study37 as case
+    from lab.db_log import look_db
+    answers = [q[1][0] for q in case.QUESTIONS]
+    ran, broken = look_db(case.DATABASE).findings
+    assert ran.severity == "높음" and answers[0] in ran.where and broken.severity == "중간"
+    issue, = check_code(case.CODE).issues
+    assert (issue.key, str(issue.line)) == ("sqli", answers[3])
+    assert answers[4] in case.DATABASE and f"string_agg({answers[5]}" in case.SECOND and f"GET {answers[6]}" in [r for r in case.WEBLOG.split("\n") if case.THIEF in r][-1]

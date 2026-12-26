@@ -34,6 +34,7 @@ NOT_TEXT = re.compile(r"(?:length|size|count|isEmpty|isBlank|equals|equalsIgnore
 OURS_NAME = re.compile(r"^(?:log|logger|LOG)$|table|column|prefix|schema|placeholder|dialect|where|sql|query|columns|fields|orderBy|sb|builder|page|limit|offset|size|count|id$|index", re.I)
 CHECKED = re.compile(r"\b(?:\w*(?:allow|white|valid|permit|safe|known)\w*)\s*\.\s*(?:contains|containsKey|get)\s*\(\s*(\w+)|\b(?:Set|List)\.of\([^()]{0,300}\)\.contains\(\s*(\w+)|\b(\w+)\s*\.\s*matches\s*\(|\b(?:is(?:Valid|Safe|Allowed|Trusted)\w*|check\w*|validate\w*|\w*(?:Validator|Checker)\.\w+|\w*[fF]ilter\w*)\s*\(\s*(\w+)")
 CONSTANT_CHECK = re.compile(r"(?<![\w.])[A-Z][A-Z_\d]+\s*\.\s*(?:contains|containsKey)\s*\(\s*(\w+)")
+FIXED_MAP = re.compile(r"\bMap\s*(?:<[\w<>, ?]{1,80}>)?\s+(\w+)\s*=\s*Map\s*\.\s*(?:of|ofEntries)\s*\(")
 SWITCH = re.compile(r"\bswitch\s*\(\s*(\w+)\s*\)")
 FOR_EACH = re.compile(r"\bfor\s*\(\s*(?:final\s+)?[\w<>\[\]]+\s+(\w+)\s*:\s*([^;{}]{1,200}?)\)\s*[\{\w]")
 INSIDE = re.compile(r"\.\s*startsWith\s*\(|\bcontains\s*\(\s*\"\.\.\"|\bisDescendant\w*\(|\bcheckDirectoryTraversal\(|\b(?:path|dir|folder)\w{0,30}?(?:Check|Filter|Valid)\w{0,30}\(", re.I)
@@ -237,6 +238,12 @@ class Spring(Checker):
             if not again:
                 break
 
+    def from_fixed(self, call):
+        """정해 둔 표(`Map.of(...)`)에서 고르는 호출인지. 고른 값은 우리가 적은 것이다."""
+        if not hasattr(self, "maps"):
+            self.maps = set(FIXED_MAP.findall(self.whole))
+        return call.split(".")[0].strip() in self.maps
+
     def drop(self, text, kind):
         """값을 그대로 돌려주지 않는 함수의 호출은 모르는 값 하나로 바꾼다."""
         at = 0
@@ -250,10 +257,11 @@ class Spring(Checker):
                 kept = CLEANERS[name] != kind and not (name == "encode" and "." not in m[0])
             else:
                 kept = not NOT_TEXT.match(name) and (name in KEEPS or not args and not m[0].startswith("new"))
-            if kept or self.source.search(m[0]):
+            chosen = name in ("get", "getOrDefault") and self.from_fixed(m[0]) and (len(args) == 1 or len(args) == 2 and re.fullmatch(r"\s*(?:''|\"[^\"]*\"|null|[A-Z][A-Z_\d]+)\s*", args[1]))
+            if (kept or self.source.search(m[0])) and not chosen:
                 at = m.end()
                 continue
-            fixed = name in CLEANERS or NOT_TEXT.match(name)
+            fixed = name in CLEANERS or NOT_TEXT.match(name) or chosen
             size = sum(len(a) + 1 for a in args)
             text = text[:m.start()] + ("0" if fixed else "call__") + text[m.end() + (size or text[m.end():m.end() + 20].find(")") + 1):]
             at = m.start()

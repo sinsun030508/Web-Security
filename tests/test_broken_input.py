@@ -8,7 +8,7 @@ import sys
 import pytest
 from test_pcap_auto import client, send  # noqa: F401
 
-from lab import account_tool, case_study2, case_study4, cloud_log, command_tool, dns_log, dns_tool, extension_tool, fire_log, header_tool, log_check, login_log, perm_tool, port_tool, securitytxt_tool, startup_tool
+from lab import account_tool, case_study2, case_study4, cloud_log, command_tool, db_log, dns_log, dns_tool, extension_tool, fire_log, header_tool, log_check, login_log, mail_log, perm_tool, port_tool, securitytxt_tool, startup_tool
 
 SECRET = "Zq7CanaryX9k2Lm4"
 JUNK = ["\0", "\x1b[31m", "%", "%s", "{{7*7}}", "<script>", '"', "'", "\\", "[", "]", "(", ")", "::", "-1", "9" * 20, "\u2028", "٣", "²", "=", ";", "\r", "\t", " " * 50]
@@ -25,6 +25,8 @@ CASES = {
     "/tools/perm": ([s[1] for s in perm_tool.SAMPLES.values()], f"\nkim:{SECRET}:1001:1001::/home/kim:/bin/bash\nroot:$6$salt${SECRET}:19000:0:99999:7:::\nold:$1$a${SECRET}:19000:0:99999:7:::\n"),
     "/logs/login": ([login_log.sample_login_log(), login_log.sample_windows_log(), case_study4.CLUES[1][2]],
                     f"\nDec 28 09:20:00 web1 sudo:   kim : TTY=pts/0 ; PWD=/ ; USER=root ; COMMAND=/usr/bin/mysql -p{SECRET} > /etc/shadow"),
+    "/logs/mail": ([mail_log.sample_mail_log()], ""),
+    "/logs/database": ([db_log.sample_pg_log(), db_log.sample_my_log()], f"\n2026-12-28 09:35:52.120 UTC [400] shop@shop 10.0.0.20 LOG:  statement: select * from users where name = '{SECRET}' or 1=1 -- '{SECRET}'"),
     "/logs/dns": ([dns_log.sample_dns_log()], ""),
     "/logs/firewall": ([fire_log.sample_fire_log(), fire_log.sample_flow_log()], ""),
     "/logs/cloud": (["\n".join(json.dumps(row) for row in json.loads(cloud_log.sample_cloud_log())["Records"])],

@@ -191,3 +191,17 @@ def test_large_files_are_fast():
     for text in ("th:utext=\"" * 40000, "[(${" * 90000, "__${a" * 70000, "<script>[[${" * 30000):
         check_code(text, "a.html")
     assert time.perf_counter() - began < 40
+
+
+def test_picked_from_a_fixed_map():
+    def keys(body, table='Map.of("cup", "https://cup.example")'):
+        return {i.key for i in check_code(f"""@RestController
+public class A {{
+    private static final Map<String, String> SHOPS = {table};
+    @GetMapping("/a") public String a(@RequestParam String shop) {{
+        {body}
+        return rest.getForObject(url, String.class);
+    }}
+}}""").issues}
+    assert keys("String url = SHOPS.get(shop);") == keys('String url = SHOPS.getOrDefault(shop, "https://cup.example");') == set()
+    assert "ssrf" in keys("String url = SHOPS.getOrDefault(shop, shop);") and "ssrf" in keys("String url = shop;")

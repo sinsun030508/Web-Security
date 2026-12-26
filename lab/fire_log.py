@@ -3,6 +3,7 @@
 기록에는 주소와 포트만 있고 내용은 없다. 그래서 무엇을 했는지는 말하지 않고, 확인할 곳을 알려 준다.
 """
 
+import ipaddress
 import re
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
@@ -60,8 +61,9 @@ class Looked:
 
 @lru_cache(maxsize=50_000)
 def within(ip):
+    """안쪽 주소인지. 주소가 아니면 None."""
     try:
-        return inside(ip)
+        return ipaddress.ip_address(ip).is_loopback or inside(ip)
     except ValueError:
         return None
 

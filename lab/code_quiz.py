@@ -759,6 +759,27 @@ public class AccountController : Controller
 }
 ''', "주소를 받는 기능이 셋입니다. 받은 값을 확인하는지, 확인한다면 무엇을 확인하는지 보세요.",
            "로그아웃은 값이 비었는지만 봅니다. `https://shop-login.example` 같은 바깥 주소도 그대로 따라가, 진짜 사이트의 링크를 눌렀는데 가짜 로그인 화면이 나옵니다. 로그인처럼 `Url.IsLocalUrl`로 우리 사이트 안의 주소인지 확인합니다. `RedirectToAction`은 정해 둔 화면으로만 갑니다."),
+    Puzzle("동아리 회원 찾기", "kotlin", r'''@RestController
+class MemberController(private val jdbc: JdbcTemplate, private val files: FileStore) {
+
+    @GetMapping("/members")
+    fun byClub(@RequestParam club: String): List<Member> =
+        jdbc.query("SELECT id, name FROM members WHERE club = ?", mapper, club)
+
+    @GetMapping("/members/{id}")
+    fun one(@PathVariable id: Long): Member =
+        jdbc.queryForObject("SELECT id, name FROM members WHERE id = $id", mapper)!!
+
+    @GetMapping("/members/search")
+    fun search(@RequestParam word: String): List<Member> =
+        jdbc.query("SELECT id, name FROM members WHERE name LIKE '%$word%'", mapper)
+
+    @GetMapping("/members/photo")
+    fun photo(@RequestParam name: String): ByteArray =
+        files.read(name.substringAfterLast('/').takeIf { it in files.names() } ?: "none.png")
+}
+''', "`$`로 값을 끼운 곳이 둘입니다. 끼운 값이 어떤 종류인지도 보세요.",
+           "`word`는 글자라 `%' UNION SELECT ... --` 같은 말이 그대로 문장이 됩니다. `LIKE ?`로 두고 `\"%$word%\"`를 값으로 넘깁니다. 10행의 `id`는 `Long`이라 숫자가 아니면 함수에 닿기 전에 400으로 끝납니다. 그래도 `?`로 맞춰 두면 나중에 글자로 바뀌어도 안전합니다."),
 ]
 
 
