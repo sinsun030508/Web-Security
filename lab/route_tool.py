@@ -188,7 +188,7 @@ def look_route(text):
 
 def judge(looked, front):
     for number, (name, _app) in enumerate(APPS.values()):
-        proof = [f"{c.line}번째 줄 {c.rule}   {r.path} ({r.how})  → {r.front}" for c in looked.closed for r in c.rows if not r.shut and r.apps[number][1] == OPEN]
+        proof = [f"{c.line}번째 줄 {c.rule}   {r.path} ({r.how.replace('`', '')})  → {r.front}" for c in looked.closed for r in c.rows if not r.shut and r.apps[number][1] == OPEN]
         if proof:
             why = {"Express": "Express는 처음에 대소문자와 끝의 `/`를 가리지 않습니다. 앞의 서버는 가리므로 다른 주소로 보고 넘깁니다.", "Flask": "Flask는 `%`를 풀고 맨 앞의 `/`를 하나로 줄인 뒤에 견줍니다.", "Go net/http": "Go는 `%`를 풀어 견주고, 정리하면 달라지는 주소는 돌려보냅니다."}[name]
             looked.findings.append(Finding(HIGH, f"뒤가 {name}이면 막은 곳이 열림", [clean(p, 300) for p in proof[:8]], why + " 막은 규칙은 그대로인데 이 요청에는 걸리지 않습니다.", "권한은 뒤의 프로그램에서 주소마다 확인합니다. 앞의 서버에서 막는 것은 한 겹 더 두는 것으로만 씁니다.",

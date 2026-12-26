@@ -108,8 +108,9 @@ APPS = {"flask": ("Flask", flask), "express": ("Express", express), "go": ("Go n
 def ways(path):
     """막은 경로를 다르게 적는 방법들 → [(적은 것, 무엇을 바꿨는지)]"""
     head, _, last = path.rstrip("/").rpartition("/")
-    flip = head + "/" + last[:1].swapcase() + last[1:]
-    code = head + "/" + "%{:02x}".format(ord(last[0])) + last[1:] if last and last[0].isascii() else path
+    at = next((i for i, c in enumerate(path) if c.isascii() and c.isalpha()), 0)  # 막는 규칙은 경로의 앞쪽을 보므로 첫 글자를 바꾼다
+    flip = path[:at] + path[at:at + 1].swapcase() + path[at + 1:]
+    code = path[:at] + f"%{ord(path[at]):02x}" + path[at + 1:] if at else path
     twice = code.replace("%", "%25")
     found = [(path, "그대로"), (path + "/", "끝에 `/`"), (flip, "대소문자"), (code, "글자 하나를 `%`로"), (twice, "`%`를 두 번"), ("/" + path, "앞에 `/` 하나 더"), (head + "//" + last, "가운데 `/` 하나 더"), (head + "/./" + last, "`/./`"), (head + "/%2e/" + last, "`/%2e/`"),
              (head + "/x/../" + last, "`/x/../`"), (head + "/x/%2e%2e/" + last, "`/x/%2e%2e/`"), (head + "/x%2f..%2f" + last, "`%2f..%2f`"), (head + "/%2f" + last, "`/%2f`"), (path + ";a=1", "`;` 뒤에 값"), (path + "/.", "끝에 `/.`"), (path + "%20", "끝에 빈칸"), (path + "%2f", "끝에 `%2f`"), (path + "/..;/" + last, "`..;`")]

@@ -38,7 +38,7 @@ def test_what_programs_open(path, in_flask, in_express, in_go):
 def test_inner_slashes_and_ways():
     assert flask("/a/b", "/a//b") == (MOVED, "/a/b") and go("/a/b", "/a//b") == (MOVED, "/a/b") and flask("/d/", "/d") == (MOVED, "/d/") and go("/d/", "/d") == (MOVED, "/d/")
     found = [p for p, _how in ways("/in/admin")]
-    assert len(found) == len(set(found)) == 18 and found[0] == "/in/admin" and "/in/Admin" in found and "/in/%61dmin" in found
+    assert len(found) == len(set(found)) == 18 and found[0] == "/in/admin" and "/In/admin" in found and "/%69n/admin" in found
 
 
 def opened(text):
@@ -56,6 +56,7 @@ def test_nginx_configs():
     assert ("Express", "/Admin") in opened("location /admin { auth_basic x; proxy_pass http://a; }\n" + PROXY)
     titles = {f.title: f.severity for f in look_route("location = /a { deny all; }\nlocation /in/ { return 403; }\n" + PROXY).findings}
     assert titles["뒤가 Express이면 막은 곳이 열림"] == "높음" and titles["그 글자 그대로일 때만 막음"] == "중간" and titles["끝의 `/`가 없는 주소는 막지 않음"] == "낮음"
+    assert ("Express", "/In/list") in opened("location /in/ { return 403; }\n" + PROXY)
     assert look_route("merge_slashes off;\nlocation /admin { deny all; }\n" + PROXY).notes
 
 
