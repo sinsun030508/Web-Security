@@ -28,7 +28,7 @@ from lab.host_name import inner_address
 from lab.pcap_auto import ATTACK_HELP, match_attacks
 from lab.pcap_base import AI_ORDER, AI_ORDER_HELP, PASSWORD_FIELD, SEVERITY_ORDER, TOKEN_FIELD, VERDICTS, Finding, Findings, burst, clean, mask, show
 from lab.pcap_block import nftables, windows
-from lab.pcap_more import FILE_END, ONCE, SAME_COUNT
+from lab.pcap_more import FILE_END, LDAP_GUESS, LETTERS, ONCE, SAME_COUNT, SQL_GUESS
 from lab.pcap_web import JNDI, LDAP, TOOLS
 
 MAX_LOG, MAX_LINES = 20_000_000, 300_000
@@ -275,11 +275,6 @@ def find_inner(entries, out):
             out.add(("inner", e.client, e.path, opened), e.no, evidence(e), severity="높음" if opened else "중간", title="서버에게 내부 주소를 열어 보게 함" if opened else "서버에게 내부 주소를 열게 하려다 막힘", where=f"{clean(e.path, 100)}의 {clean(name, 40)}",
                     why=f"값이 {ip}을 가리킵니다. 서버만 닿을 수 있는 곳입니다." + (" 200으로 답해, 내부의 내용을 보여 줬을 수 있습니다." if opened else ""),
                     fix="서버가 접속하기 전에 이름을 IP로 풀어 공개된 주소인지 확인하고, 리다이렉트를 따라가지 않습니다.", filter="", actor=e.client, verdict=VERDICTS[1] if opened else VERDICTS[2], deep="ssrf")
-
-
-LDAP_GUESS = re.compile(r"\(([\w-]{1,40})=([^()*]{0,100})\*")  # (사번=40*
-SQL_GUESS = re.compile(r"\b(?:substr|substring|mid|ascii|unicode|ord|length)\s{0,5}\(", re.I)
-LETTERS = 10
 
 
 def find_letters(entries, out):

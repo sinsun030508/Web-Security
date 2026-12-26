@@ -569,6 +569,23 @@ service cloud.firestore {
 </manifest>
 ''', "`exported`가 `true`인 두 곳을 견주어 보세요. 다른 앱이 불러야 하는 것은 어느 쪽일까요?",
            "15행은 휴대전화의 모든 앱이 일기의 내용을 읽을 수 있게 합니다. 잠금 화면도 거치지 않습니다. 7행은 아이콘을 눌러 여는 첫 화면이라 열려 있어야 합니다."),
+    Puzzle("직원 찾기", "java", '''@GetMapping("/staff")
+public List<String> staff(@RequestParam String team) throws NamingException {
+    String safe = LdapEncoder.filterEncode(team);
+    return ldap.search("ou=staff", "(&(objectClass=person)(ou=" + safe + "))", NAMES);
+}
+
+@GetMapping("/staff/find")
+public List<String> find(@RequestParam String name) throws NamingException {
+    String clean = name.trim().toLowerCase();
+    log.info("직원 찾기: {}", clean.length());
+    int limit = 20;
+    SearchControls controls = new SearchControls();
+    controls.setCountLimit(limit);
+    return ldap.search("ou=staff", "(&(objectClass=person)(uid=" + clean + "))", controls, NAMES);
+}
+''', "`safe`와 `clean`은 이름만 보면 둘 다 안전해 보입니다. 무엇을 거쳤는지 보세요.",
+           "4행의 `safe`는 괄호와 별표를 이스케이프했습니다. 14행의 `clean`은 빈칸을 지우고 소문자로 바꾸었을 뿐이라, `*)(employeeNumber=4*` 같은 값이 그대로 새 조건이 됩니다. 결과의 수를 제한해도 있는지 없는지는 알 수 있습니다."),
 ]
 
 

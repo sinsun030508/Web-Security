@@ -1333,6 +1333,33 @@ location /static/ {
     proxy_pass http://127.0.0.1:8000;
 }
 '''),
+    Task("회사 계정으로 로그인", "python", "회사의 직원 목록(LDAP)에서 이름과 비밀번호가 맞는 사람을 찾습니다. 비밀번호 칸에 `*`만 넣어도 들어가집니다.", '''@app.post("/login")
+def login():
+    name, password = request.form["name"], request.form["password"]
+    with Connection(Server(LDAP_HOST, use_ssl=True), READER, READER_PASSWORD, auto_bind=True) as conn:
+        conn.search(BASE, f"(&(uid={name})(userPassword={password}))", attributes=["cn"])
+        if not conn.entries:
+            abort(403)
+        session["user"] = str(conn.entries[0].cn)
+    return redirect("/")
+''',
+         ((r"\.search\(", "직원을 찾는 기능이 없어졌습니다."), (r"uid=", "이름으로 찾지 않습니다."), (r"\bpassword\b[^\n]{0,40}\)|userPassword=", "비밀번호를 확인하지 않습니다."), (r"session\[['\"]user['\"]\]", "로그인한 것을 기억하지 않습니다.")),
+         "`escape_filter_chars`로 이스케이프합니다. 더 좋은 방법은 비밀번호를 검색식에 넣지 않고, 찾은 사람의 이름으로 다시 접속해 보는 것입니다.",
+         '''@app.post("/login")
+def login():
+    name, password = request.form["name"], request.form["password"]
+    if not password:  # 빈 비밀번호로 접속하면 이름 없는 접속으로 여겨 성공하는 서버가 있다
+        abort(403)
+    with Connection(Server(LDAP_HOST, use_ssl=True), READER, READER_PASSWORD, auto_bind=True) as conn:
+        conn.search(BASE, f"(uid={escape_filter_chars(name)})", attributes=["cn"])
+        if len(conn.entries) != 1:
+            abort(403)
+        found = conn.entries[0]
+    if not Connection(Server(LDAP_HOST, use_ssl=True), found.entry_dn, password).bind():
+        abort(403)
+    session["user"] = str(found.cn)
+    return redirect("/")
+'''),
 ]
 
 

@@ -44,6 +44,7 @@ from lab.changes_tool import register as register_changes_tool
 from lab.command_tool import register as register_command_tool
 from lab.respond import register as register_respond
 from lab.startup_tool import register as register_startup_tool
+from lab.extension_tool import register as register_extension_tool
 from lab.perm_tool import register as register_perm_tool
 from lab.port_tool import register as register_port_tool
 from lab.cvss_tool import register as register_cvss_tool
@@ -123,7 +124,7 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
         # 본문을 읽기 전(CSRF 확인보다 먼저)에 정해야 적용된다.
         if request.path.endswith("/upload") or request.path == "/code":
             request.max_content_length = MAX_UPLOAD
-        elif request.path in ("/packets/auto", "/tools/mail", "/tools/file", "/tools/any", "/logs/file", "/logs/login", "/logs/cloud", "/logs/together"):
+        elif request.path in ("/packets/auto", "/tools/mail", "/tools/file", "/tools/extension", "/tools/any", "/logs/file", "/logs/login", "/logs/cloud", "/logs/together"):
             request.max_content_length = MAX_CAPTURE
     app.add_template_filter(format_note, "note")
     app.add_template_global(csrf_token)
@@ -385,6 +386,7 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
     register_cloud_log(app)
     register_together(app)
     register_port_tool(app)
+    register_extension_tool(app)
     register_perm_tool(app)
     register_command_tool(app)
     register_changes_tool(app)

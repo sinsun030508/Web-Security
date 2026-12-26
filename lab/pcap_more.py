@@ -15,8 +15,14 @@ RESET = re.compile(r"forgot|reset|recover|find[-_]?(?:pw|password)|password", re
 KEEP_OUT = re.compile(r"no-store|private", re.I)
 
 
+LDAP_GUESS = re.compile(r"\(([\w-]{1,40})=([^()*]{0,100})\*")  # (사번=40*
+SQL_GUESS = re.compile(r"\b(?:substr|substring|mid|ascii|unicode|ord|length)\s{0,5}\(", re.I)
+LETTERS = 10  # 한 글자씩 맞히려고 되풀이한 횟수
+
+
 def find_more(messages, out):
     _race(messages, out)
+    _letters(messages, out)
     for m in messages:
         common = {"where": f"{m.client} → {m.method} {m.host}{clean(m.path)}", "actor": m.client, "filter": f"frame.number == {m.no}"}
         _disguised(m, out, common)
@@ -50,6 +56,28 @@ def _race(messages, out):
                     filter=f"frame.number == {m.no}",
                     bad="if not coupon.used:\n    coupon.used = True\n    give_points(user)",
                     good='cur = db.execute("UPDATE coupons SET used = 1 WHERE code = ? AND used = 0", (code,))\nif cur.rowcount == 1:\n    give_points(user)')
+
+
+def _letters(messages, out):
+    """값의 앞부분을 조금씩 바꿔 가며 응답이 달라지는지 보는 요청."""
+    groups = defaultdict(list)
+    for m in messages:
+        for name, value in m.params[:20]:
+            if ")(" in value[:2000] and (guess := LDAP_GUESS.search(value[:2000])):
+                groups["ldap", m.client, m.server, m.path, guess[1]].append(m)
+            elif SQL_GUESS.search(value[:2000]) and re.search(r"\b(?:and|or|select|case|if)\b", value[:2000], re.I):
+                groups["blind", m.client, m.server, m.path, name].append(m)
+    for (deep, client, server, path, asked), rows in groups.items():
+        kinds = {(m.status, len(m.reply_body)) for m in rows if m.status}
+        if len(rows) < LETTERS or len(kinds) < 2:
+            continue
+        for m in rows:
+            out.add(("letters", deep, client, server, path, asked), m.no, f"응답 {m.status or '없음'}, {len(m.reply_body)}바이트", severity="높음", title="응답이 달라지는 것만 보고 한 글자씩 알아냄",
+                    where=f"{client} → {m.method} {m.host}{clean(path)}의 {clean(asked, 40)}", actor=client, verdict=VERDICTS[1], deep=deep, filter=f"frame.number == {m.no}",
+                    why=f"값의 앞부분을 조금씩 바꿔 {len(rows)}번 물었고, 응답이 {len(kinds)}가지로 갈렸습니다. 화면에 값이 나오지 않아도 맞았는지 틀렸는지는 알 수 있어, 비밀번호나 사번이 통째로 새어 나갑니다.",
+                    fix="LDAP 검색식은 값을 이스케이프하고, SQL은 자리표시(`?`)로 값을 넘깁니다. 새어 나간 값이 비밀번호나 본인 확인에 쓰인다면 바꿉니다.",
+                    bad='f"(uid={name})"' if deep == "ldap" else "query(f\"SELECT id FROM users WHERE id = '{user_id}'\")",
+                    good='f"(uid={escape_filter_chars(name)})"' if deep == "ldap" else 'query("SELECT id FROM users WHERE id = ?", (user_id,))')
 
 
 def _disguised(m, out, common):

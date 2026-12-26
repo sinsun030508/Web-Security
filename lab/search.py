@@ -39,6 +39,7 @@ TOOLS = [
     ("인증서 살펴보기", "cert_tool", "HTTPS 인증서를 쉬운 말로 풀이합니다.", "tls ssl pem"),
     ("정규식 살펴보기", "regex_tool", "서버를 멈추게 하는 정규식을 찾습니다.", "redos regex"),
     ("파일 살펴보기", "file_tool", "파일의 진짜 종류와 숨은 정보를 봅니다.", "사진 위치 gps pdf 매크로 압축 악성"),
+    ("브라우저 확장 프로그램 살펴보기", "extension_tool", "권한을 풀이하고 쿠키를 내보내는 코드를 찾습니다.", "크롬 엣지 익스텐션 extension manifest crx 부가 기능"),
     ("도메인 설정 살펴보기", "dns_tool", "메일 사칭과 버려진 하위 도메인을 막습니다.", "dns spf dkim dmarc cname"),
     ("security.txt 만들기", "securitytxt_tool", "취약점을 알릴 곳을 적는 파일을 만듭니다.", "신고"),
     ("열린 포트 살펴보기", "port_tool", "바깥에 열린 위험한 포트를 찾습니다.", "nmap netstat ss 방화벽"),

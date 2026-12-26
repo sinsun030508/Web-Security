@@ -20,6 +20,7 @@ from lab.password_tool import check_hash
 from lab.pcap_files import sniff
 from lab.tools import transform
 from lab.login_log import is_login_log
+from lab.extension_tool import is_manifest
 from lab.perm_tool import is_perm_list
 from lab.port_tool import is_port_list
 from lab.securitytxt_tool import is_security_txt
@@ -34,6 +35,7 @@ TOOLS = [
     ("command_tool", "수상한 명령", "붙여 넣으라는 PowerShell이나 셸 명령을 실행하지 않고 풀어서 무엇을 하는지 봅니다."),
     ("startup_tool", "저절로 실행되는 것", "자동 실행, 예약 작업, 서비스, cron의 목록에서 악성코드가 숨은 자리를 찾습니다."),
     ("file_tool", "파일", "진짜 종류, 사진에 남은 위치 정보, 숨은 스크립트를 찾습니다."),
+    ("extension_tool", "브라우저 확장 프로그램", "manifest.json의 권한을 풀이하고, 쿠키나 비밀번호를 내보내는 코드를 찾습니다."),
     ("token_tool", "쿠키와 JWT", "토큰을 풀어 내용과 약한 점을 보여 줍니다."),
     ("request_tool", "HTTP 요청", "요청이나 curl 명령에 담긴 비밀 값과 공격을 찾습니다."),
     ("header_tool", "응답 헤더", "서버 응답의 헤더에서 빠진 보안 설정과 쿠키의 약한 점을 찾습니다."),
@@ -55,7 +57,7 @@ TOOLS = [
 ]
 # (주소에 쓰는 이름, 언제 쓰는지, 그때 쓰는 도구). 모든 도구가 꼭 한 묶음에 들어간다.
 GROUPS = [
-    ("received", "받은 것이 수상할 때", ["url_tool", "mail_check", "command_tool", "file_tool"]),
+    ("received", "받은 것이 수상할 때", ["url_tool", "mail_check", "command_tool", "file_tool", "extension_tool"]),
     ("build", "내 사이트를 만들 때", ["code_checker", "page_analyzer", "header_tool", "token_tool", "request_tool", "password_tool", "regex_tool", "report_tool"]),
     ("server", "내 서버와 도메인을 지킬 때", ["port_tool", "perm_tool", "startup_tool", "changes_tool", "cert_tool", "dns_tool", "securitytxt_tool"]),
     ("incident", "공격받았는지 조사할 때", ["log_checker", "login_log", "cloud_log", "together", "packets_auto"]),
@@ -84,6 +86,8 @@ def tool_for_text(text: str) -> str:
     """붙여 넣은 글에 맞는 도구. 모르면 빈 글."""
     text = text.strip()
     single = "\n" not in text
+    if is_manifest(text):
+        return "extension_tool"
     if is_security_txt(text):
         return "securitytxt_tool"
     if is_cloud_log(text):
@@ -134,12 +138,16 @@ def tool_for_file(name: str, data: bytes) -> str:
         return "packets_auto"
     if end in ("crt", "cer", "der", "p7b", "pem", "csr", "key") or BLOCK.search(data[:200_000]):
         return "cert_tool"
+    if data.startswith(b"Cr24") or end in ("json", "txt") and is_manifest(data.decode("utf-8", "replace")):
+        return "extension_tool"
     if data.startswith(b"PK\x03\x04"):
         try:
             with zipfile.ZipFile(io.BytesIO(data)) as box:
                 names = box.namelist()[:3000]
         except (zipfile.BadZipFile, ValueError, OSError, NotImplementedError):
             names = []
+        if any(n == "manifest.json" or n.endswith("/manifest.json") and n.count("/") == 1 for n in names):
+            return "extension_tool"
         return "code_checker" if any(is_code(n) for n in names) and "[Content_Types].xml" not in names else "file_tool"
     if (suffix(name) in SUFFIXES or is_policy(data[:400_000].decode("utf-8", "replace"))) and b"\0" not in data[:5000]:
         return "code_checker"

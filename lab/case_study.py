@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 from flask import Response, abort, render_template, request
 
-from lab import case_study10, case_study11, case_study12, case_study13, case_study14, case_study15, case_study16, case_study17, case_study18, case_study19, case_study2, case_study20, case_study21, case_study22, case_study23, case_study24, case_study25, case_study3, case_study4, case_study5, case_study6, case_study7, case_study8, case_study9
+from lab import case_study10, case_study11, case_study12, case_study13, case_study14, case_study15, case_study16, case_study17, case_study18, case_study19, case_study2, case_study20, case_study21, case_study22, case_study23, case_study24, case_study25, case_study26, case_study3, case_study4, case_study5, case_study6, case_study7, case_study8, case_study9
 from lab.pcap_challenge import mark
 
 MAIL = """\
@@ -144,6 +144,8 @@ CASES = [
          case_study24.CLUES, case_study24.QUESTIONS, case_study24.STORY, case_study24.TODO),
     Case("있음과 없음", "6월 9일 아침, 거래처와 맺은 계약서가 바깥에 나돌았습니다. 직원의 계정으로 들어온 기록이 있지만, 비밀번호를 틀린 적은 한 번도 없습니다. 그 직원은 아무에게도 비밀번호를 말하지 않았다고 합니다. 네 가지 단서를 보고 밝혀 보세요.",
          case_study25.CLUES, case_study25.QUESTIONS, case_study25.STORY, case_study25.TODO),
+    Case("새 주인", "6월 21일 저녁, 쇼핑몰 회원들의 주소록이 바깥에서 팔린다는 연락을 받았습니다. 관리자 화면은 비밀번호와 인증 번호를 모두 물어보고, 직원은 수상한 메일을 연 적이 없다고 합니다. 다섯 가지 단서를 보고 밝혀 보세요.",
+         case_study26.CLUES, case_study26.QUESTIONS, case_study26.STORY, case_study26.TODO),
 ]
 
 

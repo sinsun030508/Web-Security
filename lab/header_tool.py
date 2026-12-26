@@ -159,6 +159,10 @@ def check_cookie(value, add):
         add("중간" if missing != ["Secure"] else "낮음", "로그인 쿠키의 보호 속성 빠짐", shown, " ".join(whys[m] for m in missing), "빠진 속성을 붙입니다.", good, "csrf" if missing == ["SameSite"] else "xss")
     if same == "none":
         add("낮음", "로그인 쿠키가 다른 사이트에서도 보내짐", shown, "다른 사이트가 보낸 요청에도 로그인 쿠키가 붙어 CSRF를 막아 주지 못합니다.", "다른 사이트 안에 넣어 쓰는 서비스가 아니라면 `Lax`로 바꿉니다.", good.replace("SameSite=None", "SameSite=Lax"), "csrf")
+    age = flags.get("max-age", "")
+    if re.fullmatch(r"[0-9]{7,12}", age) and int(age) >= 14 * 86400:
+        add("낮음", "로그인 쿠키가 오래 살아 있음", shown, f"{int(age) // 86400}일 동안 씁니다. 그사이에 훔친 쿠키도 그만큼 통합니다. 비밀번호를 바꿔도 끊기지 않는 사이트가 많습니다.", "관리자 화면이라면 몇 시간으로 줄입니다. '로그인 유지'가 필요한 사이트라면 중요한 일을 할 때 비밀번호를 다시 묻습니다.",
+            re.sub(r"max-age=[^;]*", "Max-Age=28800", good, flags=re.I))
     if flags.get("domain"):
         add("낮음", "하위 도메인 모두에 보내지는 로그인 쿠키", shown, "`Domain`을 적으면 모든 하위 도메인이 쿠키를 받습니다. 그 가운데 하나만 털려도 로그인이 새어 나갑니다.", "`Domain`을 빼면 이 주소에만 보내집니다.", re.sub(r"; domain=[^;]*", "", good, flags=re.I))
 

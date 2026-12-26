@@ -94,3 +94,18 @@ def test_large_graphql_body_is_quick():
 def test_order_to_the_ai(text, found):
     from urllib.parse import quote
     assert ("AI의 지시를 바꾸려는 글" in look(ask(f"/ask?q={quote(text)}"), answer(body="ok"))) is found
+
+
+@pytest.mark.parametrize("value, deep", [("kim)(employeeNumber=4{}*", "ldap"), ("1' AND substr(password,1,1)='{}", "blind")])
+def test_one_letter_at_a_time(value, deep):
+    from urllib.parse import quote
+
+    def titles(replies):
+        packets = []
+        for i, reply in enumerate(replies):
+            packets += talk_packets(ask("/staff?id=" + quote(value.format(i % 10))), reply, sport=52000 + i)
+        return [f.deep for f in analyze(pcap(packets)).findings if f.title == "응답이 달라지는 것만 보고 한 글자씩 알아냄"]
+
+    no, yes = answer("404 Not Found"), answer(body="ok")
+    assert titles([no] * 11 + [yes]) == [deep]
+    assert titles([no] * 12) == [] and titles([no] * 5 + [yes]) == []
