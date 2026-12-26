@@ -9,13 +9,35 @@
 <form method="post" enctype="multipart/form-data">
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <label>주소를 정하는 코드 <textarea name="code" rows="8" spellcheck="false" autocomplete="off" placeholder='@app.post("/orders/&lt;int:number&gt;/cancel")'>{{ given }}</textarea></label>
-  <label>또는 파일이나 폴더를 압축한 .zip <input type="file" name="files" multiple accept=".py,.js,.mjs,.cjs,.ts,.php,.java,.rb,.zip"></label>
+  <label>또는 파일이나 폴더를 압축한 .zip <input type="file" name="files" multiple accept=".py,.js,.mjs,.cjs,.ts,.php,.tsx,.jsx,.java,.rb,.go,.cs,.zip"></label>
+  <details><summary>접속 기록도 함께 넣어, 확인이 보이지 않는 주소를 누가 불렀는지 보기</summary>
+    <label>접속 기록 <textarea name="log_text" rows="4" spellcheck="false" autocomplete="off"></textarea></label>
+    <label>또는 기록 파일 <input type="file" name="log" accept=".log,.txt,.gz,.1"></label>
+  </details>
   <p class="auto-form"><button>목록 만들기</button> <button class="ghost" name="sample" value="1">예제로 해 보기</button></p>
 </form>
-<p class="card-note">Flask, FastAPI, Django, Express, 라라벨, 스프링, Rails의 코드를 읽습니다. 확인하는 코드가 다른 파일에 있는 일이 많으니 프로젝트를 통째로 압축해 넣는 것이 가장 정확합니다. 실행하지 않고 저장하지 않습니다.</p>
+<p class="card-note">Flask, FastAPI, Django, Express, Next.js, 라라벨, 스프링, Rails, Go(Gin, Echo, chi), ASP.NET의 코드를 읽습니다. 확인하는 코드가 다른 파일에 있는 일이 많으니 프로젝트를 통째로 압축해 넣는 것이 가장 정확합니다. 실행하지 않고 저장하지 않습니다.</p>
 {% if found %}
 <p class="result" role="status">주소 {{ found.routes|length }}개: 확인이 보임 {{ count[states[0]] }}개, 보이지 않음 {{ count[states[1]] }}개, 열어 둘 만한 곳 {{ count[states[2]] }}개{% if urgent %}. <strong>먼저 볼 곳 {{ urgent }}개</strong>{% endif %}</p>
 {% for n in found.notes %}<p class="card-note">{{ n|note }}</p>{% endfor %}
+{% if used %}
+<section>
+  <h2>접속 기록과 견준 결과</h2>
+  <p>기록 {{ '{:,}'.format(used.total) }}줄을 보았습니다. 확인이 보이지 않는 주소 가운데 {{ used.uses|length }}개가 불렸고, {{ used.quiet }}개는 한 번도 불리지 않았습니다.{% if used.quiet %} 불리지 않은 곳은 쓰지 않는 주소일 수 있으니, 필요 없으면 지우는 것이 가장 안전합니다.{% endif %}</p>
+  {% if used.uses %}<div class="pkt-table" tabindex="0" role="region" aria-label="확인이 보이지 않는데 불린 주소"><table>
+    <tr><th>확인이 보이지 않는데 불린 주소</th><th>횟수</th><th>부른 곳</th><th>기록의 줄</th></tr>
+    {% for u in used.uses[:100] %}<tr><td class="page-why">{% if u.route.rank == 0 and u.passed %}<span class="sev sev-중간">먼저 보기</span> {% endif %}<strong>{{ u.route.method }}</strong> <code>{{ u.route.path }}</code></td><td>{{ u.calls }}번, 성공 {{ u.passed }}번</td><td class="page-why">{{ u.who|join(', ') }}{% if u.clients|length > 3 %} 밖에 {{ u.clients|length - 3 }}곳{% endif %}</td><td>{{ u.lines|join(', ') }}행</td></tr>
+    {% endfor %}
+  </table></div>{% endif %}
+  {% if used.odd %}<h3>코드에 적힌 것과 다른 모양으로 부른 요청</h3>
+  <p>대문자를 섞거나 <code>/</code>를 겹쳐 적어도 서버가 같은 주소로 알아들을 수 있습니다. 앞단의 nginx나 방화벽이 글자 그대로만 견준다면 막은 주소를 돌아서 들어옵니다.</p>
+  <ul class="checklist">{% for u in used.odd[:20] %}{% for no, client, path, status in u.odd %}<li><span class="sev sev-중간">살펴보기</span> {{ no }}행 {{ client }} <code>{{ path }}</code> → {{ status }}. 코드에는 <code>{{ u.route.path }}</code></li>{% endfor %}{% endfor %}</ul>{% endif %}
+  {% if used.unknown %}<h3>기록에는 성공했다고 있는데 코드에서 찾지 못한 주소</h3>
+  <ul class="checklist">{% for method, path, count in used.unknown %}<li><strong>{{ method }}</strong> <code>{{ path }}</code> {{ count }}번</li>{% endfor %}</ul>
+  <p class="card-note">코드를 다 넣지 않았거나 이 도구가 읽지 못한 주소일 수 있습니다. 둘 다 아니라면 잊고 켜 둔 옛 프로그램이나 몰래 넣은 파일일 수 있으니 확인하세요.</p>{% endif %}
+  <p class="card-note">접속 기록에는 로그인했는지가 적히지 않습니다. 성공한 요청이 모두 잘못된 것은 아니며, 누가 불렀는지 보고 판단해야 합니다.</p>
+</section>
+{% endif %}
 <section>
   <h2>주소마다</h2>
   <div class="pkt-table" tabindex="0" role="region" aria-label="주소 목록"><table>
@@ -33,11 +55,20 @@
     <li><strong>보임</strong> 로그인이나 권한을 다루는 이름이 있다는 뜻입니다. 남의 번호를 넣었을 때 막히는지(<a href="{{ url_for('deep_topic', key='access') }}">IDOR</a>)는 따로 확인해야 합니다.</li>
   </ul>
 </section>
+{% if tests %}
+<section>
+  <h2>정말 막히는지 확인하는 테스트</h2>
+  <p>표는 코드를 읽고 짐작한 것입니다. 아래 테스트는 로그인하지 않은 채로 주소를 하나씩 불러, 401이나 403이 오거나 로그인 화면으로 보내는지 봅니다. 여기서는 만들어 보여 주기만 하고 돌리지 않습니다.</p>
+  {% for name, code in tests %}<details{% if loop.first %} open{% endif %}><summary>{{ name }}</summary><pre class="source" tabindex="0" role="region" aria-label="{{ name }}">{{ code }}</pre></details>
+  {% endfor %}
+  <p class="card-note">404나 400이 와서 실패한 주소는, 있는 번호나 필요한 값을 넣어 다시 불러 보세요. 목록은 200개까지만 만듭니다.</p>
+</section>
+{% endif %}
 {% endif %}
 <section>
   <h2>폴더에서 바로 보기</h2>
   <code class="sqlbox">.venv\Scripts\python -m lab.code_routes C:\내프로젝트</code>
-  <p class="card-note">확인이 보이는 곳까지 모두 보려면 <code>--all</code>을 붙입니다.</p>
+  <p class="card-note">확인이 보이는 곳까지 모두 보려면 <code>--all</code>을, 접속 기록과 견주려면 <code>--log access.log</code>를 붙입니다.</p>
 </section>
 </div>
 {% endblock %}

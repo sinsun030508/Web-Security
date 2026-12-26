@@ -143,10 +143,10 @@ def test_command(tmp_path, capsys):
     assert "주소 5개" in said and "/shop/me" not in said and main([str(tmp_path / "none")]) == 2
 
 
-@pytest.mark.parametrize("name", ["a.js", "a.php", "A.java", "a_controller.rb", "a.py"])
+@pytest.mark.parametrize("name", ["a.js", "a.php", "A.java", "a_controller.rb", "a.py", "a.go", "A.cs", "app/a/route.ts"])
 def test_large_input_is_fast(name):
     began = time.perf_counter()
     for piece in ('app.post("/a", auth, (req, res) => {\n', "Route::middleware('auth')->group(function () {\n", "Route::", '@Controller class A { @PostMapping("/a") public void a( {\n', "class AController < BController\n  before_action :login\n  def a\n",
-                  "app.route('/a')", ".get(", "requestMatchers(", "import {", "@app.post('/a')\ndef a(): pass\n", "path('a', f(", "("):
-        find_routes([(name, "express Route:: @Controller\n" * (name != "a.py") + piece * (60_000 // len(piece)))])
+                  "app.route('/a')", ".get(", "requestMatchers(", "import {", "@app.post('/a')\ndef a(): pass\n", "path('a', f(", "(", 'r.Group("/a", func() {\n', 'r.Combo("/a")', '.Get("/a", b)', '[HttpGet("a")]', "[HttpGet]\npublic A b(", 'app.MapGet("/a", [Authorize] (', "[Authorize,", "class A : B\n", "export async function GET(", "r.Use("):
+        find_routes([(name, "express Route:: @Controller net/http ControllerBase\n" * (name != "a.py") + piece * (60_000 // len(piece)))])
     assert time.perf_counter() - began < 12

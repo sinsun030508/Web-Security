@@ -238,7 +238,7 @@ def test_marking(client):  # noqa: F811
     assert "/tools/case" in client.get("/").text and "/tools/case" in client.get("/tools").text
     page = client.get("/tools/case/2", query_string={f"a{i}": q[1][-1] for i, q in enumerate(second.QUESTIONS)}).text
     assert "7개</strong> 맞혔습니다" in page and "사건의 흐름" in page and "정답:" not in page
-    assert client.get("/tools/case/29").status_code == client.get("/tools/case/0").status_code == 404
+    assert client.get("/tools/case/30").status_code == client.get("/tools/case/0").status_code == 404
 
 
 def test_example_addresses_are_not_called_internal():
@@ -433,3 +433,13 @@ def test_hidden_button_case_fits_the_tools():
     first, *rest = find_routes([("api.py", case.CODE)]).routes
     assert (first.rank, first.path) == (0, case.QUESTIONS[0][1][0]) and all(r.guard for r in rest)
     assert case.SCRIPT.count(first.path) == 1
+
+
+def test_capital_letter_case_fits_the_tools():
+    from lab import case_study29 as case
+    from lab.code_routes import find_routes
+    from lab.code_routes_use import compare
+    found = find_routes([("server.js", case.CODE)])
+    assert {r.path for r in found.routes if not r.guard} == {"/admin/export", "/admin/notice"}
+    odd = [row for u in compare(found.routes, case.LOG).odd for row in u.odd]
+    assert {(client, path) for _no, client, path, status in odd if status < 400} == {(case.THIEF, "/Admin/export"), (case.THIEF, "/Admin/notice")}

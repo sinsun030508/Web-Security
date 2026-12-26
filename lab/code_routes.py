@@ -26,7 +26,7 @@ from lab.code_check import MAX_CODE, MAX_UPLOADS, MAX_ZIP_FILES, MAX_ZIP_TOTAL, 
 from lab.code_other import blank, drop_comments, split_args
 from lab.pcap_base import clean
 
-LANGS = {"python", "js", "php", "java", "ruby"}
+LANGS = {"python", "js", "php", "java", "ruby", "go", "cs"}
 MAX_ROUTES = 2000
 SEEN, UNSEEN, OPEN = "보임", "보이지 않음", "열어 둘 만한 곳"
 VERBS = ("get", "post", "put", "patch", "delete")
@@ -570,6 +570,8 @@ CSRF = [
 
 def find_routes(texts) -> Found:
     """[(파일 이름, 글)] -> 주소 목록"""
+    from lab.code_routes_more import read_cs, read_go, read_next  # 그 파일이 이 파일의 것을 쓴다
+
     out, by_lang = Found(), defaultdict(list)
     for name, text in texts:
         text = re.sub(r"(?<!\w)\w{1000,}", "x", text.replace("\r\n", "\n").lstrip("\ufeff")[:MAX_CODE])
@@ -579,7 +581,7 @@ def find_routes(texts) -> Found:
             out.files += 1
     if by_lang["python"]:
         Python(by_lang["python"], out)
-    for lang, read in (("js", read_js), ("php", read_php), ("java", read_java), ("ruby", read_ruby)):
+    for lang, read in (("js", read_js), ("php", read_php), ("js", read_next), ("java", read_java), ("ruby", read_ruby), ("go", read_go), ("cs", read_cs)):
         if by_lang[lang]:
             read(by_lang[lang], out)
     for lang, pattern, said in CSRF:
@@ -655,10 +657,25 @@ def login():
 '''
 
 
+SAMPLE_LOG = """\
+198.51.100.20 - - [26/Jul/2027:10:00:01 +0900] "GET /shop/products HTTP/1.1" 200 5120 "-" "Mozilla/5.0"
+198.51.100.20 - - [26/Jul/2027:10:01:10 +0900] "GET /shop/me HTTP/1.1" 200 880 "-" "Mozilla/5.0"
+198.51.100.20 - - [26/Jul/2027:10:02:44 +0900] "POST /shop/orders/3120/cancel HTTP/1.1" 204 0 "-" "Mozilla/5.0"
+203.0.113.60 - - [26/Jul/2027:10:30:02 +0900] "POST /shop/orders/3121/cancel HTTP/1.1" 204 0 "-" "curl/8.20"
+203.0.113.60 - - [26/Jul/2027:10:30:03 +0900] "POST /shop/orders/3122/cancel HTTP/1.1" 204 0 "-" "curl/8.20"
+203.0.113.60 - - [26/Jul/2027:10:31:20 +0900] "GET /old/export HTTP/1.1" 200 90210 "-" "curl/8.20"
+203.0.113.60 - - [26/Jul/2027:10:31:40 +0900] "POST /admin/refund HTTP/1.1" 403 120 "-" "curl/8.20"
+"""
+
+
 def register(app):
     @app.route("/code/routes", methods=["GET", "POST"])
     def code_routes():
-        found = error = None
+        from lab.code_routes_use import compare, make_tests  # 그 파일이 이 파일의 것을 쓴다
+        from lab.log_check import unpack
+
+        found = error = used = None
+        tests = []
         sample, text = "sample" in request.form, request.form.get("code") or request.form.get("text", "")
         if request.method == "POST":
             texts = []
@@ -670,17 +687,23 @@ def register(app):
                     texts = [("예제" if sample else "붙여 넣은 코드", SAMPLE if sample else text)]
                 found = find_routes(texts)
                 if not found.routes:
-                    error = "주소를 정하는 코드를 찾지 못했습니다. Flask, FastAPI, Django, Express, 라라벨, 스프링, Rails의 코드를 읽습니다. Django와 라라벨은 주소를 적은 파일과 처리하는 파일을 함께 압축해 넣으세요." + (f" 읽지 못한 파일: {', '.join(found.unread[:3])}" if found.unread else "")
+                    error = "주소를 정하는 코드를 찾지 못했습니다. Flask, FastAPI, Django, Express, Next.js, 라라벨, 스프링, Rails, Go, ASP.NET의 코드를 읽습니다. Django와 라라벨은 주소를 적은 파일과 처리하는 파일을 함께 압축해 넣으세요." + (f" 읽지 못한 파일: {', '.join(found.unread[:3])}" if found.unread else "")
                     found = None
+                else:
+                    tests = make_tests(found, texts)
+                    log = request.files.get("log")
+                    rows = SAMPLE_LOG if sample else unpack(log.read()) if log and log.filename else request.form.get("log_text", "")
+                    used = compare(found.routes, rows) if rows.strip() else None
             except ValueError as exc:
                 error = str(exc)
         count = Counter(r.state for r in found.routes) if found else {}
-        return render_template("code_routes.html", found=found, error=error, count=count, urgent=sum(r.rank == 0 for r in found.routes) if found else 0, given=SAMPLE if sample else "", states=(SEEN, UNSEEN, OPEN))
+        return render_template("code_routes.html", found=found, error=error, used=used, tests=tests, count=count, urgent=sum(r.rank == 0 for r in found.routes) if found else 0, given=SAMPLE if sample else "", states=(SEEN, UNSEEN, OPEN))
 
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="python -m lab.code_routes", description="코드에서 주소를 뽑아 로그인 확인이 보이는지 적는다")
     parser.add_argument("path", type=Path)
+    parser.add_argument("--log", type=Path, help="함께 견줄 접속 기록")
     parser.add_argument("--all", action="store_true", help="확인이 보이는 곳까지 모두 적기")
     args = parser.parse_args(argv)
     if not args.path.exists():
@@ -696,6 +719,22 @@ def main(argv=None) -> int:
     for r in found.routes:
         if args.all or r.state != SEEN:
             print(f"[{r.state}] {r.method} {r.path}  {r.file}:{r.line} {r.name}" + (f"  <- {r.guard}" if r.guard else "") + (f"  ({r.hint})" if r.hint else ""))
+    if args.log:
+        from lab.code_routes_use import compare
+        from lab.log_check import unpack
+        try:
+            used = compare(found.routes, unpack(args.log.read_bytes()))
+        except (OSError, ValueError) as exc:
+            print(f"기록을 읽지 못했습니다: {exc}", file=sys.stderr)
+            return 2
+        print(f"\n접속 기록 {used.total:,}줄과 견주었습니다.")
+        for u in used.uses:
+            print(f"[확인이 보이지 않는데 불림] {u.route.method} {u.route.path}  {u.calls}번, 성공 {u.passed}번, {', '.join(u.who)}")
+        for u in used.odd:
+            for no, client, path, status in u.odd:
+                print(f"[다른 모양으로 부름] {no}행 {client} {path} -> {status}  (코드에는 {u.route.path})")
+        for method, path, count in used.unknown:
+            print(f"[코드에서 찾지 못함] {method} {path}  성공 {count}번")
     return 0
 
 

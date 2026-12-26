@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 from flask import Response, abort, render_template, request
 
-from lab import case_study10, case_study11, case_study12, case_study13, case_study14, case_study15, case_study16, case_study17, case_study18, case_study19, case_study2, case_study20, case_study21, case_study22, case_study23, case_study24, case_study25, case_study26, case_study27, case_study28, case_study3, case_study4, case_study5, case_study6, case_study7, case_study8, case_study9
+from lab import case_study10, case_study11, case_study12, case_study13, case_study14, case_study15, case_study16, case_study17, case_study18, case_study19, case_study2, case_study20, case_study21, case_study22, case_study23, case_study24, case_study25, case_study26, case_study27, case_study28, case_study29, case_study3, case_study4, case_study5, case_study6, case_study7, case_study8, case_study9
 from lab.pcap_challenge import mark
 
 MAIL = """\
@@ -150,6 +150,8 @@ CASES = [
          case_study27.CLUES, case_study27.QUESTIONS, case_study27.STORY, case_study27.TODO),
     Case("숨긴 단추", "7월 20일 아침, 이틀 전에 가입한 회원이 적립금만으로 90만 원어치를 주문했습니다. 적립금은 관리자만 줄 수 있고, 관리자 화면에 낯선 사람이 들어온 기록은 없습니다. 네 가지 단서를 보고 밝혀 보세요.",
          case_study28.CLUES, case_study28.QUESTIONS, case_study28.STORY, case_study28.TODO),
+    Case("대문자 하나", "7월 27일 아침, 쇼핑몰 첫 화면에 회사에서 쓰지 않은 환불 안내가 걸려 있습니다. 관리자 주소는 회사 밖에서 열리지 않게 막아 두었는데도 그렇습니다. 네 가지 단서를 보고 어디로 들어왔는지 밝혀 보세요.",
+         case_study29.CLUES, case_study29.QUESTIONS, case_study29.STORY, case_study29.TODO),
 ]
 
 
