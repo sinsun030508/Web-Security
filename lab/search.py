@@ -27,6 +27,8 @@ TOOLS = [
     ("접속 기록 분석", "log_checker", "웹 서버의 접속 기록에서 공격을 찾습니다.", "로그 log access nginx apache iis"),
     ("메일 서버 기록", "mail_log", "빼앗긴 계정이 보낸 메일과 열린 서버를 찾습니다.", "로그 postfix dovecot 스팸 오픈 릴레이 maillog smtp"),
     ("GitHub와 쿠버네티스 감사 기록", "audit_log", "공개로 바뀐 저장소, 꺼진 보호 규칙, 읽힌 비밀, 파드 안에서 실행한 명령을 찾습니다.", "로그 깃허브 github audit 쿠버네티스 kubernetes k8s eks 배포 키"),
+    ("실행한 프로그램의 기록", "run_log", "웹 서버가 띄운 셸과 그 뒤에 실행한 명령을 찾습니다.", "로그 auditd execve 4688 4104 powershell sysmon 셸 명령"),
+    ("내 앱의 기록", "app_log", "앱이 남긴 줄에서 비밀번호 대입, 번호를 올려 가며 본 정보, 가짜 줄을 찾습니다.", "로그 logging json 감사 로그인 내보내기"),
     ("기록 준비 안내", "log_ready", "사고가 나기 전에 켜 둘 기록과 설정, 보관 기간을 보여 줍니다.", "로그 보관 설정 logrotate auditd journald 접속기록 1년"),
     ("데이터베이스 기록", "db_log", "인젝션이 닿은 흔적과 통째로 읽거나 지운 표를 찾습니다.", "로그 postgresql mysql mariadb general log 랜섬"),
     ("DNS 질의 기록", "dns_log", "이름에 실어 내보낸 자료와 무작위 이름을 찾습니다.", "로그 pihole 파이홀 dnsmasq bind unbound 터널링 dga route53"),

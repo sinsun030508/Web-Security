@@ -1748,6 +1748,102 @@ public class ReviewController {
 <p data-id="{{ c.writer }}">{{ c.text }}</p>
 {% endfor %}
 '''),
+    Task("사진을 줄여 주는 Go 서버", "go", "사진을 작게 줄이고, 원본을 보내고, 꼬리표로 찾고, 끝나면 다른 화면으로 보냅니다. 줄이는 일은 `convert` 프로그램이 합니다. 네 기능은 모두 남아야 합니다.", '''package photos
+
+import (
+	"database/sql"
+	"net/http"
+	"os/exec"
+	"path/filepath"
+)
+
+const folder = "/srv/photos"
+
+func Shrink(w http.ResponseWriter, r *http.Request) {
+	name := r.URL.Query().Get("name")
+	out, err := exec.Command("sh", "-c", "convert '"+name+"' -resize 300 png:-").Output()
+	if err != nil {
+		http.Error(w, "그림을 줄이지 못했습니다", http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("Content-Type", "image/png")
+	w.Write(out)
+}
+
+func Original(w http.ResponseWriter, r *http.Request) {
+	http.ServeFile(w, r, filepath.Join(folder, r.URL.Query().Get("name")))
+}
+
+func Search(db *sql.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		rows, err := db.Query("SELECT id FROM photos WHERE tag = '" + r.URL.Query().Get("tag") + "'")
+		if err != nil {
+			http.Error(w, "찾지 못했습니다", http.StatusInternalServerError)
+			return
+		}
+		defer rows.Close()
+		writeIDs(w, rows)
+	}
+}
+
+func Done(w http.ResponseWriter, r *http.Request) {
+	http.Redirect(w, r, r.URL.Query().Get("next"), http.StatusSeeOther)
+}
+''',
+         ((r"exec\.Command(?:Context)?\(", "사진을 줄이지 않습니다."), (r"ServeFile|ServeContent|io\.Copy", "원본을 보내지 않습니다."), (r"\.Query(?:Row|Context)?\(", "꼬리표로 찾지 않습니다."), (r"http\.Redirect\(", "끝난 뒤에 다른 화면으로 보내지 않습니다.")),
+         "`exec.Command`에 `sh`와 `-c`를 넘기지 말고 프로그램과 인자를 하나씩 넘깁니다. 사진은 이름 대신 번호(`strconv.Atoi`)로 받습니다. SQL의 값은 `$1`로 따로 넘기고, 돌아갈 곳은 받지 않습니다.", '''package photos
+
+import (
+	"database/sql"
+	"net/http"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+)
+
+const folder = "/srv/photos"
+
+// 사진은 이름이 아니라 번호로 받는다. 파일의 이름은 서버가 짓는다
+func Shrink(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.Atoi(r.URL.Query().Get("id"))
+	if err != nil {
+		http.Error(w, "없는 사진입니다", http.StatusNotFound)
+		return
+	}
+	out, err := exec.Command("convert", filepath.Join(folder, strconv.Itoa(id)+".png"), "-resize", "300", "png:-").Output()
+	if err != nil {
+		http.Error(w, "그림을 줄이지 못했습니다", http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("Content-Type", "image/png")
+	w.Write(out)
+}
+
+func Original(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.Atoi(r.URL.Query().Get("id"))
+	if err != nil {
+		http.Error(w, "없는 사진입니다", http.StatusNotFound)
+		return
+	}
+	http.ServeFile(w, r, filepath.Join(folder, strconv.Itoa(id)+".png"))
+}
+
+func Search(db *sql.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		rows, err := db.Query("SELECT id FROM photos WHERE tag = $1", r.URL.Query().Get("tag"))
+		if err != nil {
+			http.Error(w, "찾지 못했습니다", http.StatusInternalServerError)
+			return
+		}
+		defer rows.Close()
+		writeIDs(w, rows)
+	}
+}
+
+func Done(w http.ResponseWriter, r *http.Request) {
+	http.Redirect(w, r, "/photos", http.StatusSeeOther)
+}
+'''),
 ]
 
 

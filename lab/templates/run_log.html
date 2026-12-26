@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}실행한 프로그램의 기록{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<div class="deep-hero">
+  <p class="kicker">도구와 점검</p>
+  {% if looked %}
+  <h1>확인할 문제 {{ looked.findings|length }}가지</h1>
+  <p>{{ looked.name }} · {{ looked.place }} · {{ looked.period }}</p>
+  <div class="deep-chips">{% for name, n in looked.counts %}<span class="chip">{{ name }} {{ '{:,}'.format(n) }}개</span>{% endfor %}</div>
+  {% else %}
+  <h1>실행한 프로그램의 기록</h1>
+  <p>웹 기록에는 요청만, 로그인 기록에는 들어온 사람만 남습니다. 들어와서 정말로 무엇을 실행했는지는 여기에 있습니다.</p>
+  {% endif %}
+</div>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
+{% if looked %}
+{% if looked.skipped %}<p class="card-note">읽지 못한 줄 {{ '{:,}'.format(looked.skipped) }}개는 건너뛰었습니다.</p>{% endif %}
+{% if looked.truncated %}<div class="callout warn"><p>기록이 커서 앞부분만 봤습니다.</p></div>{% endif %}
+<section>
+  <h2>찾은 문제</h2>
+  {% for f in looked.findings %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title }}</h3>
+    <p><strong>위치</strong> {{ f.where }}<br>{% if f.actor %}<strong>주소</strong> {{ f.actor }}<br>{% endif %}<strong>기록의 줄</strong> {{ line_list(f.frames) }}</p>
+    {% if f.evidence %}<code class="sqlbox">{{ f.evidence|join('\n') }}</code>{% endif %}
+    <p>{{ f.why|note }}</p>
+    <p><strong>할 일</strong> {{ f.fix|note }}</p>
+  </article>
+  {% else %}<p>확인할 것을 찾지 못했습니다. 안전하다는 보증은 아닙니다.</p>{% endfor %}
+  {% for n in looked.notes %}<p class="card-note">{{ n|note }}</p>{% endfor %}
+</section>
+{% if looked.after %}
+<section>
+  <h2>그 뒤에 이어진 일</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="그 뒤에 이어진 일"><table>
+    <tr><th>시각(UTC)</th><th>계정</th><th>명령</th></tr>
+    {% for at, who, line in looked.after %}<tr><td><span class="mono">{{ at }}</span></td><td>{{ who }}</td><td><code>{{ line }}</code></td></tr>{% endfor %}
+  </table></div>
+</section>
+{% endif %}
+<section>
+  <h2>누가 많이 실행했나</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="누가 많이 실행했나"><table>
+    <tr><th>계정</th><th>실행</th><th>서로 다른 프로그램</th></tr>
+    {% for who, n, programs in looked.people %}<tr><td>{{ who }}</td><td>{{ '{:,}'.format(n) }}번</td><td>{{ programs }}가지</td></tr>{% endfor %}
+  </table></div>
+</section>
+{% endif %}
+<section>
+  <h2>{{ '다른 기록 보기' if looked else '기록 넣기' }}</h2>
+  <form method="post" enctype="multipart/form-data">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <p class="auto-form"><input type="file" name="file" accept=".log,.txt,.csv,.gz,.1" aria-label="실행 기록 파일"></p>
+    <details><summary>파일 대신 붙여 넣기</summary>
+      <textarea name="text" rows="6" aria-label="실행 기록" spellcheck="false" placeholder="type=EXECVE msg=audit(1799805600.120:901): argc=1 a0=&quot;id&quot;"></textarea>
+    </details>
+    <p class="auto-form"><button>분석하기</button> <button class="ghost" name="format" value="txt">결과를 텍스트로 받기</button> <button class="ghost" name="sample" value="linux">리눅스 예제로 보기</button> <button class="ghost" name="sample" value="windows">윈도우 예제로 보기</button></p>
+  </form>
+  <p class="card-note">리눅스는 <code>/var/log/audit/audit.log</code>를 그대로 넣습니다. <code>ausearch -i</code>로 풀어 쓴 글은 읽지 못합니다. 무엇을 켜야 남는지는 <a href="{{ url_for('log_ready', h=['linux', 'windows']) }}">기록 준비 안내</a>에 있습니다. 20MB까지 되며 <code>.gz</code>도 읽습니다. 저장하지 않습니다. 명령에 적힌 비밀번호는 가리고 보여 줍니다. 명령 하나를 자세히 풀어 보려면 <a href="{{ url_for('command_tool') }}">명령 살펴보기</a>에 넣으세요.</p>
+  <details><summary>윈도우에서 파일을 만드는 명령</summary>
+    <pre class="source" tabindex="0" role="region" aria-label="윈도우에서 파일을 만드는 명령">{{ command }}</pre>
+    <p class="card-note">관리자 PowerShell에 붙여 넣으면 바탕 화면에 <code>run.csv</code>가 생깁니다. 기록을 읽기만 합니다. 이 파일에는 명령에 적힌 비밀번호가 들어 있을 수 있으니, 다 쓰면 지우세요.</p>
+  </details>
+</section>
+</div>
+{% endblock %}

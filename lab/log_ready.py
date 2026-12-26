@@ -35,6 +35,7 @@ access_log /var/log/nginx/access.log watch;
     Source("app", "내가 만든 앱", "아무것도 남지 않습니다. 만든 사람이 적어야만 있습니다.",
            """import logging
 
+logging.basicConfig(filename="audit.log", level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 audit = logging.getLogger("audit")
 
 def note(what, user, target="", ok=True):
@@ -44,7 +45,7 @@ def note(what, user, target="", ok=True):
 note("login", form_name, ok=False)          # 로그인 성공과 실패
 note("role", me.name, target=other.name)    # 권한을 바꾼 일
 note("export", me.name, target="orders")    # 많은 자료를 내려받은 일""",
-           "1년. 개인정보를 다루는 사람이 언제 누구의 정보를 봤는지는 따로 오래 둡니다.", "적지 않은 일은 영영 알 수 없습니다. 사고가 났을 때 묻게 될 말, 곧 누가 무엇을 봤는지를 미리 적습니다."),
+           "1년. 개인정보를 다루는 사람이 언제 누구의 정보를 봤는지는 따로 오래 둡니다.", "적지 않은 일은 영영 알 수 없습니다. 사고가 났을 때 묻게 될 말, 곧 누가 무엇을 봤는지를 미리 적습니다.", "app_log"),
     Source("linux", "리눅스 서버", "로그인은 남지만 우분투는 4주쯤이면 지웁니다. 무엇을 실행했는지는 남지 않습니다.",
            """# /etc/systemd/journald.conf.d/keep.conf : 껐다 켜도 남기고, 1년 동안 둔다
 [Journal]
@@ -54,10 +55,12 @@ MaxRetentionSec=1year
 
 # /etc/audit/rules.d/run.rules (auditd를 설치한 뒤) : 사람이 실행한 프로그램과 바뀐 계정 파일
 -a always,exit -F arch=b64 -S execve -F auid>=1000 -F auid!=unset -k run
+# 웹 서버는 로그인을 거치지 않아 위의 줄에 걸리지 않는다. 33은 우분투의 www-data 번호(id -u www-data)
+-a always,exit -F arch=b64 -S execve -F uid=33 -k web
 -w /etc/passwd -p wa -k account
 -w /etc/sudoers -p wa -k account
 -w /etc/ssh/sshd_config -p wa -k ssh""",
-           "로그인은 1년, 실행한 프로그램은 양이 많아 석 달.", "관리자 권한을 얻은 사람은 이 기록을 지울 수 있습니다. 다른 곳에도 보내 두어야 믿을 수 있습니다. auditd의 기록은 이 사이트가 아직 읽지 못합니다.", "login_log"),
+           "로그인은 1년, 실행한 프로그램은 양이 많아 석 달.", "관리자 권한을 얻은 사람은 이 기록을 지울 수 있습니다. 다른 곳에도 보내 두어야 믿을 수 있습니다. 로그인은 아래 도구로, auditd의 기록은 실행한 프로그램의 기록으로 봅니다.", "login_log"),
     Source("windows", "윈도우 컴퓨터", "로그인은 남지만 보안 기록이 20MB를 넘으면 오래된 것부터 지웁니다. 실행한 프로그램은 남지 않습니다.",
            """rem 관리자 명령 프롬프트에서. 보안 기록을 1GB까지 늘린다
 wevtutil sl Security /ms:1073741824
@@ -68,7 +71,7 @@ reg add HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System\\Au
 
 rem PowerShell이 실행한 글을 남긴다(4104)
 reg add HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\PowerShell\\ScriptBlockLogging /v EnableScriptBlockLogging /t REG_DWORD /d 1 /f""",
-           "1GB면 컴퓨터 한 대에서 몇 달쯤이지만, 얼마나 쓰는지에 따라 크게 다릅니다.", "명령줄에 적은 비밀번호도 함께 남습니다. 파일을 열어 봤는지는 따로 켜야 하고 양이 아주 많습니다.", "login_log"),
+           "1GB면 컴퓨터 한 대에서 몇 달쯤이지만, 얼마나 쓰는지에 따라 크게 다릅니다.", "명령줄에 적은 비밀번호도 함께 남습니다. 파일을 열어 봤는지는 따로 켜야 하고 양이 아주 많습니다. 실행한 프로그램은 실행한 프로그램의 기록으로 봅니다.", "login_log"),
     Source("wall", "방화벽과 공유기", "ufw는 막은 것만 조금씩 남기고 4주쯤이면 지웁니다. 집 공유기는 껐다 켜면 사라지는 것이 많습니다. AWS의 흐름 기록은 켜야 남습니다.",
            """# 리눅스 ufw : 막은 접속을 남긴다(통과한 것까지 보려면 규칙마다 log 를 붙인다)
 ufw logging low

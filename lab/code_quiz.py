@@ -815,6 +815,26 @@ subjects:
   name: system:serviceaccounts:shop
 """, "역할에 적힌 일은 배포에 필요한 만큼입니다. 그 일을 누가 할 수 있게 되는지 보세요.",
            "`system:serviceaccounts:shop`은 `shop` 안의 모든 서비스 계정입니다. 손님의 요청을 받는 웹 파드도 다른 앱의 이미지를 바꾸고 레지스트리의 비밀번호를 읽을 수 있게 됩니다. 맨 위에서 만든 `deployer` 계정 하나만 적으면 됩니다. 17행은 비밀을 다루지만 `resourceNames`로 하나만 읽게 해서 괜찮습니다."),
+    Puzzle("사진을 줄이는 서버", "c", r'''#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+int shrink(int argc, char **argv) {
+    char line[512];
+
+    if (argc != 3 || strlen(argv[1]) > 100) return 1;
+    char *name = argv[1];
+    int size = atoi(argv[2]);
+    snprintf(line, sizeof line, "logger resize to %d", size);
+    system(line);
+    snprintf(line, sizeof line, "convert '%s' -resize %d small.png", name, size);
+    system(line);
+    execlp("file", "file", "--", name, (char *)NULL);
+    return 0;
+}
+''', "명령을 실행하는 곳이 셋입니다. 셸을 거치는지, 어떤 값이 들어가는지 하나씩 보세요.",
+           "`name`에 `a';id;'`를 넣으면 따옴표가 풀리고 `id`가 실행됩니다. 길이를 확인하고 따옴표로 감싸도 막지 못합니다. 13행도 `system`이지만 `size`는 `atoi`를 거친 숫자라 명령이 될 수 없습니다. 16행의 `execlp`는 셸 없이 인자를 따로 넘기므로 `;`가 그냥 글자입니다. 15행도 이렇게 고칩니다."),
 ]
 
 
