@@ -2829,6 +2829,67 @@ int main(int argc, char **argv) {
     return WIFEXITED(status) && WEXITSTATUS(status) == 0 ? 0 : 2;
 }
 '''),
+    Task("디자인 팀이 sudo로 부르는 도우미", "python", "앨범의 사진을 한꺼번에 줄입니다. 디자인 팀이 이것 하나만 관리자 권한으로 부를 수 있습니다. 이미 줄인 앨범을 건너뛰는 것은 그대로여야 합니다. 문제는 두 가지입니다.", r'''#!/usr/bin/python3
+# /usr/local/sbin/shop-photos : 디자인 팀이 sudo로 부른다
+import os
+import pickle
+import subprocess
+import sys
+
+ROOT = "/srv/shop/photos"
+CACHE = "/tmp/shop-photos.cache"
+
+
+def main():
+    album = sys.argv[1]
+    done = {}
+    if os.path.exists(CACHE):
+        with open(CACHE, "rb") as f:
+            done = pickle.load(f)
+    if album in done:
+        print("이미 줄였습니다.")
+        return
+    subprocess.run(f"mogrify -resize 1600x1600 {ROOT}/{album}/*.jpg", shell=True, check=True)
+    done[album] = True
+    with open(CACHE, "wb") as f:
+        pickle.dump(done, f)
+    print("끝났습니다.")
+
+
+main()
+''',
+         ((r"sys\.argv|argparse", "앨범 이름을 받지 않습니다."), (r"mogrify", "사진을 줄이지 않습니다."), (r"이미 줄였습니다", "이미 줄인 앨범을 건너뛰지 않습니다."), (r"done\s*\[|done\.(?:add|update|append)", "줄인 앨범을 적어 두지 않습니다.")),
+         "sudo로 부르는 프로그램에는 부른 사람이 정하는 값이 셋 있습니다. 인자, 표준 입력, 그리고 그 사람이 만들 수 있는 파일입니다. `/tmp`의 파일은 누구나 먼저 만들어 둘 수 있고, `pickle`은 읽는 것만으로 코드가 실행됩니다. root만 쓰는 폴더에 JSON으로 두세요.", r'''#!/usr/bin/python3
+# /usr/local/sbin/shop-photos : 디자인 팀이 sudo로 부른다
+import json
+import pathlib
+import re
+import subprocess
+import sys
+
+ROOT = pathlib.Path("/srv/shop/photos")
+CACHE = pathlib.Path("/var/lib/shop-photos/done.json")
+
+
+def main():
+    album = sys.argv[1]
+    if not re.fullmatch(r"[a-z0-9-]{1,40}", album) or album.startswith("-"):
+        sys.exit("앨범 이름은 영어 작은 글자와 숫자입니다.")
+    done = json.loads(CACHE.read_text()) if CACHE.exists() else {}
+    if album in done:
+        print("이미 줄였습니다.")
+        return
+    photos = sorted(str(p) for p in (ROOT / album).glob("*.jpg"))
+    if photos:
+        subprocess.run(["mogrify", "-resize", "1600x1600", *photos], check=True)
+    done[album] = True
+    CACHE.parent.mkdir(mode=0o700, exist_ok=True)
+    CACHE.write_text(json.dumps(done))
+    print("끝났습니다.")
+
+
+main()
+'''),
 ]
 
 

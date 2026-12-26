@@ -1337,6 +1337,36 @@ revoke all on function shop.add_points(bigint, int), shop.phone_tail(bigint) fro
 grant execute on function shop.add_points(bigint, int), shop.phone_tail(bigint) to shop_app;
 ''', "두 함수는 모두 표의 주인 권한으로 돕니다. 함수 안의 `members`가 어느 스키마의 표인지는 누가 정하나요?",
            "22행은 함수에 표의 주인 권한을 주면서 `set search_path`를 적지 않았습니다. 부른 사람이 `search_path`를 바꾸고 임시 표 `members`나 가짜 함수를 만들어 두면, 주인의 권한으로 도는 함수가 그것을 찾아 씁니다. 13행처럼 `set search_path = shop, pg_temp`를 붙입니다. 11행의 함수는 그렇게 묶었고, 16행에서 값의 범위도 확인합니다. 9행은 전화번호 칸을 빼고 읽게 해서 안전합니다."),
+    Puzzle("직원이 sudo로 부르는 스크립트", "shell", r'''#!/bin/bash
+# /usr/local/sbin/shop-admin : 직원이 sudo로 부른다
+set -euo pipefail
+PATH=/usr/sbin:/usr/bin
+LOGS=/var/log/shop
+
+action=${1:-}
+target=${2:-}
+
+case "$action" in
+  restart)
+    case "$target" in
+      web|worker) systemctl restart "shop-$target" ;;
+      *) echo "모르는 서비스" >&2; exit 2 ;;
+    esac ;;
+  logs)
+    [[ $target =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || exit 2
+    tail -n 200 -- "$LOGS/$target.log" ;;
+  size)
+    du -sh -- "$LOGS" ;;
+  *) echo "restart, logs, size 가운데 하나" >&2; exit 2 ;;
+esac
+
+note=${3:-}
+if [ -n "$note" ]; then
+  logger -t shop-admin -- "$note"
+  bash -c "echo $(date +%F) $note >> $LOGS/notes.txt"
+fi
+''', "이 스크립트는 관리자 권한으로 돕니다. 부르는 사람이 정하는 값은 셋입니다. 하나씩 어디까지 가는지 따라가 보세요.",
+           "27행은 부른 사람이 적은 메모를 새 셸이 읽을 명령 안에 그대로 넣습니다. 메모에 `;`나 `$( )`가 있으면 관리자 권한으로 실행됩니다. 바깥의 큰따옴표는 이 셸만 막을 뿐 새로 켠 셸은 막지 못합니다. `printf '%s %s\\n' \"$(date +%F)\" \"$note\" >> \"$LOGS/notes.txt\"`로 바꾸면 메모는 글자로만 남습니다. 13행은 정해 둔 이름만 받고, 17행에서 날짜의 모양을 확인한 뒤에 18행에서 씁니다. 26행은 `--` 뒤에 따옴표로 묶어 넘겨서 안전합니다."),
 ]
 
 

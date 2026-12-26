@@ -46,6 +46,7 @@ from lab.backup_tool import is_backup
 from lab.webroot_tool import is_webroot
 from lab.ssh_tool import is_ssh
 from lab.unit_tool import is_unit
+from lab.sudo_tool import is_sudo
 from lab.vpn_tool import is_vpn
 from lab.sso_tool import is_sso
 from lab.securitytxt_tool import is_security_txt
@@ -64,6 +65,7 @@ TOOLS = [
     ("startup_tool", "저절로 실행되는 것", "자동 실행, 예약 작업, 서비스, cron의 목록에서 악성코드가 숨은 자리를 찾습니다."),
     ("file_tool", "파일", "진짜 종류, 사진에 남은 위치 정보, 숨은 스크립트를 찾습니다."),
     ("vpn_tool", "VPN 설정", "WireGuard와 OpenVPN의 설정에서 겹치는 주소, 확인하지 않는 상대, 몰래 실행되는 명령을 찾습니다."),
+    ("sudo_tool", "sudo 설정", "sudoers 파일과 sudo -l의 결과에서, 일부만 허용하려다 관리자를 통째로 준 줄을 찾습니다."),
     ("unit_tool", "서비스 권한", "systemd 서비스 파일에서 뚫렸을 때 피해가 커지는 설정을 찾고 덧붙일 파일을 만들어 보여 줍니다."),
     ("ssh_tool", "SSH 열쇠", "서버에 등록된 열쇠와 접속 설정에서 약한 열쇠, 주인 모를 열쇠, 확인을 끈 설정을 찾습니다."),
     ("webroot_tool", "웹 서버 폴더", "파일 목록에서 올려진 실행 파일, 시각을 꾸민 코드, 누구나 받아 갈 수 있는 백업을 찾습니다."),
@@ -113,7 +115,7 @@ TOOLS = [
 GROUPS = [
     ("received", "받은 것이 수상할 때", ["url_tool", "mail_check", "command_tool", "file_tool", "repo_tool", "libs_tool", "extension_tool", "mcp_tool"]),
     ("build", "내 사이트를 만들 때", ["code_checker", "page_analyzer", "header_tool", "token_tool", "sso_tool", "random_tool", "request_tool", "password_tool", "regex_tool", "integrity_tool", "report_tool"]),
-    ("server", "내 서버와 도메인을 지킬 때", ["port_tool", "firewall_tool", "perm_tool", "unit_tool", "ssh_tool", "vpn_tool", "webroot_tool", "container_tool", "account_tool", "startup_tool", "backup_tool", "changes_tool", "cert_tool", "dns_tool", "securitytxt_tool", "log_ready"]),
+    ("server", "내 서버와 도메인을 지킬 때", ["port_tool", "firewall_tool", "perm_tool", "sudo_tool", "unit_tool", "ssh_tool", "vpn_tool", "webroot_tool", "container_tool", "account_tool", "startup_tool", "backup_tool", "changes_tool", "cert_tool", "dns_tool", "securitytxt_tool", "log_ready"]),
     ("incident", "공격받았는지 조사할 때", ["log_checker", "login_log", "waf_log", "fire_log", "dns_log", "proxy_log", "mail_log", "db_log", "cloud_log", "audit_log", "run_log", "history_log", "app_log", "together", "packets_auto", "key_tool"]),
 ]
 CAPTURE = (b"\xd4\xc3\xb2\xa1", b"\xa1\xb2\xc3\xd4", b"\x4d\x3c\xb2\xa1", b"\xa1\xb2\x3c\x4d", b"\x0a\x0d\x0d\x0a")
@@ -165,6 +167,8 @@ def tool_for_text(text: str) -> str:
         return "vpn_tool"
     if is_unit(text):
         return "unit_tool"
+    if is_sudo(text):
+        return "sudo_tool"
     if is_ssh(text):
         return "ssh_tool"
     if is_mcp(text):
@@ -280,6 +284,8 @@ def tool_for_file(name: str, data: bytes) -> str:
         return "vpn_tool"
     if b"\0" not in data[:5000] and end in ("service", "conf", "txt") and is_unit(data[:300_000].decode("utf-8", "replace")):
         return "unit_tool"
+    if b"\0" not in data[:5000] and (end in ("txt", "conf", "") or "." not in name) and is_sudo(data[:300_000].decode("utf-8", "replace")):
+        return "sudo_tool"
     if (suffix(name) in SUFFIXES or is_policy(data[:400_000].decode("utf-8", "replace"))) and b"\0" not in data[:5000]:
         return "code_checker"
     if b"\0" not in data[:5000] and is_audit_log(data[:60_000].decode("utf-8", "replace")):

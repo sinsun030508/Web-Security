@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}sudo 설정 살펴보기{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>sudo 설정 살펴보기</h1>
+<p class="lead">명령 하나만 허용했는데 관리자를 통째로 준 것과 같을 때가 많습니다. 별칭을 풀고 파일을 읽는 순서까지 따져서, 누가 무엇을 할 수 있는지 한 줄씩 봅니다.</p>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
+<form method="post">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>/etc/sudoers의 내용이나 sudo -l의 결과 <textarea name="text" rows="12" spellcheck="false" autocomplete="off" placeholder="kim ALL=(root) NOPASSWD: /usr/bin/systemctl restart shop"></textarea></label>
+  <p class="auto-form"><button>살펴보기</button> <button class="ghost" name="sample" value="1">예제로 보기</button></p>
+</form>
+<p class="demo-code-label">나뉜 파일까지 한꺼번에 보는 명령</p>
+<pre class="source" tabindex="0" role="region" aria-label="나뉜 파일까지 한꺼번에 보는 명령">{{ command }}</pre>
+<p class="card-note">읽기만 하는 명령입니다. 내 권한만 궁금하면 <code>sudo -l</code>의 결과를 넣으세요. 넣은 것은 저장하지 않습니다.</p>
+{% if looked %}
+<section>
+  <h2>찾은 것 {{ looked.findings|length }}가지</h2>
+  {% for f in looked.findings %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title }}</h3>
+    <code class="sqlbox">{{ f.proof|join('\n') }}</code>
+    <p>{{ f.why|note }}</p>
+    <p><strong>고치는 법</strong> {{ f.fix|note }}</p>
+    {% if f.good %}<pre class="source" tabindex="0" role="region" aria-label="고친 예 {{ loop.index }}">{{ f.good }}</pre>{% endif %}
+  </article>
+  {% else %}<p>걸리는 것이 없습니다. 안전하다는 보증은 아닙니다.</p>{% endfor %}
+  {% for n in looked.notes %}<p>{{ n|note }}</p>{% endfor %}
+</section>
+{% if looked.rows %}
+<section>
+  <h2>누가 무엇을 할 수 있나요</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="누가 무엇을 할 수 있나요"><table>
+    <tr><th>누가</th><th>누구로</th><th>명령</th><th>비밀번호</th><th>할 수 있는 것</th></tr>
+    {% for who, runas, command, asks, said in looked.rows %}<tr><td>{{ who }}</td><td>{{ runas }}</td><td><code>{{ command }}</code></td><td>{{ asks }}</td><td>{{ said }}</td></tr>
+    {% endfor %}
+  </table></div>
+  <p class="card-note">'아무 값이나 받음'은 뒤에 무엇이든 붙일 수 있다는 뜻입니다. 그 프로그램이 값을 스스로 가려야 합니다. 값을 하나도 받지 않게 하려면 명령 뒤에 <code>""</code>를 적습니다.</p>
+</section>
+{% endif %}
+{% endif %}
+<section>
+  <h2>하나만 허용해도 관리자와 같은 프로그램</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="하나만 허용해도 관리자와 같은 프로그램"><table>
+    <tr><th>무리</th><th>보기</th><th>대신 할 것</th></tr>
+    {% for names, title, why, fix in kinds %}<tr><td>{{ title }}</td><td>{% for n in (names|sort)[:9] %}<code>{{ n }}</code>{% if not loop.last %} {% endif %}{% endfor %}</td><td>{{ fix|note }}</td></tr>
+    {% endfor %}
+  </table></div>
+</section>
+<section>
+  <h2>고친 예</h2>
+  <pre class="source" tabindex="0" role="region" aria-label="할 일만 허용한 sudo 설정">{{ good }}</pre>
+  <p class="card-note">보여 주기만 합니다. 고칠 때는 창을 하나 더 열어 관리자로 들어가 두고 <code>visudo</code>를 쓰세요. 틀린 설정을 저장하면 아무도 sudo를 쓰지 못할 수 있습니다.</p>
+</section>
+</div>
+{% endblock %}

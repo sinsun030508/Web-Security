@@ -238,7 +238,7 @@ def test_marking(client):  # noqa: F811
     assert "/tools/case" in client.get("/").text and "/tools/case" in client.get("/tools").text
     page = client.get("/tools/case/2", query_string={f"a{i}": q[1][-1] for i, q in enumerate(second.QUESTIONS)}).text
     assert "7개</strong> 맞혔습니다" in page and "사건의 흐름" in page and "정답:" not in page
-    assert client.get("/tools/case/59").status_code == client.get("/tools/case/0").status_code == 404
+    assert client.get("/tools/case/60").status_code == client.get("/tools/case/0").status_code == 404
 
 
 def test_example_addresses_are_not_called_internal():
@@ -821,3 +821,16 @@ def test_fifty_eighth_case_agrees_with_the_tools():
     east, west = read_units(case.EAST)[0], read_units(case.WEST)[0]
     assert east.root and not west.root and all(west.guarded(name) and not east.guarded(name) for name in answers[3:5]) and not look_units(case.WEST).findings
     assert answers[5] in case.WEST_SAID and answers[6] in case.EAST_SAID and f"uid=0({answers[0]})" in case.EAST_SAID
+
+
+def test_fifty_ninth_case_agrees_with_the_tools():
+    from lab import case_study59 as case
+    from lab.sudo_tool import look_sudo, read_sudo
+    answers = [q[1][0] for q in case.QUESTIONS]
+    looked = look_sudo(case.SUDOERS)
+    found = {f.title: f.proof for f in looked.findings}
+    assert answers[0] in found["켠 뒤에 셸을 열 수 있는 프로그램"][0] and f"/{answers[1]} " in found["켠 뒤에 셸을 열 수 있는 프로그램"][0] and answers[3] in found["이름 때문에 읽히지 않는 파일"][0]
+    assert not any(r.noexec for r in read_sudo(case.SUDOERS).rules) and [r[4] for r in looked.rows if r[0] == answers[4]] == ["이 명령만"]
+    # 파일 이름의 점만 지우면 막힌다
+    assert not [r for r in read_sudo(case.SUDOERS.replace("40-watch.fix", "40-watch-fix")).rules if r.who == "sol"][-1].free and "NOEXEC" in case.SUDOERS
+    assert answers[2] in case.AUTH and answers[5] in case.DIFF and f"/{answers[6]} -d 2028-04-01" in case.AUDIT
