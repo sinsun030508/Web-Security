@@ -1996,6 +1996,50 @@ pub async fn search(State(pool): State<PgPool>, Path(word): Path<String>) -> Res
 }
 ''', "`format!`으로 만든 SQL이 두 곳입니다. 끼워 넣은 값이 어디까지 정해져 있는지 견주어 보세요.",
            "34행입니다. 검색어를 `LIKE '%…%'` 안에 이어 붙였습니다. 앞에서 공백을 지우고 소문자로 바꾸지만 작은따옴표는 그대로라, `x' UNION SELECT …`처럼 문장을 덧붙일 수 있습니다. 27행의 `{column}`도 끼워 넣기는 하지만, 바로 위에서 정해 둔 두 이름 가운데 하나만 통과합니다. `LIKE '%' || $1 || '%'`로 적고 `.bind(&word)`로 넘깁니다."),
+    Puzzle("도서관의 회원증", "php", r'''<?php
+declare(strict_types=1);
+
+require __DIR__ . '/session.php';
+
+const PARTNERS = ['https://library.example', 'https://www.library.example'];
+
+function partner(string $origin): bool
+{
+    return in_array($origin, PARTNERS, true);
+}
+
+function reading_room(string $origin): bool
+{
+    return preg_match('#^https://[a-z0-9-]+\.library\.example$#', $origin) === 1;
+}
+
+$origin = $_SERVER['HTTP_ORIGIN'] ?? '';
+$path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
+
+if ($path === '/api/loans' && (partner($origin) || reading_room($origin))) {
+    header("Access-Control-Allow-Origin: $origin");
+    header('Access-Control-Allow-Credentials: true');
+    header('Vary: Origin');
+}
+
+if ($path === '/api/card') {
+    if (preg_match('#^https://(www|card)\.library\.example#', $origin) === 1) {
+        header("Access-Control-Allow-Origin: $origin");
+        header('Access-Control-Allow-Credentials: true');
+        header('Vary: Origin');
+    }
+}
+
+$member = current_member();
+if ($member === null) {
+    http_response_code(401);
+    exit;
+}
+
+header('Content-Type: application/json; charset=utf-8');
+echo json_encode($path === '/api/card' ? $member->card() : $member->loans(), JSON_THROW_ON_ERROR);
+''', "다른 출처에 답을 읽게 해 주는 확인이 세 가지입니다. 이름의 끝이 어디인지까지 보는지 견주어 보세요.",
+           "28행입니다. 정규식의 끝에 `$`가 없어 앞부분만 맞으면 통과합니다. `https://www.library.example.evil.example`에서 연 페이지가 로그인한 사람의 회원증을 읽어 갑니다. 15행은 하위 도메인을 넓게 받지만 `^`와 `$`가 있고 점도 `\\.`로 적어 남의 이름은 통과하지 못합니다. 정해 둔 곳이 두 군데뿐이면 10행처럼 목록과 글자까지 견주는 것이 가장 쉽습니다."),
 ]
 
 

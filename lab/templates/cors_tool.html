@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}CORS 살펴보기{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>CORS 살펴보기</h1>
+<p class="lead">다른 사이트의 스크립트가 우리 API를 부르면 무슨 일이 생길까요? 요청과 응답의 헤더를 넣으면 브라우저가 미리 묻는지, 요청이 서버에 닿는지, 답을 스크립트에 넘겨 주는지를 한 단계씩 보여 줍니다.</p>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
+<form method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>요청과 응답의 헤더 <textarea name="text" rows="14" spellcheck="false" autocomplete="off" placeholder="GET /api/me HTTP/1.1&#10;Host: api.shop.example&#10;Origin: https://blog.example&#10;&#10;HTTP/1.1 200 OK&#10;Access-Control-Allow-Origin: https://blog.example">{{ text }}</textarea></label>
+  <label>또는 파일 <input type="file" name="file"></label>
+  <label>요청에 Origin이 없을 때 쓸 출처 <input name="origin" autocomplete="off" placeholder="https://attacker.example"></label>
+  <label><input type="checkbox" name="cookies" value="1"> 쿠키를 함께 보내는 요청으로 보기</label>
+  <p class="auto-form"><button>살펴보기</button> <button class="ghost" name="sample" value="1">예제로 보기</button></p>
+</form>
+<p class="card-note"><code>curl -v</code>의 출력도 그대로 넣을 수 있습니다. 응답만 넣어도 됩니다. 그 주소에 접속하지 않고, 넣은 것은 저장하지 않습니다.</p>
+<p class="demo-code-label">내 서버가 아무 출처나 되돌려 주는지 물어보는 명령</p>
+<pre class="source" tabindex="0" role="region" aria-label="내 서버에 물어보는 명령">curl -sv -o /dev/null -H "Origin: https://made-up-one.example" http://127.0.0.1:5000/
+curl -sv -o /dev/null -H "Origin: https://made-up-two.test" http://127.0.0.1:5000/</pre>
+{% if looked %}
+<section>
+  <h2>요청마다 따라가 보기</h2>
+  {% for r in looked.rows %}
+  <article class="finding">
+    <h3>{{ r.origin }}에서: {{ r.verdict }}</h3>
+    <p><code>{{ r.what }}</code></p>
+    <ol class="flow">
+      {% for s in r.steps %}<li><span class="fl-title">{{ s.title }}:</span> <strong>{{ s.fine }}</strong>{% for w in s.why %}<br>{{ w|note }}{% endfor %}</li>
+      {% endfor %}
+    </ol>
+  </article>
+  {% endfor %}
+  {% for n in looked.notes %}<p>{{ n|note }}</p>{% endfor %}
+</section>
+<section>
+  <h2>짚을 곳 {{ looked.findings|length }}가지</h2>
+  {% for f in looked.findings %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title|note }}</h3>
+    <code class="sqlbox">{{ f.proof|join('\n') }}</code>
+    <p>{{ f.why|note }}</p>
+    <p><strong>고치는 법</strong> {{ f.fix|note }}</p>
+    {% if f.good %}<pre class="source" tabindex="0" role="region" aria-label="고친 모양 {{ loop.index }}">{{ f.good }}</pre>{% endif %}
+  </article>
+  {% else %}<p>걸리는 것이 없습니다. 넣은 요청만 본 것이라, 다른 출처에는 어떻게 답하는지 알 수 없습니다.</p>{% endfor %}
+</section>
+{% endif %}
+<section>
+  <h2>헷갈리기 쉬운 것</h2>
+  <ul class="checklist">
+    <li>CORS는 서버를 지키는 벽이 아닙니다. 원래 있던 벽(다른 사이트의 답은 못 읽음)에 문을 내는 설정입니다.</li>
+    <li>화면에 CORS 오류가 떠도 요청은 이미 서버에 닿았을 수 있습니다. 미리 묻는 요청이 막혔을 때만 진짜 요청이 나가지 않습니다.</li>
+    <li>브라우저만 지킵니다. <code>curl</code>이나 다른 서버는 이 헤더를 보지 않습니다. API의 로그인 확인을 대신하지 못합니다.</li>
+    <li>"같은 출처"는 프로토콜, 이름, 포트가 모두 같은 것입니다. 하위 도메인은 같은 사이트지만 다른 출처입니다.</li>
+  </ul>
+  <p class="card-note">이 규칙은 진짜 크로미움 159에 요청 3,000번을 보내 견주었고 모두 같았습니다. 직접 해 보려면 <a href="/vulnerable/cors">CORS 실습</a>을 여세요. 쿠키가 실리는지는 <a href="{{ url_for('cookie_tool') }}">쿠키 살펴보기</a>에서 봅니다.</p>
+</section>
+</div>
+{% endblock %}

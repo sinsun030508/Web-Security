@@ -3773,6 +3773,52 @@ public class LoginController : ControllerBase
     }
 }
 '''),
+    Task("남의 좌석표를 품은 예매 화면", "js", "예매 화면이 좌석표를 다른 회사의 창(`https://seats.stage.example`)으로 품고 있습니다. 예매를 시작하면 공연 번호를 창에 알려 주고, 고른 좌석과 값을 창에서 받아 보여 줍니다. 이 흐름은 그대로 되어야 합니다. 누구에게 보내고 누구에게서 받는지, 받은 글을 어떻게 화면에 넣는지, 예매 토큰을 어디에 두는지 고쳐 보세요.", r'''const frame = document.querySelector("#seat-map");
+const total = document.querySelector("#total");
+const names = document.querySelector("#names");
+
+async function start() {
+  const reply = await fetch("/api/booking/start", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+  const { token, show } = await reply.json();
+  localStorage.setItem("bookingToken", token);
+  frame.contentWindow.postMessage({ kind: "open", show, token }, "*");
+}
+
+window.addEventListener("message", (event) => {
+  const { kind, seats, price } = event.data;
+  if (kind !== "seats") return;
+  names.innerHTML = seats.map((seat) => `<li>${seat.name}</li>`).join("");
+  total.textContent = `${Number(price).toLocaleString("ko-KR")}원`;
+});
+
+document.querySelector("#start").addEventListener("click", start);
+''', ((r"/api/booking/start", "예매를 시작하지 않습니다."), (r"\.postMessage\([^;]*show", "공연 번호를 좌석표에 알려 주지 않습니다."), (r"addEventListener\(\s*[\"']message[\"']", "좌석표가 보낸 것을 받지 않습니다."), (r"\bseats\b[\s\S]*seat\.name", "고른 좌석의 이름을 보여 주지 않습니다."), (r"toLocaleString\(", "값을 보여 주지 않습니다.")),
+         "창 사이의 글에는 CORS가 걸리지 않습니다. 보낼 때 `*`로 적으면 그 창이 다른 사이트로 넘어갔을 때도 토큰이 갑니다. 받을 때 `event.origin`을 보지 않으면 이 화면을 품거나 연 아무 사이트나 좌석과 값을 지어낼 수 있고, 그 글을 `innerHTML`에 넣어 스크립트까지 돕니다. 토큰은 스크립트가 읽을 일이 없으니 서버가 `HttpOnly` 쿠키로 주는 것이 맞습니다.", r'''const SEAT_MAP = "https://seats.stage.example";
+const frame = document.querySelector("#seat-map");
+const total = document.querySelector("#total");
+const names = document.querySelector("#names");
+
+async function start() {
+  // 예매 표는 서버가 HttpOnly 쿠키로 준다. 스크립트는 공연 번호만 안다.
+  const reply = await fetch("/api/booking/start", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+  const { show } = await reply.json();
+  frame.contentWindow.postMessage({ kind: "open", show }, SEAT_MAP);
+}
+
+window.addEventListener("message", (event) => {
+  if (event.origin !== SEAT_MAP) return;
+  const { kind, seats, price } = event.data;
+  if (kind !== "seats") return;
+  names.replaceChildren(...seats.map((seat) => {
+    const item = document.createElement("li");
+    item.textContent = seat.name;
+    return item;
+  }));
+  total.textContent = `${Number(price).toLocaleString("ko-KR")}원`;
+});
+
+document.querySelector("#start").addEventListener("click", start);
+'''),
 ]
 
 
