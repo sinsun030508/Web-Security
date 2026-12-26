@@ -2564,6 +2564,32 @@ class VisitController(private val desk: RestClient) {
 }
 ''', "회원이 방문을 예약하면 안쪽 안내대 서버로 JSON을 보내는 코틀린(스프링) 코드입니다. 등급은 언제나 `basic`으로 보내는데, 어떤 예약은 `vip`로 들어왔습니다.",
            "21행입니다. 별명을 JSON 글 속에 그대로 끼워 넣습니다. 별명에 `지우\",\"grade\":\"vip`를 적으면 `grade`가 두 번 나오고, 안내대는 뒤의 `vip`를 씁니다. 같은 줄의 `people`은 정수로 받은 값이라 괜찮고, 18행의 길이 확인은 `\"`를 막지 못합니다. `mapOf(...)`를 그대로 `body`에 넘기면 스프링이 JSON으로 바꿔 줍니다."),
+    Puzzle("회원 명단 가져오기", "ruby", r'''require "sinatra"
+require_relative "members"
+
+MAX_BYTES = 200_000
+
+before { redirect "/login" unless Members.staff?(session[:user_id]) }
+
+post "/members/import" do
+  file = params.dig(:list, :tempfile)
+  halt 400, "파일을 골라 주세요." if file.nil? || file.size > MAX_BYTES
+  halt 400, "이름, 등급, 소개가 든 CSV만 받습니다." unless params.dig(:list, :filename).to_s.downcase.end_with?(".csv")
+
+  added = 0
+  file.each_line(chomp: true).drop(1).each do |line|
+    name, grade, about = line.split(",")
+    next if name.to_s.empty?
+
+    halt 400, "모르는 등급입니다." unless %w[guest regular].include?(grade)
+    Members.add(name: name, grade: grade, about: about)
+    added += 1
+  end
+
+  "#{added}명을 더했습니다."
+end
+''', "직원이 CSV 파일로 회원을 한꺼번에 더하는 시나트라 코드입니다. 엑셀에서는 맞던 명단인데, 가져온 뒤에는 이름에 따옴표가 붙고 등급이 엉뚱한 회원이 있습니다.",
+           "15행입니다. 쉼표로만 자르면 `\"김하늘, 특별회원\",guest,안녕`의 이름이 둘로 갈라지고 등급은 한 칸 밀립니다. 이름을 `\"하늘,regular,`로 시작하게 적은 사람은 등급을 스스로 정할 수 있습니다. 18행의 확인은 이미 밀린 값을 봅니다. `CSV.parse(file.read, headers: true)`로 읽고, 칸 수가 머리글과 다른 줄이 있으면 파일을 받지 않습니다."),
 ]
 
 

@@ -4637,6 +4637,43 @@ func sendReview(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusCreated)
 }
 '''),
+    Task("칸이 밀리는 방문자 명단", "php", "방문자가 적은 이름과 메모를 직원이 CSV로 내려받는 PHP 코드입니다. 메모에 쉼표나 줄바꿈이 있으면 칸이 밀리고, `=`로 시작하면 엑셀이 계산합니다. 안전하게 적어 보세요.", r'''<?php
+require 'login.php';
+require 'db.php';
+
+only_staff();
+
+header('Content-Type: text/csv; charset=utf-8');
+header('Content-Disposition: attachment; filename="visitors.csv"');
+
+$out = fopen('php://output', 'w');
+fwrite($out, "name,phone,memo\r\n");
+
+foreach ($db->query('SELECT name, phone, memo FROM visitors ORDER BY id') as $row) {
+    fwrite($out, "{$row['name']},{$row['phone']},{$row['memo']}\r\n");
+}
+''', ((r"text/csv", "CSV로 내려보내지 않습니다."), (r"visitors", "방문자를 읽지 않습니다."), (r"fputcsv\s*\(", "CSV를 적는 함수(`fputcsv`)를 쓰지 않습니다."), (r"memo", "메모 칸이 사라졌습니다."), (r"\[[^\]\n]*=[^\]\n]*@|str_starts_with|in_array", "`=`, `+`, `-`, `@`로 시작하는 칸을 바꾸지 않습니다.")),
+         "`fputcsv`가 쉼표, 따옴표, 줄바꿈이 든 칸을 따옴표로 감싸 줍니다. `escape: ''`를 적어야 `\\\"`가 든 메모도 다른 프로그램이 똑같이 읽습니다. 따옴표로 감싸도 엑셀은 `=`로 시작하는 칸을 계산하므로, 그런 칸 앞에는 `'`를 붙입니다. 전화번호의 `+82`에도 붙지만 사람이 읽는 명단이라 괜찮습니다.", r'''<?php
+require 'login.php';
+require 'db.php';
+
+only_staff();
+
+header('Content-Type: text/csv; charset=utf-8');
+header('Content-Disposition: attachment; filename="visitors.csv"');
+
+$out = fopen('php://output', 'w');
+fputcsv($out, ['name', 'phone', 'memo'], escape: '');
+
+foreach ($db->query('SELECT name, phone, memo FROM visitors ORDER BY id') as $row) {
+    $cells = [];
+    foreach (['name', 'phone', 'memo'] as $column) {
+        $cell = (string) $row[$column];
+        $cells[] = preg_match('/^[=+\-@\t\r]/', $cell) ? "'" . $cell : $cell;
+    }
+    fputcsv($out, $cells, escape: '');
+}
+'''),
 ]
 
 

@@ -211,6 +211,7 @@ def clean_php(text) -> str:
 
 
 # 배열에서 고르는 데 쓴 값은 결과에 섞이지 않는다: $pages[$_GET['next']]
+PHP_MADE = re.compile(r"\$_FILES\s{0,2}\[[^\]\n]{1,40}\]\s{0,2}\[['\"](?:tmp_name|size|error)['\"]\]")  # 사람이 아니라 PHP가 정하는 값
 PICK = re.compile(r"(\$(?!_)\w+|\]|::[A-Z_\d]+)\[[^\[\]]{0,200}(?:\[[^\[\]]{0,100}\][^\[\]]{0,100}){0,3}\]")
 
 
@@ -300,7 +301,7 @@ class Checker:
             for match in reversed(list(VERIFIED.finditer(text))):  # 서명을 확인한 토큰에서 나온 값
                 text = text[:match.start()] + "0" + text[match.end() + sum(len(a) + 1 for a in split_args(text, match.end())):]
         if self.lang == "php":
-            text = ASKED.sub("0", PICK.sub(r"\1[0]", text))
+            text = ASKED.sub("0", PICK.sub(r"\1[0]", PHP_MADE.sub("0", text)))
         source = self.source.search(text)
         live = self.live(text)
         if source and (self.lang != "js" or SOURCE["js"].search(live)):
