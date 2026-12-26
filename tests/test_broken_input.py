@@ -48,5 +48,5 @@ def test_broken_samples(client, path):  # noqa: F811
 
 
 def test_checked_code_does_not_print_warnings():
-    run = subprocess.run([sys.executable, "-c", "from lab.code_check import check_code; check_code('x = \"\\\\i\"', lang='python')"], capture_output=True, text=True)
+    run = subprocess.run([sys.executable, "-c", "from lab.code_check import check_code; check_code('x = \"\\\\i\"', lang='python')"], capture_output=True, text=True, encoding="utf-8")
     assert run.returncode == 0 and "SyntaxWarning" not in run.stderr

@@ -6,6 +6,7 @@
 <h1>취약점 보고서 쓰기</h1>
 <p class="lead">찾은 문제를 받는 사람이 바로 따라 해 보고 고칠 수 있는 글로 정리합니다. 글을 저장하거나 어디로 보내지 않습니다.</p>
 {% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
+{% if draft %}<div class="callout" role="status"><p>코드 검사에서 찾은 문제를 옮겨 왔습니다. 코드에서 찾은 것만으로는 진짜 문제인지 알 수 없으니, 내 사이트에서 다시 해 본 순서와 결과를 채워 주세요.</p></div>{% endif %}
 {% if text %}
 <section>
   <h2>만든 보고서</h2>
@@ -19,11 +20,13 @@
   <h2>{{ '고쳐 쓰기' if text else '적을 것' }}</h2>
   <form method="post">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <label>문제의 종류 <select name="kind">{% for key, name in kinds %}<option value="{{ key }}"{% if key == form.kind %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
+    <p><label>문제의 종류 <select name="kind">{% for key, name in kinds %}<option value="{{ key }}"{% if key == form.kind %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></label></p>
     <label>어디에서 <input name="where" value="{{ form.where }}" maxlength="500" autocomplete="off" placeholder="https://shop.example/search 의 q 칸"></label>
     <label>필요한 계정 <input name="account" value="{{ form.account }}" maxlength="200" autocomplete="off" placeholder="로그인하지 않아도 됨"></label>
     <label>다시 해 보는 순서(한 줄에 하나) <textarea name="steps" rows="5" maxlength="5000">{{ form.steps }}</textarea></label>
     <label>무엇이 보였나 <textarea name="seen" rows="3" maxlength="2000">{{ form.seen }}</textarea></label>
+    <label>문제가 되는 코드(없으면 비워 둠) <textarea name="code" rows="3" maxlength="2000" spellcheck="false">{{ form.code }}</textarea></label>
+    <label>고친 코드(없으면 비워 둠) <textarea name="good" rows="3" maxlength="2000" spellcheck="false">{{ form.good }}</textarea></label>
     <label>CVSS 3.1 벡터(비워 두면 흔한 경우로 매김) <input name="vector" value="{{ form.vector }}" maxlength="200" autocomplete="off" spellcheck="false" placeholder="CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:N/A:N"></label>
     <p class="auto-form"><button>보고서 만들기</button> <button name="format" value="md" class="ghost">파일로 받기</button> <button name="sample" value="1" class="ghost">예제 보기</button></p>
   </form>

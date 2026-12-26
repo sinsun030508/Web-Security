@@ -44,6 +44,12 @@
       {% if i.good %}<div class="panel good"><h4><span class="tag">고친 코드</span></h4><pre>{{ i.good }}</pre></div>{% endif %}
     </div>
     {% if i.deep or i.key in cards %}<p>{% if i.deep %}<a class="back" href="{{ url_for('deep_topic', key=i.deep) }}">{{ topics[i.deep][0] }} 읽기</a>{% endif %}{% if i.deep and i.key in cards %} · {% endif %}{% if i.key in cards %}<a class="back" href="{{ url_for('code_cards') }}#{{ i.key }}">다른 언어로 고친 코드</a>{% if i.key in (tests if r.lang == "python" else node_tests) %} · <a class="back" href="{{ url_for('code_cards') }}#{{ i.key }}-test">고쳤는지 확인하는 테스트</a>{% endif %}{% endif %}</p>{% endif %}
+    {% if i.key in reportable %}<form method="post" action="{{ url_for('report_tool') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="kind" value="{{ i.key }}"><input type="hidden" name="where" value="{{ r.name }} {{ i.line }}행">
+      <input type="hidden" name="code" value="{{ i.source }}"><input type="hidden" name="good" value="{{ i.good }}">
+      <p class="auto-form"><button class="ghost" name="draft" value="1">보고서로 옮기기</button></p>
+    </form>{% endif %}
   </article>
   {% endfor %}
   {% if r.source %}

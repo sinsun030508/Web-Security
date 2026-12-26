@@ -96,7 +96,7 @@ def make(safe):
     @app.post("/contacts")
     def contacts():
         found = re.search(r'SYSTEM "file://([^"]+)"', request.get_data(as_text=True))
-        return Path(found[1]).read_text() if found and not safe else "ok"
+        return Path(found[1]).read_text("utf-8") if found and not safe else "ok"
 
     @app.get("/files")
     def files():
@@ -106,7 +106,7 @@ def make(safe):
         path = (folder / request.args["name"]).resolve()
         if safe and not path.is_relative_to(folder) or not path.is_file():
             abort(404)
-        return path.read_text()
+        return path.read_text("utf-8")
 
     @app.post("/avatar")
     def avatar():
@@ -241,7 +241,7 @@ def test_shown_tests_are_real_kinds_and_clean():
 @pytest.mark.skipif(not shutil.which("node"), reason="Node가 없음")
 @pytest.mark.parametrize("safe", [False, True])
 def test_node_tests_tell_the_two_apps_apart(safe, tmp_path):
-    version = subprocess.run(["node", "--version"], capture_output=True, text=True).stdout
+    version = subprocess.run(["node", "--version"], capture_output=True, text=True, encoding="utf-8").stdout
     if int(version[1:].split(".")[0]) < 20:
         pytest.skip("Node 20 이상이 필요함")
     app, _modules = make(safe)

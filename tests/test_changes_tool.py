@@ -1,4 +1,6 @@
+import os
 import random
+import shutil
 import subprocess
 
 import pytest
@@ -46,14 +48,18 @@ def test_same_list_has_no_changes(key):
     assert looked.new == looked.changed == looked.gone == [] and looked.same > 3
 
 
-def test_hashes(tmp_path):
+def test_hashes():
     looked = look_changes(*SAMPLES["hash"][1:])
     assert names(looked.new) == [("높음", "./uploads/thumb.php"), ("", "./uploads/dog.jpg")] and names(looked.changed) == [("중간", "./index.php")] and looked.same == 2
-    (tmp_path / "a b.txt").write_text("1")
+
+
+@pytest.mark.skipif(os.name == "nt" or not shutil.which("sha256sum"), reason="sha256sum이 없음")
+def test_real_hash_list(tmp_path):
+    (tmp_path / "a b.txt").write_text("1", "utf-8")
     command = ["sh", "-c", "find . -type f -exec sha256sum {} + | sort -k 2"]
-    first = subprocess.run(command, cwd=tmp_path, capture_output=True, text=True).stdout
-    (tmp_path / "a b.txt").write_text("2")
-    looked = look_changes(first, subprocess.run(command, cwd=tmp_path, capture_output=True, text=True).stdout)
+    first = subprocess.run(command, cwd=tmp_path, capture_output=True, text=True, encoding="utf-8").stdout
+    (tmp_path / "a b.txt").write_text("2", "utf-8")
+    looked = look_changes(first, subprocess.run(command, cwd=tmp_path, capture_output=True, text=True, encoding="utf-8").stdout)
     assert names(looked.changed) == [("", "./a b.txt")]
 
 

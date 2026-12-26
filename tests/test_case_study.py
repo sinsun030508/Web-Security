@@ -219,11 +219,11 @@ def test_each_clue_opens_in_its_tool(client, number):  # noqa: F811
     page = client.get(f"/tools/case/{number}").text
     clues = CASES[number - 1].clues
     for _title, _about, text, tool in clues:
-        if not text or not isinstance(text, str):
+        if not text or not tool or not isinstance(text, str):  # 도구 없이 읽기만 하는 단서도 있다
             continue
         assert tool_for_text(text) == tool
     forms = re.findall(r'<form method="post" action="([^"]+)">(?:(?!</form>).)*?name="text" value="([^"]*)"', page, re.S)
-    assert len(forms) == len([c for c in clues if c[2] and isinstance(c[2], str)])
+    assert len(forms) == len([c for c in clues if c[2] and c[3] and isinstance(c[2], str)])
     for path, text in forms:
         shown = send(client, path, text=html.unescape(text))
         assert shown.status_code == 200 and "sev-" in shown.text
@@ -238,7 +238,7 @@ def test_marking(client):  # noqa: F811
     assert "/tools/case" in client.get("/").text and "/tools/case" in client.get("/tools").text
     page = client.get("/tools/case/2", query_string={f"a{i}": q[1][-1] for i, q in enumerate(second.QUESTIONS)}).text
     assert "7개</strong> 맞혔습니다" in page and "사건의 흐름" in page and "정답:" not in page
-    assert client.get("/tools/case/23").status_code == client.get("/tools/case/0").status_code == 404
+    assert client.get("/tools/case/24").status_code == client.get("/tools/case/0").status_code == 404
 
 
 def test_example_addresses_are_not_called_internal():
@@ -373,3 +373,15 @@ def test_twentieth_case_agrees_with_the_tools():
     clock = lambda t: sum(int(n) * k for n, k in zip(t.split(":"), (3600, 60, 1)))  # noqa: E731
     assert clock(taken[0]["eventTime"][11:19]) + 9 * 3600 - clock(rows[-1].split("2027:")[1][:8]) == int(seconds)
     assert [e["requestParameters"]["secretId"] for e in taken if e["eventName"] == "GetSecretValue"] == [secret]
+
+
+def test_ransomware_case_fits_the_tools():
+    from lab import case_study23 as case
+    from lab.command_tool import look_command
+    from lab.login_log import look_logins
+    from lab.port_tool import look_ports
+    answers = [q[1][0] for q in case.QUESTIONS]
+    assert "3389" in str(look_ports(case.PORTS))
+    said = str(look_logins(case.CLUES[1][2]).findings)
+    assert answers[1] in said and answers[2] in said and answers[3] in said
+    assert "되돌릴 길을 없앰" in str(look_command(case.COMMANDS))

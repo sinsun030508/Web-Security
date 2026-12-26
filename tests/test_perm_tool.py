@@ -53,15 +53,16 @@ def test_finds(line, severity, title):
     assert (issue.severity, issue.title) == (severity, title)
 
 
+@pytest.mark.skipif(os.name == "nt", reason="윈도우에는 리눅스식 파일 권한이 없다")
 def test_the_fix_really_fixes(tmp_path):
     """보여 준 명령을 진짜 파일에 실행하고 다시 보면 문제가 없어야 한다."""
     for name, mode in (("run it's.sh", 0o777), (".env", 0o644), ("id_rsa", 0o664), ("-x.sh", 0o757), ("open", 0o777)):
         path = tmp_path / name
-        path.mkdir() if name == "open" else path.write_text("x")
+        path.mkdir() if name == "open" else path.write_text("x", "utf-8")
         path.chmod(mode)
 
     def listed():
-        return subprocess.run(["ls", "-la"], cwd=tmp_path, capture_output=True, text=True, env={**os.environ, "LC_ALL": "C"}).stdout
+        return subprocess.run(["ls", "-la"], cwd=tmp_path, capture_output=True, text=True, encoding="utf-8", env={**os.environ, "LC_ALL": "C"}).stdout
 
     before = look_perm(listed()).issues
     assert len(before) == 5

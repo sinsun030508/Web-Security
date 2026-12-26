@@ -32,11 +32,11 @@ KINDS = {
     "errors": ("오류 화면에서 서버의 구조와 설정을 알아낼 수 있습니다.", "AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N"),
     "redos": ("짧은 글 하나로 서버를 오래 멈추게 할 수 있습니다.", "AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H"),
 }
-LIMITS = {"where": 500, "account": 200, "steps": 5000, "seen": 2000, "vector": 200}
+LIMITS = {"where": 500, "account": 200, "steps": 5000, "seen": 2000, "vector": 200, "code": 2000, "good": 2000}
 SAMPLE = {
     "kind": "owner", "where": "https://shop.example/orders/1002", "account": "보통 회원(시험용으로 만든 계정)",
     "steps": "시험용 계정으로 로그인합니다.\n내 주문 /orders/1001을 엽니다.\n주소의 번호를 1002로 바꿉니다.",
-    "seen": "두 번째로 만든 시험용 계정의 주문이 보였습니다. 다른 회원의 번호는 열어 보지 않았습니다.", "vector": "",
+    "seen": "두 번째로 만든 시험용 계정의 주문이 보였습니다. 다른 회원의 번호는 열어 보지 않았습니다.", "vector": "", "code": "", "good": "",
 }
 
 
@@ -67,7 +67,13 @@ def write(form) -> tuple[str, list[str]]:
     if seen:
         mark = fence(seen)
         out += ["", "## 확인한 결과", "", mark, seen, mark]
-    out += ["", "## 까닭", "", why, "", "## 고치는 법", "", fix]
+    code, good = (hide(form[part]).strip("\n") for part in ("code", "good"))
+    out += ["", "## 까닭", "", why]
+    if code:
+        out += ["", fence(code), code, fence(code)]
+    out += ["", "## 고치는 법", "", fix]
+    if good:
+        out += ["", fence(good), good, fence(good)]
     if kind in TESTS:
         out += ["", "고친 뒤에는 이런 테스트로 확인할 수 있습니다. 주소와 이름은 사이트에 맞게 바꾸어야 합니다.", "", "```python", TESTS[kind], "```"]
     missing = []
@@ -94,9 +100,10 @@ def register(app):
             try:
                 if form["kind"] not in KINDS:
                     raise ValueError("문제의 종류를 골라 주세요.")
-                text, missing = write(form)
+                if not request.form.get("draft"):  # 다른 도구에서 넘어왔을 때는 칸만 채워 보여 준다
+                    text, missing = write(form)
             except ValueError as exc:
                 error = str(exc)
         if text and request.form.get("format") == "md":
             return Response(text, content_type="text/markdown; charset=utf-8", headers={"Content-Disposition": "attachment; filename=vulnerability-report.md"})
-        return render_template("report_tool.html", form=form, text=text, missing=missing, error=error, kinds=[(key, HELP[key][0]) for key in KINDS])
+        return render_template("report_tool.html", form=form, draft=bool(request.form.get("draft")) and not error, text=text, missing=missing, error=error, kinds=[(key, HELP[key][0]) for key in KINDS])

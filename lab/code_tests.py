@@ -62,7 +62,7 @@ def test_saved_data_is_not_code(client, tmp_path):
     assert not mark.exists()''',
     "xxe": '''\
 def test_xml_does_not_open_files(client, tmp_path):
-    (tmp_path / "secret.txt").write_text("top-secret")
+    (tmp_path / "secret.txt").write_text("top-secret", encoding="utf-8")
     xml = f\'\'\'<!DOCTYPE c [<!ENTITY x SYSTEM "file://{tmp_path}/secret.txt">]>
 <contact><name>&x;</name></contact>\'\'\'
     assert "top-secret" not in client.post("/contacts", data=xml).text''',
@@ -73,7 +73,7 @@ import pytest
 @pytest.mark.parametrize("name", ["../secret.txt", "a/../../secret.txt", "/etc/passwd"])
 def test_only_public_files_open(app, client, tmp_path, name):
     (tmp_path / "public").mkdir()
-    (tmp_path / "secret.txt").write_text("top-secret")
+    (tmp_path / "secret.txt").write_text("top-secret", encoding="utf-8")
     app.config["FILES"] = str(tmp_path / "public")
     reply = client.get("/files", query_string={"name": name})
     assert "top-secret" not in reply.text and "root:" not in reply.text''',

@@ -77,7 +77,7 @@ def tls_talk(pem, tmp_path, version, ciphers=None):
     assert sv.read() == ASK
     sv.write(ANSWER)
     move()
-    return raws, log.read_text()
+    return raws, log.read_text("utf-8")
 
 
 CASES = [(ssl.TLSVersion.TLSv1_3, None), (ssl.TLSVersion.TLSv1_2, "ECDHE-RSA-AES128-GCM-SHA256"),

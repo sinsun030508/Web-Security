@@ -29,6 +29,7 @@ from lab.code_tests import NODE_TESTS, TESTS
 from lab.deep import TOPICS
 from lab.page_analyze import marked_source
 from lab.pcap_base import SEVERITY_ORDER, clean
+from lab.report_tool import KINDS as REPORTABLE
 
 LANGS = {"python": "파이썬", "js": "자바스크립트(Node, React, Vue)", "php": "PHP(라라벨)", "java": "자바(스프링, 안드로이드)", "kotlin": "코틀린(안드로이드, 스프링, Ktor)", "swift": "스위프트(iOS, Vapor)", "go": "Go", "cs": "C#", "ruby": "루비(Rails)", "shell": "셸 스크립트", "html": "HTML 템플릿", "conf": "서버 설정(nginx, Apache)",
          "deploy": "배포 파일(Docker, GitHub Actions, GitLab CI, Jenkins, Ansible, 쿠버네티스, Terraform, AWS 정책)",
@@ -976,7 +977,7 @@ def register(app):
                 headers={"Content-Disposition": "attachment; filename=code-report.html"})
         count = Counter(i.severity for r in results for i in r.issues)
         return render_template("code_check.html", results=results, notes=notes, error=error, langs=LANGS, groups=[(title, [list(SAMPLES)[n] for n in spots]) for title, spots in grouped(SAMPLES)], topics=TOPICS,
-                               kinds=by_kind(results), cards=HELP, tests=TESTS, node_tests=NODE_TESTS, quizzes=len(code_quiz.PUZZLES), tasks=len(code_practice.TASKS),
+                               kinds=by_kind(results), cards=HELP, tests=TESTS, node_tests=NODE_TESTS, reportable=REPORTABLE, quizzes=len(code_quiz.PUZZLES), tasks=len(code_practice.TASKS),
                                counts=[(s, count[s]) for s in SEVERITY_ORDER], total=sum(count.values()))
 
 

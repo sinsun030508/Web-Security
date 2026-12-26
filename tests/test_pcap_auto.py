@@ -343,7 +343,7 @@ def test_talk_hides_secrets_everywhere():
 def test_watch_folder(tmp_path, capsys):
     (tmp_path / "a.pcap").write_bytes(ATTACK)
     (tmp_path / "bad.pcapng").write_bytes(b"nope")
-    (tmp_path / "note.txt").write_text("x")
+    (tmp_path / "note.txt").write_text("x", "utf-8")
     pcap_auto.watch(tmp_path, seconds=0, rounds=1)
     assert not list(tmp_path.glob("*.report.txt"))  # 쓰는 중일 수 있어 한 번 더 본다
     pcap_auto.watch(tmp_path, seconds=0, rounds=4)

@@ -28,11 +28,11 @@ def test_block_rules_from_attack_sample():
 def test_suricata_accepts_and_matches(tmp_path):
     every = [rule for _word, rules in RULES for rule in rules]
     (tmp_path / "lab.rules").write_text("\n".join(
-        f'alert {t} (msg:"LAB {n}"; {o} sid:{i + 1}; rev:1;)' for i, (t, n, o) in enumerate(every)))
+        f'alert {t} (msg:"LAB {n}"; {o} sid:{i + 1}; rev:1;)' for i, (t, n, o) in enumerate(every)), "utf-8")
     run = subprocess.run(["suricata", "-S", "lab.rules", "-r", str(Path("lab/captures/sample-attack.pcap").resolve()),
-                          "-k", "none", "-l", "."], cwd=tmp_path, capture_output=True, text=True, timeout=60)
+                          "-k", "none", "-l", "."], cwd=tmp_path, capture_output=True, text=True, encoding="utf-8", timeout=60)
     assert run.returncode == 0 and " E: " not in run.stderr + run.stdout, run.stderr + run.stdout
-    log = (tmp_path / "fast.log").read_text()
+    log = (tmp_path / "fast.log").read_text("utf-8")
     for name in ("SQL injection", "XSS", "Path traversal", "Command injection", "Password guessing", "Port scan",
                  "Password sent over HTTP"):
         assert name in log, name

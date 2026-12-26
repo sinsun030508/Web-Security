@@ -1,6 +1,7 @@
 import ast
 import importlib
 import re
+import sys
 import time
 from pathlib import Path
 
@@ -12,6 +13,10 @@ from lab.code_check import check_code
 from lab.log_check import analyze_log
 from lab.regex_check import LOOKS, SAMPLES, judge, read_pattern
 from lab.request_tool import read_request
+
+
+# 되돌아가지 않는 묶음과 반복. 파이썬 3.11부터 쓸 수 있다.
+NEWER = [r"^(?>(a+)+)b$", r"^a++a$"] if sys.version_info >= (3, 11) else []
 
 
 @pytest.mark.parametrize("pattern", [
@@ -31,7 +36,7 @@ def test_slower(pattern, level):
 
 
 @pytest.mark.parametrize("pattern", [
-    r"^(a|a)*$", r"^\w+$", r"^(\w+\.)*\w+$", r"^[^,]*,[^,]*$", r"^(\d{40}\s?)+$", r"^(\d{99}\s?)+$", r"^(?>(a+)+)b$", r"^a++a$", r"^a{1,30}a{1,30}$", r"^\s*(\S+)\s*$", r"", r"a", r"(a?)*", "^(?:[^\"\\\\]|\\\\.)*$",
+    r"^(a|a)*$", r"^\w+$", r"^(\w+\.)*\w+$", r"^[^,]*,[^,]*$", r"^(\d{40}\s?)+$", r"^(\d{99}\s?)+$", *NEWER, r"^a{1,30}a{1,30}$", r"^\s*(\S+)\s*$", r"", r"a", r"(a?)*", "^(?:[^\"\\\\]|\\\\.)*$",
     r"^(?:ab|cd)+$", SAMPLES["안전한 모양"],
 ])
 def test_safe(pattern):

@@ -194,8 +194,8 @@ def suggest_csp(page) -> tuple[str, list[str]]:
     order = ("script-src", "style-src", "img-src", "font-src", "connect-src", "media-src", "frame-src", "object-src")
     rules = ["default-src 'none'"]
     rules += [f"{name} {' '.join(sorted(page.parts[name]))}" for name in order if name in page.parts]
-    rules += [f"form-action {' '.join(sorted(page.parts.get('form-action', ["'none'"])))}",
-              "base-uri 'none'", "frame-ancestors 'none'"]
+    forms = page.parts.get("form-action", ["'none'"])
+    rules += [f"form-action {' '.join(sorted(forms))}", "base-uri 'none'", "frame-ancestors 'none'"]
     notes = [f"{name}이 있으면 이 CSP에서 막힙니다. 별도 파일로 옮기세요." for name in dict.fromkeys(page.needs_inline)]
     if any("sha256" in place for place in page.parts.get("script-src", {})):
         notes.append("HTML 속 스크립트는 내용의 지문(sha256)으로 허락했습니다. 한 글자라도 바뀌면 지문을 다시 만들어야 합니다.")

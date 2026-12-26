@@ -1,3 +1,6 @@
+import html
+import re
+
 import pytest
 from test_pcap_auto import client, send  # noqa: F401
 
@@ -30,3 +33,21 @@ def test_page(client):  # noqa: F811
     assert "읽지 못했습니다" in send(client, "/tools/report", kind="xss", vector="hello").text
     saved = send(client, "/tools/report", kind="xss", format="md")
     assert saved.content_type.startswith("text/markdown") and "attachment" in saved.headers["Content-Disposition"]
+
+
+def test_code_check_hands_over_a_problem(client):  # noqa: F811
+    page = send(client, "/code", code='name = request.args["q"]\ndb.execute(f"SELECT * FROM users WHERE name = \'{name}\'")\n', lang="python").text
+    form = page[page.index('action="/tools/report"'):].split("</form>")[0]
+    given = {name: html.unescape(value) for name, value in re.findall(r'name="(\w+)" value="([^"]*)"', form) if name != "csrf_token"}
+    assert given["kind"] == "sqli" and given["where"].endswith("2행") and "SELECT" in given["code"] and "?" in given["good"] and given["draft"] == "1"
+    draft = send(client, "/tools/report", **given).text
+    assert "옮겨 왔습니다" in draft and "만든 보고서" not in draft and '<option value="sqli" selected>' in draft
+    given.pop("draft")
+    text = send(client, "/tools/report", **given, format="md").text
+    assert text.index("## 까닭") < text.index(given["code"].strip("\n")) < text.index("## 고치는 법") < text.index(given["good"].strip("\n"))
+    assert "옮겨" not in send(client, "/tools/report", kind="none", draft="1").text
+
+
+def test_handed_over_code_is_masked():
+    text, _missing = write({**SAMPLE, "code": 'password = "pX93kd02ks"\n```'})
+    assert "pX93kd02ks" not in text and "````" in text
