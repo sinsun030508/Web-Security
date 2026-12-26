@@ -3,7 +3,7 @@
 import re
 from dataclasses import dataclass, field
 
-from lab import code_waf
+from lab import code_server, code_waf
 from lab.code_base import Problem, Problems, cover
 from lab.pcap_base import clean
 
@@ -265,7 +265,7 @@ def _old_apache_tls(words):
 
 
 def looks_like_conf(text) -> bool:
-    return bool(NGINX.search(text) or APACHE.search(text) or code_waf.WAF.search(text))
+    return bool(NGINX.search(text) or APACHE.search(text) or code_waf.WAF.search(text) or code_server.kind_of(text))
 
 
 def check(text: str) -> Problems:
@@ -275,6 +275,8 @@ def check(text: str) -> Problems:
         check_nginx(text, out)
     elif APACHE.search(text):
         check_apache(text, out)
+    elif not code_waf.WAF.search(text):
+        code_server.check(text, out)
     if code_waf.WAF.search(text):
         code_waf.check(text, out)
     return problems

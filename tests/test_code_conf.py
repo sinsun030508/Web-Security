@@ -97,4 +97,4 @@ def test_broken_and_large_settings():
 
 def test_page(client):  # noqa: F811
     page = send(client, "/code", sample="conf").text
-    assert "alias로 폴더 밖이 열림" in page and "서버 설정(nginx, Apache)" in page
+    assert "alias로 폴더 밖이 열림" in page and "서버 설정(nginx, Apache, " in page

@@ -103,11 +103,11 @@ macOS와 Linux에서는 `py` 대신 `python3`, `.venv\Scripts\python` 대신 `.v
 | 자가 점검 퀴즈 (`/quiz`) | 실습에서 배운 까닭을 묻는 객관식 문제입니다. |
 | 종합 모의 시험 (`/exam`) | 문제집에서 20문제를 섞어 내고, 약한 주제와 다시 볼 곳을 알려 줍니다. |
 | 내 코드의 주소 목록 (`/code/routes`) | 코드에서 주소를 모두 뽑아 로그인 확인이 보이지 않는 곳부터 보여 줍니다. 접속 기록을 함께 넣으면 그 주소를 누가 불렀는지 견주고, 정말 막히는지 보는 테스트 코드도 만듭니다. nginx에서만 막은 주소와, 옛 코드와 견주어 확인이 사라진 주소도 찾습니다. |
-| 취약한 줄 찾기 (`/code/quiz`) | 짧은 코드 48개에서 문제가 되는 줄을 고릅니다. |
-| 직접 고쳐 보기 (`/code/practice`) | 취약한 코드와 설정 56개를 고쳐 내면 채점합니다. 낸 코드는 실행하지 않습니다. |
+| 취약한 줄 찾기 (`/code/quiz`) | 짧은 코드 49개에서 문제가 되는 줄을 고릅니다. |
+| 직접 고쳐 보기 (`/code/practice`) | 취약한 코드와 설정 57개를 고쳐 내면 채점합니다. 낸 코드는 실행하지 않습니다. |
 | 한 줄 정리 (`/code/cards`) | 문제마다 까닭, 막는 법, 언어별로 고친 코드, 고쳤는지 확인하는 테스트를 찾아봅니다. |
 | 속임수 가려내기 (`/tools/quiz`) | 주소, 파일, 쿠키, 명령 가운데 위험한 것을 골라냅니다. |
-| 사고 조사 연습 (`/tools/case`) | 단서를 모아 [사건 44개](#사고-조사-연습)를 풉니다. |
+| 사고 조사 연습 (`/tools/case`) | 단서를 모아 [사건 45개](#사고-조사-연습)를 풉니다. |
 | 패킷 분석 도전 (`/packets/challenge`) | 캡처 네 개를 Wireshark로 열어 직접 답을 찾습니다. |
 | 학습 자료 | HTTP 기초, 용어 사전, OWASP Top 10, 공격과 방어 치트시트, Wireshark 튜토리얼이 있습니다. |
 
@@ -186,7 +186,7 @@ macOS와 Linux에서는 `py` 대신 `python3`, `.venv\Scripts\python` 대신 `.v
 | 서버 언어 | 파이썬(Flask, FastAPI, Django), 자바스크립트(Node, Next.js, NestJS), PHP(라라벨), 자바(스프링, MyBatis), Go, C#, 루비(Rails), 러스트, C와 C++ |
 | 화면 | React, Vue, Svelte, Angular, HTML 템플릿(Jinja, Django, ERB, Blade, Thymeleaf) |
 | 모바일 앱 | 코틀린, 안드로이드 매니페스트, 스위프트, Info.plist |
-| 서버와 배포 설정 | nginx, Apache, 스프링 설정, Docker, GitHub Actions, GitLab CI, Jenkins, Ansible, 쿠버네티스, Terraform, AWS 권한 정책 |
+| 서버와 배포 설정 | nginx, Apache, ModSecurity, SSH, PHP, Redis, PostgreSQL, MySQL, MongoDB, 스프링 설정, Docker, GitHub Actions, GitLab CI, Jenkins, Ansible, 쿠버네티스, Terraform, AWS 권한 정책 |
 | 데이터와 API | SQL(Supabase, PostgreSQL, MySQL, SQL Server), Firebase 규칙, GraphQL, OpenAPI |
 | 스크립트와 라이브러리 목록 | 셸, PowerShell, requirements.txt, package.json, go.mod, composer.json, Gemfile, pom.xml, build.gradle 등 |
 
@@ -272,6 +272,7 @@ Wireshark 튜토리얼에서 쓰는 연습용 캡처는 [`lab/captures/sample-lo
 | 42 | 메모에 적힌 비밀번호 | 서버의 메모가 바깥에 읽힌 방법 |
 | 43 | 모두 막았다는 알림 | 웹 방화벽을 지나간 공격 |
 | 44 | 앞과 뒤 사이의 값 | 메일함을 열지 않고 재설정 토큰을 알아낸 방법 |
+| 45 | 분명히 껐던 설정 | 비밀번호 로그인을 껐는데도 들어온 까닭 |
 
 ## 코드의 위치
 

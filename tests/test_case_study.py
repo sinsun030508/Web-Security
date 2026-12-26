@@ -238,7 +238,7 @@ def test_marking(client):  # noqa: F811
     assert "/tools/case" in client.get("/").text and "/tools/case" in client.get("/tools").text
     page = client.get("/tools/case/2", query_string={f"a{i}": q[1][-1] for i, q in enumerate(second.QUESTIONS)}).text
     assert "7개</strong> 맞혔습니다" in page and "사건의 흐름" in page and "정답:" not in page
-    assert client.get("/tools/case/45").status_code == client.get("/tools/case/0").status_code == 404
+    assert client.get("/tools/case/46").status_code == client.get("/tools/case/0").status_code == 404
 
 
 def test_example_addresses_are_not_called_internal():
@@ -638,3 +638,18 @@ def test_forty_fourth_case_agrees_with_the_tools():
     assert looked.findings[0].title == "만든 시각으로 만든 값" and looked.bits < 21
     issue, = check_code(case.CODE, lang="php").issues
     assert str(issue.line) == answers[5]
+
+
+def test_forty_fifth_case_agrees_with_the_tools():
+    from lab import case_study45 as case
+    from lab.db_log import look_db
+    from lab.login_log import look_logins
+    answers = [q[1][0] for q in case.QUESTIONS]
+    assert any(f.actor == answers[0] and "맞힌" in f.title for f in look_logins(case.LOGIN).findings)
+    assert f"Accepted password for {answers[1]} from {answers[0]}" in case.LOGIN
+    lost, won = check_code(case.CONF, lang="conf").issues
+    assert str(won.line) == answers[2] and f"{won.line}행" in lost.why and f"sshd {answers[3]}" in lost.fix
+    issue, = check_code(case.HBA, lang="conf").issues
+    assert str(issue.line) == answers[4] and case.HBA.split("\n")[issue.line - 1].endswith("trust")
+    found, = look_db(case.SQL).findings
+    assert found.frames == [3] and f"COPY {answers[5]} " in case.SQL.split("\n")[2]

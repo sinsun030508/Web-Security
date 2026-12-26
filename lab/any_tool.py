@@ -18,6 +18,7 @@ from lab.cloud_log import is_cloud_log
 from lab.run_log import is_run_log
 from lab.code_app import looks_like_app
 from lab.code_check import SUFFIXES, guess_lang, is_code, suffix
+from lab.code_server import kind_of
 from lab.code_policy import is_policy
 from lab.command_tool import is_command
 from lab.container_tool import is_container
@@ -144,6 +145,8 @@ def tool_for_text(text: str) -> str:
         return "firewall_tool"
     if is_security_txt(text):
         return "securitytxt_tool"
+    if kind_of(text[:400_000]):
+        return "code_checker"
     if is_audit_log(text):
         return "audit_log"
     if is_cloud_log(text):

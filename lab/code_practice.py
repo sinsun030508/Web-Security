@@ -2121,6 +2121,35 @@ class Transfer {
     }
 }
 '''),
+    Task("로그인 정보를 담아 두는 Redis", "conf", "쇼핑몰의 로그인 정보를 담는 Redis의 설정입니다. 앱은 다른 서버(10.0.0.20)에서 접속하므로 안쪽 주소 10.0.0.30에서는 계속 기다려야 합니다. 디스크에 남기는 기능도 그대로 둡니다. 고칠 곳이 네 군데입니다.", '''port 6379
+bind 0.0.0.0
+
+# 앱이 접속하지 못해서 끔
+protected-mode no
+
+# 임시
+# requirepass 나중에 정하기
+
+maxmemory 512mb
+maxmemory-policy noeviction
+appendonly yes
+dir /var/lib/redis
+
+enable-debug-command yes
+''',
+         ((r"(?m)^bind\b[^\n]*\b10\.0\.0\.30\b", "앱이 접속하는 10.0.0.30에서 기다리지 않습니다."), (r"(?m)^requirepass[ \t]+\S+", "비밀번호를 정하지 않았습니다."), (r"(?m)^appendonly[ \t]+yes", "디스크에 남기는 기능이 꺼졌습니다."), (r"(?m)^protected-mode[ \t]+yes", "보호 기능이 꺼져 있습니다."),),
+         "`bind`에는 이 서버의 주소 가운데 기다릴 것만 적습니다. 비밀번호는 `openssl rand -hex 32`로 만든 것처럼 길어야 합니다. 비밀번호가 있으면 보호 기능을 켜도 앱이 접속합니다.", '''port 6379
+bind 127.0.0.1 10.0.0.30
+protected-mode yes
+requirepass 4c1f0e7ab2d95836c7e1f4a09b3d52688ea1c60f7d294b35
+
+maxmemory 512mb
+maxmemory-policy noeviction
+appendonly yes
+dir /var/lib/redis
+
+enable-debug-command no
+'''),
 ]
 
 

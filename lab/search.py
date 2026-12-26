@@ -12,7 +12,7 @@ TOOLS = [
     ("페이지 분석", "page_analyzer", "HTML의 폼, 스크립트, 헤더를 살펴봅니다.", "소스 csp page"),
     ("취약한 페이지와 안전한 페이지 비교", "page_compare", "두 페이지의 다른 점을 보여 줍니다.", "차이"),
     ("서버 코드 검사", "code_checker", "코드와 설정 파일에서 문제가 되는 줄을 찾습니다.",
-     "파이썬 자바스크립트 php 자바 go c# 루비 러스트 c++ 코틀린 스위프트 docker 도커 nginx graphql firebase sql code"),
+     "파이썬 자바스크립트 php 자바 go c# 루비 러스트 c++ 코틀린 스위프트 docker 도커 nginx sshd_config php.ini redis postgresql pg_hba my.cnf mongodb 설정 graphql firebase sql code"),
     ("고치기 전과 뒤 견주기", "code_compare", "두 코드에서 없어진 문제와 새로 생긴 문제를 나눕니다.", "비교 diff"),
     ("취약한 줄 찾기", "code_quiz_list", "짧은 코드에서 문제가 되는 줄을 고릅니다.", "퀴즈 문제 코드"),
     ("직접 고쳐 보기", "code_practice_list", "취약한 코드를 고쳐서 채점받습니다.", "연습 코드"),

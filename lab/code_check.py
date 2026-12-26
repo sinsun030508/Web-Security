@@ -23,7 +23,7 @@ from pathlib import Path, PurePosixPath
 
 from flask import Response, render_template, request
 
-from lab import code_api, code_app, code_c, code_ci, code_clock, code_conf, code_csharp, code_deploy, code_deps, code_front, code_go, code_graphql, code_guard, code_hook, code_host, code_kotlin, code_laravel, code_logs, code_other, code_ps, code_python, code_query, code_race, code_ruby, code_rules, code_rust, code_shell, code_spring, code_sql, code_swift, code_template, code_unzip
+from lab import code_api, code_app, code_c, code_ci, code_clock, code_conf, code_csharp, code_deploy, code_deps, code_front, code_go, code_graphql, code_guard, code_hook, code_host, code_kotlin, code_laravel, code_logs, code_other, code_ps, code_python, code_query, code_race, code_ruby, code_rules, code_rust, code_server, code_shell, code_spring, code_sql, code_swift, code_template, code_unzip
 from lab.code_base import HELP, KNOWN_KEY, Problem
 from lab.code_tests import NODE_TESTS, TESTS
 from lab.deep import TOPICS
@@ -31,7 +31,7 @@ from lab.page_analyze import marked_source
 from lab.pcap_base import SEVERITY_ORDER, clean
 from lab.report_tool import KINDS as REPORTABLE
 
-LANGS = {"python": "파이썬", "js": "자바스크립트(Node, React, Vue)", "php": "PHP(라라벨)", "java": "자바(스프링, 안드로이드)", "kotlin": "코틀린(안드로이드, 스프링, Ktor)", "swift": "스위프트(iOS, Vapor)", "go": "Go", "cs": "C#", "ruby": "루비(Rails)", "shell": "셸 스크립트", "html": "HTML 템플릿", "conf": "서버 설정(nginx, Apache)",
+LANGS = {"python": "파이썬", "js": "자바스크립트(Node, React, Vue)", "php": "PHP(라라벨)", "java": "자바(스프링, 안드로이드)", "kotlin": "코틀린(안드로이드, 스프링, Ktor)", "swift": "스위프트(iOS, Vapor)", "go": "Go", "cs": "C#", "ruby": "루비(Rails)", "shell": "셸 스크립트", "html": "HTML 템플릿", "conf": "서버 설정(nginx, Apache, SSH, PHP, Redis, PostgreSQL, MySQL)",
          "deploy": "배포 파일(Docker, GitHub Actions, GitLab CI, Jenkins, Ansible, 쿠버네티스, Terraform, AWS 정책)",
          "deps": "라이브러리 목록(requirements.txt, package.json, Gemfile 등)", "app": "모바일 앱 설정(안드로이드, iOS)", "rules": "Firebase 규칙", "ps": "PowerShell", "api": "API 설명서(OpenAPI, Swagger)", "graphql": "GraphQL 스키마", "rust": "러스트(Axum, Actix, Rocket)", "c": "C와 C++", "sql": "SQL(Supabase, PostgreSQL, MySQL)"}
 # 예제와 연습 문제를 고를 때 쓰는 묶음
@@ -670,6 +670,8 @@ def suffix(name: str) -> str:
         return ".jenkinsfile"
     if re.fullmatch(r"ansible\.cfg|(?:hosts|inventory)(?:\.ini)?", Path(name).name, re.I):
         return ".ansible"
+    if re.fullmatch(r"sshd_config|php\.ini(?:-\w{1,20})?|(?:my|mysql|mysqld|mariadb|[\w-]{0,30}-server)\.cnf|\.my\.cnf", Path(name).name, re.I) or re.search(r"(?:php|fpm|sshd_config\.d)[/\\](?:[^/\\]+[/\\])*[^/\\]+\.(?:ini|conf)$", name):
+        return ".conf"
     if Path(name).name in ("package.json", ".npmrc", "go.mod", "composer.json", "Gemfile", "Gemfile.lock", "pom.xml", "settings.xml", "AndroidManifest.xml"):
         return Path(name).name
     if m := re.search(r"(\.gradle)(?:\.kts)?$|(\.versions\.toml)$", name):
@@ -694,6 +696,8 @@ def suffix(name: str) -> str:
 
 
 def guess_lang(text: str) -> str:
+    if code_server.kind_of(text):
+        return "conf"
     if code_c.looks_like_c(text):
         return "c"
     if code_app.looks_like_app(text):
