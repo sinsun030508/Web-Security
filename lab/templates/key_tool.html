@@ -18,7 +18,7 @@
   <h2>열쇠 {{ looked.keys|length }}개{% if looked.urgent %}, 바로 끊을 것 {{ looked.urgent }}개{% endif %}</h2>
   {% for k in looked.keys %}
   <article class="finding">
-    <h3>{% if k.severity %}<span class="sev sev-{{ k.severity }}">{{ k.severity }}</span>{% else %}<span class="chip">괜찮음</span>{% endif %} {{ k.shape.name }}</h3>
+    <h3>{% if k.severity %}<span class="sev sev-{{ k.severity }}">{{ k.severity }}</span>{% else %}<span class="sev-none">끊지 않아도 됨</span>{% endif %} {{ k.shape.name }}</h3>
     <code class="sqlbox">{{ k.shown }}</code>
     <p class="card-note">{{ k.lines[:8]|join(', ') }}번째 줄{% if k.lines|length > 8 %} 밖에도 {{ k.lines|length - 8 }}곳{% endif %}</p>
     {% for n in k.notes %}<p>{{ n|note }}</p>{% endfor %}
