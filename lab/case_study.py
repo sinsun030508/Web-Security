@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 from flask import Response, abort, render_template, request
 
-from lab import case_study10, case_study11, case_study12, case_study13, case_study14, case_study15, case_study16, case_study17, case_study18, case_study19, case_study2, case_study20, case_study21, case_study22, case_study23, case_study24, case_study25, case_study26, case_study27, case_study28, case_study29, case_study3, case_study30, case_study31, case_study32, case_study33, case_study34, case_study35, case_study36, case_study37, case_study38, case_study39, case_study4, case_study40, case_study41, case_study42, case_study43, case_study44, case_study45, case_study46, case_study47, case_study48, case_study49, case_study5, case_study50, case_study51, case_study52, case_study53, case_study54, case_study55, case_study56, case_study57, case_study58, case_study59, case_study60, case_study61, case_study62, case_study63, case_study64, case_study65, case_study66, case_study67, case_study68, case_study69, case_study70, case_study71, case_study72, case_study73, case_study74, case_study75, case_study76, case_study77, case_study78, case_study79, case_study80, case_study81, case_study82, case_study83, case_study84, case_study6, case_study7, case_study8, case_study9
+from lab import case_study10, case_study11, case_study12, case_study13, case_study14, case_study15, case_study16, case_study17, case_study18, case_study19, case_study2, case_study20, case_study21, case_study22, case_study23, case_study24, case_study25, case_study26, case_study27, case_study28, case_study29, case_study3, case_study30, case_study31, case_study32, case_study33, case_study34, case_study35, case_study36, case_study37, case_study38, case_study39, case_study4, case_study40, case_study41, case_study42, case_study43, case_study44, case_study45, case_study46, case_study47, case_study48, case_study49, case_study5, case_study50, case_study51, case_study52, case_study53, case_study54, case_study55, case_study56, case_study57, case_study58, case_study59, case_study60, case_study61, case_study62, case_study63, case_study64, case_study65, case_study66, case_study67, case_study68, case_study69, case_study70, case_study71, case_study72, case_study73, case_study74, case_study75, case_study76, case_study77, case_study78, case_study79, case_study80, case_study81, case_study82, case_study83, case_study84, case_study85, case_study6, case_study7, case_study8, case_study9
 from lab.pcap_challenge import mark
 
 MAIL = """\
@@ -262,6 +262,8 @@ CASES = [
          case_study83.CLUES, case_study83.QUESTIONS, case_study83.STORY, case_study83.TODO),
     Case("같은 파일, 두 이름", "한 지원자의 이력서를 두 사람이 받았습니다. 한 사람은 `.pdf`를 보고 눌렀고, 한 사람은 `.scr`를 보고 열지 않았습니다. 지문이 같은 한 파일입니다.",
          case_study84.CLUES, case_study84.QUESTIONS, case_study84.STORY, case_study84.TODO),
+    Case("404였던 문", "체육관에서만 열리는 관리 화면의 회원 목록이 바깥으로 나갔습니다. 막는 설정은 2년 동안 바뀌지 않았고, 바뀐 것은 뒤의 프로그램뿐입니다. 주소는 하나도 바꾸지 않았다고 합니다.",
+         case_study85.CLUES, case_study85.QUESTIONS, case_study85.STORY, case_study85.TODO),
 ]
 
 

@@ -59,6 +59,7 @@ TOOLS = [
     ("GitHub 저장소 설정 살펴보기", "ghrepo_tool", "검토 없이 합쳐지는 가지, 쓰기 되는 자동 토큰과 배포 열쇠, 서명하지 않는 웹훅을 찾습니다.", "github gitlab 깃허브 저장소 repository branch protection ruleset 가지 보호 actions 권한 토큰 GITHUB_TOKEN deploy key 배포 열쇠 webhook 웹훅 collaborator 협력자 secret scanning gh api"),
     ("인증서 발급 기록 살펴보기", "ctlog_tool", "신청한 적 없는 인증서, 갱신이 멈춘 이름, 잊고 있던 시험용 서버를 찾습니다.", "certificate transparency ct log crt.sh crtsh 인증서 투명성 발급 기록 하위 도메인 subdomain 갱신 만료 let's encrypt certbot caa https"),
     ("패스키 살펴보기", "passkey_tool", "패스키의 등록과 로그인 때 오가는 값을 풀고, 서버가 확인할 것을 대신 확인합니다.", "passkey 패스키 webauthn fido2 fido 보안 키 yubikey challenge clientdatajson authenticatordata attestation rpid origin 지문 얼굴 생체 비밀번호 없는 로그인"),
+    ("주소를 다르게 읽는 서버들", "route_tool", "앞의 서버에서 막은 경로가 대소문자, `//`, `%61` 같은 다른 모양으로 열리는지 따라가 봅니다.", "경로 우회 path bypass location proxy_pass nginx apache express flask go 정규화 대소문자 merge_slashes admin 관리자 403 404"),
     ("파일 이름 살펴보기", "filename_tool", "이중 확장자, 끝의 점, 글자를 뒤집는 문자가 든 이름을 서버와 브라우저가 어떻게 읽는지 봅니다.", "filename 이중 확장자 php.jpg U+202E RLO 업로드 AddHandler FilesMatch nginx htaccess web.config secure_filename scr 예약된 이름"),
     ("안에 품은 창의 권한", "frame_tool", "`iframe`의 sandbox와 allow, 양쪽의 헤더가 함께 무엇을 허락하는지 봅니다.", "iframe sandbox allow permissions-policy frame-ancestors frame-src x-frame-options srcdoc allow-same-origin allow-top-navigation 위젯 카메라 마이크 샌드박스"),
     ("주소가 새는 곳", "referrer_tool", "주소에 든 토큰과 개인정보가 그림, 스크립트, 링크를 따라 남의 사이트로 가는지 봅니다.", "referer referrer referrer-policy no-referrer unsafe-url noreferrer 주소 토큰 유출 재설정 링크 통계 스크립트 광고 픽셀 추적"),

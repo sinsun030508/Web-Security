@@ -63,6 +63,7 @@ from lab.https_tool import is_https
 from lab.mime_tool import is_mime
 from lab.referrer_tool import is_referrer
 from lab.filename_tool import is_names
+from lab.route_tool import is_route
 from lab.frame_tool import is_frame
 from lab.sbom_tool import is_sbom
 from lab.sigma_tool import is_sigma
@@ -89,6 +90,7 @@ TOOLS = [
     ("dbgrant_tool", "데이터베이스 계정과 권한", "앱이 쓰는 계정이 너무 많은 것을 할 수 있는지, 모든 계정에 열린 표와 비밀번호 없는 계정이 있는지 찾습니다."),
     ("ghrepo_tool", "GitHub 저장소 설정", "검토 없이 합쳐지는 가지, 쓰기 되는 자동 토큰과 배포 열쇠, 서명하지 않는 웹훅을 찾습니다."),
     ("ctlog_tool", "인증서 발급 기록", "신청한 적 없는 인증서, 갱신이 멈춘 이름, 잊고 있던 시험용 서버를 찾습니다."),
+    ("route_tool", "주소를 다르게 읽는 서버들", "nginx나 Apache에서 막은 경로를 다르게 적으면 뒤의 프로그램이 여는지 따라가 봅니다."),
     ("filename_tool", "파일 이름 살펴보기", "올린 파일의 이름을 웹 서버, 윈도우, 브라우저가 저마다 어떻게 읽는지 나란히 보여 줍니다."),
     ("frame_tool", "안에 품은 창의 권한", "`iframe`으로 품은 창이 뜨는지, 바깥 화면과 카메라에 손이 닿는지를 창마다 보여 줍니다."),
     ("referrer_tool", "주소가 새는 곳", "주소에 든 비밀 값이 요청마다 `Referer`에 실려 남의 사이트로 가는지 보여 줍니다."),
@@ -156,7 +158,7 @@ TOOLS = [
 # (주소에 쓰는 이름, 언제 쓰는지, 그때 쓰는 도구). 모든 도구가 꼭 한 묶음에 들어간다.
 GROUPS = [
     ("received", "받은 것이 수상할 때", ["url_tool", "mail_check", "command_tool", "file_tool", "repo_tool", "sbom_tool", "libs_tool", "extension_tool", "mcp_tool"]),
-    ("build", "내 사이트를 만들 때", ["code_checker", "ghrepo_tool", "page_analyzer", "header_tool", "cookie_tool", "cors_tool", "cache_tool", "https_tool", "mime_tool", "referrer_tool", "frame_tool", "filename_tool", "token_tool", "passkey_tool", "sso_tool", "random_tool", "request_tool", "password_tool", "regex_tool", "integrity_tool", "report_tool"]),
+    ("build", "내 사이트를 만들 때", ["code_checker", "ghrepo_tool", "page_analyzer", "header_tool", "cookie_tool", "cors_tool", "cache_tool", "https_tool", "mime_tool", "referrer_tool", "frame_tool", "filename_tool", "route_tool", "token_tool", "passkey_tool", "sso_tool", "random_tool", "request_tool", "password_tool", "regex_tool", "integrity_tool", "report_tool"]),
     ("server", "내 서버와 도메인을 지킬 때", ["port_tool", "firewall_tool", "share_tool", "mailserver_tool", "process_tool", "nameserver_tool", "ctlog_tool", "dbgrant_tool", "router_tool", "windows_tool", "perm_tool", "sudo_tool", "unit_tool", "ssh_tool", "vpn_tool", "webroot_tool", "container_tool", "account_tool", "startup_tool", "backup_tool", "changes_tool", "cert_tool", "dns_tool", "securitytxt_tool", "log_ready"]),
     ("incident", "공격받았는지 조사할 때", ["log_checker", "login_log", "waf_log", "sigma_tool", "csp_log", "fire_log", "dns_log", "proxy_log", "mail_log", "db_log", "cloud_log", "audit_log", "run_log", "history_log", "app_log", "together", "packets_auto", "key_tool"]),
 ]
@@ -205,6 +207,8 @@ def tool_for_text(text: str) -> str:
         return "csp_log"
     if is_cors(text):
         return "cors_tool"
+    if is_route(text):
+        return "route_tool"
     if is_names(text):
         return "filename_tool"
     if is_frame(text):
@@ -374,6 +378,8 @@ def tool_for_file(name: str, data: bytes) -> str:
         return "share_tool"
     if end == "txt" and b"\0" not in data[:5000] and is_cors(data[:200_000].decode("utf-8-sig", "replace")):
         return "cors_tool"
+    if end == "txt" and b"\0" not in data[:5000] and is_route(data[:200_000].decode("utf-8-sig", "replace")):
+        return "route_tool"
     if end == "txt" and b"\0" not in data[:5000] and is_names(data[:200_000].decode("utf-8-sig", "replace")):
         return "filename_tool"
     if end == "txt" and b"\0" not in data[:5000] and is_frame(data[:200_000].decode("utf-8-sig", "replace")):

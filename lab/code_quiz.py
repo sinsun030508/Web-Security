@@ -2269,6 +2269,40 @@ func Upload(w http.ResponseWriter, r *http.Request) {
 }
 ''', "이름을 새로 짓고, 크기도 막고, 확장자도 봅니다. `a.jpg.html`이라는 이름을 넣고 한 줄씩 따라가 보세요.",
            "29행입니다. 이름 어딘가에 `.jpg`가 있기만 하면 통과합니다. `a.jpg.html`은 33행에서 첫 점 뒤를 통째로 붙여 `무작위.jpg.html`로 저장되고, 13행의 폴더가 웹에서 바로 열리므로 누구나 이 사이트의 힘으로 도는 페이지를 올릴 수 있습니다. `filepath.Ext`로 마지막 점 뒤만 꺼내 허용 목록과 견주고, 저장할 때도 그 값을 붙입니다. 19행의 크기 제한과 28행의 `filepath.Base`는 맞습니다."),
+    Puzzle("문 앞의 확인", "java", r'''@Component
+public class AdminFilter extends OncePerRequestFilter {
+
+    private final SessionStore sessions;
+
+    public AdminFilter(SessionStore sessions) {
+        this.sessions = sessions;
+    }
+
+    @Override
+    protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
+            throws ServletException, IOException {
+        String uri = request.getRequestURI();
+        Member member = sessions.find(request.getSession(false));
+
+        if (member != null) {
+            request.setAttribute("member", member);
+        }
+        if (uri.startsWith("/admin/")) {
+            if (member == null || !member.isAdmin()) {
+                response.sendError(HttpServletResponse.SC_FORBIDDEN);
+                return;
+            }
+        }
+        if (uri.endsWith(".map")) {
+            response.sendError(HttpServletResponse.SC_NOT_FOUND);
+            return;
+        }
+        response.setHeader("X-Content-Type-Options", "nosniff");
+        chain.doFilter(request, response);
+    }
+}
+''', "관리자가 아니면 막는 필터입니다. 이 필터가 보는 글과, 뒤에서 어느 함수를 부를지 고르는 글이 같은지 생각해 보세요.",
+           "19행입니다. 13행의 `getRequestURI()`는 받은 글자를 풀지 않고 그대로 줍니다. `/%61dmin/users`로 보내면 `/admin/`으로 시작하지 않아 확인을 건너뛰는데, 스프링은 `%61`을 `a`로 풀어 관리자 함수를 부릅니다. `/admin;a/users`도 같습니다. 스프링 시큐리티의 `requestMatchers`처럼 길을 고르는 쪽과 같은 눈으로 보는 것을 쓰고, 함수에도 `@PreAuthorize`를 붙입니다. 25행도 글자를 견주지만 권한을 정하는 줄이 아닙니다."),
 ]
 
 

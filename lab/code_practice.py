@@ -4269,6 +4269,65 @@ public async Task<IActionResult> Upload(IFormFile resume)
     return Ok(new { message = "접수했습니다." });
 }
 '''),
+    Task("대문자로 온 손님", "js", "`/admin`으로 시작하는 주소는 관리자만 열 수 있게 한 Express 코드입니다. 그런데 `/Admin/members`로 들어오면 누구에게나 열립니다. 견주는 쪽과 길을 고르는 쪽이 어긋나지 않게 고쳐 보세요. 첫 화면은 누구나 볼 수 있어야 하고, 관리자의 두 화면은 주소가 그대로여야 합니다.", r'''const express = require("express");
+const session = require("express-session");
+const { members, notices } = require("./db");
+
+const app = express();
+app.use(express.urlencoded({ extended: false }));
+app.use(session({ secret: process.env.SESSION_SECRET, resave: false, saveUninitialized: false, cookie: { httpOnly: true, secure: true, sameSite: "lax" } }));
+
+app.use((req, res, next) => {
+  if (req.path.startsWith("/admin") && req.session.role !== "admin") {
+    return res.sendStatus(403);
+  }
+  next();
+});
+
+app.get("/", async (req, res) => {
+  res.render("home", { notices: await notices.latest() });
+});
+
+app.get("/admin/members", async (req, res) => {
+  res.render("members", { members: await members.all() });
+});
+
+app.get("/admin/notices", async (req, res) => {
+  res.render("notices", { notices: await notices.all() });
+});
+
+app.listen(3000, "127.0.0.1");
+''', ((r"\.get\(\s*[\"']/[\"']", "첫 화면이 사라졌습니다."), (r"members\.all\(\)", "회원 화면이 사라졌습니다."), (r"notices\.all\(\)", "공지 화면이 사라졌습니다."), (r"role\s*!==?\s*[\"']admin[\"']|role\s*===?\s*[\"']admin[\"']", "관리자인지 확인하지 않습니다."), (r"\.use\(\s*[\"']/admin[\"']\s*,|\.get\(\s*[\"']/admin/members[\"']\s*,\s*(?!async)\w+", "확인을 `/admin`에 직접 붙여 보세요. `app.use('/admin', ...)`는 Express가 길을 고를 때와 같은 눈으로 봅니다.")),
+         "Express는 길을 고를 때 대소문자를 가리지 않는데 `startsWith`는 가립니다. 그래서 `/Admin/members`는 확인을 지나치고 같은 함수에 닿습니다. `toLowerCase()`를 붙이면 이것은 막히지만, 다음에 다른 차이가 나오면 또 열립니다. `Router`에 확인을 달고 `/admin`에 붙이면 그 길로 들어온 요청은 반드시 확인을 지납니다. 새 화면을 더할 때 빠뜨릴 일도 없습니다.", r'''const express = require("express");
+const session = require("express-session");
+const { members, notices } = require("./db");
+
+const app = express();
+app.use(express.urlencoded({ extended: false }));
+app.use(session({ secret: process.env.SESSION_SECRET, resave: false, saveUninitialized: false, cookie: { httpOnly: true, secure: true, sameSite: "lax" } }));
+
+const admin = express.Router();
+admin.use((req, res, next) => {
+  if (req.session.role !== "admin") return res.sendStatus(403);
+  next();
+});
+
+app.get("/", async (req, res) => {
+  res.render("home", { notices: await notices.latest() });
+});
+
+admin.get("/members", async (req, res) => {
+  res.render("members", { members: await members.all() });
+});
+
+admin.get("/notices", async (req, res) => {
+  res.render("notices", { notices: await notices.all() });
+});
+
+app.use("/admin", admin);  // 이 길로 들어온 요청은 모두 위의 확인을 지난다
+
+app.listen(3000, "127.0.0.1");
+'''),
 ]
 
 
