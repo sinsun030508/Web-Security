@@ -19,9 +19,9 @@
 <p class="card-note">패킷 {{ packets|length }}개 표시 (전체 {{ total }}개). <code>http</code>, <code>tcp</code>, <code>tls</code>, 또는 찾을 글자(예: <code>password</code>)를 넣어 보세요.
   이곳은 쉬운 필터만 지원합니다. <code>tcp.port == 5000</code> 같은 Wireshark 정식 문법은 <a href="{{ url_for('wireshark') }}">Wireshark 튜토리얼</a>에서 다룹니다.</p>
 
-<div class="pkt-table">
+<div class="pkt-table" tabindex="0" role="region" aria-label="패킷 목록">
   <table>
-    <tr><th>No.</th><th>시간</th><th>출발</th><th>도착</th><th>프로토콜</th><th>길이</th><th>정보</th><th></th></tr>
+    <tr><th>No.</th><th>시간</th><th>출발</th><th>도착</th><th>프로토콜</th><th>길이</th><th>정보</th><th>보기</th></tr>
     {% for p in packets %}
     <tr class="{{ 'is-http' if p.proto == 'HTTP' or p.proto.startswith('TLS') }} {{ 'is-sel' if selected and selected.no == p.no }}">
       <td>{{ p.no }}</td><td>{{ p.time }}</td><td>{{ p.src }}</td><td>{{ p.dst }}</td>

@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}HTTPS로 넘어가는 길{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>HTTPS로 넘어가는 길</h1>
+<p class="lead">주소창에 이름만 치면 첫 요청은 평문일 수 있습니다. 서버가 https로 이동시키더라도 그 한 번은 누구나 읽고 고칠 수 있습니다. 이동을 따라간 응답을 넣으면 어느 구간이 평문인지, 다음에 올 때는 건너뛰는지 보여 줍니다.</p>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
+<form method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>시작한 주소 (글에 있으면 비워 두세요) <input name="start" autocomplete="off" placeholder="http://shop.example"></label>
+  <label>이동을 따라간 응답 헤더 <textarea name="text" rows="14" spellcheck="false" autocomplete="off" placeholder="$ curl -sIL http://shop.example&#10;HTTP/1.1 301 Moved Permanently&#10;Location: https://shop.example/&#10;&#10;HTTP/2 200&#10;strict-transport-security: max-age=31536000">{{ text }}</textarea></label>
+  <label>또는 파일 <input type="file" name="file"></label>
+  <p class="auto-form"><button>살펴보기</button> <button class="ghost" name="sample" value="1">예제로 보기</button></p>
+</form>
+<p class="card-note"><code>curl -sIL http://주소</code>나 <code>curl -vL</code>의 출력을 넣습니다. 이 도구는 사이트에 접속하지 않고, 넣은 것은 저장하지 않습니다.</p>
+{% if looked %}
+<section>
+  <h2>처음 온 브라우저가 지나간 길</h2>
+  <p>{% if looked.plain %}{{ looked.rows|length }}번 가운데 {{ looked.plain }}번이 평문입니다.{% else %}평문으로 간 구간이 없습니다.{% endif %}</p>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="지나간 주소"><table>
+    <tr><th>차례</th><th>요청</th><th>길</th><th>답</th><th>HSTS</th></tr>
+    {% for r in looked.rows %}<tr><td>{{ r.no }}</td><td class="page-why"><code>{{ r.what }}</code></td><td>{% if r.plain %}<strong>평문</strong>{% else %}암호{% endif %}</td><td>{{ r.status }}</td><td class="page-why">{{ r.heard|note }}{% if r.later %} {{ r.later|note }}{% endif %}</td></tr>
+    {% endfor %}
+  </table></div>
+  {% for n in looked.notes %}<p>{{ n|note }}</p>{% endfor %}
+</section>
+{% if looked.names %}
+<section>
+  <h2>두 번째부터는</h2>
+  <p>위의 답을 외운 브라우저에 <code>http://</code>로 이 이름들을 치면 어떻게 되는지입니다.</p>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="이름마다 다음에 여는 방법"><table>
+    <tr><th>이름</th><th>첫 요청</th><th>까닭</th></tr>
+    {% for name, by, why in looked.names %}<tr><td class="page-why"><code>{{ name }}</code></td><td>{% if by %}바로 https{% else %}<strong>또 평문</strong>{% endif %}</td><td class="page-why">{% if by %}{{ why|note }}{% else %}이 이름에 듣는 HSTS를 외우지 못했습니다.{% endif %}</td></tr>
+    {% endfor %}
+  </table></div>
+</section>
+{% endif %}
+<section>
+  <h2>짚을 곳 {{ looked.findings|length }}가지</h2>
+  {% for f in looked.findings %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title|note }}</h3>
+    <code class="sqlbox">{{ f.proof|join('\n') }}</code>
+    <p>{{ f.why|note }}</p>
+    <p><strong>고치는 법</strong> {{ f.fix|note }}</p>
+    {% if f.good %}<pre class="source" tabindex="0" role="region" aria-label="고친 모양 {{ loop.index }}">{{ f.good }}</pre>{% endif %}
+  </article>
+  {% else %}<p>걸리는 것이 없습니다.</p>{% endfor %}
+</section>
+{% endif %}
+<section>
+  <h2>HSTS가 듣는 곳</h2>
+  <ul class="checklist">
+    <li>https로 받은 것만 외웁니다. 평문으로 받은 HSTS는 버립니다.</li>
+    <li>헤더를 준 이름에 듣고, <code>includeSubDomains</code>가 있으면 그 아래까지 듣습니다. 위나 옆의 이름에는 듣지 않습니다.</li>
+    <li>한 군데라도 잘못 적으면 줄을 통째로 버립니다. <code>includeSubDomains=true</code>도 버립니다.</li>
+    <li>인증서가 맞지 않는 곳에서 받은 것과 IP 주소로 받은 것은 외우지 않습니다.</li>
+  </ul>
+  <p class="card-note">구글은 크롬 154(2026년 10월)부터 공개된 사이트에 https를 먼저 시도하고, 안 되면 평문으로 열기 전에 묻겠다고 <a href="https://blog.google/security/https-by-defau/" rel="noreferrer">밝혔습니다</a>. 여기서 보여 주는 것은 그런 설정이 없는 브라우저와 앱까지 생각한 길입니다. 직접 헤더 하나를 자세히 보려면 <a href="{{ url_for('header_tool') }}">응답 헤더 도구</a>를 여세요.</p>
+</section>
+</div>
+{% endblock %}

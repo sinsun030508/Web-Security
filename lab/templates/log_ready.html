@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}기록 준비 안내{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>기록 준비 안내</h1>
+<p class="lead">사고가 난 뒤에는 기록을 켜도 늦습니다. 쓰고 있는 것을 고르면, 무엇을 켜고 얼마나 두어야 하는지와 그래도 모르는 것을 보여 줍니다.</p>
+<form method="get" action="#list">
+  <section>
+    <h2>무엇을 쓰고 있나요?</h2>
+    {% for s in sources %}<p><label><input type="checkbox" name="h" value="{{ s.key }}"{% if s.key in have %} checked{% endif %}> {{ s.name }}</label></p>{% endfor %}
+    <p class="auto-form"><button>보기</button>{% if picked %} <button name="format" value="txt" class="ghost">텍스트로 받기</button>{% endif %}</p>
+    <p class="note-small">고른 것은 서버에 저장하지 않고 주소에만 담습니다.</p>
+  </section>
+</form>
+{% if picked %}
+<section id="list">
+  <h2>사고가 나면 묻게 되는 말</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="사고가 나면 묻게 되는 말"><table>
+    <tr><th>질문</th><th>답해 줄 기록</th></tr>
+    {% for question, yes, no in rows %}
+    <tr><td><strong>{{ question }}</strong></td><td>{% if yes %}{% for name, told in yes %}{{ name }}: {{ told }}{% if not loop.last %}<br>{% endif %}{% endfor %}{% else %}<strong>지금 고른 것으로는 알 수 없습니다.</strong> 도움이 되는 것: {% for name, told in no %}{{ name }}{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}</td></tr>
+    {% endfor %}
+  </table></div>
+</section>
+<section>
+  <h2>켜는 방법</h2>
+  {% for s in picked %}
+  <article class="finding">
+    <h3>{{ s.name }}</h3>
+    <p><strong>그냥 두면</strong> {{ s.plain|note }}</p>
+    <pre class="source" tabindex="0" role="region" aria-label="{{ s.name }} 설정">{{ s.setup }}</pre>
+    <p><strong>보관</strong> {{ s.keep|note }}</p>
+    <p><strong>이 기록만으로 모르는 것</strong> {{ s.blind|note }}</p>
+    {% if s.tool %}<p class="note-small">읽는 도구: <a href="{{ url_for(s.tool) }}">{{ s.name }} 기록 살펴보기</a></p>{% endif %}
+  </article>
+  {% endfor %}
+  <p class="card-note">설정은 보여 주기만 하고 적용하지 않습니다. 적용하기 전에 그 프로그램의 설정 검사(<code>nginx -t</code> 같은 것)를 먼저 하세요.</p>
+</section>
+{% endif %}
+<section>
+  <h2>무엇을 쓰든 할 일</h2>
+  <div class="card-grid">{% for title, text in always %}<div class="card"><h3>{{ title }}</h3><p>{{ text|note }}</p></div>{% endfor %}</div>
+</section>
+<section>
+  <h2>법으로 정한 기간</h2>
+  <p>다른 사람의 개인정보를 다루는 시스템이라면, 그 정보를 다루는 사람의 접속 기록을 <strong>1년 이상</strong> 두어야 합니다. 5만 명 이상의 정보, 주민등록번호 같은 고유식별정보, 건강 같은 민감정보를 다루면 <strong>2년 이상</strong>입니다. 기록은 고치거나 잃어버리지 않게 지켜야 하고, 내려받은 일까지 점검해야 합니다.</p>
+  <p class="card-note">'개인정보의 안전성 확보조치 기준' 제8조의 내용을 {{ checked }}에 확인했습니다. 점검하는 주기는 2025년에 바뀌어 회사의 내부 관리계획에 적게 됐습니다. 고시는 바뀔 수 있으니 <a href="https://www.law.go.kr/" rel="noopener noreferrer">국가법령정보센터</a>에서 다시 확인하세요. 법률 자문이 아닙니다.</p>
+</section>
+<p>사고가 이미 났다면 <a href="{{ url_for('respond') }}">사고 대응 순서</a>를, 모아 둔 기록이 여럿이면 <a href="{{ url_for('together') }}">기록 한 줄로 이어 보기</a>를 보세요.</p>
+</div>
+{% endblock %}

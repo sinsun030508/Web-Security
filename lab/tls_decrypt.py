@@ -73,7 +73,7 @@ class Opener:
         return value.to_bytes(12, "big")
 
 
-def _server_choice(data):
+def server_choice(data):
     """ServerHello에서 (난수, 암호 번호, TLS 1.3 여부)."""
     for kind, _head, body, _end in records(data):
         if kind == 22 and body[:1] == b"\x02" and len(body) > 40:
@@ -91,7 +91,7 @@ def decrypt(client, server, keys):
     if not first or first[0] != 22 or first[2][:1] != b"\x01" or len(first[2]) < 38:
         return None
     try:
-        choice = _server_choice(server)
+        choice = server_choice(server)
     except (struct.error, IndexError):
         return None
     if not choice:

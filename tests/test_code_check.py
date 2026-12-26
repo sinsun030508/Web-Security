@@ -1,3 +1,4 @@
+import time
 import io
 import textwrap
 
@@ -121,7 +122,8 @@ def test_javascript():
 
 
 def test_php_and_java():
-    assert found(SAMPLES["php"], "php") == {("sqli", "높음"), ("xss", "높음"), ("traversal", "높음"), ("upload", "높음")}
+    assert found(SAMPLES["php"], "php") == {("sqli", "높음"), ("xss", "높음"), ("traversal", "높음"), ("upload", "높음"),
+                                            ("redirect", "높음"), ("mass", "중간"), ("owner", "중간")}
     for code in ('$s = $db->prepare("SELECT * FROM t WHERE a = ?"); $s->execute([$_GET["a"]]);', '$n = (int)$_GET["n"]; $db->query("SELECT * FROM t LIMIT $n");',
                  'system("ping " . escapeshellarg($_GET["h"]));', 'include "pages/home.php";', 'header("Location: /home");',
                  "# $db->query(\"SELECT * FROM t WHERE a = $_GET[a]\");"):
@@ -196,3 +198,27 @@ def test_command_line(tmp_path, capsys):
 def test_api_key_header_value_is_hidden():
     result = check_code('fetch(url, { headers: { "X-Api-Key": "abcd1234efgh" } });\neval(req.query.a);', "a.js")
     assert result.issues and "abcd1234efgh" not in as_text([result]) + str(result.source)
+
+
+def test_many_blank_lines_are_fast():
+    began = time.perf_counter()
+    for part in ("\n", " \n", "\t", "a\n\n\n"):
+        guess_lang(part * (300_000 // len(part)))
+    assert time.perf_counter() - began < 5
+
+
+@pytest.mark.parametrize("name,value,found", [("JWT_KEY", "b00kshop-7f2e91c4", True), ("TOKEN_KEY", "auth_token_2024", False), ("TOKEN_KEY", "access_token", False), ("signingKey", "9f8e7d6c5b4a39281706", True), ("SESSION_KEY", "app.session.2024", False), ("COOKIE_KEY", "sid", False)])
+def test_signing_keys(name, value, found):
+    from lab.code_base import is_secret
+    assert is_secret(name, value) == found
+    for code, lang in ((f'{name} = "{value}"\n', "python"), (f'const {name} = "{value}";\n', "js")):
+        checked = check_code(code, lang=lang)
+        assert bool(checked.issues) == found and (not found or value not in str([i.source for i in checked.issues]))
+
+
+@pytest.mark.parametrize("look, sure", [("not os.path.isfile(path)", True), ("not os.path.exists(path)", True), ("len(path) > 200", True), ("not is_inside(path)", False)])
+def test_file_being_there_is_not_a_check(look, sure):
+    """있는 파일인지만 본 것은 폴더 밖의 이름을 막지 못한다."""
+    code = f'import os\nfrom flask import request, abort, send_file\n@app.get("/m")\ndef manual():\n    path = os.path.join("/srv/m", request.args.get("name", ""))\n    if {look}:\n        abort(404)\n    return send_file(path)\n'
+    found = [(i.key, i.severity) for i in check_code(code).issues]
+    assert (("traversal", "높음") in found) == sure

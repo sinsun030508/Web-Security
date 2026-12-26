@@ -15,6 +15,7 @@ from html.parser import HTMLParser
 
 from flask import render_template, request
 
+from lab.host_name import one_apart
 from lab.pcap_base import SEVERITY_ORDER, clean
 from lab.pcap_files import DOUBLE_NAME, EXE, HARMLESS_NAME, sniff
 from lab.pcap_leak import site
@@ -27,6 +28,8 @@ SHORT = {"bit.ly", "t.co", "tinyurl.com", "goo.gl", "is.gd", "han.gl", "me2.do",
 RUNS = re.compile(r"\.(exe|scr|com|bat|cmd|ps1|vbs?|jse?|wsf|hta|msi|lnk|jar|iso|img|vhdx?|chm|reg|apk|one)$", re.I)
 MACRO = re.compile(r"\.(docm|xlsm|pptm|dotm|xlsb|xll)$", re.I)
 HURRY = re.compile(r"(24|48|72)\s*시간|즉시|긴급|정지(됩|될|되)|차단(됩|될|되)|만료|미납|압수|출석|urgent|immediately|suspend|verify your|expire", re.I)
+NEW_ACCOUNT = re.compile(r"계좌\S{0,3}\s{1,3}(?:\S{1,8}\s{1,3}){0,3}(?:변경|바뀌|바뀐|바뀔|바꾸|바꿔)|(?:변경된|바뀐|새로운|새)\s{1,3}(?:\S{1,6}\s{1,3}){0,2}계좌"
+                         r"|\b(?:new|changed|updated)\s{1,3}(?:bank\s{1,3})?(?:account|wire)\b", re.I)
 # 자주 사칭되는 곳: (부르는 이름, 진짜 주소)
 BRANDS = [
     (r"네이버|naver", ("naver.com", "navercorp.com", "naver.me", "naver.net")), (r"카카오|kakao", ("kakao.com", "kakaocorp.com", "kakaobank.com", "kakaopay.com")),
@@ -64,13 +67,18 @@ class Mail:
     issues: list[Issue] = field(default_factory=list)
 
 
+SHARE = re.compile(r"\s{0,20}(?:file:[\\/]{2,5}(?!localhost|127\.|[A-Za-z]:|[\\/])[\w.-]|\\\\[\w.-]{1,250}(?:@[\w@]{1,20})?\\)", re.I)  # 남의 파일 서버를 가리키는 주소
+
+
 class Body(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
-        self.links, self.open, self.text, self.forms, self.pixels, self.skip = [], None, [], [], 0, False
+        self.links, self.open, self.text, self.forms, self.pixels, self.skip, self.shares = [], None, [], [], 0, False, []
 
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
+        if tag != "a":  # 열기만 해도 가져오는 것. a의 주소는 눌러야 열린다
+            self.shares += [v.strip() for name in ("src", "background", "href", "data") if (v := attrs.get(name) or "") and SHARE.match(v)]
         if tag == "a" and attrs.get("href"):
             self.close_link()
             self.open = [attrs["href"].strip(), []]
@@ -172,11 +180,36 @@ def read_mail(data: bytes) -> Mail:
 
     text = check_parts(message, mail, add)
     check_sender(message, mail, name, address, add)
+    check_talk(text[:50_000], address, add)
     if HURRY.search(mail.subject) or len({h.group().lower() for h in HURRY.finditer(text[:50_000])}) >= 2:
         add("낮음", "서두르게 만드는 말", mail.subject or "본문", "생각할 틈을 주지 않으려고 기한이나 정지를 앞세웁니다. 진짜 안내에도 있을 수 있습니다.",
             "메일 속 링크 대신, 평소 쓰는 앱이나 직접 친 주소로 들어가 확인하세요.")
     mail.issues.sort(key=lambda i: SEVERITY_ORDER.index(i.severity))
     return mail
+
+
+def check_talk(text, address, add):
+    """본문에 인용된 앞의 메일과 견주어, 이야기 도중에 상대가 바뀌지 않았는지 본다."""
+    ours = site(address.rpartition("@")[2].lower())
+    for other in dict.fromkeys(site(m[1].lower()) for m in list(MAIL_IN_NAME.finditer(text))[:200]):
+        if ours and other != ours and look_same(ours, other):
+            add("높음", "이야기하던 상대와 비슷하지만 다른 주소", f"보낸 곳 {clean(ours)}, 본문에 있는 곳 {clean(other)}",
+                "앞에서 주고받던 주소와 거의 같지만 다른 곳입니다. 거래처의 메일을 훔쳐본 사람이 비슷한 주소를 만들어 이야기 중간에 끼어들 때 이렇게 합니다.",
+                "이 메일에 답하지 말고, 전부터 알던 전화번호로 상대에게 확인하세요.")
+            break
+    if (m := NEW_ACCOUNT.search(text)):
+        add("중간", "입금할 계좌가 바뀌었다는 말", clean(m[0]), "거래처나 상사인 척하고 돈을 다른 계좌로 받는 사기에서 꼭 나오는 말입니다. 정말로 바뀐 것일 수도 있습니다.",
+            "메일에 적힌 번호 말고, 전부터 알던 전화번호로 걸어 확인한 뒤에 보내세요.")
+
+
+def look_same(a, b) -> bool:
+    (x, _, end_x), (y, _, end_y) = a.partition("."), b.partition(".")
+    if x == y:
+        return end_x != end_y and len(x) >= 5
+    if min(len(x), len(y)) < 5:
+        return False
+    plain = [t.translate(SAME_LOOK).replace("rn", "m").replace("vv", "w") for t in (x, y)]
+    return plain[0] == plain[1] or one_apart(x, y)
 
 
 def check_sender(message, mail, name, address, add):
@@ -237,6 +270,9 @@ def check_parts(message, mail, add) -> str:
     if body.forms:
         add("높음", "메일 안에 입력 폼이 있음", f"보내는 곳: {safe_link(body.forms[0]) or '(적혀 있지 않음)'}",
             "제대로 된 서비스는 메일 안에서 비밀번호나 카드 번호를 받지 않습니다.", "아무것도 입력하지 마세요.")
+    if body.shares:
+        add("높음", "열기만 해도 윈도우 로그인이 나가는 그림", safe_link(body.shares[0]), "그림을 웹이 아니라 남의 파일 서버에서 가져옵니다. 윈도우는 그 서버에 접속하면서 지금 로그인한 사람의 정보를 저절로 보내고, 받은 쪽은 그것으로 비밀번호를 맞혀 볼 수 있습니다.",
+            "열지 말고 지웁니다. 이미 열었다면 비밀번호를 바꾸고, 방화벽에서 인터넷으로 나가는 445번을 막습니다.")
     if body.pixels:
         add("낮음", "읽었는지 알아내는 그림이 있음", f"크기가 1인 바깥 그림 {body.pixels}개",
             "메일을 열면 그림을 불러오면서 열어 본 때와 IP 주소가 보낸 쪽에 전달됩니다. 광고 메일에도 흔합니다.",
@@ -273,6 +309,10 @@ def check_link(shown, url, mail, add):
     if (real := fake_brand(host)):
         add("높음", "유명한 주소를 흉내 낸 링크", line, f"진짜 주소인 {real}과 비슷해 보이지만 다른 곳입니다.",
             f"{real}을 직접 쳐서 들어가세요.")
+    sender = mail.address.rpartition("@")[2].lower()
+    if "." in sender and f".{sender}." in f".{host}" and site(host) != site(sender):
+        add("높음", "보낸 곳의 이름을 앞에 붙인 남의 주소", line, f"{sender} 뒤에 다른 이름이 더 붙어 있습니다. 주소의 주인은 맨 끝의 {site(host)}입니다. 보낸 사람이 진짜여도 링크가 바뀌었을 수 있습니다.",
+            "누르지 말고, 평소 쓰는 주소로 직접 들어가 확인하세요.")
     if site(host) in SHORT or host in SHORT:
         add("낮음", "줄인 주소", line, "어디로 가는지 눌러 보기 전에는 알 수 없습니다.", "보낸 사람을 확실히 알 때만 여세요.")
 

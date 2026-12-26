@@ -6,7 +6,7 @@
 <p>OWASP Top 10은 웹에서 가장 흔하고 위험한 취약점 10가지를 모은 목록입니다. 이 사이트의 실습이 각 항목과 어떻게 연결되는지 정리했습니다.</p>
 {% for name, desc, labs, extra in groups %}
 <div class="finding">
-  <h3>{{ name }}</h3>
+  <h2>{{ name }}</h2>
   <p>{{ desc }}</p>
   {% if labs %}<p>관련 실습: {% for lab in labs %}<a href="/vulnerable/{{ lab.key }}">{{ lab.title }}</a>{% if not loop.last %} · {% endif %}{% endfor %}</p>{% endif %}
   {% if extra %}<p>관련 기능: <a href="{{ extra[1] }}">{{ extra[0] }}</a></p>{% endif %}

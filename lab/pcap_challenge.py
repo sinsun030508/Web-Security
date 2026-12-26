@@ -1,6 +1,8 @@
 """패킷 분석 도전: 연습용 공격 캡처를 Wireshark로 열어 직접 답을 찾는다."""
 
-from flask import render_template, request
+from flask import Response, abort, render_template, request
+
+from lab import pcap_challenge2, pcap_challenge3, pcap_challenge4
 
 # (질문, 받아 주는 답들, 힌트, 해설). 답은 sample-attack.pcap에 있고 테스트가 실제 파일과 맞춰 본다.
 QUESTIONS = [
@@ -35,6 +37,15 @@ QUESTIONS = [
 ]
 
 
+# 번호: (제목, 소개, 문제, 캡처 파일의 이름)
+PAPERS = {
+    1: ("", "공격이 담긴 캡처를 Wireshark로 열어, 무슨 일이 있었는지 직접 찾아보세요.", QUESTIONS, "sample-attack.pcap"),
+    2: ("횟수 제한을 피한 공격", "쿠폰 이벤트를 하던 쇼핑몰의 캡처입니다. 공격 문자열은 거의 없으니, 요청과 응답을 짝지어 보세요.", pcap_challenge2.QUESTIONS, pcap_challenge2.FILE_NAME),
+    3: ("비밀번호를 묻지 않는 데이터베이스", "웹 서버와 데이터베이스가 함께 담긴 캡처입니다. 두 곳의 대화에서 같은 값을 찾아 이어 보세요.", pcap_challenge3.QUESTIONS, pcap_challenge3.FILE_NAME),
+    4: ("서버에서 서버로", "회사 안쪽에서 담은 캡처입니다. 한 컴퓨터에서 시작한 일이 어디까지 번졌는지 차례로 따라가 보세요.", pcap_challenge4.QUESTIONS, pcap_challenge4.FILE_NAME),
+}
+
+
 def normal(text: str) -> str:
     return "".join(text.lower().split())
 
@@ -52,6 +63,14 @@ def mark(questions, form):
 
 
 def register(app):
-    @app.get("/packets/challenge")
-    def packets_challenge():
-        return render_template("packets_challenge.html", **mark(QUESTIONS, request.args))
+    @app.get("/packets/challenge", defaults={"number": 1})
+    @app.get("/packets/challenge/<int:number>")
+    def packets_challenge(number):
+        if number not in PAPERS:
+            abort(404)
+        return render_template("packets_challenge.html", number=number, papers=PAPERS, **mark(PAPERS[number][2], request.args))
+
+    for made in (pcap_challenge2, pcap_challenge3, pcap_challenge4):
+        def send(made=made):
+            return Response(made.capture(), content_type="application/vnd.tcpdump.pcap", headers={"Content-Disposition": f"attachment; filename={made.FILE_NAME}"})
+        app.add_url_rule(f"/captures/{made.FILE_NAME}", made.FILE_NAME.removesuffix(".pcap").replace("-", "_"), send, methods=["GET"])

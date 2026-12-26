@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}DNS 서버 설정 살펴보기{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>DNS 서버 설정 살펴보기</h1>
+<p class="lead">이름이 가리키는 곳을 바꾸면 홈페이지를 건드리지 않고도 손님을 데려갑니다. BIND와 unbound의 설정, 존 파일을 읽고, 누가 묻고 받아 가고 고칠 수 있는지 봅니다.</p>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
+<form method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>named.conf, 존 파일, unbound.conf의 내용 <textarea name="text" rows="12" spellcheck="false" autocomplete="off" placeholder="options {&#10;    allow-recursion { 10.0.0.0/8; };&#10;};"></textarea></label>
+  <label>또는 파일(8MB까지) <input type="file" name="file"></label>
+  <p class="auto-form"><button>살펴보기</button> <button class="ghost" name="sample" value="1">예제로 보기</button></p>
+</form>
+<p class="demo-code-label">설정을 한꺼번에 보는 명령</p>
+<pre class="source" tabindex="0" role="region" aria-label="설정을 한꺼번에 보는 명령">{{ command }}</pre>
+<p class="card-note">읽기만 하는 명령입니다. 앞의 명령은 열쇠를 가려서 보여 줍니다. 서버에 물어보지 않고, 넣은 것은 저장하지 않습니다.</p>
+{% if looked %}
+<section>
+  <h2>찾은 것 {{ looked.findings|length }}가지</h2>
+  {% for f in looked.findings %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title }}</h3>
+    <code class="sqlbox">{{ f.proof|join('\n') }}</code>
+    <p>{{ f.why|note }}</p>
+    <p><strong>고치는 법</strong> {{ f.fix|note }}</p>
+    {% if f.good %}<pre class="source" tabindex="0" role="region" aria-label="고친 예 {{ loop.index }}">{{ f.good }}</pre>{% endif %}
+  </article>
+  {% else %}<p>걸리는 것이 없습니다. 안전하다는 보증은 아닙니다.</p>{% endfor %}
+  {% for n in looked.notes %}<p>{{ n|note }}</p>{% endfor %}
+</section>
+{% if looked.rows %}
+<section>
+  <h2>누가 무엇을 할 수 있나요</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="누가 무엇을 할 수 있나요"><table>
+    <tr><th>자리</th><th>다른 이름을 대신 찾기</th><th>존을 통째로 받기</th><th>존을 고치기</th></tr>
+    {% for place, ask, move, edit in looked.rows %}<tr><td>{{ place }}</td><td>{{ ask }}</td><td>{{ move }}</td><td>{{ edit }}</td></tr>
+    {% endfor %}
+  </table></div>
+</section>
+{% endif %}
+{% endif %}
+<section>
+  <h2>적지 않으면 어떻게 되나요</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="적지 않으면 어떻게 되나요"><table>
+    <tr><th>BIND의 설정</th><th>적지 않았을 때</th></tr>
+    <tr><td><code>allow-recursion</code></td><td><code>allow-query-cache</code>, 그다음 <code>allow-query</code>의 값을 씁니다. 모두 없으면 같은 네트워크만 받습니다.</td></tr>
+    <tr><td><code>allow-query</code></td><td>누구나 물을 수 있습니다. 우리 도메인을 알리는 서버면 이것이 맞습니다.</td></tr>
+    <tr><td><code>allow-transfer</code></td><td>9.18까지는 누구나, 9.20부터는 아무도 받아 가지 못합니다.</td></tr>
+    <tr><td><code>allow-update</code></td><td>아무도 고치지 못합니다.</td></tr>
+  </table></div>
+</section>
+<section>
+  <h2>고친 예</h2>
+  <p class="demo-code-label">BIND</p>
+  <pre class="source" tabindex="0" role="region" aria-label="고친 BIND 설정">{{ good_bind }}</pre>
+  <p class="demo-code-label">unbound</p>
+  <pre class="source" tabindex="0" role="region" aria-label="고친 unbound 설정">{{ good_unbound }}</pre>
+  <p class="card-note">보여 주기만 합니다. 바깥에서 보이는 SPF, DMARC와 버려진 하위 도메인은 '도메인 설정'에서 봅니다.</p>
+</section>
+</div>
+{% endblock %}

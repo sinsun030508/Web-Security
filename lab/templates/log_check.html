@@ -12,7 +12,7 @@
   <div class="deep-chips">{% for name, n in report.counts %}<span class="chip">{{ name }} {{ n }}</span>{% endfor %}</div>
   {% else %}
   <h1>접속 기록 분석</h1>
-  <p>nginx, Apache, IIS의 접속 기록에서 공격한 주소, 새어 나간 파일, 비밀번호 대입을 찾습니다.</p>
+  <p>nginx, Apache, IIS와 AWS(S3, CloudFront, 로드 밸런서)의 접속 기록에서 공격한 주소, 새어 나간 파일, 비밀번호 대입을 찾습니다.</p>
   {% endif %}
 </div>
 
@@ -32,13 +32,14 @@
     <p><strong>막는 법</strong> {{ f.fix|note }}</p>
     {% if f.good %}<div class="panel good"><h3><span class="tag">안전</span></h3><pre>{{ f.good }}</pre></div>{% endif %}
     {% if f.deep %}<p><a class="back" href="{{ url_for('deep_topic', key=f.deep) }}">{{ topics[f.deep][0] }} 읽기</a></p>{% endif %}
+    {% include "_to_report.html" %}
   </article>
   {% else %}<p>공격 흔적을 찾지 못했습니다. 접속 기록에는 POST 본문이 없으므로 안전하다는 보증은 아닙니다.</p>{% endfor %}
 </section>
 
 <section>
   <h2>주소별 요청</h2>
-  <div class="pkt-table"><table>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="주소별 요청"><table>
     <tr><th>주소</th><th>요청</th><th>오류 응답</th><th>찾은 문제</th></tr>
     {% for ip, asked, failed, blamed in report.clients %}<tr><td><code>{{ ip }}</code></td><td>{{ asked }}</td><td>{{ failed }}</td><td>{{ blamed }}</td></tr>{% endfor %}
   </table></div>
@@ -65,7 +66,7 @@
     </details>
     <p class="auto-form"><button>분석하기</button> <button class="ghost" name="format" value="txt">결과를 텍스트로 받기</button></p>
   </form>
-  <p class="card-note">nginx는 보통 <code>/var/log/nginx/access.log</code>, Apache는 <code>/var/log/apache2/access.log</code>, Windows IIS는 <code>C:\inetpub\logs\LogFiles</code>에 있습니다. 20MB까지 되며 <code>.gz</code>도 읽습니다. 이 컴퓨터 안에서만 읽고 저장하지 않습니다.</p>
+  <p class="card-note">nginx는 보통 <code>/var/log/nginx/access.log</code>, Apache는 <code>/var/log/apache2/access.log</code>, Windows IIS는 <code>C:\inetpub\logs\LogFiles</code>에 있습니다. AWS 저장소(S3)는 "서버 액세스 로깅"을 켜야 남고, 다른 저장소에 파일로 쌓입니다. 컨테이너로 돌린다면 <code>docker logs</code>의 결과나 도커가 남긴 <code>-json.log</code> 파일을 넣어도 됩니다. 20MB까지 되며 <code>.gz</code>도 읽습니다. 이 컴퓨터 안에서만 읽고 저장하지 않습니다. SSH 로그인 기록(<code>auth.log</code>)은 <a href="{{ url_for('login_log') }}">서버 로그인 기록</a>에 넣으세요.</p>
 </section>
 
 <section>

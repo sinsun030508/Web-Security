@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}사고 대응 순서{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>사고 대응 순서</h1>
+<p class="lead">급할수록 차례가 중요합니다. 무슨 일이 있었는지 고르면 지금 바로 할 일부터 알려 줍니다.</p>
+<nav class="jump" aria-label="무슨 일이 있었나요?">{% for key, name, steps in cases %}<a href="{{ url_for('respond', c=key) }}"{% if key == picked %} aria-current="page"{% endif %}>{{ name }}</a>{% endfor %}</nav>
+{% if picked %}
+<form method="get" action="#list">
+  <input type="hidden" name="c" value="{{ picked }}">
+  <section id="list">
+    <h2>{{ title }}</h2>
+    <p class="result" role="status">{{ total }}가지 가운데 <strong>{{ done|length }}가지</strong>를 했습니다.</p>
+    {% for when, steps in groups %}
+    <h3>{{ when }}</h3>
+    {% for s in steps %}
+    <div class="quiz-q{{ ' quiz-ok' if s.key in done }}">
+      <label><input type="checkbox" name="ok" value="{{ s.key }}"{% if s.key in done %} checked{% endif %}><strong>{{ s.what|note }}</strong></label>
+      <p>{{ s.how|note }}</p>
+      {% if s.tool %}<p class="note-small">도구: <a href="{{ url_for(s.tool) }}">{{ tools[s.tool] }} 살펴보기</a></p>{% endif %}
+    </div>
+    {% endfor %}
+    {% endfor %}
+    <p class="auto-form"><button>표시 담기</button> <button name="format" value="txt" class="ghost">텍스트로 받기</button></p>
+    <p class="note-small">표시한 것은 서버에 저장하지 않고 주소에만 담습니다. 텍스트로 받아 휴대전화나 종이에 옮겨 두면 컴퓨터를 끊은 뒤에도 볼 수 있습니다.</p>
+  </section>
+</form>
+{% endif %}
+<section>
+  <h2>신고와 상담</h2>
+  <div class="card-grid">
+    {% for p in places %}
+    <div class="card"><h3>{{ p.name }}{% if p.call %} <span class="mono">{{ p.call }}</span>{% endif %}</h3><p>{{ p.what }}</p>
+      {% if p.link %}<a class="tolab" href="{{ p.link }}" rel="noopener noreferrer">→ 신고하는 곳</a> {% endif %}<a class="tolab" href="{{ p.source }}" rel="noopener noreferrer">→ 이 내용의 출처</a></div>
+    {% endfor %}
+  </div>
+  <p class="card-note">{{ checked }}에 확인한 한국의 내용입니다. 법과 전화번호는 바뀌고, 금융회사에는 다른 규칙이 있습니다. 실제로 신고할 때는 공식 사이트에서 다시 확인하세요. 법률 자문이 아닙니다.</p>
+</section>
+</div>
+{% endblock %}

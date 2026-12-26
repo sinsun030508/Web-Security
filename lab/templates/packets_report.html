@@ -41,7 +41,7 @@
     <line class="axis" x1="0" x2="680" y1="125.5" y2="125.5"/>
     <text x="0" y="143">0초</text><text x="680" y="143" text-anchor="end">{{ report.seconds|duration }}</text>
   </svg>
-  <details><summary>표로 보기</summary><div class="pkt-table"><table>
+  <details><summary>표로 보기</summary><div class="pkt-table" tabindex="0" role="region" aria-label="시간에 따른 통신량"><table>
     <tr><th>시작한 때</th><th>보통 {{ report.unit }}</th><th>공격에 쓰인 {{ report.unit }}</th></tr>
     {% for at, normal, bad in report.timeline if normal + bad %}<tr><td>{{ at|duration }}</td><td>{{ normal }}</td><td>{{ bad }}</td></tr>{% endfor %}
   </table></div></details>
@@ -79,6 +79,7 @@
   {% if f.filter %}<p class="card-note">Wireshark에서 확인: <code>{{ f.filter }}</code></p>{% endif %}
   {% if f.frames[0] in talks %}<p><a class="back" href="{{ url_for('packets_talk', key=key, no=f.frames[0]) }}">{{ report.unit }} {{ f.frames[0] }}번 대화 보기</a></p>{% endif %}
   {% if f.deep %}<p><a class="back" href="{{ url_for('deep_topic', key=f.deep) }}">이 공격 자세히 배우기</a></p>{% endif %}
+  {% include "_to_report.html" %}
 </article>
 {% else %}
 <p>정해 둔 규칙에 걸린 통신이 없습니다. 안전하다는 보증은 아니며, 암호화된 내용은 검사하지 못합니다.</p>
@@ -86,15 +87,15 @@
 
 <section>
   <h2>통신 요약</h2>
-  <div class="pkt-table"><table>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="프로토콜별 수"><table>
     <tr><th>프로토콜</th><th>{{ report.unit }} 수</th></tr>
     {% for name, count in report.protocols %}<tr><td>{{ name }}</td><td>{{ count }}</td></tr>{% endfor %}
   </table></div>
-  <div class="pkt-table"><table>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="서로 주고받은 주소"><table>
     <tr><th>주고받은 두 주소</th><th>{{ report.unit }} 수</th></tr>
     {% for a, b, count in report.talkers %}<tr><td class="pkt-info">{{ a }} ↔ {{ b }}</td><td>{{ count }}</td></tr>{% endfor %}
   </table></div>
-  {% if report.hosts %}<div class="pkt-table"><table>
+  {% if report.hosts %}<div class="pkt-table" tabindex="0" role="region" aria-label="주소마다 오간 양"><table>
     <tr><th>주소</th><th>어디</th><th>보낸 양</th><th>받은 양</th><th>접속을 받은 포트</th></tr>
     {% for ip, where, sent, got, ports in report.hosts %}<tr><td>{{ ip }}</td><td>{{ where }}</td><td>{{ sent|filesizeformat }}</td><td>{{ got|filesizeformat }}</td><td class="page-why">{{ ports|join(', ') or '없음' }}</td></tr>{% endfor %}
   </table></div>{% endif %}
@@ -105,7 +106,7 @@
 {% if report.files %}
 <section>
   <h2>주고받은 파일</h2>
-  <div class="pkt-table"><table>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="주고받은 파일"><table>
     <tr><th>No.</th><th>방향</th><th>이름</th><th>실제 종류</th><th>크기</th><th>지문(SHA-256)</th></tr>
     {% for x in report.files %}<tr><td>{{ x.no }}</td><td>{{ '올림' if x.upload else '받음' }}</td><td class="page-why">{{ x.name }}</td><td class="page-why">{{ x.kind or x.declared or '모름' }}</td><td>{{ '{:,}'.format(x.size) }}</td><td class="pkt-info">{{ x.sha256 or '알 수 없음' }}</td></tr>{% endfor %}
   </table></div>
@@ -116,7 +117,7 @@
 {% if report.messages %}
 <section>
   <h2>HTTP 요청</h2>
-  <div class="pkt-table"><table>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="HTTP 요청"><table>
     <tr><th>No.</th><th>보낸 곳</th><th>요청</th><th>응답</th><th>내용</th></tr>
     {% for m in report.messages[:100] %}
     <tr><td>{{ m.no }}</td><td>{{ m.client }}</td><td class="pkt-info">{{ m.method }} {{ m.host }}{{ m.url }}</td><td>{{ '웹소켓' if m.method == 'WS' else m.status or '없음' }}</td><td><a href="{{ url_for('packets_talk', key=key, no=m.no) }}">대화</a></td></tr>

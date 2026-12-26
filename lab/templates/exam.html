@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}모의 시험 {{ number }}번{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('exam_start') }}">← 종합 모의 시험</a></p>
+<h1>모의 시험 {{ number }}번</h1>
+{% if done %}
+<p class="result" role="status">{{ items|length }}문제 중 <strong>{{ score }}개</strong> 맞혔습니다.</p>
+<section>
+  <h2>주제별 결과</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="주제별 결과"><table>
+    <tr><th>주제</th><th>맞힌 문제</th><th>다시 볼 곳</th></tr>
+    {% for name, right, count, links in topics %}<tr><td>{{ name }}</td><td>{{ right }} / {{ count }}</td><td class="page-why">{% for title, link in links %}<a href="{{ link }}">{{ title }}</a>{% if not loop.last %}<br>{% endif %}{% else %}없음{% endfor %}</td></tr>{% endfor %}
+  </table></div>
+</section>
+{% else %}<p class="lead">모르는 문제는 비워 두세요. 찍어서 맞히면 어디가 약한지 알 수 없습니다.</p>{% endif %}
+<form method="get">
+  {% for i in items %}{% set n = loop.index0 %}
+  <fieldset class="quiz-q{% if done %} {{ 'quiz-ok' if i.ok else 'quiz-no' if i.picked else 'quiz-skip' }}{% endif %}">
+    <legend>{{ loop.index }}. {{ i.text }}</legend>
+    <p class="card-note">{{ i.kind }}</p>
+    {% if i.rows %}<div class="source" tabindex="0" role="region" aria-label="{{ loop.index }}번 코드"><table>
+      {% for no, text in i.rows %}<tr{% if done and no in i.right %} class="mark"{% endif %}><td>{{ no }}</td><td>{% if text.strip() %}<label><input type="radio" name="a{{ n }}" value="{{ no }}"{% if no == i.picked %} checked{% endif %}><code>{{ text }}</code></label>{% endif %}</td></tr>{% endfor %}
+    </table></div>{% else %}
+    {% if i.example %}<code class="sqlbox">{{ i.example }}</code>{% endif %}
+    {% for value, text in i.options %}<label class="quiz-opt"><input type="radio" name="a{{ n }}" value="{{ value }}"{% if value == i.picked %} checked{% endif %}> {{ text }}</label>{% endfor %}{% endif %}
+    {% if done %}<p class="quiz-explain"><strong>{{ '맞았습니다.' if i.ok else '정답: ' ~ i.answer }}</strong> {{ i.why|note }}</p>{% endif %}
+  </fieldset>
+  {% endfor %}
+  <p class="auto-form"><button name="done" value="1">채점하기</button>{% if done %} <a class="back" href="{{ url_for('exam', number=number) }}">같은 시험지 다시 풀기</a> · <a class="back" href="{{ url_for('exam', number=following) }}">다음 시험지</a>{% endif %}</p>
+</form>
+</div>
+{% endblock %}

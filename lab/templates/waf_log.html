@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}웹 방화벽 기록{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<div class="deep-hero">
+  <p class="kicker">도구와 점검</p>
+  {% if looked %}
+  <h1>확인할 문제 {{ looked.findings|length }}가지</h1>
+  <p>{{ looked.name }} · {{ looked.period }}</p>
+  <div class="deep-chips">{% for name, n in looked.counts %}<span class="chip">{{ name }} {{ '{:,}'.format(n) }}개</span>{% endfor %}</div>
+  {% else %}
+  <h1>웹 방화벽 기록</h1>
+  <p>웹 방화벽(WAF)은 의심스러운 요청을 막고 기록에 적습니다. 그 가운데 적기만 하고 넘긴 것, 막힌 뒤 모양을 바꿔 지나간 것, 멀쩡한 손님을 막은 규칙을 골라 줍니다.</p>
+  {% endif %}
+</div>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
+{% if looked %}
+{% if looked.skipped %}<p class="card-note">읽지 못한 줄 {{ '{:,}'.format(looked.skipped) }}개는 건너뛰었습니다.</p>{% endif %}
+{% if looked.truncated %}<div class="callout warn"><p>기록이 커서 앞부분만 봤습니다.</p></div>{% endif %}
+<section>
+  <h2>찾은 문제</h2>
+  {% for f in looked.findings %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title }}</h3>
+    <p><strong>위치</strong> {{ f.where }}<br><strong>기록의 줄</strong> {{ line_list(f.frames) }}</p>
+    {% if f.evidence %}<code class="sqlbox">{{ f.evidence|join('\n') }}</code>{% endif %}
+    <p>{{ f.why|note }}</p>
+    <p><strong>할 일</strong> {{ f.fix|note }}</p>
+    {% if f.deep in topics %}<p><a href="{{ url_for('deep_topic', key=f.deep) }}">{{ topics[f.deep][0] }} 읽기</a></p>{% endif %}
+  </article>
+  {% else %}<p>확인할 것을 찾지 못했습니다. 안전하다는 보증은 아닙니다.</p>{% endfor %}
+  {% for n in looked.notes %}<p class="card-note">{{ n|note }}</p>{% endfor %}
+</section>
+{% if looked.table %}
+<section>
+  <h2>자주 걸린 규칙</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="자주 걸린 규칙"><table>
+    <tr><th>번호</th><th>규칙</th><th>걸림</th><th>막음</th><th>주소</th></tr>
+    {% for number, msg, n, stopped, paths in looked.table %}<tr><td><code>{{ number }}</code></td><td class="page-why">{{ msg }}</td><td>{{ '{:,}'.format(n) }}</td><td>{{ '{:,}'.format(stopped) }}</td><td class="page-why">{{ paths }}</td></tr>{% endfor %}
+  </table></div>
+</section>
+{% endif %}
+{% if looked.rules %}
+<section>
+  <h2>주소를 막는 규칙</h2>
+  <p class="card-note">보여 주기만 하고 적용하지 않습니다. 회사나 고객의 주소가 아닌지 먼저 확인하세요.</p>
+  {% for title, rule in looked.rules %}<p class="demo-code-label">{{ title }}</p><pre class="source" tabindex="0" role="region" aria-label="{{ title }}">{{ rule }}</pre>{% endfor %}
+</section>
+{% endif %}
+{% endif %}
+<section>
+  <h2>{{ '다른 기록 보기' if looked else '기록 넣기' }}</h2>
+  <form method="post" enctype="multipart/form-data">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <p class="auto-form"><input type="file" name="file" accept=".log,.txt,.gz,.1" aria-label="웹 방화벽 기록 파일"></p>
+    <details><summary>파일 대신 붙여 넣기</summary>
+      <textarea name="text" rows="6" aria-label="웹 방화벽 기록" spellcheck="false" placeholder='2026/12/28 11:20:03 [error] 592#592: *5 [client 203.0.113.66] ModSecurity: Access denied with code 403 (phase 2). … [id "949110"]'></textarea>
+    </details>
+    <p class="auto-form"><button>분석하기</button> <button class="ghost" name="format" value="txt">결과를 텍스트로 받기</button> <button class="ghost" name="sample" value="1">예제로 보기</button></p>
+  </form>
+  <p class="card-note">ModSecurity의 감사 기록은 <code>SecAuditLog</code>에 적은 곳(대개 <code>/var/log/modsec_audit.log</code>)에 있고, JSON과 보통 글을 모두 읽습니다. Apache와 nginx의 오류 기록(<code>error.log</code>)에 적힌 <code>ModSecurity:</code> 줄도 읽습니다. 20MB까지 되며 <code>.gz</code>도 읽습니다. 저장하지 않습니다. 비밀번호와 쿠키 칸에 걸린 글은 가립니다. 규칙 설정이 너무 넓게 열려 있지 않은지는 <a href="{{ url_for('code_checker') }}">소스 코드 취약점 분석</a>에 설정 파일을 넣어 확인하세요.</p>
+</section>
+</div>
+{% endblock %}

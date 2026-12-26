@@ -10,8 +10,11 @@ from dataclasses import dataclass
 
 from flask import abort, render_template, request
 
-from lab.code_check import LANGS, check_code
+from lab.code_check import LANGS, check_code, grouped
+from lab.code_deps_java import blank
 from lab.code_other import PIECES
+from lab.code_shell import read as read_shell
+from lab.code_sql import split
 from lab.deep import TOPICS
 
 MAX_ANSWER = 5000
@@ -153,14 +156,4335 @@ PreparedStatement s = conn.prepareStatement("SELECT * FROM orders WHERE name = ?
 s.setString(1, name);
 ResultSet rows = s.executeQuery();
 '''),
+    Task("내 주문 보기", "python", "로그인한 회원에게 주문 하나를 보여 줍니다. 주소의 번호를 바꾸면 남의 주문도 보입니다. 로그인한 회원의 번호는 `session[\"user_id\"]`에 있습니다.", '''@app.get("/orders/<int:number>")
+@login_required
+def show_order(number):
+    row = db.execute("SELECT * FROM orders WHERE id = ?", (number,)).fetchone()
+    if row is None:
+        abort(404)
+    return render_template("order.html", order=row)
+''', ((r"FROM orders", "주문을 찾지 않습니다."), (r"\bnumber\b[\s\S]*\bnumber\b", "주소의 주문 번호를 쓰지 않습니다."), (r"render_template|jsonify", "주문을 보여 주지 않습니다."),
+      (r"\bsession\b|current_user", "로그인한 회원이 누구인지 읽지 않습니다."),
+      (r"user_id\s*=\s*[?:%]|(?:==|!=)[^\n]*user_id|user_id['\"]?\]?\s*(?:==|!=)", "주문의 주인(`user_id`)과 로그인한 회원을 비교하지 않습니다.")),
+         "찾는 조건에 `AND user_id = ?`를 더하면, 남의 주문은 없는 주문과 똑같이 404가 됩니다.", '''@app.get("/orders/<int:number>")
+@login_required
+def show_order(number):
+    row = db.execute("SELECT * FROM orders WHERE id = ? AND user_id = ?", (number, session["user_id"])).fetchone()
+    if row is None:
+        abort(404)
+    return render_template("order.html", order=row)
+'''),
+    Task("토큰 만들기", "js", "로그인에 성공한 회원에게 한 시간 동안 쓸 토큰을 줍니다.", '''app.post("/api/login", checkPassword, (req, res) => {
+  const token = jwt.sign({ sub: req.user.id }, "shop2026", { expiresIn: "1h" });
+  res.json({ token });
+});
+''', ((r"jwt\.sign\s*\(", "토큰을 만들지 않습니다."), (r"req\.user\.id", "누구의 토큰인지 적지 않습니다."), (r"expiresIn|\bexp\s*:", "토큰의 끝나는 때가 없어졌습니다."),
+      (r"process\.env\b", "서명 키를 환경 변수(`process.env`)에서 읽지 않습니다."), (r"res\.(?:json|send)\s*\(", "토큰을 돌려주지 않습니다.")),
+         "키는 긴 난수로 만들어 환경 변수에 두고, 코드에서는 이름으로만 읽습니다.", '''app.post("/api/login", checkPassword, (req, res) => {
+  const token = jwt.sign({ sub: req.user.id }, process.env.JWT_KEY, { expiresIn: "1h" });
+  res.json({ token });
+});
+'''),
+    Task("사진 가져오기", "python", "사용자가 적은 주소의 사진을 서버가 대신 가져옵니다. 가져와도 되는 곳은 `img.shop.example`과 `cdn.shop.example`뿐입니다.", '''@app.post("/preview")
+def preview():
+    url = request.form["url"]
+    if not url.startswith("https://img.shop.example"):
+        abort(400)
+    picture = requests.get(url, timeout=3)
+    return Response(picture.content, content_type="image/png")
+''', ((r"requests\.get\(|httpx\.get\(|urlopen\(", "사진을 가져오는 코드가 없습니다."), (r"\brequest\.form", "사용자가 적은 주소를 읽지 않습니다."),
+      (r"cdn\.shop\.example", "`cdn.shop.example`의 사진을 가져올 수 없습니다."),
+      (r"(?:allow|follow)_redirects\s*=\s*False", "리다이렉트를 따라가면 허용한 곳을 거쳐 다른 곳으로 갈 수 있습니다. `allow_redirects=False`가 필요합니다.")),
+         "`https://img.shop.example.evil.test`도 저 글자로 시작합니다. `urlsplit(url).hostname`을 허용 목록과 통째로 비교하세요.", '''ALLOWED = {"img.shop.example", "cdn.shop.example"}
+
+@app.post("/preview")
+def preview():
+    url = request.form["url"]
+    parts = urlsplit(url)
+    if parts.scheme != "https" or parts.hostname not in ALLOWED:
+        abort(400)
+    picture = requests.get(url, timeout=3, allow_redirects=False)
+    return Response(picture.content, content_type="image/png")
+'''),
+    Task("장바구니 되살리기", "python", "쿠키에 담아 둔 장바구니를 다시 꺼냅니다. 장바구니는 상품 번호와 개수의 목록입니다.", '''@app.get("/cart")
+def cart():
+    raw = request.cookies.get("cart", "")
+    items = pickle.loads(base64.b64decode(raw)) if raw else []
+    return render_template("cart.html", items=items)
+''', ((r"request\.cookies|\bsession\b", "담아 둔 장바구니를 읽지 않습니다."), (r"\bitems\b", "장바구니를 만들지 않습니다."), (r"render_template|jsonify", "장바구니를 보여 주지 않습니다."),
+      (r"json\.loads|\bsession\b|\.loads\(", "담아 둔 글을 목록으로 되살리지 않습니다.")),
+         "목록과 숫자만 담으면 되므로 JSON으로 충분합니다. JSON은 읽을 때 코드를 실행하지 않습니다.", '''@app.get("/cart")
+def cart():
+    raw = request.cookies.get("cart", "")
+    items = json.loads(base64.b64decode(raw)) if raw else []
+    return render_template("cart.html", items=items)
+'''),
+    Task("사진 올리기", "python", "회원 사진을 받아 사이트에서 바로 보이는 폴더에 저장합니다.", '''@app.post("/photo")
+@login_required
+def photo():
+    sent = request.files["photo"]
+    sent.save("static/photos/" + sent.filename)
+    return redirect("/me")
+''', ((r"\.save\(", "사진을 저장하지 않습니다."), (r"\brequest\.files", "올린 사진을 읽지 않습니다."), (r"static/photos", "사진 폴더를 쓰지 않습니다."),
+      (r"['\"]\.?(?:png|jpe?g|webp|gif)['\"]", "그림 확장자만 받는지 확인하지 않습니다. `.html`을 올리면 우리 사이트의 화면으로 열립니다."),
+      (r"\buuid4?\b|\bsecrets\.|user_id|current_user", "이름을 서버가 새로 정하지 않습니다. 같은 이름을 올리면 남의 사진을 덮어씁니다.")),
+         "확장자는 허용 목록에서 고르고, 파일 이름은 `uuid.uuid4()`로 서버가 정합니다.", '''@app.post("/photo")
+@login_required
+def photo():
+    sent = request.files["photo"]
+    ending = sent.filename.rpartition(".")[2].lower()
+    if ending not in ("png", "jpg", "webp"):
+        abort(400)
+    sent.save(f"static/photos/{uuid.uuid4().hex}.{ending}")
+    return redirect("/me")
+'''),
+    Task("내 정보 바꾸기", "js", "로그인한 회원이 이름(name)과 소개(intro)를 바꿉니다. 회원 자료에는 `role`과 `point`도 들어 있습니다.", '''app.post("/me", requireLogin, async (req, res) => {
+  await User.updateOne({ _id: req.user.id }, req.body);
+  res.sendStatus(204);
+});
+''', ((r"\.(?:update\w*|findOneAndUpdate|findByIdAndUpdate|save)\s*\(", "바꾼 내용을 저장하지 않습니다."), (r"req\.user\.id", "로그인한 회원의 자료만 바꾸는지 알 수 없습니다."),
+      (r"\bname\b", "이름을 바꿀 수 없습니다."), (r"\bintro\b", "소개를 바꿀 수 없습니다."), (r"req\.body", "보낸 내용을 읽지 않습니다.")),
+         "`req.body`를 통째로 넘기지 말고, 바꿔도 되는 두 항목만 꺼내 새 객체를 만드세요.", '''app.post("/me", requireLogin, async (req, res) => {
+  const { name, intro } = req.body;
+  await User.updateOne({ _id: req.user.id }, { name: String(name), intro: String(intro) });
+  res.sendStatus(204);
+});
+'''),
+    Task("이미지 만들기", "deploy", "쇼핑몰 서버를 Docker 이미지로 만드는 Dockerfile입니다. DB 비밀번호는 컨테이너를 켤 때 환경 변수로 줍니다. 고칠 곳이 네 군데입니다.", '''FROM python:latest
+WORKDIR /app
+COPY . .
+ENV DB_PASSWORD=shop2026!
+RUN pip install -r requirements.txt
+EXPOSE 8000
+CMD ["gunicorn", "-b", "0.0.0.0:8000", "app:app"]
+''', ((r"(?m)^FROM\s+\S*python", "파이썬 이미지에서 시작하지 않습니다."), (r"(?m)^COPY\s[^\n]*app", "프로그램을 이미지에 넣지 않습니다."),
+      (r"requirements\.txt[\s\S]*pip install|pip install[^\n]*requirements\.txt", "라이브러리를 설치하지 않습니다."), (r"(?m)^(?:CMD|ENTRYPOINT)\b[^\n]*gunicorn", "서버를 켜는 명령이 없습니다.")),
+         "버전을 정하고, 필요한 파일만 넣고, 비밀번호 줄을 지우고, `USER`로 일반 계정으로 바꾸세요.", '''FROM python:3.14-slim
+WORKDIR /app
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+COPY app.py .
+COPY templates/ templates/
+RUN useradd --system shop
+USER shop
+EXPOSE 8000
+CMD ["gunicorn", "-b", "0.0.0.0:8000", "app:app"]
+'''),
+    Task("그림 폴더 열어 주기", "conf", "nginx가 `/static` 주소로 그림과 스타일 파일을 내보냅니다. 고칠 곳이 네 군데입니다.", '''server {
+    listen 443 ssl;
+    server_name shop.example;
+    ssl_certificate     /etc/ssl/shop.pem;
+    ssl_certificate_key /etc/ssl/shop.key;
+    root /srv/shop/public;
+    autoindex on;
+
+    location /static {
+        alias /srv/shop/static/;
+    }
+}
+''', ((r"listen\s+443\s+ssl", "HTTPS로 받지 않습니다."), (r"location\s+(?:\^~\s+|=\s+)?/static", "`/static` 주소가 없어졌습니다."),
+      (r"/srv/shop/static|root\s+/srv/shop\s*;", "그림 폴더를 내보내지 않습니다."), (r"ssl_certificate_key", "인증서 설정이 없어졌습니다.")),
+         "`location`과 `alias`의 끝에 `/`가 둘 다 있어야 합니다. 폴더 목록을 끄고, `.git` 같은 숨은 파일을 막고, `add_header`로 보안 헤더를 붙이세요.", '''server {
+    listen 443 ssl;
+    server_name shop.example;
+    ssl_certificate     /etc/ssl/shop.pem;
+    ssl_certificate_key /etc/ssl/shop.key;
+    root /srv/shop/public;
+    add_header X-Content-Type-Options nosniff always;
+    add_header Content-Security-Policy "default-src 'self'" always;
+
+    location /static/ {
+        alias /srv/shop/static/;
+    }
+    location ~ /\\.(?!well-known/) {
+        deny all;
+    }
+}
+'''),
+    Task("제목 검사하기", "deploy", "누군가 풀 리퀘스트를 보내면 GitHub Actions가 제목의 모양을 검사합니다. 아무나 제목과 코드를 써서 보낼 수 있습니다. 고칠 곳이 세 군데입니다.", '''name: title check
+on: pull_request_target
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - run: echo "${{ github.event.pull_request.title }}" | ./check-title.sh
+''', ((r"\bpull_request", "풀 리퀘스트가 올 때 실행되지 않습니다."), (r"github\.event\.pull_request\.title", "제목을 읽지 않습니다."), (r"check-title\.sh", "제목을 검사하지 않습니다."),
+      (r"actions/checkout", "검사 스크립트를 내려받지 않습니다.")),
+         "`pull_request`로 바꾸고, `permissions`에 읽기만 적고, 제목은 `env`에 담아 명령에서는 `\"$TITLE\"`로 읽으세요.", '''name: title check
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: echo "$TITLE" | ./check-title.sh
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+'''),
+    Task("상품 찾기", "go", "이름에 검색어가 든 상품의 수를 세어 화면에 보여 줍니다. 고칠 곳이 두 군데입니다.", '''func search(w http.ResponseWriter, r *http.Request) {
+	word := r.URL.Query().Get("word")
+	query := fmt.Sprintf("SELECT COUNT(*) FROM products WHERE name LIKE '%%%s%%'", word)
+	var count int
+	if err := db.QueryRow(query).Scan(&count); err != nil {
+		http.Error(w, "찾지 못했습니다.", http.StatusInternalServerError)
+		return
+	}
+	fmt.Fprintf(w, "<h1>%s: %d개</h1>", word, count)
+}
+''', ((r"\.(?:QueryRow|Query)(?:Context)?\(", "DB에서 찾는 코드가 없습니다."), (r"LIKE", "이름의 일부로 찾는 조건이 없습니다."), (r"r\.(?:URL\.Query|FormValue)", "검색어를 읽지 않습니다."),
+      (r"(?:Fprint\w*|\.Write|WriteString|\.Execute\w*)\s*\([^\n]*\bword\b", "검색어를 화면에 보여 주지 않습니다."), (r"(?:Fprint\w*|\.Write|WriteString|\.Execute\w*)\s*\([^\n]*\bcount\b", "상품의 수를 보여 주지 않습니다.")),
+         "`LIKE ?`로 두고 `\"%\" + word + \"%\"`를 두 번째 값으로 넘깁니다. 화면에는 `html.EscapeString(word)`를 내보냅니다.", '''func search(w http.ResponseWriter, r *http.Request) {
+	word := r.URL.Query().Get("word")
+	var count int
+	err := db.QueryRow("SELECT COUNT(*) FROM products WHERE name LIKE ?", "%"+word+"%").Scan(&count)
+	if err != nil {
+		http.Error(w, "찾지 못했습니다.", http.StatusInternalServerError)
+		return
+	}
+	fmt.Fprintf(w, "<h1>%s: %d개</h1>", html.EscapeString(word), count)
+}
+'''),
+    Task("쿠버네티스에 올리기", "deploy", "쇼핑몰 서버를 쿠버네티스에 올립니다. DB 비밀번호는 `shop`이라는 Secret의 `db-password`에 따로 넣어 두었습니다. 고칠 곳이 네 군데입니다.", '''apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: shop
+spec:
+  selector:
+    matchLabels: {app: shop}
+  template:
+    metadata:
+      labels: {app: shop}
+    spec:
+      containers:
+      - name: web
+        image: registry.shop.example/shop:latest
+        ports:
+        - containerPort: 8000
+        env:
+        - name: DB_PASSWORD
+          value: shop2026!
+        securityContext:
+          privileged: true
+        volumeMounts:
+        - name: photos
+          mountPath: /app/photos
+      volumes:
+      - name: photos
+        hostPath:
+          path: /var/run/docker.sock
+''', ((r"kind:\s*Deployment", "Deployment가 없어졌습니다."), (r"image:\s*[\"']?registry\.shop\.example/shop\b", "쇼핑몰 이미지를 쓰지 않습니다."), (r"containerPort:\s*8000", "8000번 포트가 없어졌습니다."),
+      (r"DB_PASSWORD[\s\S]*secretKeyRef|envFrom[\s\S]*secretRef", "DB 비밀번호를 Secret에서 가져오지 않습니다."), (r"mountPath:\s*[\"']?/app/photos", "사진 폴더가 없어졌습니다."),
+      (r"persistentVolumeClaim|emptyDir", "사진을 둘 볼륨이 없습니다.")),
+         "이미지에 버전을 적고, 비밀번호는 `secretKeyRef`로 가져오고, `privileged` 대신 `runAsNonRoot: true`와 `allowPrivilegeEscalation: false`를 적고, 사진은 `persistentVolumeClaim`에 두세요.", '''apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: shop
+spec:
+  selector:
+    matchLabels: {app: shop}
+  template:
+    metadata:
+      labels: {app: shop}
+    spec:
+      containers:
+      - name: web
+        image: registry.shop.example/shop:1.4.2
+        ports:
+        - containerPort: 8000
+        env:
+        - name: DB_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: shop
+              key: db-password
+        securityContext:
+          runAsNonRoot: true
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: ["ALL"]
+        volumeMounts:
+        - name: photos
+          mountPath: /app/photos
+      volumes:
+      - name: photos
+        persistentVolumeClaim:
+          claimName: shop-photos
+'''),
+    Task("클라우드 서버 열기", "deploy", "Terraform으로 웹 서버의 방화벽과 데이터베이스를 만듭니다. 웹(443)은 누구나, SSH는 사무실(`203.0.113.10`)에서만 들어와야 합니다. 고칠 곳이 네 군데입니다.", '''resource "aws_security_group" "web" {
+  ingress {
+    from_port   = 443
+    to_port     = 443
+    protocol    = "tcp"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+  ingress {
+    from_port   = 22
+    to_port     = 22
+    protocol    = "tcp"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+}
+
+resource "aws_db_instance" "shop" {
+  engine              = "postgres"
+  instance_class      = "db.t4g.micro"
+  allocated_storage   = 20
+  username            = "shop"
+  password            = "shop2026!"
+  publicly_accessible = true
+}
+''', ((r"from_port\s*=\s*443[\s\S]{0,200}?0\.0\.0\.0/0|0\.0\.0\.0/0[\s\S]{0,200}?from_port\s*=\s*443", "웹(443)이 모두에게 열려 있지 않습니다."), (r"from_port\s*=\s*22\b", "SSH로 들어올 길이 없어졌습니다."),
+      (r"203\.0\.113\.10/32", "사무실 주소를 허락하지 않습니다. 주소 하나는 `/32`로 적습니다."), (r"aws_db_instance", "데이터베이스가 없어졌습니다."),
+      (r"\bpassword(?:_wo)?\s*=\s*(?:var|data|random_password|ephemeral)\.|manage_master_user_password\s*=\s*true", "데이터베이스 비밀번호를 정하지 않습니다.")),
+         "SSH는 `203.0.113.10/32`에서만 받습니다. 비밀번호는 `sensitive = true`인 변수로 받고, `publicly_accessible`은 끄고, `storage_encrypted`는 켜세요.", '''variable "db_password" {
+  type      = string
+  sensitive = true
+}
+
+resource "aws_security_group" "web" {
+  ingress {
+    from_port   = 443
+    to_port     = 443
+    protocol    = "tcp"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+  ingress {
+    from_port   = 22
+    to_port     = 22
+    protocol    = "tcp"
+    cidr_blocks = ["203.0.113.10/32"]
+  }
+}
+
+resource "aws_db_instance" "shop" {
+  engine              = "postgres"
+  instance_class      = "db.t4g.micro"
+  allocated_storage   = 20
+  username            = "shop"
+  password            = var.db_password
+  storage_encrypted   = true
+  publicly_accessible = false
+}
+'''),
+    Task("라이브러리 올리기", "deps", "자바 쇼핑몰의 `pom.xml`입니다. 로그(log4j-core), 글자 채우기(commons-text), JSON(jackson-databind) 라이브러리를 계속 써야 합니다. 고칠 곳이 네 군데입니다.", '''<project>
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>example.shop</groupId>
+  <artifactId>shop</artifactId>
+  <version>1.0</version>
+  <properties>
+    <log4j.version>2.14.1</log4j.version>
+  </properties>
+  <repositories>
+    <repository>
+      <id>company</id>
+      <url>http://repo.shop.example/maven</url>
+    </repository>
+  </repositories>
+  <dependencies>
+    <dependency>
+      <groupId>org.apache.logging.log4j</groupId>
+      <artifactId>log4j-core</artifactId>
+      <version>${log4j.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>org.apache.commons</groupId>
+      <artifactId>commons-text</artifactId>
+      <version>1.9</version>
+    </dependency>
+    <dependency>
+      <groupId>com.fasterxml.jackson.core</groupId>
+      <artifactId>jackson-databind</artifactId>
+      <version>LATEST</version>
+    </dependency>
+  </dependencies>
+</project>
+''', ((r"<artifactId>\s*log4j-core\s*<", "log4j-core가 없어졌습니다."), (r"<artifactId>\s*commons-text\s*<", "commons-text가 없어졌습니다."), (r"<artifactId>\s*jackson-databind\s*<", "jackson-databind가 없어졌습니다."),
+      (r"<artifactId>\s*log4j-core\s*</artifactId>\s*<version>", "log4j-core의 버전을 적지 않았습니다."), (r"<artifactId>\s*commons-text\s*</artifactId>\s*<version>", "commons-text의 버전을 적지 않았습니다."),
+      (r"<artifactId>\s*jackson-databind\s*</artifactId>\s*<version>", "jackson-databind의 버전을 적지 않았습니다."), (r"repo\.shop\.example", "회사 저장소가 없어졌습니다.")),
+         "log4j의 버전은 위쪽 `properties`에 있습니다. 취약점을 고친 버전으로 올리고, `LATEST` 대신 확인한 버전을 적고, 저장소는 `https://`로 바꾸세요.", '''<project>
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>example.shop</groupId>
+  <artifactId>shop</artifactId>
+  <version>1.0</version>
+  <properties>
+    <log4j.version>2.26.1</log4j.version>
+  </properties>
+  <repositories>
+    <repository>
+      <id>company</id>
+      <url>https://repo.shop.example/maven</url>
+    </repository>
+  </repositories>
+  <dependencies>
+    <dependency>
+      <groupId>org.apache.logging.log4j</groupId>
+      <artifactId>log4j-core</artifactId>
+      <version>${log4j.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>org.apache.commons</groupId>
+      <artifactId>commons-text</artifactId>
+      <version>1.15.0</version>
+    </dependency>
+    <dependency>
+      <groupId>com.fasterxml.jackson.core</groupId>
+      <artifactId>jackson-databind</artifactId>
+      <version>2.23.1</version>
+    </dependency>
+  </dependencies>
+</project>
+'''),
+    Task("영수증 올리고 찾기", "cs", "회원이 영수증을 올리고 가게 이름으로 찾는 ASP.NET Core 코드입니다. 파일은 `/srv/receipts`에 두고, 올린 뒤에는 `next`로 돌아갑니다. 고칠 곳이 네 군데입니다.", '''[Authorize]
+public class ReceiptController : Controller
+{
+    private const string Folder = "/srv/receipts";
+    private readonly SqlConnection db;
+
+    [HttpPost, IgnoreAntiforgeryToken]
+    public async Task<IActionResult> Upload(IFormFile file, string next)
+    {
+        var path = Path.Combine(Folder, file.FileName);
+        using var stream = System.IO.File.Create(path);
+        await file.CopyToAsync(stream);
+        return Redirect(next);
+    }
+
+    public IActionResult Find(string shop)
+    {
+        var command = new SqlCommand("SELECT Id, Shop FROM Receipts WHERE Shop = '" + shop + "'", db);
+        using var reader = command.ExecuteReader();
+        return View(ReadAll(reader));
+    }
+}
+''', ((r"\bUpload\s*\(\s*IFormFile\b", "`Upload`가 파일을 받지 않습니다."), (r"/srv/receipts", "`/srv/receipts`에 저장하지 않습니다."), (r"CopyTo(?:Async)?\s*\(", "파일을 저장하지 않습니다."), (r"Redirect\w*\s*\(\s*[^)]*\bnext\b", "올린 뒤에 `next`로 돌아가지 않습니다."),
+      (r"\bFind\s*\(\s*string\s+shop\b", "`Find`가 가게 이름을 받지 않습니다."), (r"Receipts\s+WHERE\s+Shop\s*(?:=|LIKE)", "가게 이름으로 찾지 않습니다."), (r"Execute(?:Reader|ReaderAsync)\s*\(", "찾은 영수증을 읽지 않습니다.")),
+         "`IgnoreAntiforgeryToken`을 `ValidateAntiForgeryToken`으로 바꾸고, 파일 이름은 `Guid.NewGuid()`로 새로 짓고, `LocalRedirect`로 돌아가고, SQL은 `@shop` 자리로 값을 넘기세요.", '''[Authorize]
+public class ReceiptController : Controller
+{
+    private const string Folder = "/srv/receipts";
+    private readonly SqlConnection db;
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> Upload(IFormFile file, string next)
+    {
+        var path = Path.Combine(Folder, Guid.NewGuid() + ".pdf");
+        using var stream = System.IO.File.Create(path);
+        await file.CopyToAsync(stream);
+        return LocalRedirect(next);
+    }
+
+    public IActionResult Find(string shop)
+    {
+        var command = new SqlCommand("SELECT Id, Shop FROM Receipts WHERE Shop = @shop", db);
+        command.Parameters.AddWithValue("@shop", shop);
+        using var reader = command.ExecuteReader();
+        return View(ReadAll(reader));
+    }
+}
+'''),
+    Task("서버에 줄 권한", "deploy", "쇼핑몰 서버의 역할에 붙일 AWS 정책입니다. 서버는 `shop-photos` 저장소의 사진을 읽고 쓰고, `shop-worker` 작업을 새로 켭니다. 켤 때 `shop-worker` 역할을 넘겨야 합니다. 고칠 곳이 세 군데입니다.", '''{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "Photos",
+      "Effect": "Allow",
+      "Action": "s3:*",
+      "Resource": "*"
+    },
+    {
+      "Sid": "Worker",
+      "Effect": "Allow",
+      "Action": ["ecs:RunTask", "iam:PassRole"],
+      "Resource": "*"
+    },
+    {
+      "Sid": "Keys",
+      "Effect": "Allow",
+      "Action": ["iam:ListAccessKeys", "iam:CreateAccessKey"],
+      "Resource": "*"
+    }
+  ]
+}
+''', ((r"s3:(?:GetObject|Get\*|\*)", "사진을 읽지 못합니다. `s3:GetObject`가 필요합니다."), (r"s3:(?:PutObject|Put\*|\*)", "사진을 올리지 못합니다. `s3:PutObject`가 필요합니다."), (r"arn:aws:s3:::shop-photos", "`shop-photos` 저장소가 없습니다."),
+      (r"ecs:(?:RunTask|\*)", "작업을 켜지 못합니다. `ecs:RunTask`가 필요합니다."), (r"iam:PassRole", "역할을 넘기지 못합니다. `iam:PassRole`이 필요합니다."), (r"role/shop-worker", "넘길 역할 `shop-worker`의 이름이 없습니다.")),
+         "사진은 `s3:GetObject`와 `s3:PutObject`만, `arn:aws:s3:::shop-photos/*`에만 허락하세요. `iam:PassRole`은 문장을 따로 나눠 `arn:aws:iam::111122223333:role/shop-worker`에만 허락하세요. 서버는 열쇠를 만들 일이 없으니 마지막 문장은 지웁니다.", '''{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "Photos",
+      "Effect": "Allow",
+      "Action": ["s3:GetObject", "s3:PutObject"],
+      "Resource": "arn:aws:s3:::shop-photos/*"
+    },
+    {
+      "Sid": "Worker",
+      "Effect": "Allow",
+      "Action": "ecs:RunTask",
+      "Resource": "arn:aws:ecs:ap-northeast-2:111122223333:task-definition/shop-worker:*"
+    },
+    {
+      "Sid": "Role",
+      "Effect": "Allow",
+      "Action": "iam:PassRole",
+      "Resource": "arn:aws:iam::111122223333:role/shop-worker",
+      "Condition": {"StringEquals": {"iam:PassedToService": "ecs-tasks.amazonaws.com"}}
+    }
+  ]
+}
+'''),
+    Task("상품 목록과 내 정보", "ruby", "상품을 정렬해 보여 주고 회원이 이름과 소개를 바꾸는 Rails 코드입니다. 정렬은 `price`와 `name` 두 가지이고, 바꾼 뒤에는 `next`로 돌아갑니다. 고칠 곳이 네 군데입니다.", '''class ShopController < ApplicationController
+  def items
+    @items = Item.order(Arel.sql(params[:sort]))
+    @title = "<b>#{params[:sort]}</b> 순서".html_safe
+  end
+
+  def update
+    current_user.update(params.require(:user).permit(:name, :bio, :role))
+    redirect_to params[:next], allow_other_host: true
+  end
+end
+''', ((r"\bItem\b[^\n]*\.order\b", "상품을 정렬하지 않습니다."), (r"[\"':]price\b", "`price`로 정렬하지 않습니다."), (r"params(?:\[:sort\]|\.fetch\(:sort)", "고른 순서를 읽지 않습니다."), (r"@title\s*=", "제목을 만들지 않습니다."),
+      (r"permit\([^)]*:name[^)]*:bio|permit\([^)]*:bio[^)]*:name", "이름과 소개를 바꾸지 못합니다."), (r"redirect_to[^\n]*params\[:next\]", "바꾼 뒤에 `next`로 돌아가지 않습니다.")),
+         "정렬은 `{ \"price\" => :price, \"name\" => :name }.freeze` 같은 표에서 `fetch`로 고르세요. 제목에서는 `html_safe`를 빼고, `permit`에서는 `:role`을 빼세요. 돌아갈 주소는 `url_from(params[:next]) || root_path`로 확인합니다.", '''class ShopController < ApplicationController
+  COLUMNS = { "price" => :price, "name" => :name }.freeze
+
+  def items
+    @items = Item.order(COLUMNS.fetch(params[:sort], :name))
+    @title = "#{params[:sort]} 순서"
+  end
+
+  def update
+    current_user.update(params.require(:user).permit(:name, :bio))
+    redirect_to(url_from(params[:next]) || root_path)
+  end
+end
+'''),
+    Task("주문 보기와 사진 올리기", "php", "회원이 주문을 보고, 내 정보를 바꾸고, 사진을 올리는 라라벨 코드입니다. 바꿀 수 있는 정보는 `name`과 `email`입니다. 고칠 곳이 네 군데입니다.", '''class MemberController extends Controller
+{
+    public function order($id)
+    {
+        return view('orders.show', ['order' => Order::findOrFail($id)]);
+    }
+
+    public function update(Request $request)
+    {
+        $request->user()->update($request->all());
+        return redirect($request->input('next', '/'));
+    }
+
+    public function photo(Request $request)
+    {
+        $file = $request->file('photo');
+        $file->move(public_path('photos'), $file->getClientOriginalName());
+        return back();
+    }
+}
+''', ((r"findOrFail\(\s*\$id|where\(\s*'id'\s*,\s*\$id|authorize\(", "번호로 주문을 찾지 않습니다."), (r"'orders\.show'", "주문 화면을 보여 주지 않습니다."), (r"->\s*(?:update|fill)\(", "내 정보를 저장하지 않습니다."),
+      (r"'name'[^;]*'email'|'email'[^;]*'name'", "이름과 이메일을 바꾸지 못합니다."), (r"'next'|->next\b|intended\(", "바꾼 뒤에 `next`로 돌아가지 않습니다."), (r"->\s*(?:store|storeAs|move)\(", "사진을 저장하지 않습니다.")),
+         "주문은 `$request->user()->orders()->findOrFail($id)`나 `auth()->user()->orders()`로 찾으세요. 정보는 `$request->validate([...])`가 돌려준 항목만 저장합니다. 돌아갈 곳은 `in_array`나 표에서 고르고, 사진은 `image` 규칙으로 확인한 뒤 `store('photos')`로 저장하면 이름을 라라벨이 정합니다.", '''class MemberController extends Controller
+{
+    private const PAGES = ['home' => '/', 'orders' => '/orders'];
+
+    public function order($id)
+    {
+        return view('orders.show', ['order' => auth()->user()->orders()->findOrFail($id)]);
+    }
+
+    public function update(Request $request)
+    {
+        $data = $request->validate(['name' => 'required|string|max:50', 'email' => 'required|email']);
+        $request->user()->update($data);
+        return redirect(self::PAGES[$request->input('next', 'home')] ?? '/');
+    }
+
+    public function photo(Request $request)
+    {
+        $request->validate(['photo' => 'required|image|mimes:png,jpg|max:2048']);
+        $request->file('photo')->store('photos', 'public');
+        return back();
+    }
+}
+'''),
+    Task("검색과 주문 보기", "js", "Next.js로 만든 주문 API와 로그인 뒤에 돌아갈 곳을 정하는 코드입니다. `auth()`는 로그인한 사용자의 정보를 돌려줍니다. 고칠 곳이 세 군데입니다.", '''import { NextResponse } from "next/server";
+import { auth } from "@/auth";
+import { prisma } from "@/db";
+
+export async function GET(request, { params }) {
+  const { id } = await params;
+  const order = await prisma.order.findUnique({ where: { id } });
+  return NextResponse.json(order);
+}
+
+export async function POST(request) {
+  const session = await auth();
+  const { word } = await request.json();
+  const rows = await prisma.$queryRawUnsafe(
+    `SELECT id, memo FROM orders WHERE user_id = '${session.user.id}' AND memo LIKE '%${word}%'`);
+  return NextResponse.json(rows);
+}
+
+export async function PUT(request) {
+  const next = request.nextUrl.searchParams.get("next");
+  return NextResponse.redirect(new URL(next, request.url));
+}
+''', ((r"prisma\.order\.find", "주문을 찾지 않습니다."), (r"\$queryRaw|findMany", "주문을 검색하지 않습니다."), (r"\bword\b[\s\S]*\bword\b", "`word`로 검색하지 않습니다."), (r"redirect\(", "다른 페이지로 보내지 않습니다."), (r"[\"']next[\"']", "`next`를 읽지 않습니다.")),
+         "주문은 `auth()`로 얻은 사용자의 번호를 조건에 함께 넣어 찾으세요. 검색은 괄호 없는 `$queryRaw` 뒤에 백틱을 바로 붙이면 값이 따로 넘어갑니다. `new URL(next, ...)`은 `next`가 다른 사이트의 주소면 그대로 그 사이트로 갑니다. 갈 곳을 표에서 고르세요.", '''import { NextResponse } from "next/server";
+import { auth } from "@/auth";
+import { prisma } from "@/db";
+
+const PAGES = { home: "/", orders: "/orders" };
+
+export async function GET(request, { params }) {
+  const session = await auth();
+  const { id } = await params;
+  const order = await prisma.order.findFirst({ where: { id, userId: session.user.id } });
+  return order ? NextResponse.json(order) : NextResponse.json({}, { status: 404 });
+}
+
+export async function POST(request) {
+  const session = await auth();
+  const { word } = await request.json();
+  const like = `%${word}%`;
+  const rows = await prisma.$queryRaw`SELECT id, memo FROM orders WHERE user_id = ${session.user.id} AND memo LIKE ${like}`;
+  return NextResponse.json(rows);
+}
+
+export async function PUT(request) {
+  const next = request.nextUrl.searchParams.get("next");
+  const page = Object.hasOwn(PAGES, next) ? PAGES[next] : "/";
+  return NextResponse.redirect(new URL(page, request.url));
+}
+'''),
+    Task("AI 상담과 사진 받기", "python", "FastAPI로 만든 쇼핑몰의 AI 상담과 문의 사진 올리기입니다. 모델은 손님의 글을 읽고 `refund`(환불 안내)나 `status`(배송 안내)를 고릅니다. 고칠 곳이 세 군데입니다.", '''from fastapi import FastAPI, UploadFile
+from openai import OpenAI
+
+app, client = FastAPI(), OpenAI()
+
+
+@app.post("/ask")
+def ask(question: str):
+    reply = client.responses.create(
+        model=MODEL,
+        instructions=f"손님의 질문을 읽고 부를 함수를 파이썬으로 적는다. refund()나 status(). 질문: {question}",
+        input="",
+    )
+    return {"answer": eval(reply.output_text)}
+
+
+@app.post("/photo")
+async def photo(file: UploadFile):
+    with open("photos/" + file.filename, "wb") as saved:
+        saved.write(await file.read())
+    return {"ok": True}
+''', ((r"responses\.create\(", "모델에게 묻지 않습니다."), (r"output_text", "모델의 답을 읽지 않습니다."), (r"\brefund\b[\s\S]*\bstatus\b|\bstatus\b[\s\S]*\brefund\b", "환불 안내와 배송 안내를 고르지 않습니다."), (r"input\s*=[^\n]*question", "손님의 질문을 `input`으로 보내지 않습니다."), (r"\.write\(|write_bytes\(", "사진을 저장하지 않습니다.")),
+         "지시문(`instructions`)에는 코드에 적은 글만 두고 질문은 `input`으로 보내세요. 모델의 답은 실행하지 말고 `ACTIONS`라는 표에서 고르는 데만 씁니다. 사진의 이름은 `uuid4()`로 서버가 정하세요.", '''from uuid import uuid4
+
+from fastapi import FastAPI, UploadFile
+from openai import OpenAI
+
+app, client = FastAPI(), OpenAI()
+ACTIONS = {"refund": refund, "status": status}
+
+
+@app.post("/ask")
+def ask(question: str):
+    reply = client.responses.create(
+        model=MODEL,
+        instructions="손님의 질문을 읽고 refund나 status 가운데 한 단어만 답한다.",
+        input=question,
+    )
+    action = ACTIONS.get(reply.output_text.strip(), status)
+    return {"answer": action()}
+
+
+@app.post("/photo")
+async def photo(file: UploadFile):
+    with open(f"photos/{uuid4()}.jpg", "wb") as saved:
+        saved.write(await file.read())
+    return {"ok": True}
+'''),
+    Task("쇼핑몰 앱의 설정", "app", "안드로이드 앱의 `AndroidManifest.xml`입니다. 서버는 HTTPS를 쓰고, 주문 자료는 우리 앱만 읽습니다. 고칠 곳이 네 군데입니다.", '''<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.example.shop">
+  <uses-permission android:name="android.permission.INTERNET" />
+  <application
+      android:label="쇼핑몰"
+      android:allowBackup="true"
+      android:usesCleartextTraffic="true">
+    <activity android:name=".MainActivity" android:exported="true">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity>
+    <activity android:name=".LoginResultActivity" android:exported="true">
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <category android:name="android.intent.category.BROWSABLE" />
+        <data android:scheme="exampleshop" android:host="oauth" />
+      </intent-filter>
+    </activity>
+    <provider
+        android:name=".OrderProvider"
+        android:authorities="com.example.shop.orders"
+        android:exported="true" />
+  </application>
+</manifest>
+''', ((r"MainActivity[\s\S]*LAUNCHER", "앱을 여는 화면이 없습니다."), (r"LoginResultActivity[\s\S]*BROWSABLE", "로그인한 뒤에 앱으로 돌아오지 못합니다."), (r"OrderProvider", "주문 자료를 읽는 부분이 없습니다."), (r"permission\.INTERNET", "인터넷에 접속하지 못합니다.")),
+         "백업과 암호화하지 않은 통신을 끄고, 주문 자료(`OrderProvider`)는 다른 앱에 닫으세요. 로그인 결과는 `exampleshop://` 대신 `https` 주소로 받고 `android:autoVerify=\"true\"`를 붙입니다. 첫 화면은 아이콘으로 열어야 하니 그대로 열어 둡니다.", '''<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.example.shop">
+  <uses-permission android:name="android.permission.INTERNET" />
+  <application
+      android:label="쇼핑몰"
+      android:allowBackup="false"
+      android:usesCleartextTraffic="false">
+    <activity android:name=".MainActivity" android:exported="true">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity>
+    <activity android:name=".LoginResultActivity" android:exported="true">
+      <intent-filter android:autoVerify="true">
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <category android:name="android.intent.category.BROWSABLE" />
+        <data android:scheme="https" android:host="shop.example" android:path="/login/callback" />
+      </intent-filter>
+    </activity>
+    <provider
+        android:name=".OrderProvider"
+        android:authorities="com.example.shop.orders"
+        android:exported="false" />
+  </application>
+</manifest>
+'''),
+    Task("앱 서버의 사진과 회원", "kotlin", "휴대전화 앱이 부르는 Ktor 서버입니다. 고칠 곳이 세 군데입니다.", '''import io.ktor.http.*
+import io.ktor.server.application.*
+import io.ktor.server.response.*
+import io.ktor.server.routing.*
+import java.io.File
+
+val photos = File("photos")
+
+fun Application.shop() {
+    routing {
+        get("/members") {
+            val name = call.request.queryParameters["name"].orEmpty()
+            val rows = db.query("SELECT id, name FROM members WHERE name = '$name'")
+            call.respond(rows)
+        }
+        get("/photo") {
+            val name = call.request.queryParameters["name"].orEmpty()
+            call.respondFile(File(photos, name))
+        }
+        get("/hello") {
+            val name = call.request.queryParameters["name"].orEmpty()
+            call.respondText("<h1>${name}님, 어서 오세요</h1>", ContentType.Text.Html)
+        }
+    }
+}
+''', ((r"get\(\"/members\"\)[\s\S]*query\(", "회원을 찾는 기능이 없습니다."), (r"get\(\"/photo\"\)[\s\S]*respondFile\(", "사진을 보내는 기능이 없습니다."), (r"get\(\"/hello\"\)[\s\S]*어서 오세요", "인사하는 기능이 없습니다.")),
+         "SQL은 `?` 자리에 값을 따로 넘기고, 사진은 `File(name).name`으로 이름만 남깁니다. 화면에 넣는 이름은 `escapeHTML()`로 바꿉니다.", '''import io.ktor.http.*
+import io.ktor.server.application.*
+import io.ktor.server.response.*
+import io.ktor.server.routing.*
+import io.ktor.server.util.*
+import io.ktor.util.*
+import java.io.File
+
+val photos = File("photos")
+
+fun Application.shop() {
+    routing {
+        get("/members") {
+            val name = call.request.queryParameters["name"].orEmpty()
+            val rows = db.query("SELECT id, name FROM members WHERE name = ?", name)
+            call.respond(rows)
+        }
+        get("/photo") {
+            val name = File(call.request.queryParameters["name"].orEmpty()).name
+            call.respondFile(File(photos, name))
+        }
+        get("/hello") {
+            val name = call.request.queryParameters["name"].orEmpty()
+            call.respondText("<h1>${name.escapeHTML()}님, 어서 오세요</h1>", ContentType.Text.Html)
+        }
+    }
+}
+'''),
+    Task("새 버전을 올리는 스크립트", "shell", "서버에 새 버전을 올리는 셸 스크립트입니다. 고칠 곳이 네 군데입니다. 데이터베이스 비밀번호는 서버의 `/run/secrets/db_password`에도 있습니다.", '''#!/bin/bash
+set -eu
+DB_PASSWORD="shop-3f9c1e77"
+
+curl -kfsSLo shop.tar.gz https://files.example/shop.tar.gz
+tar xzf shop.tar.gz -C /srv/shop
+chown -R shop:www-data /srv/shop/uploads
+chmod -R 777 /srv/shop/uploads
+
+export DB_PASSWORD
+/srv/shop/bin/migrate
+curl -fsSL https://tools.example/check.sh | bash
+''', ((r"curl[^\n]*shop\.tar\.gz", "새 버전을 받지 않습니다."), (r"DB_PASSWORD=[\s\S]*migrate", "데이터베이스를 바꾸지 못합니다."), (r"chmod|install -d", "올린 사진을 둘 폴더의 권한을 정하지 않습니다."), (r"check\.sh", "올린 뒤에 확인하지 않습니다.")),
+         "비밀번호는 `$(cat 파일)`로 읽습니다. `curl`에서 `-k`를 빼고, 폴더에는 주인과 그룹만 쓰게 합니다. 확인 스크립트는 파일로 받아 지문을 맞춰 본 뒤 실행합니다.", '''#!/bin/bash
+set -eu
+DB_PASSWORD=$(cat /run/secrets/db_password)
+
+curl -fsSLo shop.tar.gz https://files.example/shop.tar.gz
+tar xzf shop.tar.gz -C /srv/shop
+chown -R shop:www-data /srv/shop/uploads
+chmod -R u=rwX,g=rwX,o= /srv/shop/uploads
+
+export DB_PASSWORD
+/srv/shop/bin/migrate
+curl -fsSLo check.sh https://tools.example/check.sh
+sha256sum -c check.sh.sha256
+bash check.sh
+'''),
+    Task("동호회 앱의 데이터베이스 규칙", "rules", "앱이 Firestore를 바로 부르고, 이 규칙이 권한을 정합니다. 고칠 곳이 세 군데입니다. 글(`posts`)에는 쓴 사람이 `author`로, 쪽지(`messages`)에는 보낸 사람과 받는 사람이 `from`과 `to`로 들어 있습니다.", '''rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAdmin() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+
+    match /users/{userId} {
+      allow read: if request.auth.uid == userId;
+      allow write: if request.auth.uid == userId;
+    }
+
+    match /posts/{postId} {
+      allow read: if true;
+      allow create: if request.auth.uid == request.resource.data.author;
+      allow update, delete: if request.auth != null;
+    }
+
+    match /messages/{messageId} {
+      allow read: if true;
+      allow create: if request.auth.uid == request.resource.data.from;
+    }
+
+    match /notices/{noticeId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+  }
+}
+''',
+         ((r"match\s+/users/\{\w+\}\s*\{(?:(?!match\s)[\s\S]){0,2000}?allow[^:;]{0,60}\b(?:write|update)\b[^:;]{0,60}:\s*if(?!\s+false\b)", "회원이 자기 이름과 사진을 고치는 기능이 없어졌습니다."),
+          (r"match\s+/posts/\{\w+\}\s*\{(?:(?!match\s)[\s\S]){0,2000}?allow[^:;]{0,60}\b(?:write|update)\b[^:;]{0,60}:\s*if(?!\s+false\b)[^;]{0,1000}\bauthor\b", "쓴 사람이 자기 글을 고치는 기능이 없어졌습니다."),
+          (r"match\s+/messages/\{\w+\}\s*\{(?:(?!match\s)[\s\S]){0,2000}?allow[^:;]{0,60}\b(?:read|get|list)\b[^:;]{0,60}:\s*if(?!\s+false\b)[^;]{0,1000}\bto\b", "쪽지를 받는 사람이 읽는 기능이 없어졌습니다."),
+          (r"allow\s+write:\s*if\s+isAdmin\(\)", "관리자가 공지를 쓰는 기능이 없어졌습니다.")),
+         "회원 문서에는 `role`도 들어 있습니다. 고친 항목은 `request.resource.data.diff(resource.data).affectedKeys()`로 알 수 있고, `hasOnly([...])`로 허락할 항목만 둡니다. 이미 있는 문서의 주인은 `resource.data`에서 봅니다.",
+         '''rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAdmin() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+
+    match /users/{userId} {
+      allow read: if request.auth.uid == userId;
+      allow create: if request.auth.uid == userId
+        && request.resource.data.keys().hasOnly(['name', 'photo']);
+      allow update: if request.auth.uid == userId
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'photo']);
+    }
+
+    match /posts/{postId} {
+      allow read: if true;
+      allow create: if request.auth.uid == request.resource.data.author;
+      allow update, delete: if request.auth.uid == resource.data.author;
+    }
+
+    match /messages/{messageId} {
+      allow read: if request.auth.uid in [resource.data.from, resource.data.to];
+      allow create: if request.auth.uid == request.resource.data.from;
+    }
+
+    match /notices/{noticeId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+  }
+}
+'''),
+    Task("서버를 준비하는 플레이북", "deploy", "Ansible로 웹 서버를 준비합니다. 고칠 곳이 네 군데입니다. 배포 계정은 `systemctl restart shop`만 하면 됩니다.", '''- name: 쇼핑몰 서버를 준비한다
+  hosts: web
+  become: true
+  vars:
+    db_password: shop-3f9c1e77
+  tasks:
+    - name: 새 버전을 받는다
+      ansible.builtin.get_url:
+        url: https://files.example/shop.tar.gz
+        dest: /srv/shop.tar.gz
+        validate_certs: false
+
+    - name: 사진 폴더를 만든다
+      ansible.builtin.file:
+        path: /srv/shop/uploads
+        state: directory
+        owner: shop
+        group: www-data
+        mode: "0777"
+
+    - name: 데이터베이스를 고친다
+      ansible.builtin.command: /srv/shop/bin/migrate
+      environment:
+        DB_PASSWORD: "{{ db_password }}"
+
+    - name: 배포 계정이 다시 시작할 수 있게 한다
+      ansible.builtin.copy:
+        dest: /etc/sudoers.d/deploy
+        content: "deploy ALL=(ALL) NOPASSWD: ALL\\n"
+        mode: "0440"
+''',
+         ((r"get_url:[\s\S]{0,300}https://files\.example/shop\.tar\.gz", "새 버전을 받는 작업이 없어졌습니다."), (r"path:\s*/srv/shop/uploads[\s\S]{0,300}\bmode:", "사진 폴더의 권한을 정하는 줄이 없어졌습니다."),
+          (r"DB_PASSWORD:\s*[\"']?\{\{", "데이터베이스를 고치는 작업에 비밀번호를 넘기지 않습니다."), (r"/etc/sudoers\.d/deploy[\s\S]{0,300}systemctl restart shop", "배포 계정이 서비스를 다시 시작하는 기능이 없어졌습니다.")),
+         "비밀번호는 `ansible-vault`로 잠근 파일에 `vault_db_password`라는 이름으로 있다고 보고 `{{ }}`로 읽습니다. 폴더에는 주인과 그룹이 이미 정해져 있습니다.",
+         '''- name: 쇼핑몰 서버를 준비한다
+  hosts: web
+  become: true
+  vars:
+    db_password: "{{ vault_db_password }}"
+  tasks:
+    - name: 새 버전을 받는다
+      ansible.builtin.get_url:
+        url: https://files.example/shop.tar.gz
+        dest: /srv/shop.tar.gz
+
+    - name: 사진 폴더를 만든다
+      ansible.builtin.file:
+        path: /srv/shop/uploads
+        state: directory
+        owner: shop
+        group: www-data
+        mode: "0770"
+
+    - name: 데이터베이스를 고친다
+      ansible.builtin.command: /srv/shop/bin/migrate
+      environment:
+        DB_PASSWORD: "{{ db_password }}"
+
+    - name: 배포 계정이 다시 시작할 수 있게 한다
+      ansible.builtin.copy:
+        dest: /etc/sudoers.d/deploy
+        content: "deploy ALL=(root) NOPASSWD: /usr/bin/systemctl restart shop\\n"
+        mode: "0440"
+'''),
+    Task("도서관 앱의 API 설명서", "api", "이 설명서로 앱과 서버의 코드를 함께 만듭니다. 고칠 곳이 세 군데입니다.", '''openapi: 3.1.0
+info:
+  title: 동네 도서관 API
+  version: "1.0"
+servers:
+  - url: http://api.library.example/v1
+paths:
+  /login:
+    post:
+      security: []
+      responses:
+        "200": { description: 토큰 }
+  /books:
+    get:
+      security:
+        - bearerAuth: []
+      responses:
+        "200": { description: 책 목록 }
+  /loans/{id}:
+    get:
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Loan"
+    delete:
+      responses:
+        "204": { description: 반납 }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer }
+  schemas:
+    Loan:
+      type: object
+      properties:
+        book: { type: string }
+        reader:
+          $ref: "#/components/schemas/Reader"
+    Reader:
+      type: object
+      properties:
+        name: { type: string }
+        password: { type: string }
+''',
+         ((r"url:\s*[\"']?https?://api\.library\.example/v1", "서버의 주소가 없어졌습니다."), (r"/loans/\{id\}:[\s\S]{0,1000}\n    delete:", "책을 반납하는 주소가 없어졌습니다."), (r"reader:\s*\n\s*\$ref:", "대출에서 빌린 사람이 없어졌습니다."),
+          (r"Reader:[\s\S]{0,300}\bname:", "빌린 사람의 이름이 없어졌습니다."), (r"/login:[\s\S]{0,100}security:\s*\[\s*\]", "로그인하는 주소는 로그인 없이 부를 수 있어야 합니다.")),
+         "주소의 첫머리, `security`가 빠진 주소, 응답에 따라 들어가는 항목을 차례로 보세요. `security`는 맨 위에 한 번만 적어 모든 주소에 붙일 수도 있습니다.",
+         '''openapi: 3.1.0
+info:
+  title: 동네 도서관 API
+  version: "1.0"
+servers:
+  - url: https://api.library.example/v1
+paths:
+  /login:
+    post:
+      security: []
+      responses:
+        "200": { description: 토큰 }
+  /books:
+    get:
+      security:
+        - bearerAuth: []
+      responses:
+        "200": { description: 책 목록 }
+  /loans/{id}:
+    get:
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Loan"
+    delete:
+      security:
+        - bearerAuth: []
+      responses:
+        "204": { description: 반납 }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer }
+  schemas:
+    Loan:
+      type: object
+      properties:
+        book: { type: string }
+        reader:
+          $ref: "#/components/schemas/Reader"
+    Reader:
+      type: object
+      properties:
+        name: { type: string }
+'''),
+    Task("요리 모임의 GraphQL 스키마", "graphql", "글을 읽는 것은 누구나, 바꾸는 것은 로그인한 사람만 할 수 있어야 합니다. 이 서버는 `@auth`가 붙은 곳에서 로그인을 확인합니다. 고칠 곳이 두 군데입니다.", '''type Query {
+  me: Member @auth
+  recipes(first: Int = 20): [Recipe!]!
+}
+
+type Recipe {
+  id: ID!
+  title: String!
+  writer: Member!
+}
+
+type Member {
+  id: ID!
+  nickname: String!
+  password: String!
+}
+
+type Mutation {
+  login(name: String!, password: String!): String
+  addRecipe(title: String!): Recipe @auth
+  editRecipe(id: ID!, title: String!): Recipe @auth
+  deleteRecipe(id: ID!): Boolean
+}
+''',
+         ((r"\blogin\([^)]*\bpassword\s*:\s*String!", "로그인할 때 비밀번호를 받지 않습니다."), (r"\bdeleteRecipe\(", "글을 지우는 기능이 없어졌습니다."), (r"\bnickname\s*:", "별명이 없어졌습니다."), (r"\bwriter\s*:\s*Member", "글쓴이가 없어졌습니다.")),
+         "`Recipe`의 `writer`를 따라가면 무엇까지 물어볼 수 있는지 보세요. 바꾸는 기능(`Mutation`)끼리도 견주어 보세요.",
+         '''type Query {
+  me: Member @auth
+  recipes(first: Int = 20): [Recipe!]!
+}
+
+type Recipe {
+  id: ID!
+  title: String!
+  writer: Member!
+}
+
+type Member {
+  id: ID!
+  nickname: String!
+}
+
+type Mutation {
+  login(name: String!, password: String!): String
+  addRecipe(title: String!): Recipe @auth
+  editRecipe(id: ID!, title: String!): Recipe @auth
+  deleteRecipe(id: ID!): Boolean @auth
+}
+'''),
+    Task("인사하는 C 프로그램", "c", "이름을 받아 인사하고, 알림이 있으면 함께 보여 주는 프로그램입니다. 긴 이름과 이상한 알림에도 안전하게 고치세요. 문제는 두 가지입니다.",
+         r'''#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+int main(int argc, char **argv) {
+    char name[24];
+    if (argc < 2) return 1;
+    strcpy(name, argv[1]);
+    printf("%s 님, ", name);
+    char *notice = getenv("NOTICE");
+    if (notice) printf(notice);
+    return 0;
+}
+''',
+         ((r"argv\s*\[\s*1\s*\]", "이름을 받지 않습니다."), (r"getenv\s*\(\s*\"NOTICE\"", "알림을 읽지 않습니다."), (r"님, ", "인사하지 않습니다."), (r"\bnotice\s*(?:\)|,)", "알림을 보여 주지 않습니다.")),
+         "`strcpy`는 자리의 크기를 모릅니다. `printf`의 첫 번째 값은 글이 아니라 형식입니다.",
+         r'''#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+int main(int argc, char **argv) {
+    char name[24];
+    if (argc < 2) return 1;
+    int size = snprintf(name, sizeof name, "%s", argv[1]);
+    if (size < 0 || (size_t)size >= sizeof name) return 1;
+    printf("%s 님, ", name);
+    char *notice = getenv("NOTICE");
+    if (notice) printf("%s", notice);
+    return 0;
+}
+'''),
+    Task("비밀번호 재설정 메일", "python", "비밀번호를 잊은 회원에게 링크를 보내는 코드입니다. 요청에 적힌 이름을 믿지 않게 고치세요. 사이트의 주소는 `https://shop.example`입니다.",
+         '''@app.post("/forgot")
+def forgot():
+    user = User.query.filter_by(email=request.form["email"]).first()
+    if user:
+        token = secrets.token_urlsafe(32)
+        save_reset(user.id, token)
+        link = f"https://{request.host}/reset?token={token}"
+        send_mail(user.email, "reset.html", link=link)
+    return render_template("forgot_done.html")
+''',
+         ((r"secrets\.token_urlsafe\(", "토큰을 만들지 않습니다."), (r"/reset\?token=", "메일에 링크를 담지 않습니다."), (r"\bsend_mail\(", "메일을 보내지 않습니다."), (r"https://shop\.example|config|environ", "사이트의 주소가 어디에도 없습니다.")),
+         "`request.host`는 요청을 보낸 사람이 적은 값입니다. 우리 주소는 우리가 이미 알고 있습니다.",
+         '''SITE = "https://shop.example"
+
+@app.post("/forgot")
+def forgot():
+    user = User.query.filter_by(email=request.form["email"]).first()
+    if user:
+        token = secrets.token_urlsafe(32)
+        save_reset(user.id, token)
+        link = f"{SITE}/reset?token={token}"
+        send_mail(user.email, "reset.html", link=link)
+    return render_template("forgot_done.html")
+'''),
+    Task("한 번만 쓰는 쿠폰", "python", "쿠폰을 적립금으로 바꿉니다. 같은 요청을 한꺼번에 여러 번 보내도 한 번만 되게 고치세요.",
+         '''@app.post("/coupons/use")
+def use_coupon():
+    me = session["user_id"]
+    code = request.form["code"]
+    coupon = db.execute("SELECT id, worth, used FROM coupons WHERE code = ? AND user_id = ?", (code, me)).fetchone()
+    if coupon is None or coupon["used"]:
+        abort(409)
+    db.execute("UPDATE coupons SET used = 1 WHERE id = ?", (coupon["id"],))
+    db.execute("INSERT INTO point_log (user_id, amount) VALUES (?, ?)", (me, coupon["worth"]))
+    db.commit()
+    return redirect("/me/points")
+''',
+         ((r"UPDATE\s+coupons\s+SET\s+used", "쿠폰을 쓴 것으로 적지 않습니다."), (r"INSERT\s+INTO\s+point_log", "적립금을 넣지 않습니다."), (r"rowcount|RETURNING|FOR\s+UPDATE|BEGIN\s+IMMEDIATE", "바뀐 줄이 하나인지 확인하거나, 읽을 때부터 잠가야 합니다."), (r"abort\(\s*4", "이미 쓴 쿠폰을 거절하지 않습니다.")),
+         "`UPDATE`의 조건에 '아직 안 씀'을 넣으면 데이터베이스가 하나만 통과시킵니다. 몇 줄이 바뀌었는지는 `rowcount`로 압니다.",
+         '''@app.post("/coupons/use")
+def use_coupon():
+    me = session["user_id"]
+    code = request.form["code"]
+    coupon = db.execute("SELECT id, worth FROM coupons WHERE code = ? AND user_id = ?", (code, me)).fetchone()
+    if coupon is None:
+        abort(404)
+    done = db.execute("UPDATE coupons SET used = 1 WHERE id = ? AND used = 0", (coupon["id"],))
+    if done.rowcount != 1:
+        abort(409)
+    db.execute("INSERT INTO point_log (user_id, amount) VALUES (?, ?)", (me, coupon["worth"]))
+    db.commit()
+    return redirect("/me/points")
+'''),
+    Task("그림을 저장해 두는 설정", "conf", "그림과 글꼴을 빨리 보여 주려고 앞의 웹 서버가 저장해 둡니다. 그런데 회원의 화면까지 저장될 수 있습니다. 빠르게 보여 주는 기능은 남기고 고치세요. 파일은 모두 `/static/` 아래에 있습니다.",
+         '''location / {
+    proxy_pass http://127.0.0.1:8000;
+}
+
+location ~* \\.(?:css|js|png|woff2)$ {
+    proxy_cache files;
+    proxy_cache_valid 200 10m;
+    proxy_ignore_headers Cache-Control Set-Cookie;
+    proxy_pass http://127.0.0.1:8000;
+}
+''',
+         ((r"proxy_cache\s+files", "저장해 두는 기능이 없어졌습니다."), (r"proxy_cache_valid\s+200", "얼마나 저장할지 적혀 있지 않습니다."), (r"location\s+(?:\^~\s+)?/static/", "`/static/` 아래만 저장하게 정하지 않았습니다."), (r"location\s+/\s*\{", "나머지 주소를 앱에 넘기지 않습니다.")),
+         "주소의 끝(`.css`)은 누구나 붙일 수 있습니다. 앱이 저장하지 말라고 한 것은 따라야 합니다.",
+         '''location / {
+    proxy_pass http://127.0.0.1:8000;
+}
+
+location /static/ {
+    proxy_cache files;
+    proxy_cache_valid 200 10m;
+    proxy_pass http://127.0.0.1:8000;
+}
+'''),
+    Task("회사 계정으로 로그인", "python", "회사의 직원 목록(LDAP)에서 이름과 비밀번호가 맞는 사람을 찾습니다. 비밀번호 칸에 `*`만 넣어도 들어가집니다.", '''@app.post("/login")
+def login():
+    name, password = request.form["name"], request.form["password"]
+    with Connection(Server(LDAP_HOST, use_ssl=True), READER, READER_PASSWORD, auto_bind=True) as conn:
+        conn.search(BASE, f"(&(uid={name})(userPassword={password}))", attributes=["cn"])
+        if not conn.entries:
+            abort(403)
+        session["user"] = str(conn.entries[0].cn)
+    return redirect("/")
+''',
+         ((r"\.search\(", "직원을 찾는 기능이 없어졌습니다."), (r"uid=", "이름으로 찾지 않습니다."), (r"\bpassword\b[^\n]{0,40}\)|userPassword=", "비밀번호를 확인하지 않습니다."), (r"session\[['\"]user['\"]\]", "로그인한 것을 기억하지 않습니다.")),
+         "`escape_filter_chars`로 이스케이프합니다. 더 좋은 방법은 비밀번호를 검색식에 넣지 않고, 찾은 사람의 이름으로 다시 접속해 보는 것입니다.",
+         '''@app.post("/login")
+def login():
+    name, password = request.form["name"], request.form["password"]
+    if not password:  # 빈 비밀번호로 접속하면 이름 없는 접속으로 여겨 성공하는 서버가 있다
+        abort(403)
+    with Connection(Server(LDAP_HOST, use_ssl=True), READER, READER_PASSWORD, auto_bind=True) as conn:
+        conn.search(BASE, f"(uid={escape_filter_chars(name)})", attributes=["cn"])
+        if len(conn.entries) != 1:
+            abort(403)
+        found = conn.entries[0]
+    if not Connection(Server(LDAP_HOST, use_ssl=True), found.entry_dn, password).bind():
+        abort(403)
+    session["user"] = str(found.cn)
+    return redirect("/")
+'''),
+    Task("결제 완료 알림", "python", "결제 회사가 결제가 끝났다고 알려 오면 주문을 결제된 것으로 바꿉니다. 결제 회사는 본문을 `HOOK_SECRET`(바이트)과 함께 HMAC-SHA256으로 계산해 `X-Pay-Signature` 헤더에 16진수로 적어 보냅니다.", '''@app.post("/webhooks/payment")
+def payment_done():
+    event = request.get_json()
+    if event["status"] == "DONE":
+        db.execute("UPDATE orders SET status = 'paid' WHERE id = ?", (event["orderId"],))
+        db.commit()
+    return "", 204
+''',
+         ((r"webhooks/payment", "알림을 받는 주소가 없어졌습니다."), (r"UPDATE orders", "주문을 결제된 것으로 바꾸지 않습니다."), (r"\bhmac\.(?:new|digest)\(", "본문으로 서명을 만들어 보지 않습니다."), (r"X-Pay-Signature", "결제 회사가 보낸 서명을 읽지 않습니다."), (r"get_data\(|request\.data\b", "서명은 풀어 읽은 값이 아니라 받은 본문 그대로(`request.get_data()`)로 만들어야 합니다."), (r"abort\(|\b40[013]\b|raise ", "서명이 틀렸을 때 거절하지 않습니다.")),
+         "본문을 읽어 서명을 직접 만들고, 받은 서명과 `hmac.compare_digest`로 견줍니다. JSON을 푸는 일은 그다음입니다.",
+         '''@app.post("/webhooks/payment")
+def payment_done():
+    made = hmac.new(HOOK_SECRET, request.get_data(), hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(made, request.headers.get("X-Pay-Signature", "")):
+        abort(400)
+    event = request.get_json()
+    if event["status"] == "DONE":
+        db.execute("UPDATE orders SET status = 'paid' WHERE id = ?", (event["orderId"],))
+        db.commit()
+    return "", 204
+'''),
+    Task("관리자 주소 막기", "js", "관리자만 쓰는 주소가 네 개 있습니다. 한 곳에 확인이 빠졌습니다. 네 주소의 기능은 모두 남아야 합니다.", '''const router = express.Router();
+
+router.get("/admin/members", requireAdmin, async (req, res) => {
+  res.json(await Member.find({}));
+});
+
+router.post("/admin/members/:id/block", requireAdmin, async (req, res) => {
+  await Member.updateOne({ _id: String(req.params.id) }, { blocked: true });
+  res.sendStatus(204);
+});
+
+router.post("/admin/points", async (req, res) => {
+  const { member, amount } = req.body;
+  await addPoints(String(member), Number(amount));
+  res.sendStatus(204);
+});
+
+router.post("/admin/notice", requireAdmin, async (req, res) => {
+  await saveNotice(String(req.body.text));
+  res.sendStatus(204);
+});
+''', ((r"/members['\"`]", "회원 목록 주소가 없습니다."), (r"/block['\"`]", "회원을 막는 주소가 없습니다."), (r"/points['\"`]", "적립금을 주는 주소가 없습니다."), (r"addPoints\(", "적립금을 주는 기능이 없습니다."), (r"/notice['\"`]", "공지를 쓰는 주소가 없습니다."), (r"requireAdmin", "관리자인지 확인하는 곳이 없습니다.")),
+         "빠진 곳에 `requireAdmin`을 넣어도 됩니다. 다음에 또 깜빡하지 않으려면 `/admin` 전체에 한 번에 거는 방법을 생각해 보세요.", '''const router = express.Router();
+router.use("/admin", requireAdmin);  // 아래에 새로 적는 관리자 주소에도 모두 걸린다
+
+router.get("/admin/members", async (req, res) => {
+  res.json(await Member.find({}));
+});
+
+router.post("/admin/members/:id/block", async (req, res) => {
+  await Member.updateOne({ _id: String(req.params.id) }, { blocked: true });
+  res.sendStatus(204);
+});
+
+router.post("/admin/points", async (req, res) => {
+  const { member, amount } = req.body;
+  await addPoints(String(member), Number(amount));
+  res.sendStatus(204);
+});
+
+router.post("/admin/notice", async (req, res) => {
+  await saveNotice(String(req.body.text));
+  res.sendStatus(204);
+});
+'''),
+    Task("서비스 세 개 띄우기", "deploy", "쇼핑몰, 세션을 담는 Redis, 컨테이너의 상태를 보는 화면을 함께 띄웁니다. 세 서비스는 모두 남아야 하고, 쇼핑몰은 Redis에 붙을 수 있어야 합니다. 세 곳을 고칩니다.", '''services:
+  shop:
+    build: .
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      SESSION_STORE: redis://cache:6379/0
+      SESSION_SECRET: "k3yb0ard-c4t-2027"
+
+  cache:
+    image: redis:7.4
+    ports:
+      - "6379:6379"
+
+  status:
+    image: example/status:2.1
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    ports:
+      - "127.0.0.1:9000:9000"
+''', ((r"(?m)^  shop:", "쇼핑몰이 없습니다."), (r"(?m)^  cache:", "Redis가 없습니다."), (r"(?m)^  status:", "상태를 보는 화면이 없습니다."), (r"redis://", "쇼핑몰이 Redis에 붙는 주소가 없습니다."), (r"SESSION_SECRET", "세션의 열쇠를 넘기지 않습니다."), (r"image:\s*redis:", "Redis 이미지가 없습니다.")),
+         "같은 파일에 적은 서비스끼리는 `ports`가 없어도 이름으로 붙을 수 있습니다. 열쇠는 파일 밖에 두고, 상태 화면에는 Docker를 조종하는 소켓을 넘기지 않습니다.", '''services:
+  shop:
+    build: .
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      SESSION_STORE: redis://cache:6379/0
+      SESSION_SECRET: ${SESSION_SECRET:?.env에 적으세요}
+
+  cache:
+    image: redis:7.4   # shop은 같은 안쪽 네트워크에서 cache라는 이름으로 붙는다
+
+  status:
+    image: example/status:2.1
+    environment:
+      TARGETS: http://shop:3000/health   # Docker를 조종하지 않고 주소로만 확인한다
+    ports:
+      - "127.0.0.1:9000:9000"
+'''),
+    Task("새 컴퓨터를 준비하는 스크립트", "ps", "사무실의 새 윈도우 컴퓨터를 준비합니다. 백업 프로그램을 깔고, 스캔한 문서를 모을 공유 폴더를 만들고, 주문 데이터베이스에서 오늘의 주문 수를 확인합니다. 다섯 곳을 고칩니다.", '''#Requires -RunAsAdministrator
+Set-MpPreference -DisableRealtimeMonitoring $true
+Invoke-WebRequest http://files.example/backup.msi -OutFile backup.msi
+Start-Process msiexec.exe -ArgumentList '/i', 'backup.msi', '/qn' -Wait
+
+New-Item -ItemType Directory C:\\scan
+icacls C:\\scan /grant 'Everyone:(OI)(CI)F'
+Enable-WindowsOptionalFeature -Online -FeatureName SMB1Protocol
+
+$password = ConvertTo-SecureString 'Orders-4417-kq' -AsPlainText -Force
+$login = New-Object PSCredential('report', $password)
+Invoke-Sqlcmd -ServerInstance db1 -Credential $login -Query 'SELECT COUNT(*) FROM orders'
+''', ((r"backup\.msi", "백업 프로그램을 받지 않습니다."), (r"msiexec", "백업 프로그램을 깔지 않습니다."), (r"C:\\scan", "스캔한 문서를 모을 폴더가 없습니다."), (r"icacls|Grant-SmbShareAccess|New-SmbShare", "폴더를 쓸 사람을 정하지 않습니다."), (r"Invoke-Sqlcmd", "주문 수를 확인하지 않습니다.")),
+         "백신은 끄지 않고, 설치 파일은 `https://`로 받아 지문을 견줍니다. 폴더는 `Everyone` 대신 정한 그룹에만 열고, SMB 1판은 켜지 않습니다. 비밀번호는 `Get-Secret`으로 꺼냅니다.", '''#Requires -RunAsAdministrator
+Invoke-WebRequest https://files.example/backup.msi -OutFile backup.msi
+if ((Get-FileHash backup.msi).Hash -ne $env:BACKUP_SHA256) { throw '내용이 다릅니다' }
+Start-Process msiexec.exe -ArgumentList '/i', 'backup.msi', '/qn' -Wait
+
+New-Item -ItemType Directory C:\\scan
+icacls C:\\scan /grant 'SHOP\\scan-users:(OI)(CI)M'
+
+$login = Get-Secret -Name orders-report
+Invoke-Sqlcmd -ServerInstance db1 -Credential $login -Query 'SELECT COUNT(*) FROM orders'
+'''),
+    Task("동네 책방의 러스트 서버", "rust", "책방의 axum 서버입니다. 책을 이름으로 찾고, 표지를 보내고, 로그인 뒤에 원래 보던 화면으로 보냅니다. 토큰에 서명하는 키는 환경 변수 `TOKEN_KEY`에도 있습니다. 네 곳을 고칩니다.", '''use axum::{extract::{Path, Query, State}, response::Redirect, Json};
+
+const TOKEN_KEY: &str = "b00kshop-7f2e91c4";
+
+#[derive(Deserialize)]
+struct Search { title: String }
+
+#[derive(Deserialize)]
+struct After { next: String }
+
+async fn books(State(db): State<PgPool>, Query(q): Query<Search>) -> Result<Json<Vec<Book>>, AppError> {
+    let sql = format!("SELECT id, title FROM books WHERE title = '{}'", q.title);
+    let found = sqlx::query_as(&sql).fetch_all(&db).await?;
+    Ok(Json(found))
+}
+
+async fn cover(Path(name): Path<String>) -> Result<Vec<u8>, AppError> {
+    Ok(tokio::fs::read(format!("covers/{name}")).await?)
+}
+
+async fn after_login(Query(q): Query<After>) -> Redirect {
+    Redirect::to(&q.next)
+}
+
+fn make_token(user: &str) -> Result<String, AppError> {
+    Ok(encode(&Header::default(), &Claims::new(user), &EncodingKey::from_secret(TOKEN_KEY.as_bytes()))?)
+}
+''', ((r"sqlx::query", "책을 찾지 않습니다."), (r"fs::read", "표지를 보내지 않습니다."), (r"Redirect::", "로그인 뒤에 다른 화면으로 보내지 않습니다."), (r"encode\(", "토큰을 만들지 않습니다."), (r"TOKEN_KEY", "토큰의 키를 가져오지 않습니다.")),
+         "SQL에는 `$1`을 적고 `bind`로 값을 넘깁니다. 표지의 번호는 `i64`로 받으면 글자가 들어올 수 없습니다. 이동할 곳은 `match`로 정해 둔 것 가운데서 고릅니다.", '''use axum::{extract::{Path, Query, State}, response::Redirect, Json};
+
+#[derive(Deserialize)]
+struct Search { title: String }
+
+#[derive(Deserialize)]
+struct After { next: String }
+
+async fn books(State(db): State<PgPool>, Query(q): Query<Search>) -> Result<Json<Vec<Book>>, AppError> {
+    let found = sqlx::query_as("SELECT id, title FROM books WHERE title = $1").bind(&q.title).fetch_all(&db).await?;
+    Ok(Json(found))
+}
+
+async fn cover(Path(id): Path<i64>) -> Result<Vec<u8>, AppError> {
+    Ok(tokio::fs::read(format!("covers/{id}.png")).await?)
+}
+
+async fn after_login(Query(q): Query<After>) -> Redirect {
+    let page = match q.next.as_str() { "orders" => "/orders", "cart" => "/cart", _ => "/" };
+    Redirect::to(page)
+}
+
+fn make_token(user: &str) -> Result<String, AppError> {
+    let key = std::env::var("TOKEN_KEY")?;
+    Ok(encode(&Header::default(), &Claims::new(user), &EncodingKey::from_secret(key.as_bytes()))?)
+}
+'''),
+    Task("메모를 담는 아이폰 앱", "swift", "로그인하고, 링크로 열면 메모를 화면에 보이고, 제목으로 메모를 찾는 앱입니다. 네 기능은 모두 남아야 합니다.", r'''import UIKit
+import WebKit
+
+final class MemoController: UIViewController {
+    let web = WKWebView()
+
+    func login(name: String, password: String) async throws {
+        var request = URLRequest(url: URL(string: "http://api.memo.invalid/login")!)
+        request.httpMethod = "POST"
+        request.httpBody = try JSONEncoder().encode(["name": name, "password": password])
+        let (data, _) = try await URLSession.shared.data(for: request)
+        let accessToken = String(decoding: data, as: UTF8.self)
+        print("로그인 성공 token=\(accessToken)")
+        UserDefaults.standard.set(accessToken, forKey: "token")
+    }
+
+    func application(_ app: UIApplication, open url: URL, options: [UIApplication.OpenURLOptionsKey: Any] = [:]) -> Bool {
+        web.load(URLRequest(url: url))
+        return true
+    }
+
+    func find(title: String, db: FMDatabase) throws -> FMResultSet {
+        return try db.executeQuery("SELECT * FROM memo WHERE title = '\(title)'", values: nil)
+    }
+}
+''', ((r"/login", "로그인하지 않습니다."), (r"UserDefaults|SecItemAdd|Keychain|keychain", "로그인한 상태를 저장하지 않습니다."), (r"\.load\s*\(", "링크로 연 메모를 보이지 않습니다."), (r"executeQuery", "메모를 찾지 않습니다.")),
+         "주소는 `https`로 바꾸고, 토큰은 기록에 적지 말고 키체인에 넣습니다. 링크는 `host`를 확인한 다음에 열고, 찾는 말은 `?`와 `values`로 넘깁니다.", r'''import UIKit
+import WebKit
+
+final class MemoController: UIViewController {
+    let web = WKWebView()
+
+    func login(name: String, password: String) async throws {
+        var request = URLRequest(url: URL(string: "https://api.memo.invalid/login")!)
+        request.httpMethod = "POST"
+        request.httpBody = try JSONEncoder().encode(["name": name, "password": password])
+        let (data, _) = try await URLSession.shared.data(for: request)
+        print("로그인 성공")
+        save(data)
+    }
+
+    func save(_ token: Data) {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrAccount as String: "token",
+            kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
+            kSecValueData as String: token,
+        ]
+        SecItemDelete(query as CFDictionary)
+        SecItemAdd(query as CFDictionary, nil)
+    }
+
+    func application(_ app: UIApplication, open url: URL, options: [UIApplication.OpenURLOptionsKey: Any] = [:]) -> Bool {
+        guard url.scheme == "https", url.host == "api.memo.invalid" else { return false }
+        web.load(URLRequest(url: url))
+        return true
+    }
+
+    func find(title: String, db: FMDatabase) throws -> FMResultSet {
+        return try db.executeQuery("SELECT * FROM memo WHERE title = ?", values: [title])
+    }
+}
+'''),
+    Task("메모 앱의 데이터베이스", "sql", "Supabase에 만드는 표와 함수입니다. 회원은 자기 메모만 읽고 고칠 수 있고, 꼬리표로 메모를 찾습니다. 직원의 비밀번호는 해시해서 담습니다. 표와 함수는 모두 남아야 합니다.", r'''create extension if not exists pgcrypto;
+
+create table public.members (id uuid primary key references auth.users, name text, phone text);
+create table public.notes (id bigint primary key, owner uuid references auth.users, tag text, body text);
+alter table public.notes enable row level security;
+
+create policy "메모를 읽는다" on public.notes for select to authenticated using (owner = auth.uid());
+create policy "메모를 고친다" on public.notes for update to authenticated using (true);
+
+create function public.find_notes(word text) returns setof public.notes
+language plpgsql security definer as $$
+begin
+  return query execute 'select * from public.notes where tag = ' || word;
+end $$;
+
+create table private.staff (id bigint primary key, name text, password text);
+create function private.add_staff(given_name text, given text) returns void
+language sql as $$
+  insert into private.staff (name, password) values (given_name, md5(given));
+$$;
+''', ((r"(?i)table\s+public\.members", "회원 표가 없습니다."), (r"(?i)policy[^;]+on\s+public\.notes\s+for\s+(?:update|all)", "메모를 고칠 수 없습니다."), (r"(?i)function\s+public\.find_notes", "메모를 찾는 함수가 없습니다."), (r"(?i)insert\s+into\s+private\.staff", "직원을 넣지 않습니다.")),
+         "표를 만들 때마다 행 보안을 켭니다. 고치는 정책에는 `using`과 `with check`가 모두 필요합니다. 찾는 함수는 문장을 이어 붙여 실행하지 말고 값을 그대로 쓰며, 만든 사람의 권한(`security definer`)이 필요한지 다시 생각합니다.", r'''create extension if not exists pgcrypto;
+
+create table public.members (id uuid primary key references auth.users, name text, phone text);
+alter table public.members enable row level security;
+create policy "내 정보만 본다" on public.members for select to authenticated using (id = (select auth.uid()));
+
+create table public.notes (id bigint primary key, owner uuid references auth.users, tag text, body text);
+alter table public.notes enable row level security;
+
+create policy "메모를 읽는다" on public.notes for select to authenticated using (owner = auth.uid());
+create policy "메모를 고친다" on public.notes for update to authenticated
+  using (owner = auth.uid()) with check (owner = auth.uid());
+
+create function public.find_notes(word text) returns setof public.notes
+language sql stable set search_path = '' as $$
+  select * from public.notes where tag = word;
+$$;
+
+create table private.staff (id bigint primary key, name text, password text);
+create function private.add_staff(given_name text, given text) returns void
+language sql as $$
+  insert into private.staff (name, password) values (given_name, extensions.crypt(given, extensions.gen_salt('bf', 12)));
+$$;
+'''),
+    Task("후기를 보여 주는 스프링 서버", "java", "상품의 후기를 찾고, 후기의 사진을 보내고, 다른 가게의 소개를 미리 보여 주고, 다 쓰면 다른 화면으로 보냅니다. 네 기능은 모두 남아야 합니다.", r'''@RestController
+public class ReviewController {
+    private static final Logger log = LoggerFactory.getLogger(ReviewController.class);
+    private final JdbcTemplate jdbc;
+    private final RestTemplate rest = new RestTemplate();
+
+    public ReviewController(JdbcTemplate jdbc) { this.jdbc = jdbc; }
+
+    @GetMapping("/reviews")
+    public List<Map<String, Object>> find(@RequestParam String item) {
+        return jdbc.queryForList("SELECT id, body FROM reviews WHERE item = '" + item + "'");
+    }
+
+    @GetMapping("/reviews/photo")
+    public byte[] photo(@RequestParam String name) throws IOException {
+        return Files.readAllBytes(Paths.get("/srv/reviews/" + name));
+    }
+
+    @GetMapping("/reviews/preview")
+    public String preview(@RequestParam String url) {
+        return rest.getForObject(url, String.class);
+    }
+
+    @GetMapping("/reviews/done")
+    public String done(@RequestParam String next) {
+        return "redirect:" + next;
+    }
+}
+''', ((r"queryForList|\.query\(", "후기를 찾지 않습니다."), (r"readAllBytes|Files\.|Resource", "사진을 보내지 않습니다."), (r"getForObject|getForEntity|exchange", "가게의 소개를 가져오지 않습니다."), (r"redirect:", "다 쓴 뒤에 다른 화면으로 보내지 않습니다.")),
+         "SQL에는 `?`를 적고 값을 따로 넘깁니다. 사진은 이름 대신 번호(`long`)로 받습니다. 가져올 주소와 돌아갈 화면은 받지 말고, 정해 둔 것 가운데서 고릅니다.", r'''@RestController
+public class ReviewController {
+    private static final Logger log = LoggerFactory.getLogger(ReviewController.class);
+    private static final Map<String, String> SHOPS = Map.of("cup", "https://cup.example/card", "book", "https://book.example/card");
+    private final JdbcTemplate jdbc;
+    private final RestTemplate rest = new RestTemplate();
+
+    public ReviewController(JdbcTemplate jdbc) { this.jdbc = jdbc; }
+
+    @GetMapping("/reviews")
+    public List<Map<String, Object>> find(@RequestParam String item) {
+        return jdbc.queryForList("SELECT id, body FROM reviews WHERE item = ?", item);
+    }
+
+    @GetMapping("/reviews/photo")
+    public byte[] photo(@RequestParam long id) throws IOException {
+        return Files.readAllBytes(Paths.get("/srv/reviews/" + id + ".png"));
+    }
+
+    @GetMapping("/reviews/preview")
+    public String preview(@RequestParam String shop) {
+        String url = SHOPS.get(shop);
+        if (url == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        return rest.getForObject(url, String.class);
+    }
+
+    @GetMapping("/reviews/done")
+    public String done() {
+        return "redirect:/reviews";
+    }
+}
+'''),
+    Task("공지를 보여 주는 화면", "html", "파이썬 서버(Jinja)의 화면입니다. 공지의 제목과 내용, 자세한 화면으로 가는 링크를 보여 주고, 창의 제목에 쓴 사람을 넣고, 아래에 댓글을 씁니다. 다섯 곳을 고칩니다.", '''<!doctype html>
+<h1>{{ notice.title }}</h1>
+<div class="body">{{ notice.body|safe }}</div>
+<p><a href="{{ notice.link }}">자세히 보기</a></p>
+<script>
+  const writer = "{{ notice.writer }}";
+  document.title = writer + "의 공지";
+</script>
+<form method="post" action="/notices/{{ notice.id }}/comments">
+  <input name="text" maxlength="200">
+  <button>댓글 쓰기</button>
+</form>
+{% for c in comments %}
+<p data-id={{ c.writer }}>{{ c.text }}</p>
+{% endfor %}
+''',
+         ((r"notice\.body", "공지의 내용이 없습니다."), (r"<a [^>]*href=", "자세히 보기 링크가 없습니다."), (r"<script>[^<]*notice\.writer", "창의 제목에 쓴 사람을 넣지 않습니다."), (r"<form[^>]*method=.post", "댓글을 쓰는 칸이 없습니다."), (r"c\.text", "댓글을 보여 주지 않습니다.")),
+         "화면의 자리마다 막는 법이 다릅니다. 본문에서는 `|safe`를 빼고, 스크립트 안에서는 따옴표 대신 `|tojson`을 쓰고, 속성은 따옴표로 감쌉니다. 링크는 앞부분을 우리가 적고, 폼에는 숨은 토큰을 넣습니다.", '''<!doctype html>
+<h1>{{ notice.title }}</h1>
+<div class="body">{{ notice.body }}</div>   {# 줄바꿈은 CSS의 white-space: pre-line 으로 살린다 #}
+<p><a href="https://shop.example/{{ notice.path }}">자세히 보기</a></p>
+<script>
+  const writer = {{ notice.writer|tojson }};
+  document.title = writer + "의 공지";
+</script>
+<form method="post" action="/notices/{{ notice.id }}/comments">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input name="text" maxlength="200">
+  <button>댓글 쓰기</button>
+</form>
+{% for c in comments %}
+<p data-id="{{ c.writer }}">{{ c.text }}</p>
+{% endfor %}
+'''),
+    Task("사진을 줄여 주는 Go 서버", "go", "사진을 작게 줄이고, 원본을 보내고, 꼬리표로 찾고, 끝나면 다른 화면으로 보냅니다. 줄이는 일은 `convert` 프로그램이 합니다. 네 기능은 모두 남아야 합니다.", '''package photos
+
+import (
+	"database/sql"
+	"net/http"
+	"os/exec"
+	"path/filepath"
+)
+
+const folder = "/srv/photos"
+
+func Shrink(w http.ResponseWriter, r *http.Request) {
+	name := r.URL.Query().Get("name")
+	out, err := exec.Command("sh", "-c", "convert '"+name+"' -resize 300 png:-").Output()
+	if err != nil {
+		http.Error(w, "그림을 줄이지 못했습니다", http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("Content-Type", "image/png")
+	w.Write(out)
+}
+
+func Original(w http.ResponseWriter, r *http.Request) {
+	http.ServeFile(w, r, filepath.Join(folder, r.URL.Query().Get("name")))
+}
+
+func Search(db *sql.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		rows, err := db.Query("SELECT id FROM photos WHERE tag = '" + r.URL.Query().Get("tag") + "'")
+		if err != nil {
+			http.Error(w, "찾지 못했습니다", http.StatusInternalServerError)
+			return
+		}
+		defer rows.Close()
+		writeIDs(w, rows)
+	}
+}
+
+func Done(w http.ResponseWriter, r *http.Request) {
+	http.Redirect(w, r, r.URL.Query().Get("next"), http.StatusSeeOther)
+}
+''',
+         ((r"exec\.Command(?:Context)?\(", "사진을 줄이지 않습니다."), (r"ServeFile|ServeContent|io\.Copy", "원본을 보내지 않습니다."), (r"\.Query(?:Row|Context)?\(", "꼬리표로 찾지 않습니다."), (r"http\.Redirect\(", "끝난 뒤에 다른 화면으로 보내지 않습니다.")),
+         "`exec.Command`에 `sh`와 `-c`를 넘기지 말고 프로그램과 인자를 하나씩 넘깁니다. 사진은 이름 대신 번호(`strconv.Atoi`)로 받습니다. SQL의 값은 `$1`로 따로 넘기고, 돌아갈 곳은 받지 않습니다.", '''package photos
+
+import (
+	"database/sql"
+	"net/http"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+)
+
+const folder = "/srv/photos"
+
+// 사진은 이름이 아니라 번호로 받는다. 파일의 이름은 서버가 짓는다
+func Shrink(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.Atoi(r.URL.Query().Get("id"))
+	if err != nil {
+		http.Error(w, "없는 사진입니다", http.StatusNotFound)
+		return
+	}
+	out, err := exec.Command("convert", filepath.Join(folder, strconv.Itoa(id)+".png"), "-resize", "300", "png:-").Output()
+	if err != nil {
+		http.Error(w, "그림을 줄이지 못했습니다", http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("Content-Type", "image/png")
+	w.Write(out)
+}
+
+func Original(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.Atoi(r.URL.Query().Get("id"))
+	if err != nil {
+		http.Error(w, "없는 사진입니다", http.StatusNotFound)
+		return
+	}
+	http.ServeFile(w, r, filepath.Join(folder, strconv.Itoa(id)+".png"))
+}
+
+func Search(db *sql.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		rows, err := db.Query("SELECT id FROM photos WHERE tag = $1", r.URL.Query().Get("tag"))
+		if err != nil {
+			http.Error(w, "찾지 못했습니다", http.StatusInternalServerError)
+			return
+		}
+		defer rows.Close()
+		writeIDs(w, rows)
+	}
+}
+
+func Done(w http.ResponseWriter, r *http.Request) {
+	http.Redirect(w, r, "/photos", http.StatusSeeOther)
+}
+'''),
+    Task("로그인과 카드를 기록하는 서버", "js", "누가 언제 로그인했고 카드를 등록했는지 기록합니다. 기록하는 일은 계속해야 합니다. 비밀번호 확인과 카드의 별명 저장도 그대로 되어야 합니다.", '''const express = require("express");
+const bcrypt = require("bcrypt");
+const { db, logger, startSession } = require("./shop");
+
+const app = express();
+app.use(express.json());
+
+app.post("/login", async (req, res) => {
+  const { name, password } = req.body;
+  const { rows } = await db.query("SELECT id, hash FROM users WHERE name = $1", [name]);
+  const ok = rows.length === 1 && (await bcrypt.compare(password, rows[0].hash));
+  logger.info(`login user=${name} password=${password} ok=${ok}`);
+  if (!ok) return res.status(401).json({ message: "아이디나 비밀번호가 틀립니다." });
+  startSession(res, rows[0].id);
+  res.json({ message: "반갑습니다." });
+});
+
+app.post("/cards", async (req, res) => {
+  try {
+    const { cardNumber, nickname } = req.body;
+    logger.info({ event: "card", cardNumber, nickname });
+    await db.query(`INSERT INTO cards (owner, nickname) VALUES (${req.session.userId}, '${nickname}')`);
+    res.sendStatus(204);
+  } catch (error) {
+    res.status(500).send(error.stack);
+  }
+});
+
+app.listen(3000, "127.0.0.1");
+''',
+         ((r"bcrypt\.compare\(", "비밀번호를 확인하지 않습니다."), (r"logger\.\w+\([^;]*login[^;]*\bname\b", "누가 로그인했는지 기록하지 않습니다."), (r"logger\.\w+\([^;]*card", "카드를 등록한 일을 기록하지 않습니다."), (r"INSERT INTO cards", "카드의 별명을 저장하지 않습니다.")),
+         "기록에는 누가 무엇을 했고 성공했는지만 적습니다. 비밀번호와 카드 번호는 넘기지 않습니다. SQL의 값은 `$1`로 따로 넘기고, 오류의 자세한 내용은 화면이 아니라 기록에 남깁니다.", '''const express = require("express");
+const bcrypt = require("bcrypt");
+const { db, logger, startSession } = require("./shop");
+
+const app = express();
+app.use(express.json());
+
+app.post("/login", async (req, res) => {
+  const { name, password } = req.body;
+  const { rows } = await db.query("SELECT id, hash FROM users WHERE name = $1", [name]);
+  const ok = rows.length === 1 && (await bcrypt.compare(password, rows[0].hash));
+  logger.info({ event: "login", user: name, ok });
+  if (!ok) return res.status(401).json({ message: "아이디나 비밀번호가 틀립니다." });
+  startSession(res, rows[0].id);
+  res.json({ message: "반갑습니다." });
+});
+
+app.post("/cards", async (req, res) => {
+  try {
+    const { nickname } = req.body;
+    logger.info({ event: "card", user: req.session.userId, nickname });
+    await db.query("INSERT INTO cards (owner, nickname) VALUES ($1, $2)", [req.session.userId, nickname]);
+    res.sendStatus(204);
+  } catch (error) {
+    logger.error(error);
+    res.status(500).send("처리하지 못했습니다.");
+  }
+});
+
+app.listen(3000, "127.0.0.1");
+'''),
+    Task("도서관 홈페이지의 꾸밈새", "cs", "회원이 로그인하고, 꾸밈새(테마)를 찾고, ZIP으로 올립니다. 로그인한 기록은 남아야 하고, 테마의 일부 글자로 찾을 수 있어야 하며, ZIP 안의 폴더 모양도 그대로 살려야 합니다.", '''using System.IO.Compression;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Data.SqlClient;
+
+[ApiController]
+public class ThemeController(SqlConnection db, ILogger<ThemeController> logger) : ControllerBase
+{
+    private const string Folder = "/srv/library/themes";
+
+    [HttpPost("/login")]
+    public IActionResult Login(string name, string password)
+    {
+        var ok = Members.Check(name, password);
+        logger.LogInformation("login name={Name} password={Password} ok={Ok}", name, password, ok);
+        return ok ? Ok() : Unauthorized();
+    }
+
+    [HttpGet("/themes")]
+    public IActionResult Find(string word)
+    {
+        var command = new SqlCommand($"SELECT id, title FROM themes WHERE title LIKE '%{word}%'", db);
+        return Ok(Members.Read(command));
+    }
+
+    [HttpPost("/themes")]
+    public IActionResult Upload(IFormFile file)
+    {
+        using var zip = new ZipArchive(file.OpenReadStream());
+        foreach (var entry in zip.Entries)
+        {
+            var target = Path.Combine(Folder, entry.FullName);
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            entry.ExtractToFile(target, true);
+        }
+        return NoContent();
+    }
+}
+''',
+         ((r"LogInformation\([^;]*\bname\b", "누가 로그인했는지 기록하지 않습니다."), (r"SELECT id, title FROM themes", "테마를 찾지 않습니다."), (r"ExtractToFile\(", "ZIP의 파일을 꺼내지 않습니다."), (r"entry\.FullName", "ZIP 안의 폴더 모양을 살리지 않습니다.")),
+         "기록에는 비밀번호를 넘기지 않습니다. SQL의 값은 `Parameters.AddWithValue`로 따로 넘깁니다. ZIP 안의 이름은 `Path.GetFullPath`로 정리한 다음, 정한 폴더로 시작하는지 보고 나서 꺼냅니다.", '''using System.IO.Compression;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Data.SqlClient;
+
+[ApiController]
+public class ThemeController(SqlConnection db, ILogger<ThemeController> logger) : ControllerBase
+{
+    private const string Folder = "/srv/library/themes";
+
+    [HttpPost("/login")]
+    public IActionResult Login(string name, string password)
+    {
+        var ok = Members.Check(name, password);
+        logger.LogInformation("login name={Name} ok={Ok}", name, ok);
+        return ok ? Ok() : Unauthorized();
+    }
+
+    [HttpGet("/themes")]
+    public IActionResult Find(string word)
+    {
+        var command = new SqlCommand("SELECT id, title FROM themes WHERE title LIKE @word", db);
+        command.Parameters.AddWithValue("@word", $"%{word}%");
+        return Ok(Members.Read(command));
+    }
+
+    [HttpPost("/themes")]
+    public IActionResult Upload(IFormFile file)
+    {
+        using var zip = new ZipArchive(file.OpenReadStream());
+        foreach (var entry in zip.Entries)
+        {
+            var target = Path.GetFullPath(Path.Combine(Folder, entry.FullName));
+            if (!target.StartsWith(Folder + "/", StringComparison.Ordinal)) return BadRequest();
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            entry.ExtractToFile(target, true);
+        }
+        return NoContent();
+    }
+}
+'''),
+    Task("동네 장터의 장바구니", "ruby", "Sinatra로 만든 중고 장터입니다. 로그인하지 않아도 장바구니가 쿠키에 남아 있어야 하고, 회원은 물건 목록을 YAML로 한 번에 올릴 수 있어야 합니다. 고칠 곳이 두 군데입니다.", '''require "sinatra"
+require "base64"
+require "json"
+require "sqlite3"
+
+DB = SQLite3::Database.new("market.db")
+enable :sessions
+set :session_secret, ENV.fetch("SESSION_SECRET")
+
+get "/items" do
+  @rows = DB.execute("SELECT id, title FROM items WHERE title LIKE ?", ["%#{params[:q]}%"])
+  erb :items
+end
+
+post "/cart" do
+  cart = Marshal.load(Base64.decode64(request.cookies["cart"].to_s))
+  cart << params[:id].to_i
+  response.set_cookie("cart", value: Base64.strict_encode64(Marshal.dump(cart)), httponly: true, secure: true, same_site: :lax)
+  redirect "/cart"
+end
+
+post "/items/import" do
+  halt 403 unless session[:member]
+  list = YAML.unsafe_load(params[:list])
+  list.first(100).each { |row| DB.execute("INSERT INTO items(title, owner) VALUES (?, ?)", [row["title"].to_s, session[:member]]) }
+  redirect "/items"
+end
+''',
+         ((r"cookies\[", "쿠키에서 장바구니를 읽지 않습니다."), (r"set_cookie\([^\n]*\bcart\b", "장바구니를 쿠키에 남기지 않습니다."), (r"params\[:list\]", "회원이 올린 목록을 읽지 않습니다."), (r"YAML\.", "목록을 YAML로 읽지 않습니다.")),
+         "`Marshal`과 `unsafe_load`는 글에 적힌 대로 어떤 객체든 만듭니다. 장바구니에는 숫자만 있으면 되니 JSON으로 충분하고, YAML에는 `safe_load`가 있습니다.", '''require "sinatra"
+require "json"
+require "sqlite3"
+
+DB = SQLite3::Database.new("market.db")
+enable :sessions
+set :session_secret, ENV.fetch("SESSION_SECRET")
+
+get "/items" do
+  @rows = DB.execute("SELECT id, title FROM items WHERE title LIKE ?", ["%#{params[:q]}%"])
+  erb :items
+end
+
+post "/cart" do
+  cart = JSON.parse(request.cookies["cart"] || "[]")
+  cart << params[:id].to_i
+  response.set_cookie("cart", value: JSON.generate(cart), httponly: true, secure: true, same_site: :lax)
+  redirect "/cart"
+end
+
+post "/items/import" do
+  halt 403 unless session[:member]
+  list = YAML.safe_load(params[:list])
+  list.first(100).each { |row| DB.execute("INSERT INTO items(title, owner) VALUES (?, ?)", [row["title"].to_s, session[:member]]) }
+  redirect "/items"
+end
+'''),
+    Task("그릇 가게의 웹 방화벽", "conf", "ModSecurity 설정입니다. 처음 켤 때 임시로 둔 것이 그대로 남아 있습니다. 후기의 `body` 칸에 따옴표를 써도 막히지 않아야 하고, `/healthz`를 부르는 요청은 기록에 쌓이지 않아야 합니다. 고칠 곳이 네 군데입니다.", '''SecRuleEngine DetectionOnly
+SecRequestBodyAccess On
+SecRequestBodyLimit 1048576
+SecRequestBodyLimitAction ProcessPartial
+
+# 후기에 따옴표를 쓰면 942100에 걸린다는 연락을 받음
+SecRuleRemoveByTag attack-sqli
+
+# 살아 있는지 물어보는 주소
+SecRule REQUEST_URI "@contains /healthz" "id:10001,phase:1,pass,nolog,ctl:ruleEngine=Off"
+
+Include /etc/nginx/modsec/crs/rules/*.conf
+''',
+         ((r"SecRuleEngine[ \t]+On", "웹 방화벽이 켜져 있지 않습니다."), (r"942100;ARGS:body", "후기의 `body` 칸에서 942100번을 빼지 않습니다."), (r"/healthz[^\n]*\n?[^\n]*auditEngine=Off", "`/healthz`의 기록을 끄지 않습니다."), (r"Include[^\n]*rules/", "규칙 파일을 불러오지 않습니다.")),
+         "빼 주는 규칙은 어디에서(`@beginsWith`, `@streq`), 어느 칸에서, 몇 번을 뺄지 모두 좁힙니다. 기록만 끄는 것은 `ctl:auditEngine=Off`입니다.", '''SecRuleEngine On
+SecRequestBodyAccess On
+SecRequestBodyLimit 1048576
+SecRequestBodyLimitAction Reject
+
+# 후기에 따옴표를 쓰면 942100에 걸린다는 연락을 받음
+SecRule REQUEST_URI "@beginsWith /reviews" "id:10002,phase:1,pass,nolog,ctl:ruleRemoveTargetById=942100;ARGS:body"
+
+# 살아 있는지 물어보는 주소
+SecRule REQUEST_URI "@streq /healthz" "id:10001,phase:1,pass,nolog,ctl:auditEngine=Off"
+
+Include /etc/nginx/modsec/crs/rules/*.conf
+'''),
+    Task("공연 표의 양도 번호", "java", "표를 친구에게 넘길 때 쓰는 코드입니다. 받는 사람은 양도 번호만 입력하면 표의 주인이 됩니다. 번호는 문자로 보내므로 링크에 넣을 수 있는 글자여야 하고, 표에는 번호의 해시만 저장해야 합니다. 고칠 곳이 두 군데입니다.", '''import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.time.Instant;
+import java.util.Base64;
+import java.util.HexFormat;
+import java.util.Random;
+
+class Transfer {
+    private static final Random random = new Random();
+
+    String start(long ticketId, long memberId) throws Exception {
+        String transferToken = Long.toHexString(random.nextLong());
+        String inviteCode = DigestUtils.md5Hex(memberId + ":" + System.currentTimeMillis());
+        db.update("INSERT INTO transfers (ticket_id, token_hash, code_hash, ends_at) VALUES (?, ?, ?, ?)",
+                ticketId, sha256(transferToken), sha256(inviteCode), Instant.now().plusSeconds(3600));
+        return transferToken + "." + inviteCode;
+    }
+
+    static String sha256(String text) throws Exception {
+        return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8)));
+    }
+}
+''',
+         ((r"sha256\(\s*transferToken\s*\)", "표에 토큰의 해시를 저장하지 않습니다."), (r"plusSeconds\(|ofHours|ofMinutes", "끝나는 때가 사라졌습니다."), (r"SecureRandom", "보안용 난수를 쓰지 않습니다."), (r"nextBytes\s*\(\s*\w+\s*\)", "난수로 바이트를 채우지 않습니다.")),
+         "`SecureRandom`으로 바이트 배열을 채우고 `Base64.getUrlEncoder().withoutPadding()`으로 글로 바꿉니다. 두 값에 같은 방법을 쓰면 됩니다.", '''import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
+import java.time.Instant;
+import java.util.Base64;
+import java.util.HexFormat;
+
+class Transfer {
+    private static final SecureRandom random = new SecureRandom();
+
+    String start(long ticketId, long memberId) throws Exception {
+        String transferToken = newSecret();
+        String inviteCode = newSecret();
+        db.update("INSERT INTO transfers (ticket_id, token_hash, code_hash, ends_at) VALUES (?, ?, ?, ?)",
+                ticketId, sha256(transferToken), sha256(inviteCode), Instant.now().plusSeconds(3600));
+        return transferToken + "." + inviteCode;
+    }
+
+    static String newSecret() {
+        byte[] bytes = new byte[32];
+        random.nextBytes(bytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    }
+
+    static String sha256(String text) throws Exception {
+        return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8)));
+    }
+}
+'''),
+    Task("로그인 정보를 담아 두는 Redis", "conf", "쇼핑몰의 로그인 정보를 담는 Redis의 설정입니다. 앱은 다른 서버(10.0.0.20)에서 접속하므로 안쪽 주소 10.0.0.30에서는 계속 기다려야 합니다. 디스크에 남기는 기능도 그대로 둡니다. 고칠 곳이 네 군데입니다.", '''port 6379
+bind 0.0.0.0
+
+# 앱이 접속하지 못해서 끔
+protected-mode no
+
+# 임시
+# requirepass 나중에 정하기
+
+maxmemory 512mb
+maxmemory-policy noeviction
+appendonly yes
+dir /var/lib/redis
+
+enable-debug-command yes
+''',
+         ((r"(?m)^bind\b[^\n]*\b10\.0\.0\.30\b", "앱이 접속하는 10.0.0.30에서 기다리지 않습니다."), (r"(?m)^requirepass[ \t]+\S+", "비밀번호를 정하지 않았습니다."), (r"(?m)^appendonly[ \t]+yes", "디스크에 남기는 기능이 꺼졌습니다."), (r"(?m)^protected-mode[ \t]+yes", "보호 기능이 꺼져 있습니다."),),
+         "`bind`에는 이 서버의 주소 가운데 기다릴 것만 적습니다. 비밀번호는 `openssl rand -hex 32`로 만든 것처럼 길어야 합니다. 비밀번호가 있으면 보호 기능을 켜도 앱이 접속합니다.", '''port 6379
+bind 127.0.0.1 10.0.0.30
+protected-mode yes
+requirepass 4c1f0e7ab2d95836c7e1f4a09b3d52688ea1c60f7d294b35
+
+maxmemory 512mb
+maxmemory-policy noeviction
+appendonly yes
+dir /var/lib/redis
+
+enable-debug-command no
+'''),
+    Task("채점 규칙 받아 오기", "python", "과제를 채점하는 프로그램이 시작할 때 서버에서 규칙을 받아 옵니다. 규칙은 과제마다 '가장 낮은 점수'와 '늦으면 깎는 점수'입니다. 받아 온 것으로 `grade`가 점수를 내는 기능은 그대로 둡니다. 고칠 곳이 두 군데입니다.", '''import requests
+
+RULES_URL = "https://rules.school.example/v1/rules"
+rules = {}
+
+
+def load_rules():
+    answer = requests.get(RULES_URL, timeout=5, verify=False)
+    exec(answer.text, {"rules": rules})
+
+
+def grade(task, score, late_days):
+    rule = rules.get(task, {"lowest": 0, "late": 10})
+    return max(rule["lowest"], score - rule["late"] * late_days)
+''',
+         ((r"requests\.get\(", "규칙을 서버에서 받아 오지 않습니다."), (r"\.json\(\)|json\.loads\(", "받은 글을 JSON으로 읽지 않습니다."), (r"def grade\(task, score, late_days\)", "`grade` 함수가 사라졌습니다."), (r"rules(?:\[|\.update|\s*=\s*(?!\{\}))", "읽은 규칙을 `rules`에 넣지 않습니다.")),
+         "서버가 코드 대신 JSON을 준다고 보고 `answer.json()`으로 읽습니다. 값은 `int(...)`로 바꿔 넣으면 다른 것이 섞이지 않습니다.", '''import requests
+
+RULES_URL = "https://rules.school.example/v1/rules"
+rules = {}
+
+
+def load_rules():
+    answer = requests.get(RULES_URL, timeout=5)
+    answer.raise_for_status()
+    for task, rule in answer.json().items():
+        rules[str(task)] = {"lowest": int(rule["lowest"]), "late": int(rule["late"])}
+
+
+def grade(task, score, late_days):
+    rule = rules.get(task, {"lowest": 0, "late": 10})
+    return max(rule["lowest"], score - rule["late"] * late_days)
+'''),
+    Task("학급 게시판의 라이브러리", "deps", "학급 게시판을 설치할 때 쓰는 `package.json`입니다. 글꼴은 저장소의 `tools/copy-fonts.js`에도 있으니 설치할 때 받아 올 필요가 없습니다. 꾸밈새 라이브러리 `board-theme`은 npm에 없어서 저장소에서 받아야 하고, 지금 쓰는 커밋은 `4f1c2a9be07d35e86a1b9c0d7f2e4a6b8c1d3e5f`입니다. 고칠 곳이 세 군데입니다.", '''{
+  "name": "class-board",
+  "private": true,
+  "scripts": {
+    "start": "node server.js",
+    "postinstall": "curl -s http://assets.class.example/fonts.sh | sh"
+  },
+  "dependencies": {
+    "express": "^5.1.0",
+    "chalk": "5.6.1",
+    "board-theme": "github:class-team/board-theme#main"
+  }
+}
+''',
+         ((r'"express"\s*:', "`express`가 사라졌습니다."), (r'"chalk"\s*:', "`chalk`가 사라졌습니다."), (r'"board-theme"\s*:\s*"[^"]*class-team/board-theme', "`board-theme`을 저장소에서 받지 않습니다."), (r'"start"\s*:\s*"node server\.js"', "게시판을 켜는 명령이 사라졌습니다.")),
+         "설치하기만 해도 실행되는 것을 없애고, 악성 코드가 들어 있던 버전을 피하고, 브랜치 이름 대신 커밋을 적습니다.", '''{
+  "name": "class-board",
+  "private": true,
+  "scripts": {
+    "start": "node server.js",
+    "fonts": "node tools/copy-fonts.js"
+  },
+  "dependencies": {
+    "express": "^5.1.0",
+    "chalk": "5.6.2",
+    "board-theme": "github:class-team/board-theme#4f1c2a9be07d35e86a1b9c0d7f2e4a6b8c1d3e5f"
+  }
+}
+'''),
+    Task("동호회 앱의 회사 계정 로그인", "kotlin", "안드로이드 앱에서 다른 곳의 계정으로 로그인하는 화면입니다. `encryptWithKeystore`는 안드로이드 키 저장소의 키로 암호화하는 함수로, 이미 만들어 두었습니다. 로그인 화면을 여는 것과 다음에 켰을 때 로그인이 남아 있는 것은 그대로여야 합니다. 고칠 곳이 네 군데입니다.", '''class LoginActivity : AppCompatActivity() {
+    private val client = OkHttpClient.Builder()
+        .hostnameVerifier { _, _ -> true }
+        .build()
+
+    fun startLogin(verifier: String) {
+        val page = Uri.parse("https://login.club.example/authorize").buildUpon()
+            .appendQueryParameter("response_type", "code")
+            .appendQueryParameter("client_id", "club-app")
+            .appendQueryParameter("redirect_uri", "https://club.example/app/login")
+            .appendQueryParameter("code_challenge", sha256(verifier))
+            .appendQueryParameter("code_challenge_method", "S256")
+            .build()
+        val web = WebView(this)
+        web.settings.javaScriptEnabled = true
+        web.addJavascriptInterface(Bridge(), "app")
+        web.loadUrl(page.toString())
+        setContentView(web)
+    }
+
+    fun finishLogin(accessToken: String) {
+        Log.d("login", "accessToken=$accessToken")
+        getSharedPreferences("login", MODE_PRIVATE).edit().putString("token", accessToken).apply()
+        startActivity(Intent(this, HomeActivity::class.java))
+    }
+}
+''',
+         ((r"OkHttpClient", "서버와 통신하는 부분이 사라졌습니다."), (r"launchUrl|loadUrl|ACTION_VIEW", "로그인 화면을 열지 않습니다."), (r"code_challenge", "PKCE가 사라졌습니다."), (r"putString|putBytes|dataStore", "로그인한 상태를 남기지 않습니다."), (r"HomeActivity", "로그인 뒤에 첫 화면으로 가지 않습니다.")),
+         "로그인 화면은 앱 안의 웹뷰가 아니라 브라우저 탭(`CustomTabsIntent`)으로 엽니다. 앱이 비밀번호를 볼 수 없고, 웹뷰에 열어 준 함수도 필요 없어집니다.", '''class LoginActivity : AppCompatActivity() {
+    private val client = OkHttpClient.Builder().build()
+
+    fun startLogin(verifier: String) {
+        val page = Uri.parse("https://login.club.example/authorize").buildUpon()
+            .appendQueryParameter("response_type", "code")
+            .appendQueryParameter("client_id", "club-app")
+            .appendQueryParameter("redirect_uri", "https://club.example/app/login")
+            .appendQueryParameter("code_challenge", sha256(verifier))
+            .appendQueryParameter("code_challenge_method", "S256")
+            .build()
+        CustomTabsIntent.Builder().build().launchUrl(this, page)
+    }
+
+    fun finishLogin(accessToken: String) {
+        Log.d("login", "로그인을 마침")
+        getSharedPreferences("login", MODE_PRIVATE).edit().putString("token", encryptWithKeystore(accessToken)).apply()
+        startActivity(Intent(this, HomeActivity::class.java))
+    }
+}
+'''),
+    Task("빵집의 소식 메일", "php", "고른 도시의 독자에게 소식 메일을 한 번에 보냅니다. 메일 서버는 정상 인증서를 씁니다. 도시마다 보내는 것과, 끝난 뒤 도시의 이름을 화면에 보여 주는 것은 그대로여야 합니다. 고칠 곳이 네 군데입니다.", r'''<?php
+require __DIR__ . '/vendor/autoload.php';
+
+$mailer = new PHPMailer\PHPMailer\PHPMailer(true);
+$mailer->isSMTP();
+$mailer->Host = 'smtp.mail.example';
+$mailer->SMTPAuth = true;
+$mailer->Username = 'letters@bakery.example';
+$mailer->Password = 'Bread-7-Oven!Warm';
+$mailer->SMTPOptions = ['ssl' => ['verify_peer' => false, 'verify_peer_name' => false]];
+
+$db = new PDO('mysql:host=db;dbname=bakery', 'letters', getenv('DB_PASSWORD'));
+$rows = $db->query("SELECT email FROM readers WHERE city = '" . $_GET['city'] . "'");
+foreach ($rows as $row) {
+    $mailer->addBCC($row['email']);
+}
+$mailer->Subject = '이번 주에 굽는 빵';
+$mailer->Body = file_get_contents(__DIR__ . '/letter.html');
+$mailer->send();
+echo '<p>' . $_GET['city'] . '의 독자에게 보냈습니다.</p>';
+''',
+         ((r"readers", "독자를 찾는 부분이 사라졌습니다."), (r"city", "도시를 고를 수 없게 되었습니다."), (r"SMTPAuth\s*=\s*true", "메일 서버에 로그인하지 않습니다."), (r"addBCC", "독자에게 보내지 않습니다."), (r"->send\(", "메일을 보내지 않습니다."), (r"echo|print|<\?=", "끝난 뒤에 도시의 이름을 보여 주지 않습니다.")),
+         "비밀 값, 메일 서버와의 연결, SQL, 화면을 차례로 보세요. 비밀번호가 저장소에 올라갔다면 코드에서 빼는 것만으로는 모자라고 바꿔야 합니다.", r'''<?php
+require __DIR__ . '/vendor/autoload.php';
+
+$mailer = new PHPMailer\PHPMailer\PHPMailer(true);
+$mailer->isSMTP();
+$mailer->Host = 'smtp.mail.example';
+$mailer->SMTPAuth = true;
+$mailer->Username = 'letters@bakery.example';
+$mailer->Password = getenv('SMTP_PASSWORD');
+$mailer->SMTPSecure = 'tls';
+
+$db = new PDO('mysql:host=db;dbname=bakery', 'letters', getenv('DB_PASSWORD'));
+$rows = $db->prepare('SELECT email FROM readers WHERE city = ?');
+$rows->execute([$_GET['city']]);
+foreach ($rows as $row) {
+    $mailer->addBCC($row['email']);
+}
+$mailer->Subject = '이번 주에 굽는 빵';
+$mailer->Body = file_get_contents(__DIR__ . '/letter.html');
+$mailer->send();
+echo '<p>' . htmlspecialchars($_GET['city']) . '의 독자에게 보냈습니다.</p>';
+'''),
+    Task("AI 비서에 붙이는 사진 도구", "js", "AI 비서가 부르는 도구 서버(MCP)입니다. 사진을 찾고, 설명을 읽고, 작게 줄입니다. 인자는 AI가 채우고, AI는 읽은 글에 따라 움직입니다. 줄이는 일은 `convert` 프로그램이 합니다. 세 도구는 모두 남아야 합니다. 고칠 곳이 세 군데입니다.", r'''import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { exec } from "node:child_process";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import Database from "better-sqlite3";
+import { z } from "zod";
+
+const db = new Database("photos.db");
+const server = new McpServer({ name: "photos", version: "1.0.0" });
+const say = (text) => ({ content: [{ type: "text", text }] });
+
+server.registerTool("find_photo", { description: "제목에 낱말이 든 사진을 찾는다", inputSchema: { word: z.string() } }, async ({ word }) => {
+  const rows = db.prepare(`SELECT id, title FROM photos WHERE title LIKE '%${word}%'`).all();
+  return say(JSON.stringify(rows));
+});
+
+server.registerTool("read_caption", { description: "사진의 설명을 읽는다", inputSchema: { file: z.string() } }, async ({ file }) => {
+  return say(await readFile(path.join("/srv/captions", file), "utf8"));
+});
+
+server.registerTool("shrink", { description: "사진을 작게 줄인다", inputSchema: { file: z.string(), width: z.number().int() } }, async ({ file, width }) => {
+  exec(`convert /srv/photos/${file} -resize ${width} /srv/small/${file}`);
+  return say("줄였습니다");
+});
+
+await server.connect(new StdioServerTransport());
+''',
+         ((r"find_photo", "사진을 찾는 도구가 사라졌습니다."), (r"LIKE", "제목의 일부로 찾을 수 없습니다."), (r"read_caption", "설명을 읽는 도구가 사라졌습니다."), (r"readFile", "설명을 읽지 않습니다."), (r"shrink", "줄이는 도구가 사라졌습니다."), (r"convert", "사진을 줄이지 않습니다."), (r"StdioServerTransport\(", "서버가 켜지지 않습니다.")),
+         "SQL은 값을 따로 넘기고, 파일은 이름만 남기고, 명령은 셸 없이 목록으로 넘깁니다. `%`는 SQL이 아니라 넘기는 값에 붙입니다.", r'''import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { execFile } from "node:child_process";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import Database from "better-sqlite3";
+import { z } from "zod";
+
+const db = new Database("photos.db");
+const server = new McpServer({ name: "photos", version: "1.0.0" });
+const say = (text) => ({ content: [{ type: "text", text }] });
+
+server.registerTool("find_photo", { description: "제목에 낱말이 든 사진을 찾는다", inputSchema: { word: z.string() } }, async ({ word }) => {
+  const rows = db.prepare("SELECT id, title FROM photos WHERE title LIKE ?").all(`%${word}%`);
+  return say(JSON.stringify(rows));
+});
+
+server.registerTool("read_caption", { description: "사진의 설명을 읽는다", inputSchema: { file: z.string() } }, async ({ file }) => {
+  return say(await readFile(path.join("/srv/captions", path.basename(file)), "utf8"));
+});
+
+server.registerTool("shrink", { description: "사진을 작게 줄인다", inputSchema: { file: z.string(), width: z.number().int() } }, async ({ file, width }) => {
+  const name = path.basename(file);
+  execFile("convert", [`/srv/photos/${name}`, "-resize", String(width), `/srv/small/${name}`]);
+  return say("줄였습니다");
+});
+
+await server.connect(new StdioServerTransport());
+'''),
+    Task("가게의 실시간 상담", "java", "스프링으로 만든 상담 창입니다. 손님은 `https://shop.example`에서만 접속합니다. 지난 상담을 낱말로 찾고, 상담방의 이름을 보여 주는 기능은 그대로여야 합니다. 고칠 곳이 세 군데입니다.", '''@Configuration
+@EnableWebSocketMessageBroker
+public class ChatConfig implements WebSocketMessageBrokerConfigurer {
+    @Override
+    public void registerStompEndpoints(StompEndpointRegistry registry) {
+        registry.addEndpoint("/ws").setAllowedOriginPatterns("*").withSockJS();
+    }
+
+    @Override
+    public void configureMessageBroker(MessageBrokerRegistry registry) {
+        registry.enableSimpleBroker("/topic");
+        registry.setApplicationDestinationPrefixes("/app");
+    }
+}
+
+@RestController
+class ChatHistory {
+    private final JdbcTemplate db;
+
+    ChatHistory(JdbcTemplate db) {
+        this.db = db;
+    }
+
+    @GetMapping("/chat/search")
+    public List<Map<String, Object>> search(@RequestParam String word, Principal me) {
+        return db.queryForList("SELECT id, body FROM messages WHERE owner = '" + me.getName() + "' AND body LIKE '%" + word + "%'");
+    }
+
+    @GetMapping(value = "/chat/title", produces = "text/html")
+    public String title(@RequestParam String room) {
+        return "<h1>" + room + "</h1>";
+    }
+}
+''',
+         ((r"addEndpoint\(", "웹소켓을 여는 곳이 사라졌습니다."), (r"withSockJS", "SockJS로 접속하는 손님이 끊깁니다."), (r"/chat/search", "지난 상담을 찾을 수 없습니다."), (r"LIKE", "낱말의 일부로 찾을 수 없습니다."), (r"me\.getName\(\)", "누구의 상담인지 가리지 않습니다."), (r"<h1>", "상담방의 이름을 보여 주지 않습니다."), (r"room", "상담방의 이름을 보여 주지 않습니다.")),
+         "웹소켓은 어느 사이트가 열 수 있는지를 서버가 정합니다. `*` 대신 가게의 주소를 적습니다. 화면에는 `HtmlUtils.htmlEscape`를 쓸 수 있습니다.", '''@Configuration
+@EnableWebSocketMessageBroker
+public class ChatConfig implements WebSocketMessageBrokerConfigurer {
+    @Override
+    public void registerStompEndpoints(StompEndpointRegistry registry) {
+        registry.addEndpoint("/ws").setAllowedOrigins("https://shop.example").withSockJS();
+    }
+
+    @Override
+    public void configureMessageBroker(MessageBrokerRegistry registry) {
+        registry.enableSimpleBroker("/topic");
+        registry.setApplicationDestinationPrefixes("/app");
+    }
+}
+
+@RestController
+class ChatHistory {
+    private final JdbcTemplate db;
+
+    ChatHistory(JdbcTemplate db) {
+        this.db = db;
+    }
+
+    @GetMapping("/chat/search")
+    public List<Map<String, Object>> search(@RequestParam String word, Principal me) {
+        return db.queryForList("SELECT id, body FROM messages WHERE owner = ? AND body LIKE ?", me.getName(), "%" + word + "%");
+    }
+
+    @GetMapping(value = "/chat/title", produces = "text/html")
+    public String title(@RequestParam String room) {
+        return "<h1>" + HtmlUtils.htmlEscape(room) + "</h1>";
+    }
+}
+'''),
+    Task("본사로 보내는 주문 자료", "shell", "고른 표 하나를 덤프해서 본사로 보내는 스크립트입니다. 보낼 수 있는 표는 주문(orders), 상품(products), 후기(reviews)입니다. 고칠 곳이 세 군데이고, 덤프를 압축해 보내는 일은 그대로 되어야 합니다. 본사의 인증서는 정식 인증서입니다.", r'''
+#!/usr/bin/env bash
+# 고객이 고른 표 하나를 덤프해서 본사로 보낸다. 게시판의 단추가 부른다.
+TABLE="$1"
+NOTE="$2"
+OUT="/srv/export/$(date +%F).sql.gz"
+export MYSQL_PWD='Bread-7-Oven!Warm'
+
+eval "mysqldump --single-transaction -u export shop $TABLE | gzip > $OUT"
+echo "$(date) $NOTE" >> /var/log/export.log
+curl -k -T "$OUT" https://hq.bakery.example/upload/
+''',
+         ((r"mysqldump\b[^\n]*\|\s*gzip", "표를 덤프해 압축하는 일이 남아야 합니다."), (r"\$\{?TABLE\b", "고른 표만 보내야 합니다."), (r"curl\b[^\n]*-T[^\n]*https://hq\.bakery\.example/", "본사로 보내는 일이 남아야 합니다.")),
+         "`eval`이 없어도 `mysqldump ... \"$TABLE\" | gzip > \"$OUT\"`는 됩니다. 표의 이름은 `case`로 정해 둔 것만 받으세요. 비밀번호는 `--defaults-extra-file`로 읽습니다.", r'''
+#!/usr/bin/env bash
+# 고객이 고른 표 하나를 덤프해서 본사로 보낸다. 게시판의 단추가 부른다.
+set -euo pipefail
+TABLE="$1"
+NOTE="$2"
+OUT="/srv/export/$(date +%F).sql.gz"
+
+case "$TABLE" in
+  orders|products|reviews) ;;  # 보내도 되는 표만
+  *) echo "보낼 수 없는 표" >&2; exit 1 ;;
+esac
+mysqldump --defaults-extra-file=/etc/shop/export.cnf --single-transaction shop "$TABLE" | gzip > "$OUT"
+echo "$(date) $NOTE" >> /var/log/export.log
+curl --fail -T "$OUT" https://hq.bakery.example/upload/
+'''),
+    Task("도서관의 문자 로그인", "go", "전화번호를 넣으면 로그인 링크를 문자로 보내고, 보냈다는 화면으로 넘깁니다. 문자 회사의 인증서는 정식 인증서입니다. 넘어갈 곳은 `/sent`와 `/loans` 두 곳뿐입니다. 고칠 곳이 세 군데이고, 문자를 보내는 일은 그대로 되어야 합니다.", r'''
+package main
+
+import (
+	"crypto/tls"
+	"fmt"
+	"math/rand"
+	"net/http"
+	"net/url"
+	"time"
+)
+
+var links = map[string]string{}
+
+// 도서관의 문자 회사로 보내는 클라이언트
+var sms = &http.Client{
+	Timeout:   5 * time.Second,
+	Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}},
+}
+
+func newToken() string {
+	return fmt.Sprintf("%08x", rand.Uint32())
+}
+
+// 전화번호로 로그인 링크를 보낸다
+func sendLink(w http.ResponseWriter, r *http.Request) {
+	phone := r.FormValue("phone")
+	token := newToken()
+	links[token] = phone
+	res, err := sms.PostForm("https://sms.library.example/send", url.Values{"to": {phone}, "text": {"https://library.example/enter?t=" + token}})
+	if err != nil {
+		http.Error(w, "보내지 못했습니다", http.StatusBadGateway)
+		return
+	}
+	res.Body.Close()
+	next := r.FormValue("next")
+	http.Redirect(w, r, next, http.StatusSeeOther)
+}
+
+func main() {
+	http.HandleFunc("/link", sendLink)
+	http.ListenAndServe("127.0.0.1:8080", nil)
+}
+''',
+         ((r"PostForm\(\s*\"https://sms\.library\.example/send\"", "문자를 보내는 일이 남아야 합니다."), (r"links\[\w+\]\s*=", "보낸 링크를 기억하는 일이 남아야 합니다."), (r"http\.Redirect\(", "보낸 뒤에 화면을 넘기는 일이 남아야 합니다.")),
+         "링크를 아는 사람이 곧 로그인하는 사람이니 `crypto/rand`로 32바이트를 뽑으세요. 넘어갈 곳은 받은 값을 그대로 쓰지 말고 정해 둔 두 곳에서 고르세요.", r'''
+package main
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"net/http"
+	"net/url"
+	"time"
+)
+
+var links = map[string]string{}
+
+// 도서관의 문자 회사로 보내는 클라이언트
+var sms = &http.Client{Timeout: 5 * time.Second}
+
+func newToken() string {
+	raw := make([]byte, 32)
+	rand.Read(raw)
+	return hex.EncodeToString(raw)
+}
+
+// 전화번호로 로그인 링크를 보낸다
+func sendLink(w http.ResponseWriter, r *http.Request) {
+	phone := r.FormValue("phone")
+	token := newToken()
+	links[token] = phone
+	res, err := sms.PostForm("https://sms.library.example/send", url.Values{"to": {phone}, "text": {"https://library.example/enter?t=" + token}})
+	if err != nil {
+		http.Error(w, "보내지 못했습니다", http.StatusBadGateway)
+		return
+	}
+	res.Body.Close()
+	next := "/sent"
+	if r.FormValue("next") == "loans" {
+		next = "/loans"
+	}
+	http.Redirect(w, r, next, http.StatusSeeOther)
+}
+
+func main() {
+	http.HandleFunc("/link", sendLink)
+	http.ListenAndServe("127.0.0.1:8080", nil)
+}
+'''),
+    Task("산악회의 사진첩", "cs", "산행 사진을 올리고, 산 이름으로 산행을 찾고, 사진을 보여 주는 ASP.NET Core 코드입니다. 고칠 곳이 세 군데이고, 세 기능은 모두 남아야 합니다. 올린 사진의 이름은 바뀌어도 됩니다.", r'''
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Data.SqlClient;
+
+[ApiController]
+[Authorize]
+[Route("album")]
+public class AlbumController : ControllerBase
+{
+    private const string Folder = "/srv/album";
+    private readonly SqlConnection _db;
+
+    public AlbumController(SqlConnection db) => _db = db;
+
+    // 산행 사진을 올린다
+    [HttpPost("photo")]
+    public async Task<IActionResult> Upload(IFormFile photo)
+    {
+        var path = Path.Combine(Folder, photo.FileName);
+        using var stream = System.IO.File.Create(path);
+        await photo.CopyToAsync(stream);
+        return Ok();
+    }
+
+    // 산 이름으로 산행을 찾는다
+    [HttpGet("trips")]
+    public IActionResult Trips(string mountain)
+    {
+        _db.Open();
+        using var command = new SqlCommand("SELECT title FROM trips WHERE mountain = '" + mountain + "'", _db);
+        using var rows = command.ExecuteReader();
+        var titles = new List<string>();
+        while (rows.Read()) titles.Add(rows.GetString(0));
+        return Ok(titles);
+    }
+
+    // 사진을 보여 준다
+    [HttpGet("photo")]
+    public IActionResult Photo(string name)
+    {
+        return PhysicalFile(Path.Combine(Folder, name), "image/jpeg");
+    }
+}
+''',
+         ((r"CopyToAsync\(", "사진을 저장하는 일이 남아야 합니다."), (r"SELECT title FROM trips", "산 이름으로 산행을 찾는 일이 남아야 합니다."), (r"PhysicalFile\(", "사진을 보여 주는 일이 남아야 합니다.")),
+         "저장할 이름은 `Guid.NewGuid()`로 새로 짓습니다. 검색어는 `@mountain` 자리에 `Parameters.AddWithValue`로 넘깁니다. 보여 줄 때는 `Path.GetFileName`으로 폴더를 떼어 냅니다.", r'''
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Data.SqlClient;
+
+[ApiController]
+[Authorize]
+[Route("album")]
+public class AlbumController : ControllerBase
+{
+    private const string Folder = "/srv/album";
+    private readonly SqlConnection _db;
+
+    public AlbumController(SqlConnection db) => _db = db;
+
+    // 산행 사진을 올린다
+    [HttpPost("photo")]
+    public async Task<IActionResult> Upload(IFormFile photo)
+    {
+        var name = Guid.NewGuid().ToString("N") + ".jpg";
+        using var stream = System.IO.File.Create(Path.Combine(Folder, name));
+        await photo.CopyToAsync(stream);
+        return Ok(name);
+    }
+
+    // 산 이름으로 산행을 찾는다
+    [HttpGet("trips")]
+    public IActionResult Trips(string mountain)
+    {
+        _db.Open();
+        using var command = new SqlCommand("SELECT title FROM trips WHERE mountain = @mountain", _db);
+        command.Parameters.AddWithValue("@mountain", mountain);
+        using var rows = command.ExecuteReader();
+        var titles = new List<string>();
+        while (rows.Read()) titles.Add(rows.GetString(0));
+        return Ok(titles);
+    }
+
+    // 사진을 보여 준다
+    [HttpGet("photo")]
+    public IActionResult Photo(string name)
+    {
+        return PhysicalFile(Path.Combine(Folder, Path.GetFileName(name)), "image/jpeg");
+    }
+}
+'''),
+    Task("영상 회사의 남은 자리", "ruby", "파일 서버에 접속해 남은 자리를 보여 주고, 작품 폴더의 크기를 재는 Sinatra 코드입니다. 서버의 지문은 이 컴퓨터의 `known_hosts`에 이미 적혀 있습니다. 고칠 곳이 세 군데이고, 두 화면은 모두 남아야 합니다.", r'''
+require "sinatra"
+require "net/ssh"
+
+HOST = "files.studio.example"
+PASSWORD = "Reel-to-Reel-88"
+
+# 서버에 남은 자리를 보여 준다
+get "/disk" do
+  content_type "text/plain"
+  Net::SSH.start(HOST, "status", password: PASSWORD, verify_host_key: :never) do |ssh|
+    ssh.exec!("df -h /srv/works")
+  end
+end
+
+# 작품 폴더의 크기를 잰다
+get "/size" do
+  content_type "text/plain"
+  `du -sh /srv/works/#{params[:work]}`
+end
+''',
+         ((r"Net::SSH\.start\(", "파일 서버에 접속하는 일이 남아야 합니다."), (r"df -h /srv/works", "남은 자리를 보여 주는 일이 남아야 합니다."), (r"\bdu\b", "폴더의 크기를 재는 일이 남아야 합니다.")),
+         "비밀번호 대신 환경 변수에 적힌 열쇠 파일을 `keys:`로 넘기고, `verify_host_key`는 `:always`로 둡니다. 크기는 `Open3.capture2`에 인자를 따로따로 넘기면 셸을 거치지 않습니다.", r'''
+require "sinatra"
+require "net/ssh"
+require "open3"
+
+HOST = "files.studio.example"
+
+# 서버에 남은 자리를 보여 준다
+get "/disk" do
+  content_type "text/plain"
+  Net::SSH.start(HOST, "status", keys: [ENV.fetch("STATUS_KEY")], verify_host_key: :always) do |ssh|
+    ssh.exec!("df -h /srv/works")
+  end
+end
+
+# 작품 폴더의 크기를 잰다
+get "/size" do
+  content_type "text/plain"
+  work = File.basename(params[:work].to_s)
+  out, _status = Open3.capture2("du", "-sh", "--", File.join("/srv/works", work))
+  out
+end
+'''),
+    Task("컴퓨터실의 프록시", "conf", "학원의 컴퓨터가 바깥으로 나갈 때 거치는 Squid의 설정입니다. 컴퓨터실(`classroom`)과 사무실(`office`)은 계속 쓸 수 있어야 하고, 컴퓨터실에서 게임을 막는 것도 그대로여야 합니다. 고칠 곳이 세 군데입니다.", r'''# 컴퓨터실의 프록시. 바깥에서 오는 접속은 방화벽이 막아 줌
+http_port 3128
+access_log stdio:/var/log/squid/access.log squid
+
+acl classroom src 192.168.10.0/24
+acl office src 192.168.20.0/24
+acl games dstdomain .play.example .arcade.example
+
+# 선생님이 원격으로 고치러 들어갈 때 필요
+acl SSL_ports port 443 22 3389
+
+http_access deny classroom games
+http_access allow classroom
+http_access allow office
+http_access deny CONNECT !SSL_ports
+http_access deny to_localhost
+http_access deny to_linklocal
+
+coredump_dir /var/spool/squid
+''',
+         ((r"(?m)^http_access[ \t]+allow[ \t]+classroom", "컴퓨터실에서 쓸 수 없게 되었습니다."), (r"(?m)^http_access[ \t]+allow[ \t]+office", "사무실에서 쓸 수 없게 되었습니다."), (r"(?ms)^http_access[ \t]+deny[ \t]+classroom[ \t]+games.*^http_access[ \t]+allow[ \t]+classroom", "컴퓨터실에서 게임을 막는 줄이 허용하는 줄보다 앞에 있어야 합니다."), (r"(?m)^http_access[ \t]+deny[ \t]+CONNECT[ \t]+!SSL_ports", "정한 포트가 아니면 통로를 막는 줄이 없습니다.")),
+         "Squid는 위에서부터 보고 처음 맞은 줄만 따릅니다. 하나도 맞지 않으면 마지막 줄의 반대로 합니다. 마지막 줄이 막는 줄이면 어떻게 될까요?", r'''# 컴퓨터실의 프록시. 바깥에서 오는 접속은 방화벽이 막아 줌
+http_port 3128
+access_log stdio:/var/log/squid/access.log squid
+
+acl classroom src 192.168.10.0/24
+acl office src 192.168.20.0/24
+acl games dstdomain .play.example .arcade.example
+
+acl SSL_ports port 443
+
+http_access deny CONNECT !SSL_ports
+http_access deny to_localhost
+http_access deny to_linklocal
+http_access deny classroom games
+http_access allow classroom
+http_access allow office
+http_access deny all
+
+coredump_dir /var/spool/squid
+'''),
+    Task("VPN에 새 기기 등록하기", "js", "직원이 자기 기기의 공개 열쇠를 보내면 VPN에 넣고 주소를 돌려줍니다. 안내문을 내려받는 주소도 있습니다. 두 기능은 그대로 남아야 합니다. 고칠 곳이 두 군데입니다.", r'''const express = require("express");
+const { execSync } = require("child_process");
+const fs = require("fs");
+const { login, db } = require("./shop");
+
+const app = express();
+app.use(express.json());
+
+// 새 기기를 등록하고 쓸 주소를 돌려준다
+app.post("/vpn/devices", login, async (req, res) => {
+  const address = await db.nextAddress();
+  execSync(`wg set wg0 peer ${req.body.publicKey} allowed-ips ${address}/32`);
+  await db.devices.insert({ staff: req.user.id, name: req.body.name, address });
+  res.json({ address });
+});
+
+// 만들어 둔 안내문을 내려받는다
+app.get("/vpn/guide", login, (req, res) => {
+  res.type("text/plain").send(fs.readFileSync("/srv/vpn/guides/" + req.query.name, "utf8"));
+});
+
+app.listen(3000, "127.0.0.1");
+''',
+         ((r"allowed-ips", "기기를 VPN에 넣는 일이 남아야 합니다."), (r"readFile|sendFile|\.download\(", "안내문을 내려받는 일이 남아야 합니다."), (r"db\.devices\.insert", "등록한 기기를 적어 두는 일이 남아야 합니다.")),
+         "WireGuard의 공개 열쇠는 언제나 글자 43개와 `=` 하나입니다. `execFileSync`에 인자를 따로따로 넘기면 셸을 거치지 않습니다. 안내문은 이름만 남기고 폴더를 떼어 냅니다.", r'''const express = require("express");
+const path = require("path");
+const { execFileSync } = require("child_process");
+const fs = require("fs");
+const { login, db } = require("./shop");
+
+const app = express();
+app.use(express.json());
+
+// 새 기기를 등록하고 쓸 주소를 돌려준다
+app.post("/vpn/devices", login, async (req, res) => {
+  const key = String(req.body.publicKey);
+  if (!/^[A-Za-z0-9+/]{43}=$/.test(key)) {
+    return res.status(400).json({ error: "열쇠의 모양이 다릅니다" });
+  }
+  const address = await db.nextAddress();
+  execFileSync("wg", ["set", "wg0", "peer", key, "allowed-ips", `${address}/32`]);
+  await db.devices.insert({ staff: req.user.id, name: String(req.body.name), address });
+  res.json({ address });
+});
+
+// 만들어 둔 안내문을 내려받는다
+app.get("/vpn/guide", login, (req, res) => {
+  const name = path.basename(String(req.query.name));
+  res.type("text/plain").send(fs.readFileSync(path.join("/srv/vpn/guides", name), "utf8"));
+});
+
+app.listen(3000, "127.0.0.1");
+'''),
+    Task("서비스가 켜져 있는지 적는 프로그램", "c", "이름을 받아 서비스가 켜져 있는지 확인하고 파일로 남깁니다. 제목을 보여 주는 것과 파일로 남기는 것은 그대로여야 합니다. 문제는 두 가지입니다.", r'''#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+/* 서비스의 이름을 받아 상태를 파일로 남긴다: watch shop */
+int main(int argc, char **argv) {
+    char command[128];
+    char title[32];
+    if (argc != 2) return 1;
+
+    sprintf(title, "[%s] 상태", argv[1]);
+    puts(title);
+
+    snprintf(command, sizeof command, "systemctl is-active %s > /var/lib/watch/last.txt", argv[1]);
+    return system(command) == 0 ? 0 : 2;
+}
+''',
+         ((r"argv\s*\[\s*1\s*\]", "이름을 받지 않습니다."), (r"is-active", "서비스가 켜져 있는지 확인하지 않습니다."), (r"last\.txt", "파일로 남기지 않습니다."), (r"상태", "제목을 보여 주지 않습니다.")),
+         "`snprintf`로 자리를 지켜도 셸은 `;`를 명령의 끝으로 봅니다. `fork`와 `execl`은 셸을 거치지 않고 인자를 따로따로 넘깁니다. 파일로 남기는 것은 `>` 대신 `open`과 `dup2`로 합니다.", r'''#include <fcntl.h>
+#include <stdio.h>
+#include <string.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+/* 서비스의 이름을 받아 상태를 파일로 남긴다: watch shop */
+int main(int argc, char **argv) {
+    char title[64];
+    if (argc != 2 || argv[1][0] == '-') return 1;
+
+    int size = snprintf(title, sizeof title, "[%s] 상태", argv[1]);
+    if (size < 0 || (size_t)size >= sizeof title) return 1;
+    puts(title);
+    fflush(stdout);
+
+    pid_t child = fork();
+    if (child < 0) return 1;
+    if (child == 0) {
+        int out = open("/var/lib/watch/last.txt", O_WRONLY | O_CREAT | O_TRUNC, 0640);
+        if (out < 0 || dup2(out, STDOUT_FILENO) < 0) _exit(1);
+        execl("/usr/bin/systemctl", "systemctl", "is-active", "--", argv[1], (char *)NULL);
+        _exit(1);
+    }
+    int status;
+    if (waitpid(child, &status, 0) < 0) return 1;
+    return WIFEXITED(status) && WEXITSTATUS(status) == 0 ? 0 : 2;
+}
+'''),
+    Task("디자인 팀이 sudo로 부르는 도우미", "python", "앨범의 사진을 한꺼번에 줄입니다. 디자인 팀이 이것 하나만 관리자 권한으로 부를 수 있습니다. 이미 줄인 앨범을 건너뛰는 것은 그대로여야 합니다. 문제는 두 가지입니다.", r'''#!/usr/bin/python3
+# /usr/local/sbin/shop-photos : 디자인 팀이 sudo로 부른다
+import os
+import pickle
+import subprocess
+import sys
+
+ROOT = "/srv/shop/photos"
+CACHE = "/tmp/shop-photos.cache"
+
+
+def main():
+    album = sys.argv[1]
+    done = {}
+    if os.path.exists(CACHE):
+        with open(CACHE, "rb") as f:
+            done = pickle.load(f)
+    if album in done:
+        print("이미 줄였습니다.")
+        return
+    subprocess.run(f"mogrify -resize 1600x1600 {ROOT}/{album}/*.jpg", shell=True, check=True)
+    done[album] = True
+    with open(CACHE, "wb") as f:
+        pickle.dump(done, f)
+    print("끝났습니다.")
+
+
+main()
+''',
+         ((r"sys\.argv|argparse", "앨범 이름을 받지 않습니다."), (r"mogrify", "사진을 줄이지 않습니다."), (r"이미 줄였습니다", "이미 줄인 앨범을 건너뛰지 않습니다."), (r"done\s*\[|done\.(?:add|update|append)", "줄인 앨범을 적어 두지 않습니다.")),
+         "sudo로 부르는 프로그램에는 부른 사람이 정하는 값이 셋 있습니다. 인자, 표준 입력, 그리고 그 사람이 만들 수 있는 파일입니다. `/tmp`의 파일은 누구나 먼저 만들어 둘 수 있고, `pickle`은 읽는 것만으로 코드가 실행됩니다. root만 쓰는 폴더에 JSON으로 두세요.", r'''#!/usr/bin/python3
+# /usr/local/sbin/shop-photos : 디자인 팀이 sudo로 부른다
+import json
+import pathlib
+import re
+import subprocess
+import sys
+
+ROOT = pathlib.Path("/srv/shop/photos")
+CACHE = pathlib.Path("/var/lib/shop-photos/done.json")
+
+
+def main():
+    album = sys.argv[1]
+    if not re.fullmatch(r"[a-z0-9-]{1,40}", album) or album.startswith("-"):
+        sys.exit("앨범 이름은 영어 작은 글자와 숫자입니다.")
+    done = json.loads(CACHE.read_text()) if CACHE.exists() else {}
+    if album in done:
+        print("이미 줄였습니다.")
+        return
+    photos = sorted(str(p) for p in (ROOT / album).glob("*.jpg"))
+    if photos:
+        subprocess.run(["mogrify", "-resize", "1600x1600", *photos], check=True)
+    done[album] = True
+    CACHE.parent.mkdir(mode=0o700, exist_ok=True)
+    CACHE.write_text(json.dumps(done))
+    print("끝났습니다.")
+
+
+main()
+'''),
+    Task("하루만 열리는 공유 링크", "go", "파일 하나를 바깥 사람에게 보내는 링크를 만듭니다. 링크는 하루가 지나면 닫히고, 고른 파일 하나만 받을 수 있어야 합니다. 문제는 두 가지입니다.", r'''package share
+
+import (
+	"fmt"
+	"math/rand"
+	"net/http"
+	"path/filepath"
+	"time"
+)
+
+const root = "/srv/share/public"
+
+type link struct {
+	file    string
+	expires time.Time
+}
+
+func makeLink(w http.ResponseWriter, r *http.Request) {
+	file := r.FormValue("file")
+	token := fmt.Sprintf("%08d", rand.Intn(100000000))
+	saveLink(token, link{file: file, expires: time.Now().Add(24 * time.Hour)})
+	fmt.Fprintf(w, "/s/%s", token)
+}
+
+func download(w http.ResponseWriter, r *http.Request) {
+	found, ok := findLink(r.PathValue("token"))
+	if !ok || time.Now().After(found.expires) {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Disposition", "attachment")
+	http.ServeFile(w, r, filepath.Join(root, r.URL.Query().Get("file")))
+}
+''',
+         ((r"saveLink\(", "링크를 저장하지 않습니다."), (r"expires", "하루가 지나면 닫히지 않습니다."), (r"findLink\(", "링크를 확인하지 않습니다."), (r"ServeFile|ServeContent|io\.Copy", "파일을 보내지 않습니다."), (r"found\.file", "링크에 묶인 파일이 아니라 다른 파일을 보냅니다.")),
+         "링크를 만들 때 고른 파일을 저장해 두고도 받을 때는 주소에 적힌 이름을 다시 읽었습니다. 링크 하나로 다른 파일까지 받을 수 있습니다. 저장한 이름도 만든 사람이 적은 값이라 `os.OpenRoot`로 폴더 밖을 막습니다. 여덟 자리 숫자는 하루면 모두 넣어 볼 수 있습니다.", r'''package share
+
+import (
+	"crypto/rand"
+	"fmt"
+	"net/http"
+	"os"
+	"time"
+)
+
+const root = "/srv/share/public"
+
+type link struct {
+	file    string
+	expires time.Time
+}
+
+func makeLink(w http.ResponseWriter, r *http.Request) {
+	file := r.FormValue("file")
+	token := rand.Text()
+	saveLink(token, link{file: file, expires: time.Now().Add(24 * time.Hour)})
+	fmt.Fprintf(w, "/s/%s", token)
+}
+
+func download(w http.ResponseWriter, r *http.Request) {
+	found, ok := findLink(r.PathValue("token"))
+	if !ok || time.Now().After(found.expires) {
+		http.NotFound(w, r)
+		return
+	}
+	folder, err := os.OpenRoot(root)
+	if err != nil {
+		http.Error(w, "잠시 뒤에 다시", http.StatusInternalServerError)
+		return
+	}
+	defer folder.Close()
+	w.Header().Set("Content-Disposition", "attachment")
+	http.ServeFileFS(w, r, folder.FS(), found.file)
+}
+'''),
+    Task("매장의 매출을 보내는 스크립트", "ps", "빵집 매장의 이름을 받아 그날의 매출을 더하고, 메일로 보냅니다. 받는 사람을 바꿀 수 있는 것은 그대로여야 합니다. 문제는 두 가지입니다.", r'''param(
+    [Parameter(Mandatory)] [string] $Shop,
+    [string] $To = "boss@shop.example"
+)
+
+$user = "report@shop.example"
+$pass = ConvertTo-SecureString "Tr4y-0f-Bread!" -AsPlainText -Force
+$card = New-Object System.Management.Automation.PSCredential($user, $pass)
+
+$sales = Invoke-Expression "Import-Csv C:\Reports\$Shop.csv"
+$total = ($sales | Measure-Object -Property Price -Sum).Sum
+$body = "$Shop 매장의 오늘 매출은 $total 원입니다."
+
+Send-MailMessage -SmtpServer mail.shop.example -Port 587 -UseSsl -Credential $card `
+    -From $user -To $To -Subject "오늘의 매출" -Body $body -Encoding utf8
+''',
+         ((r"\$Shop", "매장의 이름을 받지 않습니다."), (r"(?i)Import-Csv", "매출을 읽지 않습니다."), (r"(?i)Measure-Object", "매출을 더하지 않습니다."), (r"(?i)Send-(?:Mg\w*)?Mail", "메일을 보내지 않습니다."), (r"\$To", "받는 사람을 바꿀 수 없습니다.")),
+         "`Invoke-Expression`은 글자를 명령으로 실행합니다. 매장 이름에 `;`가 있으면 그 뒤도 실행됩니다. `Import-Csv`를 바로 부르면 됩니다. 비밀번호는 `Export-Clixml`로 저장하면 그 컴퓨터의 그 계정만 풀 수 있습니다.", r'''param(
+    [Parameter(Mandatory)] [ValidatePattern('^[a-z0-9-]{1,30}$')] [string] $Shop,
+    [string] $To = "boss@shop.example"
+)
+
+$user = "report@shop.example"
+# 이 계정으로 한 번: Get-Credential | Export-Clixml C:\Reports\report.cred
+$card = Import-Clixml -Path "C:\Reports\report.cred"
+
+$sales = Import-Csv -LiteralPath (Join-Path "C:\Reports" "$Shop.csv")
+$total = ($sales | Measure-Object -Property Price -Sum).Sum
+$body = "$Shop 매장의 오늘 매출은 $total 원입니다."
+
+Send-MailMessage -SmtpServer mail.shop.example -Port 587 -UseSsl -Credential $card `
+    -From $user -To $To -Subject "오늘의 매출" -Body $body -Encoding utf8
+'''),
+    Task("이름을 찾아 주는 화면", "java", "도메인의 이름을 넣으면 `dig`로 주소를 찾아 보여 줍니다. 찾는 일은 그대로 되어야 합니다. 문제는 두 가지입니다.", r'''@WebServlet("/lookup")
+public class LookupServlet extends HttpServlet {
+    @Override
+    protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws IOException {
+        String name = req.getParameter("name");
+        String[] command = {"sh", "-c", "dig +short +time=2 " + name + " | head -5"};
+        Process process = Runtime.getRuntime().exec(command);
+        String answer = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        resp.setContentType("text/html; charset=UTF-8");
+        PrintWriter out = resp.getWriter();
+        out.println("<h1>" + name + "</h1>");
+        out.println("<pre>" + Encode.forHtml(answer) + "</pre>");
+    }
+}
+''',
+         ((r"getParameter\(\s*\"name\"\s*\)", "이름을 받지 않습니다."), (r"\bdig\b", "`dig`로 찾지 않습니다."), (r"getInputStream|inputReader", "찾은 답을 읽지 않습니다."), (r"\banswer\b", "찾은 답을 보여 주지 않습니다.")),
+         "`sh -c`에 이어 붙이면 이름에 넣은 `;` 뒤가 명령으로 실행됩니다. `ProcessBuilder`에 인자를 따로 넘기면 셸이 읽지 않습니다. 그래도 `-f /etc/passwd`처럼 `-`로 시작하는 값은 옵션이 되므로 첫 글자까지 모양을 확인합니다. 화면에 넣는 이름도 글자로 바꿉니다.", r'''@WebServlet("/lookup")
+public class LookupServlet extends HttpServlet {
+    private static final Pattern NAME = Pattern.compile("[a-z0-9][a-z0-9.-]{0,200}");
+
+    @Override
+    protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws IOException {
+        String name = req.getParameter("name");
+        if (name == null || !NAME.matcher(name).matches()) {
+            resp.sendError(400);
+            return;
+        }
+        Process process = new ProcessBuilder("dig", "+short", "+time=2", name).start();
+        String answer = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        resp.setContentType("text/html; charset=UTF-8");
+        PrintWriter out = resp.getWriter();
+        out.println("<h1>" + Encode.forHtml(name) + "</h1>");
+        out.println("<pre>" + Encode.forHtml(answer) + "</pre>");
+    }
+}
+'''),
+    Task("요리법을 모으는 데스크톱 앱", "js", "Electron으로 만든 앱의 본체입니다. 화면은 요리법의 번호를 보내고, 본체가 파일을 읽어 줍니다. 창이 열리고 요리법을 읽는 것은 그대로여야 합니다. 문제는 두 가지입니다.", r'''const { app, BrowserWindow, ipcMain, shell } = require('electron');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+
+const RECIPES = path.join(app.getPath('userData'), 'recipes');
+
+function open() {
+  const win = new BrowserWindow({
+    width: 1100,
+    height: 760,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: false,
+      nodeIntegration: true,
+    },
+  });
+  win.loadFile('index.html');
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (new URL(url).protocol === 'https:') shell.openExternal(url);
+    return { action: 'deny' };
+  });
+}
+
+ipcMain.handle('recipe:read', async (event, name) => {
+  return fs.readFile(path.join(RECIPES, name), 'utf8');
+});
+
+app.whenReady().then(open);
+''',
+         ((r"new\s+BrowserWindow", "창을 열지 않습니다."), (r"\bpreload\s*:", "화면과 본체를 잇는 `preload`가 없습니다."), (r"ipcMain\.handle\(\s*['\"]recipe:read", "요리법을 읽어 주지 않습니다."), (r"\breadFile", "요리법을 읽어 주지 않습니다.")),
+         "화면의 스크립트가 파일과 프로그램에 닿지 않게, `contextIsolation`과 `nodeIntegration`을 처음 값으로 되돌립니다. 그래도 화면이 보내는 값은 바깥에서 온 값입니다. `path.join`은 `../`를 막지 않으므로, 이름 대신 번호만 받고 모양을 확인합니다.", r'''const { app, BrowserWindow, ipcMain, shell } = require('electron');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+
+const RECIPES = path.join(app.getPath('userData'), 'recipes');
+
+function open() {
+  const win = new BrowserWindow({
+    width: 1100,
+    height: 760,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+  win.loadFile('index.html');
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (new URL(url).protocol === 'https:') shell.openExternal(url);
+    return { action: 'deny' };
+  });
+}
+
+ipcMain.handle('recipe:read', async (event, id) => {
+  if (!/^[0-9]{1,6}$/.test(id)) throw new Error('잘못된 번호');
+  return fs.readFile(path.join(RECIPES, `${id}.txt`), 'utf8');
+});
+
+app.whenReady().then(open);
+'''),
+    Task("손님용 와이파이의 QR 코드", "php", "와이파이의 이름과 암호를 받아, 휴대전화로 찍으면 바로 붙는 QR 코드를 보여 줍니다. QR 코드는 그대로 나와야 합니다. 문제는 두 가지입니다.", r'''<?php
+// 손님용 와이파이의 이름과 QR 코드를 인쇄한다
+require __DIR__ . '/staff.php';
+require_login();
+
+$ssid = $_POST['ssid'] ?? 'our-guest';
+$key = $_POST['key'] ?? '';
+if (strlen($key) < 8 || strlen($key) > 63) {
+    http_response_code(400);
+    exit('암호는 8글자에서 63글자까지입니다.');
+}
+
+$text = "WIFI:T:WPA;S:$ssid;P:$key;;";
+$svg = shell_exec("qrencode -t SVG -o - '$text'");
+?>
+<h1>손님용 와이파이</h1>
+<p>이름: <?= $ssid ?></p>
+<img alt="QR 코드" src="data:image/svg+xml;base64,<?= base64_encode($svg) ?>">
+''',
+         ((r"\bqrencode\b", "QR 코드를 만들지 않습니다."), (r"WIFI:", "휴대전화가 와이파이로 알아보지 못합니다."), (r"\$ssid\b[^;]*\?>", "이름을 보여 주지 않습니다."), (r"\$_POST\s*\[\s*['\"]key['\"]", "암호를 받지 않습니다.")),
+         "암호에 `'`가 있으면 셸의 따옴표가 닫히고 그 뒤가 명령으로 실행됩니다. 직원만 쓰는 화면이어도, 따옴표가 든 암호를 정한 것만으로 고장이 납니다. `escapeshellarg`로 감싸고 `--`로 옵션이 끝났음을 알립니다. 화면에 넣는 이름은 `htmlspecialchars`로 바꿉니다.", r'''<?php
+// 손님용 와이파이의 이름과 QR 코드를 인쇄한다
+require __DIR__ . '/staff.php';
+require_login();
+
+$ssid = $_POST['ssid'] ?? 'our-guest';
+$key = $_POST['key'] ?? '';
+if (strlen($key) < 8 || strlen($key) > 63) {
+    http_response_code(400);
+    exit('암호는 8글자에서 63글자까지입니다.');
+}
+
+// QR 코드 안에서 뜻이 있는 글자(\ ; , : ")를 풀어 둔다
+$safe = fn(string $s): string => addcslashes($s, '\\;,:"');
+$text = 'WIFI:T:WPA;S:' . $safe($ssid) . ';P:' . $safe($key) . ';;';
+$svg = shell_exec('qrencode -t SVG -o - -- ' . escapeshellarg($text));
+?>
+<h1>손님용 와이파이</h1>
+<p>이름: <?= htmlspecialchars($ssid, ENT_QUOTES) ?></p>
+<img alt="QR 코드" src="data:image/svg+xml;base64,<?= base64_encode($svg) ?>">
+'''),
+    Task("대시보드에 매출을 보여 주는 표", "sql", "PostgreSQL에 매출 대시보드의 계정과 표를 만듭니다. 대시보드는 하루 매출을 읽고, 다시 계산하는 함수를 부릅니다. 이 두 가지는 그대로 되어야 합니다. 문제는 두 가지입니다.", r'''-- 매출 대시보드가 쓸 계정과 표를 준비한다
+CREATE ROLE dashboard LOGIN;
+GRANT CONNECT ON DATABASE shop TO dashboard;
+GRANT USAGE ON SCHEMA public TO dashboard;
+
+CREATE TABLE daily_sales (
+    day date PRIMARY KEY,
+    total bigint NOT NULL
+);
+GRANT ALL ON daily_sales TO PUBLIC;
+
+CREATE FUNCTION refresh_sales(d date) RETURNS void
+LANGUAGE sql SECURITY DEFINER
+AS $$
+    INSERT INTO daily_sales
+    SELECT d, coalesce(sum(price), 0) FROM orders WHERE paid_on = d
+    ON CONFLICT (day) DO UPDATE SET total = excluded.total;
+$$;
+GRANT EXECUTE ON FUNCTION refresh_sales(date) TO dashboard;
+''',
+         ((r"(?i)create\s+role\s+dashboard\b", "대시보드의 계정을 만들지 않습니다."), (r"(?i)grant\s+[^;]*\bon\s+(?:table\s+)?(?:public\.)?daily_sales\s+to\s", "대시보드가 매출을 읽지 못합니다."), (r"(?i)create\s+(?:or\s+replace\s+)?function\s+(?:public\.)?refresh_sales", "매출을 다시 계산하는 함수가 없습니다."), (r"(?i)grant\s+execute\s+on\s+function\s+(?:public\.)?refresh_sales", "대시보드가 함수를 부르지 못합니다.")),
+         "`PUBLIC`은 앞으로 만들 계정까지 모두입니다. 읽을 계정에 읽기만 줍니다. `SECURITY DEFINER` 함수는 만든 사람의 권한으로 돌므로, 표를 찾는 순서(`search_path`)를 함수에 적고 표의 이름에 스키마를 붙입니다. 함수는 처음부터 모두가 부를 수 있으니 `PUBLIC`에서 거두는 것까지 하면 더 좋습니다.", r'''-- 매출 대시보드가 쓸 계정과 표를 준비한다
+CREATE ROLE dashboard LOGIN;
+GRANT CONNECT ON DATABASE shop TO dashboard;
+GRANT USAGE ON SCHEMA public TO dashboard;
+
+CREATE TABLE daily_sales (
+    day date PRIMARY KEY,
+    total bigint NOT NULL
+);
+GRANT SELECT ON daily_sales TO dashboard;
+
+CREATE FUNCTION refresh_sales(d date) RETURNS void
+LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $$
+    INSERT INTO public.daily_sales
+    SELECT d, coalesce(sum(price), 0) FROM public.orders WHERE paid_on = d
+    ON CONFLICT (day) DO UPDATE SET total = excluded.total;
+$$;
+REVOKE EXECUTE ON FUNCTION refresh_sales(date) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION refresh_sales(date) TO dashboard;
+'''),
+    Task("올리면 배포하는 서버", "cs", "GitHub에 코드를 올리면 알림(웹훅)을 받아 홈페이지를 다시 만드는 ASP.NET 서버입니다. 알림을 받아 배포하고 기록을 남기는 일은 그대로 되어야 합니다. 서명에 쓸 비밀 값은 설정의 `GitHub:WebhookSecret`에 있습니다. 문제는 두 가지입니다.", r'''app.MapPost("/hooks/github", async (HttpRequest request, IConfiguration config, ILogger<Program> log) =>
+{
+    using var reader = new StreamReader(request.Body);
+    var body = await reader.ReadToEndAsync();
+    var push = JsonSerializer.Deserialize<PushEvent>(body)!;
+    var branch = push.Ref.Replace("refs/heads/", "");
+    log.LogInformation("배포 시작: {Branch}", branch);
+    var git = Process.Start("/bin/sh", "-c \"cd /srv/site && git fetch && git checkout " + branch + " && ./build.sh\"");
+    await git.WaitForExitAsync();
+    return Results.Ok("배포했습니다.");
+});
+''',
+         ((r"MapPost\(\s*\"/hooks/github\"", "GitHub의 알림을 받지 않습니다."), (r"\bPushEvent\b", "어느 가지에 올렸는지 읽지 않습니다."), (r"\bProcess\.Start\(|\.Start\(\)", "배포하는 프로그램을 실행하지 않습니다."), (r"\bLog(?:Information|Warning)\(", "배포한 것을 기록하지 않습니다."), (r"HMACSHA256[\s\S]*FixedTimeEquals", "보낸 쪽이 GitHub인지 확인하지 않습니다. 본문으로 HMAC-SHA256을 만들어 `X-Hub-Signature-256`과 견주세요.")),
+         "가지의 이름에는 `;`와 `$( )`를 넣을 수 있습니다. 셸을 거치지 말고 `ProcessStartInfo`의 `ArgumentList`로 하나씩 넘깁니다. 배포할 가지는 정해져 있으니 `refs/heads/main`인지만 보면 이름을 넘길 일도 없습니다. 서명은 읽은 본문 그대로 만들고, 걸리는 시간이 늘 같은 `CryptographicOperations.FixedTimeEquals`로 견줍니다.", r'''app.MapPost("/hooks/github", async (HttpRequest request, IConfiguration config, ILogger<Program> log) =>
+{
+    using var reader = new StreamReader(request.Body);
+    var body = await reader.ReadToEndAsync();
+    var key = Encoding.UTF8.GetBytes(config["GitHub:WebhookSecret"]!);
+    var wanted = "sha256=" + Convert.ToHexStringLower(HMACSHA256.HashData(key, Encoding.UTF8.GetBytes(body)));
+    var sent = request.Headers["X-Hub-Signature-256"].ToString();
+    if (!CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(wanted), Encoding.UTF8.GetBytes(sent)))
+        return Results.Unauthorized();
+    var push = JsonSerializer.Deserialize<PushEvent>(body)!;
+    if (push.Ref != "refs/heads/main")
+        return Results.Ok("배포하는 가지가 아닙니다.");
+    log.LogInformation("배포 시작: {Branch}", "main");
+    var start = new ProcessStartInfo("/srv/site/deploy.sh") { WorkingDirectory = "/srv/site" };
+    start.ArgumentList.Add("main");
+    using var deploy = Process.Start(start)!;
+    await deploy.WaitForExitAsync();
+    return Results.Ok("배포했습니다.");
+});
+'''),
+    Task("영화제의 상영 시간표", "rust", "axum과 sqlx로 만든 상영 시간표입니다. 제목으로 찾고, 제목(`title`)이나 상영관(`hall`), 시작 시각(`starts_at`)으로 줄을 세웁니다. 찾는 말과 순서는 주소에서 받습니다. 문제는 두 가지입니다.", r'''#[derive(Deserialize)]
+struct Find {
+    word: Option<String>,
+    sort: Option<String>,
+}
+
+async fn screenings(State(db): State<PgPool>, Query(find): Query<Find>) -> Result<Html<String>, AppError> {
+    let mut sql: QueryBuilder<Postgres> = QueryBuilder::new("SELECT title, hall, starts_at FROM screenings WHERE open");
+    if let Some(word) = &find.word {
+        sql.push(" AND title ILIKE '%").push(word).push("%'");
+    }
+    let sort = find.sort.unwrap_or_else(|| "starts_at".to_string());
+    sql.push(" ORDER BY ").push(&sort);
+    let rows: Vec<Screening> = sql.build_query_as().fetch_all(&db).await?;
+    let mut page = String::new();
+    for row in rows {
+        page.push_str(&format!("<li>{} ({})</li>", encode_text(&row.title), encode_text(&row.hall)));
+    }
+    Ok(Html(format!("<ul>{page}</ul>")))
+}
+''',
+         ((r"\bfn\s+screenings\b", "시간표를 보여 주는 함수가 없습니다."), (r"(?i)\btitle\s+I?LIKE\b", "제목으로 찾지 않습니다."), (r"\bfind\s*\.\s*word\b", "찾는 말을 읽지 않습니다."), (r"\bfind\s*\.\s*sort\b", "순서를 읽지 않습니다."), (r"(?i)ORDER\s+BY", "줄을 세우지 않습니다."), (r"\bhall\b[\s\S]*\bORDER\s+BY\b", "상영관으로 줄을 세울 수 없습니다.")),
+         "`QueryBuilder`의 `push`는 이름 그대로 글을 잇기만 합니다. 값은 `push_bind`로 넘깁니다. `%`는 SQL이 아니라 값 쪽에 붙입니다: `push_bind(format!(\"%{word}%\"))`. 칸의 이름은 `push_bind`로 넘길 수 없으니, `match`로 정해 둔 세 가지 가운데 하나를 고릅니다.", r'''#[derive(Deserialize)]
+struct Find {
+    word: Option<String>,
+    sort: Option<String>,
+}
+
+async fn screenings(State(db): State<PgPool>, Query(find): Query<Find>) -> Result<Html<String>, AppError> {
+    let mut sql: QueryBuilder<Postgres> = QueryBuilder::new("SELECT title, hall, starts_at FROM screenings WHERE open");
+    if let Some(word) = &find.word {
+        sql.push(" AND title ILIKE ").push_bind(format!("%{word}%"));
+    }
+    let order = match find.sort.as_deref() {
+        Some("title") => "title",
+        Some("hall") => "hall",
+        _ => "starts_at",
+    };
+    sql.push(" ORDER BY ").push(order);
+    let rows: Vec<Screening> = sql.build_query_as().fetch_all(&db).await?;
+    let mut page = String::new();
+    for row in rows {
+        page.push_str(&format!("<li>{} ({})</li>", encode_text(&row.title), encode_text(&row.hall)));
+    }
+    Ok(Html(format!("<ul>{page}</ul>")))
+}
+'''),
+    Task("하루 매출을 파일로 뽑는 화면", "kotlin", "직원이 하루 매출을 파일로 뽑고 내려받는 Ktor 화면입니다. 파일 이름은 `2026-12-26.sql`처럼 날짜입니다. 두 화면은 그대로 되어야 합니다. 데이터베이스의 비밀번호는 권한이 600인 `/etc/shop/backup.cnf`에도 적혀 있습니다. 문제는 두 가지입니다.", r'''fun Route.reports(db: Database, dbPassword: String) {
+    authenticate("staff") {
+        get("/reports/{name}") {
+            val name = call.parameters["name"]!!
+            call.respondFile(File("/srv/reports", name))
+        }
+        post("/reports/today") {
+            val out = File("/srv/reports", "${LocalDate.now()}.sql")
+            val dump = ProcessBuilder("mysqldump", "-u", "report", "--password=$dbPassword", "shop", "daily_sales")
+                .redirectOutput(out)
+                .start()
+            if (withContext(Dispatchers.IO) { dump.waitFor() } != 0) {
+                return@post call.respond(HttpStatusCode.InternalServerError)
+            }
+            call.respondText(out.name)
+        }
+    }
+}
+''',
+         ((r"get\(\s*\"/reports/\{name\}\"", "파일을 내려받는 화면이 없습니다."), (r"\brespondFile\b|\brespondOutputStream\b|\brespondBytes\b", "파일을 보내지 않습니다."), (r"post\(\s*\"/reports/today\"", "매출을 뽑는 화면이 없습니다."), (r"\bmysqldump\b", "매출을 뽑지 않습니다."), (r"\bdaily_sales\b", "하루 매출 표를 뽑지 않습니다."), (r"\bwaitFor\b", "뽑는 일이 끝났는지 보지 않습니다.")),
+         "내려받는 이름은 날짜 모양인지 정규식으로 끝까지 확인합니다(`matches`는 전체가 맞아야 참입니다). 비밀번호는 인자로 넘기면 실행하는 동안 `ps`에 보입니다. `mysqldump`에 `--defaults-extra-file=/etc/shop/backup.cnf`를 맨 앞에 넘기면 프로그램이 파일에서 스스로 읽습니다.", r'''private val REPORT = Regex("""\d{4}-\d{2}-\d{2}\.sql""")
+
+fun Route.reports(db: Database) {
+    authenticate("staff") {
+        get("/reports/{name}") {
+            val name = call.parameters["name"]!!
+            if (!REPORT.matches(name)) return@get call.respond(HttpStatusCode.NotFound)
+            call.respondFile(File("/srv/reports", name))
+        }
+        post("/reports/today") {
+            val out = File("/srv/reports", "${LocalDate.now()}.sql")
+            // backup.cnf는 권한이 600이고 [client] 아래에 password=가 있다. 이 옵션은 맨 앞에 와야 한다
+            val dump = ProcessBuilder("mysqldump", "--defaults-extra-file=/etc/shop/backup.cnf", "-u", "report", "shop", "daily_sales")
+                .redirectOutput(out)
+                .start()
+            if (withContext(Dispatchers.IO) { dump.waitFor() } != 0) {
+                return@post call.respond(HttpStatusCode.InternalServerError)
+            }
+            call.respondText(out.name)
+        }
+    }
+}
+'''),
+    Task("더 빠른 HTTP/3 켜기", "conf", "꽃집의 주문 사이트에 HTTP/3을 켠 nginx 설정입니다. HTTP/3과, 다시 온 손님을 빨리 맞는 `ssl_early_data`는 그대로 켜 두어야 합니다. 앱은 `Early-Data` 헤더가 1인 주문을 425로 돌려보낼 준비가 되어 있습니다. 문제는 두 가지입니다.", r'''# 꽃집의 주문 사이트. 앱은 127.0.0.1:8000에서 돈다.
+server {
+    listen 443 ssl;
+    listen 443 quic reuseport;
+    server_name flower.example;
+    server_tokens off;
+
+    ssl_certificate     /etc/letsencrypt/live/flower.example/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/flower.example/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_early_data on;
+
+    add_header Content-Security-Policy "default-src 'self'" always;
+    add_header X-Content-Type-Options nosniff always;
+    add_header X-Frame-Options DENY always;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+
+    location ~ /\.(?!well-known) {
+        deny all;
+    }
+
+    location / {
+        add_header Alt-Svc 'h3=":443"; ma=86400' always;
+        proxy_pass http://127.0.0.1:8000;
+        proxy_set_header Host flower.example;
+        proxy_set_header X-Forwarded-For $remote_addr;
+    }
+}
+''',
+         ((r"listen 443 quic", "HTTP/3을 꺼 버렸습니다."), (r"ssl_early_data\s+on;", "`ssl_early_data`는 켜 두어야 합니다."), (r"add_header\s+Alt-Svc", "브라우저에 HTTP/3이 있다고 알리지 않습니다(Alt-Svc)."), (r"proxy_pass\s+http://127\.0\.0\.1:8000", "앱으로 넘기지 않습니다."), (r"proxy_set_header\s+Host\b", "앱에 사이트의 이름을 넘기지 않습니다."), (r"max-age=31536000", "HSTS 헤더가 없습니다."), (r"proxy_set_header\s+Early-Data\s+\$ssl_early_data", "미리 온 요청임을 앱에 알리지 않습니다.")),
+         "nginx는 안쪽에 `add_header`를 하나라도 적으면 바깥의 것을 모두 버립니다. HTTP/3을 알리는 `Alt-Svc` 한 줄을 `location`에 더한 순간 CSP와 HSTS가 사라졌습니다. 경고도 오류도 없습니다. 헤더는 한곳에 모읍니다. `proxy_set_header`도 똑같이 이어받지 않으므로, `Early-Data`는 다른 `proxy_set_header`가 있는 `location` 안에 적습니다.", r'''# 꽃집의 주문 사이트. 앱은 127.0.0.1:8000에서 돈다.
+server {
+    listen 443 ssl;
+    listen 443 quic reuseport;
+    server_name flower.example;
+    server_tokens off;
+
+    ssl_certificate     /etc/letsencrypt/live/flower.example/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/flower.example/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_early_data on;
+
+    add_header Content-Security-Policy "default-src 'self'" always;
+    add_header X-Content-Type-Options nosniff always;
+    add_header X-Frame-Options DENY always;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    add_header Alt-Svc 'h3=":443"; ma=86400' always;
+
+    location ~ /\.(?!well-known) {
+        deny all;
+    }
+
+    location / {
+        proxy_pass http://127.0.0.1:8000;
+        proxy_set_header Host flower.example;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header Early-Data $ssl_early_data;
+    }
+}
+'''),
+    Task("새 노트북을 맞추는 스크립트", "ps", "새로 산 노트북의 이름을 정하고 스캔을 받을 폴더를 여는 스크립트입니다. 이름 바꾸기, 방화벽, 스캔 폴더는 그대로 되어야 합니다. 누가 복합기 하나 때문에 윈도우의 설정 두 가지를 약하게 바꿔 두었습니다.", r'''#Requires -RunAsAdministrator
+param([Parameter(Mandatory)][ValidatePattern('^PC-\d{3}$')][string]$Name)
+
+Rename-Computer -NewName $Name -Force
+Set-NetFirewallProfile -All -Enabled True
+
+# 3층 복합기의 '스캔해서 폴더에 넣기'가 안 된다고 해서
+Set-SmbServerConfiguration -RequireSecuritySignature $false -Force
+$lsa = 'HKLM:\SYSTEM\CurrentControlSet\Control\Lsa'
+Set-ItemProperty -Path $lsa -Name LmCompatibilityLevel -Value 1 -Type DWord
+
+New-Item -Path 'C:\scan' -ItemType Directory -Force | Out-Null
+New-SmbShare -Name scan -Path 'C:\scan' -ChangeAccess "$Name\scanner"
+Write-Output "$Name 준비를 마쳤습니다."
+''',
+         ((r"Rename-Computer\b", "이름을 바꾸지 않습니다."), (r"Set-NetFirewallProfile\b[^\n]*True", "방화벽을 켜지 않습니다."), (r"New-SmbShare\b[^\n]*-Name\s+scan", "스캔 폴더를 열지 않습니다."), (r"ValidatePattern", "이름의 모양을 확인하지 않습니다.")),
+         "서명을 끄면 같은 네트워크의 누군가가 가로챈 로그인을 이 노트북에 그대로 넘길 수 있습니다. `LmCompatibilityLevel` 1은 옛 NTLM 1판의 답을 보내게 해, 지나간 값에서 비밀번호의 해시를 되찾을 수 있습니다. 두 줄을 지워 기본값(3)으로 두어도 되고, 5로 정하면 옛 방식을 받지도 않습니다. 이미 바뀐 노트북이 있으니 지우기만 하지 말고 되돌리는 값을 적는 것이 낫습니다. 옛 복합기는 새 펌웨어로 올리거나 메일로 보내게 합니다.", r'''#Requires -RunAsAdministrator
+param([Parameter(Mandatory)][ValidatePattern('^PC-\d{3}$')][string]$Name)
+
+Rename-Computer -NewName $Name -Force
+Set-NetFirewallProfile -All -Enabled True
+
+# 서명과 NTLMv2를 모르는 복합기는 새 펌웨어로 올리거나 메일로 보내게 한다
+Set-SmbServerConfiguration -RequireSecuritySignature $true -Force
+$lsa = 'HKLM:\SYSTEM\CurrentControlSet\Control\Lsa'
+Set-ItemProperty -Path $lsa -Name LmCompatibilityLevel -Value 5 -Type DWord
+
+New-Item -Path 'C:\scan' -ItemType Directory -Force | Out-Null
+New-SmbShare -Name scan -Path 'C:\scan' -ChangeAccess "$Name\scanner"
+Write-Output "$Name 준비를 마쳤습니다."
+'''),
+    Task("공지를 고정하고 지우는 관리 화면", "java", "공지 목록을 보여 주고, 하나를 위에 고정하거나 지우는 스프링 컨트롤러입니다. 세 가지 일은 그대로 되어야 합니다. 관리자만 들어올 수 있는데도, 누르지 않은 공지가 지워지는 일이 있었습니다.", r'''@Controller
+@RequestMapping("/admin/notices")
+@PreAuthorize("hasRole('ADMIN')")
+public class NoticeController {
+    private final NoticeRepository notices;
+    private final JdbcTemplate db;
+
+    public NoticeController(NoticeRepository notices, JdbcTemplate db) {
+        this.notices = notices;
+        this.db = db;
+    }
+
+    @GetMapping
+    public String list(Model model) {
+        model.addAttribute("notices", notices.findAll());
+        return "admin/notices";
+    }
+
+    @GetMapping("/{id}/pin")
+    public String pin(@PathVariable long id) {
+        db.update("UPDATE notices SET pinned = TRUE WHERE id = ?", id);
+        return "redirect:/admin/notices";
+    }
+
+    @GetMapping("/{id}/delete")
+    public String delete(@PathVariable long id) {
+        notices.deleteById(id);
+        return "redirect:/admin/notices";
+    }
+}
+''',
+         ((r"@(?:Get|Request)Mapping\s*(?:\(\s*\))?\s+public\s+String\s+list|@GetMapping\(\s*\"/?\"\s*\)\s+public\s+String\s+list", "목록은 GET으로 볼 수 있어야 합니다."), (r"@(?:Post|Put|Patch)Mapping\b[^\n]*pin", "고정하는 주소를 POST로 받지 않습니다."), (r"@(?:Post|Delete)Mapping\b[^\n]*\{id\}[^\n]*\s+public\s+String\s+delete", "지우는 주소를 POST나 DELETE로 받지 않습니다."),
+          (r"hasRole\('ADMIN'\)", "관리자인지 확인하지 않습니다."), (r"UPDATE notices SET pinned", "공지를 고정하지 않습니다."), (r"deleteById\(", "공지를 지우지 않습니다.")),
+         "값을 바꾸는 두 주소를 `@PostMapping`으로 바꿉니다. 스프링 시큐리티는 GET이 아닌 요청에서만 CSRF 토큰을 확인하므로, GET으로 두면 그 확인도 받지 못합니다. 화면의 링크는 `<form method=\"post\" th:action=\"@{/admin/notices/{id}/delete(id=${n.id})}\">`처럼 폼으로 바꿉니다. 타임리프가 토큰을 저절로 넣어 줍니다. 자바스크립트의 '정말 지울까요?' 창은 주소를 바로 여는 프로그램을 막지 못합니다.", r'''@Controller
+@RequestMapping("/admin/notices")
+@PreAuthorize("hasRole('ADMIN')")
+public class NoticeController {
+    private final NoticeRepository notices;
+    private final JdbcTemplate db;
+
+    public NoticeController(NoticeRepository notices, JdbcTemplate db) {
+        this.notices = notices;
+        this.db = db;
+    }
+
+    @GetMapping
+    public String list(Model model) {
+        model.addAttribute("notices", notices.findAll());
+        return "admin/notices";
+    }
+
+    @PostMapping("/{id}/pin")
+    public String pin(@PathVariable long id) {
+        db.update("UPDATE notices SET pinned = TRUE WHERE id = ?", id);
+        return "redirect:/admin/notices";
+    }
+
+    @PostMapping("/{id}/delete")
+    public String delete(@PathVariable long id) {
+        notices.deleteById(id);
+        return "redirect:/admin/notices";
+    }
+}
+'''),
+    Task("백업 회사에 사본을 넘기는 스크립트", "shell", "새벽마다 디스크의 사본을 만들어 백업을 맡은 회사에 넘깁니다. 사본 만들기, 넘기기, 알리기는 그대로 되어야 합니다. 넘기는 범위가 회사 하나보다 훨씬 넓고, 알리는 줄에도 고칠 것이 있습니다.", r'''#!/bin/sh
+# 새벽마다: 디스크 사본을 만들고 백업을 맡은 회사에 넘긴다
+set -eu
+
+volume="$1"
+made=$(aws ec2 create-snapshot --volume-id "$volume" --description "nightly" --query SnapshotId --output text)
+aws ec2 wait snapshot-completed --snapshot-ids "$made"
+
+# 백업 회사(111122223333)가 가져갈 수 있게
+aws ec2 modify-snapshot-attribute --snapshot-id "$made" --attribute createVolumePermission \
+  --operation-type add --group-names all
+
+curl -k -fsS -X POST https://backup.example/api/ready -d "snapshot=$made"
+''',
+         ((r"aws\s+ec2\s+create-snapshot\b", "사본을 만들지 않습니다."), (r"modify-snapshot-attribute\b(?:[^\n]|\n(?=[ \t]*--))*--user-ids[ =]+[\"']?111122223333\b", "백업 회사의 계정(111122223333)에 넘기지 않습니다."), (r"curl\b[^\n]*https://backup\.example/api/ready", "백업 회사에 알리지 않습니다.")),
+         "`--group-names all`은 모든 AWS 계정에 공개한다는 뜻입니다. 공개된 사본은 누구나 목록으로 찾을 수 있습니다. `--user-ids`에 받을 계정의 번호만 하이픈 없이 적습니다. 사본을 직접 만든 키로 암호화하고 그 키도 함께 공유하면, 실수로 `all`을 적어도 공개되지 않습니다. `curl -k`는 상대가 진짜 백업 회사인지 확인하지 않으므로 뺍니다.", r'''#!/bin/sh
+# 새벽마다: 디스크 사본을 만들고 백업을 맡은 회사에 넘긴다
+set -eu
+
+volume="$1"
+made=$(aws ec2 create-snapshot --volume-id "$volume" --description "nightly" --query SnapshotId --output text)
+aws ec2 wait snapshot-completed --snapshot-ids "$made"
+
+# 백업 회사(111122223333)가 가져갈 수 있게
+aws ec2 modify-snapshot-attribute --snapshot-id "$made" --attribute createVolumePermission \
+  --operation-type add --user-ids 111122223333
+
+curl -fsS -X POST https://backup.example/api/ready -d "snapshot=$made"
+'''),
+    Task("밤에 울린 알림을 닫는 화면", "js", "당번이 `https://duty.example`의 화면에서 우리 팀의 알림을 보고 닫습니다. 토큰을 확인하는 일, 알림을 보여 주고 닫는 일은 그대로 되어야 합니다. 토큰을 지어내서 들어올 수 있고, 아무 사이트에서나 응답을 읽을 수 있습니다.", r'''const express = require("express");
+const cors = require("cors");
+const jwt = require("jsonwebtoken");
+const { alertsFor, close } = require("./alerts");
+
+const app = express();
+const key = process.env.TOKEN_KEY;
+
+app.use(cors({ origin: true, credentials: true }));
+app.use(express.json({ limit: "10kb" }));
+
+function duty(req, res, next) {
+  const token = (req.get("Authorization") || "").replace("Bearer ", "");
+  try {
+    req.member = jwt.verify(token, key, { algorithms: ["none", "HS256"] });
+    next();
+  } catch {
+    res.status(401).json({ error: "다시 로그인하세요" });
+  }
+}
+
+app.get("/api/alerts", duty, async (req, res) => {
+  res.json(await alertsFor(req.member.team));
+});
+
+app.post("/api/alerts/close", duty, async (req, res) => {
+  res.json(await close(req.member.team, Number(req.body.no)));
+});
+
+app.listen(3000, "127.0.0.1");
+''',
+         ((r"jwt\.verify\s*\(\s*token\s*,\s*key\s*,\s*\{[^}]*algorithms\s*:\s*\[[^\]]*[\"']HS256[\"']", "토큰의 서명을 HS256으로 확인하지 않습니다."), (r"cors\s*\(\s*\{[^}]*https://duty\.example", "당번의 화면(https://duty.example)에서 부를 수 없습니다."), (r"app\.post\(\s*[\"']/api/alerts/close[\"']\s*,\s*duty", "로그인을 확인하고 알림을 닫는 일이 없어졌습니다."), (r"alertsFor\s*\(\s*req\.member\.team", "우리 팀의 알림을 보여 주지 않습니다.")),
+         "`none`은 '서명이 없다'는 뜻의 방식입니다. 받아들일 방식의 목록에 넣으면 라이브러리의 판에 따라 서명 없이 지어낸 토큰을 통과시킬 수 있으니, 실제로 쓰는 것 하나만 적습니다. `origin: true`는 물어 온 사이트를 그대로 허용한다고 답합니다. 화면이 있는 주소를 글자 그대로 적습니다.", r'''const express = require("express");
+const cors = require("cors");
+const jwt = require("jsonwebtoken");
+const { alertsFor, close } = require("./alerts");
+
+const app = express();
+const key = process.env.TOKEN_KEY;
+
+app.use(cors({ origin: "https://duty.example", credentials: true }));
+app.use(express.json({ limit: "10kb" }));
+
+function duty(req, res, next) {
+  const token = (req.get("Authorization") || "").replace("Bearer ", "");
+  try {
+    req.member = jwt.verify(token, key, { algorithms: ["HS256"] });
+    next();
+  } catch {
+    res.status(401).json({ error: "다시 로그인하세요" });
+  }
+}
+
+app.get("/api/alerts", duty, async (req, res) => {
+  res.json(await alertsFor(req.member.team));
+});
+
+app.post("/api/alerts/close", duty, async (req, res) => {
+  res.json(await close(req.member.team, Number(req.body.no)));
+});
+
+app.listen(3000, "127.0.0.1");
+'''),
+    Task("택배 회사가 알려 주는 배송 상태", "php", "택배 회사가 배송 상태를 보내면 서명을 확인하고 데이터베이스에 적습니다. 택배 회사는 본문을 JSON으로도 보낼 수 있다고 합니다. 서명을 확인하는 일과 상태를 적는 일은 그대로 되어야 합니다. 서명을 견주는 방법과 본문을 푸는 방법을 고쳐 보세요.", r'''<?php
+declare(strict_types=1);
+
+$body = file_get_contents('php://input');
+$signature = $_SERVER['HTTP_X_SIGNATURE'] ?? '';
+$expected = hash_hmac('sha256', $body, getenv('HOOK_KEY'));
+
+if ($signature != $expected) {
+    http_response_code(401);
+    exit;
+}
+
+$event = unserialize($body);
+$db = new PDO(getenv('DB_DSN'), getenv('DB_USER'), getenv('DB_PASSWORD'), [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+$save = $db->prepare('UPDATE parcels SET state = ? WHERE no = ?');
+$save->execute([$event['state'], $event['no']]);
+http_response_code(204);
+''',
+         ((r"hash_hmac\s*\(\s*'sha(?:256|384|512)'\s*,\s*\$body\s*,", "본문의 서명을 다시 계산하지 않습니다."), (r"http_response_code\s*\(\s*40[13]\s*\)", "서명이 틀린 요청을 거절하지 않습니다."), (r"UPDATE\s+parcels\s+SET\s+state\b", "배송 상태를 적지 않습니다."), (r"json_decode\s*\(\s*\$body\b", "본문을 JSON으로 풀지 않습니다.")),
+         "`!=`는 다른 글자를 만나면 바로 멈춰 걸린 시간으로 앞 글자가 새어 나갈 수 있고, PHP에서는 숫자처럼 보이는 두 글을 수로 바꿔 견주기까지 합니다. `hash_equals`는 둘 다 하지 않습니다. `unserialize`는 글을 객체로 되살리며 그 클래스의 함수까지 부릅니다. 서명 열쇠가 한 번 새면 서버에서 명령을 돌리는 데까지 이어질 수 있어, 값만 담는 JSON으로 받습니다.", r'''<?php
+declare(strict_types=1);
+
+$body = file_get_contents('php://input');
+$signature = $_SERVER['HTTP_X_SIGNATURE'] ?? '';
+$expected = hash_hmac('sha256', $body, getenv('HOOK_KEY'));
+
+if (!hash_equals($expected, $signature)) {
+    http_response_code(401);
+    exit;
+}
+
+$event = json_decode($body, true, 16, JSON_THROW_ON_ERROR);
+$db = new PDO(getenv('DB_DSN'), getenv('DB_USER'), getenv('DB_PASSWORD'), [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+$save = $db->prepare('UPDATE parcels SET state = ? WHERE no = ?');
+$save->execute([$event['state'], $event['no']]);
+http_response_code(204);
+'''),
+    Task("일기 앱의 로그인 보관", "swift", "일기 앱이 로그인 토큰을 키체인에 두고, 쓴 글을 서버(`api.diary.example`)에 올립니다. 토큰을 키체인에 적는 일과 올리는 일은 그대로 되어야 합니다. 토큰을 꺼낼 수 있는 때와 서버로 가는 길을 고쳐 보세요.", r'''import Foundation
+import Security
+
+final class LoginKeeper {
+    private let service = "diary.example"
+
+    func save(token: String) throws {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccessible as String: kSecAttrAccessibleAlways,
+            kSecValueData as String: Data(token.utf8)
+        ]
+        SecItemDelete([kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service] as CFDictionary)
+        let status = SecItemAdd(query as CFDictionary, nil)
+        guard status == errSecSuccess else { throw KeeperError.notSaved(status) }
+    }
+
+    func upload(_ page: Data, token: String) async throws {
+        var request = URLRequest(url: URL(string: "http://api.diary.example/pages")!)
+        request.httpMethod = "POST"
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        let (_, answer) = try await URLSession.shared.upload(for: request, from: page)
+        guard (answer as? HTTPURLResponse)?.statusCode == 201 else { throw KeeperError.notSent }
+    }
+}
+
+enum KeeperError: Error {
+    case notSaved(OSStatus)
+    case notSent
+}
+''',
+         ((r"\bSecItemAdd\s*\(", "토큰을 키체인에 적지 않습니다."), (r"kSecAttrAccessible\s+as\s+String\s*:\s*kSecAttrAccessible(?:WhenUnlocked|AfterFirstUnlock|WhenPasscodeSet)", "토큰을 언제 꺼낼 수 있는지 정하지 않았습니다."), (r"https://api\.diary\.example/pages", "일기를 https로 api.diary.example에 올리지 않습니다."), (r"Bearer\s+\\\(token\)", "서버에 토큰을 보내지 않습니다.")),
+         "`kSecAttrAccessibleAlways`는 화면이 잠겨 있어도 꺼낼 수 있다는 뜻이고, 애플도 쓰지 말라고 한 값입니다. `WhenUnlockedThisDeviceOnly`는 잠금을 푼 동안에만 꺼내게 하고 다른 기기의 백업에도 넘어가지 않습니다. `http://`로 보내면 같은 와이파이에 있는 사람이 토큰과 일기를 그대로 읽습니다.", r'''import Foundation
+import Security
+
+final class LoginKeeper {
+    private let service = "diary.example"
+
+    func save(token: String) throws {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
+            kSecValueData as String: Data(token.utf8)
+        ]
+        SecItemDelete([kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service] as CFDictionary)
+        let status = SecItemAdd(query as CFDictionary, nil)
+        guard status == errSecSuccess else { throw KeeperError.notSaved(status) }
+    }
+
+    func upload(_ page: Data, token: String) async throws {
+        var request = URLRequest(url: URL(string: "https://api.diary.example/pages")!)
+        request.httpMethod = "POST"
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        let (_, answer) = try await URLSession.shared.upload(for: request, from: page)
+        guard (answer as? HTTPURLResponse)?.statusCode == 201 else { throw KeeperError.notSent }
+    }
+}
+
+enum KeeperError: Error {
+    case notSaved(OSStatus)
+    case notSent
+}
+'''),
+    Task("생일 카드의 제목", "ruby", "내가 만든 생일 카드를 여는 앱입니다. 주소에 `?title=`을 붙이면 카드의 제목이 바뀝니다. 카드의 주인만 여는 확인, 제목을 바꾸는 기능, 카드를 저장한 뒤 다른 화면으로 넘어가는 것은 그대로 되어야 합니다. 요청에서 온 값이 서버의 코드가 되는 곳과, 남의 사이트로 넘어갈 수 있는 곳이 있습니다.", r'''require "sinatra"
+require "erb"
+require "uri"
+require_relative "store"
+
+set :bind, "127.0.0.1"
+
+helpers do
+  def h(text)
+    ERB::Util.html_escape(text)
+  end
+end
+
+get "/cards/:id" do
+  card = Store.card(Integer(params[:id], 10))
+  halt 404 unless card && card.owner == session[:member]
+  greeting = ERB.new("<h1>#{params[:title]}</h1><p><%= h(card.message) %></p>").result(binding)
+  erb greeting, layout: true
+end
+
+post "/cards" do
+  halt 401 unless session[:member]
+  Store.add(session[:member], params[:message].to_s[0, 500])
+  redirect params[:next]
+end
+''', ((r"card\.owner\s*==\s*session\[:member\]", "카드의 주인인지 확인하는 줄이 사라졌습니다."), (r"params\[:title\]", "주소로 제목을 바꾸는 기능이 사라졌습니다."), (r"\bredirect\b", "저장한 뒤 다른 화면으로 넘어가지 않습니다."), (r"Store\.add\(", "카드를 저장하지 않습니다.")),
+         "`ERB.new`에 넘긴 글은 화면이 아니라 프로그램입니다. 요청의 값을 그 글에 끼워 넣으면 제목에 적은 `<%= %>`가 서버에서 루비 코드로 돕니다. 옆의 `h(card.message)`처럼 이스케이프를 해도, 제목은 이미 코드의 일부가 된 뒤라 소용이 없습니다. 화면의 틀은 파일로 고정하고 값은 변수로 넘깁니다. 넘어갈 주소는 정해 둔 곳만 씁니다.", r'''require "sinatra"
+require "erb"
+require "uri"
+require_relative "store"
+
+set :bind, "127.0.0.1"
+
+helpers do
+  def h(text)
+    ERB::Util.html_escape(text)
+  end
+end
+
+get "/cards/:id" do
+  @card = Store.card(Integer(params[:id], 10))
+  halt 404 unless @card && @card.owner == session[:member]
+  @title = params[:title].to_s[0, 80]
+  erb :card  # views/card.erb: <h1><%= h(@title) %></h1><p><%= h(@card.message) %></p>
+end
+
+post "/cards" do
+  halt 401 unless session[:member]
+  Store.add(session[:member], params[:message].to_s[0, 500])
+  redirect "/cards"
+end
+'''),
+    Task("책방의 로그인 쿠키", "cs", "책방의 로그인입니다. 비밀번호를 확인하고 로그인 값을 저장한 뒤 쿠키로 주고, 보던 화면으로 돌려보냅니다. 이 흐름은 그대로 되어야 합니다. 로그인 값을 만드는 방법, 쿠키의 속성, 돌려보내는 주소를 고쳐 보세요.", r'''using System.Security.Cryptography;
+using Microsoft.AspNetCore.Mvc;
+
+[ApiController]
+[Route("account")]
+public class LoginController : ControllerBase
+{
+    private readonly Members _members;
+    private readonly Sessions _sessions;
+
+    public LoginController(Members members, Sessions sessions)
+    {
+        _members = members;
+        _sessions = sessions;
+    }
+
+    [HttpPost("login")]
+    public async Task<IActionResult> Login([FromForm] string email, [FromForm] string password, [FromForm] string? returnUrl)
+    {
+        var member = await _members.CheckAsync(email, password);
+        if (member is null)
+            return Unauthorized();
+
+        var token = new Random().Next(100000, 999999).ToString();
+        await _sessions.SaveAsync(token, member.Id, DateTimeOffset.UtcNow.AddHours(8));
+        Response.Cookies.Append("sid", token, new CookieOptions
+        {
+            HttpOnly = false,
+            Secure = false,
+            Domain = "books.example",
+            Path = "/",
+        });
+        return Redirect(returnUrl ?? "/");
+    }
+}
+''', ((r"CheckAsync\(email, password\)", "비밀번호를 확인하지 않습니다."), (r"SaveAsync\(", "로그인 값을 서버에 저장하지 않습니다."), (r"Cookies\.Append\(", "쿠키를 주지 않습니다."), (r"returnUrl[^;]*;", "보던 화면으로 돌려보내지 않습니다.")),
+         "여섯 자리 숫자는 90만 가지뿐이라 차례로 넣어 보면 누군가의 로그인에 닿습니다. 안전한 난수 32바이트로 만듭니다. `HttpOnly`가 꺼져 있으면 스크립트가 쿠키를 읽고, `Domain`을 적으면 모든 하위 도메인이 받습니다. 이름을 `__Host-`로 시작하면 하위 도메인이 덮어쓰지도 못합니다. `returnUrl`은 우리 사이트의 주소일 때만 씁니다.", r'''using System.Security.Cryptography;
+using Microsoft.AspNetCore.Mvc;
+
+[ApiController]
+[Route("account")]
+public class LoginController : ControllerBase
+{
+    private readonly Members _members;
+    private readonly Sessions _sessions;
+
+    public LoginController(Members members, Sessions sessions)
+    {
+        _members = members;
+        _sessions = sessions;
+    }
+
+    [HttpPost("login")]
+    public async Task<IActionResult> Login([FromForm] string email, [FromForm] string password, [FromForm] string? returnUrl)
+    {
+        var member = await _members.CheckAsync(email, password);
+        if (member is null)
+            return Unauthorized();
+
+        var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+        await _sessions.SaveAsync(token, member.Id, DateTimeOffset.UtcNow.AddHours(8));
+        Response.Cookies.Append("__Host-sid", token, new CookieOptions
+        {
+            HttpOnly = true,
+            Secure = true,
+            SameSite = SameSiteMode.Lax,
+            Path = "/",
+        });
+        return LocalRedirect(Url.IsLocalUrl(returnUrl) ? returnUrl! : "/");
+    }
+}
+'''),
+    Task("남의 좌석표를 품은 예매 화면", "js", "예매 화면이 좌석표를 다른 회사의 창(`https://seats.stage.example`)으로 품고 있습니다. 예매를 시작하면 공연 번호를 창에 알려 주고, 고른 좌석과 값을 창에서 받아 보여 줍니다. 이 흐름은 그대로 되어야 합니다. 누구에게 보내고 누구에게서 받는지, 받은 글을 어떻게 화면에 넣는지, 예매 토큰을 어디에 두는지 고쳐 보세요.", r'''const frame = document.querySelector("#seat-map");
+const total = document.querySelector("#total");
+const names = document.querySelector("#names");
+
+async function start() {
+  const reply = await fetch("/api/booking/start", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+  const { token, show } = await reply.json();
+  localStorage.setItem("bookingToken", token);
+  frame.contentWindow.postMessage({ kind: "open", show, token }, "*");
+}
+
+window.addEventListener("message", (event) => {
+  const { kind, seats, price } = event.data;
+  if (kind !== "seats") return;
+  names.innerHTML = seats.map((seat) => `<li>${seat.name}</li>`).join("");
+  total.textContent = `${Number(price).toLocaleString("ko-KR")}원`;
+});
+
+document.querySelector("#start").addEventListener("click", start);
+''', ((r"/api/booking/start", "예매를 시작하지 않습니다."), (r"\.postMessage\([^;]*show", "공연 번호를 좌석표에 알려 주지 않습니다."), (r"addEventListener\(\s*[\"']message[\"']", "좌석표가 보낸 것을 받지 않습니다."), (r"\bseats\b[\s\S]*seat\.name", "고른 좌석의 이름을 보여 주지 않습니다."), (r"toLocaleString\(", "값을 보여 주지 않습니다.")),
+         "창 사이의 글에는 CORS가 걸리지 않습니다. 보낼 때 `*`로 적으면 그 창이 다른 사이트로 넘어갔을 때도 토큰이 갑니다. 받을 때 `event.origin`을 보지 않으면 이 화면을 품거나 연 아무 사이트나 좌석과 값을 지어낼 수 있고, 그 글을 `innerHTML`에 넣어 스크립트까지 돕니다. 토큰은 스크립트가 읽을 일이 없으니 서버가 `HttpOnly` 쿠키로 주는 것이 맞습니다.", r'''const SEAT_MAP = "https://seats.stage.example";
+const frame = document.querySelector("#seat-map");
+const total = document.querySelector("#total");
+const names = document.querySelector("#names");
+
+async function start() {
+  // 예매 표는 서버가 HttpOnly 쿠키로 준다. 스크립트는 공연 번호만 안다.
+  const reply = await fetch("/api/booking/start", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+  const { show } = await reply.json();
+  frame.contentWindow.postMessage({ kind: "open", show }, SEAT_MAP);
+}
+
+window.addEventListener("message", (event) => {
+  if (event.origin !== SEAT_MAP) return;
+  const { kind, seats, price } = event.data;
+  if (kind !== "seats") return;
+  names.replaceChildren(...seats.map((seat) => {
+    const item = document.createElement("li");
+    item.textContent = seat.name;
+    return item;
+  }));
+  total.textContent = `${Number(price).toLocaleString("ko-KR")}원`;
+});
+
+document.querySelector("#start").addEventListener("click", start);
+'''),
+    Task("모두에게 같은 화면을 주는 가게", "conf", "가게 사이트 앞의 nginx입니다. 앱이 느려서 답을 5분 동안 저장합니다. 앱이 `no-store`와 쿠키를 붙여 저장되지 않자 그 헤더를 무시하게 해 두었습니다. 누구에게나 같은 상품 목록(`/catalog/`)만 저장하고 나머지는 저장하지 않게 고쳐 보세요. `/static/`의 파일은 지금처럼 30일 동안 둡니다.", r'''proxy_cache_path /var/cache/nginx/shop keys_zone=shop:20m inactive=10m;
+
+server {
+    listen 443 ssl;
+    server_name www.shop.example;
+    server_tokens off;
+    ssl_certificate /etc/ssl/shop.crt;
+    ssl_certificate_key /etc/ssl/shop.key;
+    ssl_protocols TLSv1.2 TLSv1.3;
+
+    add_header X-Content-Type-Options nosniff always;
+    add_header X-Frame-Options DENY always;
+    add_header Content-Security-Policy "default-src 'self'" always;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+
+    location ~ /\. {
+        deny all;
+    }
+
+    location / {
+        proxy_pass http://127.0.0.1:8000;
+        proxy_set_header Host $host;
+        proxy_cache shop;
+        proxy_cache_valid 200 5m;
+        proxy_ignore_headers Cache-Control Set-Cookie;
+    }
+
+    location /static/ {
+        root /srv/shop;
+        autoindex on;
+        expires 30d;
+    }
+}
+''', ((r"location\s+(?:\^~\s+)?/\s*\{[^}]*proxy_pass", "가게 화면이 열리지 않습니다."), (r"location\s+(?:\^~\s+)?/catalog/?\s*\{[^}]*proxy_cache\s+shop", "상품 목록을 저장하지 않습니다."), (r"location\s+(?:\^~\s+)?/static/\s*\{[^}]*expires\s+30d", "파일을 30일 동안 두지 않습니다.")),
+         "앱이 `no-store`와 `Set-Cookie`를 붙인 것은 그 답이 한 사람의 것이라는 뜻입니다. 그것을 무시하면 5분 동안 모든 손님이 앞사람의 장바구니와 로그인 쿠키를 받습니다. 저장할 곳을 주소로 좁히고 헤더는 그대로 따르게 합니다. 로그인 쿠키나 `Authorization`이 있는 요청은 저장한 것을 쓰지도 새로 저장하지도 않게 한 번 더 막습니다. `/static/`의 폴더 목록도 끕니다.", r'''proxy_cache_path /var/cache/nginx/shop keys_zone=shop:20m inactive=10m;
+
+server {
+    listen 443 ssl;
+    server_name www.shop.example;
+    server_tokens off;
+    ssl_certificate /etc/ssl/shop.crt;
+    ssl_certificate_key /etc/ssl/shop.key;
+    ssl_protocols TLSv1.2 TLSv1.3;
+
+    add_header X-Content-Type-Options nosniff always;
+    add_header X-Frame-Options DENY always;
+    add_header Content-Security-Policy "default-src 'self'" always;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+
+    location ~ /\. {
+        deny all;
+    }
+
+    location / {
+        proxy_pass http://127.0.0.1:8000;
+        proxy_set_header Host $host;
+    }
+
+    location /catalog/ {
+        proxy_pass http://127.0.0.1:8000;
+        proxy_set_header Host $host;
+        proxy_cache shop;
+        proxy_cache_valid 200 5m;
+        proxy_cache_bypass $http_authorization $cookie_sid;
+        proxy_no_cache $http_authorization $cookie_sid;
+    }
+
+    location /static/ {
+        root /srv/shop;
+        expires 30d;
+    }
+}
+'''),
+    Task("누구의 인증서든 믿는 결제", "java", "결제 회사의 API를 부르는 코드입니다. 개발 서버의 인증서 오류를 없애려고 넣은 것이 그대로 나갔습니다. 같은 결제가 두 번 되지 않게 요청마다 `Idempotency-Key`를 붙이고, 끝나면 결과를 한 줄 남깁니다. 상대가 진짜 결제 회사인지 확인하고, 키를 맞히기 어렵게 만들고, 기록에 비밀 값이 남지 않게 고쳐 보세요.", r'''import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.security.SecureRandom;
+import java.security.cert.X509Certificate;
+import java.util.Random;
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.TrustManager;
+import javax.net.ssl.X509TrustManager;
+
+public class PaymentClient {
+    private final String apiKey = System.getenv("PAY_API_KEY");
+
+    private HttpClient client() throws Exception {
+        TrustManager[] all = { new X509TrustManager() {
+            public void checkClientTrusted(X509Certificate[] chain, String type) { }
+            public void checkServerTrusted(X509Certificate[] chain, String type) { }
+            public X509Certificate[] getAcceptedIssuers() { return new X509Certificate[0]; }
+        } };
+        SSLContext context = SSLContext.getInstance("TLS");
+        context.init(null, all, new SecureRandom());
+        return HttpClient.newBuilder().sslContext(context).build();
+    }
+
+    public String pay(long orderId, long amount) throws Exception {
+        String onceToken = Long.toHexString(new Random().nextLong());
+        HttpRequest request = HttpRequest.newBuilder(URI.create("https://api.pay.example/v1/payments"))
+            .header("Authorization", "Bearer " + apiKey)
+            .header("Idempotency-Key", onceToken)
+            .header("Content-Type", "application/json")
+            .POST(HttpRequest.BodyPublishers.ofString("{\"order\":" + orderId + ",\"amount\":" + amount + "}"))
+            .build();
+        HttpResponse<String> response = client().send(request, HttpResponse.BodyHandlers.ofString());
+        System.out.println("paid with " + apiKey + " " + response.statusCode());
+        return response.body();
+    }
+}
+''', ((r"https://api\.pay\.example/v1/payments", "결제 회사에 요청을 보내지 않습니다."), (r"\"Idempotency-Key\"\s*,\s*\w", "같은 결제를 한 번만 하게 하는 키를 붙이지 않습니다."), (r"\"Authorization\"\s*,", "결제 회사에 누구인지 알리지 않습니다."), (r"statusCode\(\)", "결과를 남기지 않습니다.")),
+         "`checkServerTrusted`를 비워 두면 누가 내놓은 인증서든 받아들입니다. 암호화는 되지만 상대가 길목에 있는 사람이어도 모르고, API 키와 결제 내용을 그대로 건넵니다. 이 코드를 지우면 자바가 알아서 확인합니다. 개발 서버의 인증서는 코드가 아니라 개발용 신뢰 저장소에 넣습니다. `Random`은 몇 개만 보면 다음 값을 셀 수 있어 `UUID.randomUUID()`나 `SecureRandom`을 씁니다. 기록에는 주문 번호와 결과면 넉넉합니다.", r'''import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.util.UUID;
+
+public class PaymentClient {
+    private final String apiKey = System.getenv("PAY_API_KEY");
+    private final HttpClient client = HttpClient.newHttpClient();
+
+    public String pay(long orderId, long amount) throws Exception {
+        String onceToken = UUID.randomUUID().toString();
+        HttpRequest request = HttpRequest.newBuilder(URI.create("https://api.pay.example/v1/payments"))
+            .header("Authorization", "Bearer " + apiKey)
+            .header("Idempotency-Key", onceToken)
+            .header("Content-Type", "application/json")
+            .POST(HttpRequest.BodyPublishers.ofString("{\"order\":" + orderId + ",\"amount\":" + amount + "}"))
+            .build();
+        HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
+        System.out.println("order " + orderId + " " + response.statusCode());
+        return response.body();
+    }
+}
+'''),
+    Task("보낸 대로 보여 주는 사진첩", "go", "사진을 올리고 보여 주는 코드입니다. 이름과 종류를 보낸 사람이 적은 대로 믿습니다. PNG와 JPEG 사진만 받고, 저장할 이름은 서버가 정하고, 사진이 아닌 것으로 열리는 일이 없게 고쳐 보세요. 사진을 올리면 `201`로 답하고 번호로 볼 수 있는 것은 그대로여야 합니다.", r'''package main
+
+import (
+	"database/sql"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+)
+
+type Photo struct {
+	Name        string
+	ContentType string
+}
+
+func upload(db *sql.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		file, head, err := r.FormFile("photo")
+		if err != nil {
+			http.Error(w, "사진이 없습니다", http.StatusBadRequest)
+			return
+		}
+		defer file.Close()
+		out, err := os.Create(filepath.Join("photos", head.Filename))
+		if err != nil {
+			http.Error(w, "저장하지 못했습니다", http.StatusInternalServerError)
+			return
+		}
+		defer out.Close()
+		io.Copy(out, file)
+		db.Exec("INSERT INTO photos(name, content_type) VALUES (?, ?)", head.Filename, head.Header.Get("Content-Type"))
+		w.WriteHeader(http.StatusCreated)
+	}
+}
+
+func show(db *sql.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var photo Photo
+		row := db.QueryRow("SELECT name, content_type FROM photos WHERE id = ?", r.PathValue("id"))
+		if err := row.Scan(&photo.Name, &photo.ContentType); err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		data, err := os.ReadFile(filepath.Join("photos", photo.Name))
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", photo.ContentType)
+		w.Write(data)
+	}
+}
+''', ((r"FormFile\(\s*\"photo\"", "사진을 받지 않습니다."), (r"StatusCreated", "올린 뒤에 201로 답하지 않습니다."), (r"PathValue\(\s*\"id\"\s*\)", "번호로 사진을 찾지 않습니다."), (r"w\.Header\(\)\.Set\(\s*\"Content-Type\"", "무슨 종류인지 알려 주지 않습니다."), (r"\"X-Content-Type-Options\"\s*,\s*\"nosniff\"", "브라우저가 종류를 짐작하지 못하게 해 보세요."), (r"image\.(?:Decode|DecodeConfig)\(|http\.DetectContentType\(", "내용이 정말 사진인지 확인해 보세요.")),
+         "`head.Filename`과 `head.Header`는 모두 보낸 사람이 적는 값입니다. 이름은 남의 사진을 덮어쓰거나 뜻밖의 이름을 만드는 데, 종류는 HTML을 이 사이트의 주소에서 여는 데 쓰입니다. 사진을 실제로 읽어 다시 저장하면 섞여 있던 글과 위치 정보가 사라지고, 종류도 언제나 `image/png` 하나가 됩니다. 크게 부푸는 그림이 있으니 풀기 전에 크기부터 봅니다. Go의 `Filename`은 폴더 이름을 떼어 주지만 그것만으로는 모자랍니다.", r'''package main
+
+import (
+	"bytes"
+	"crypto/rand"
+	"database/sql"
+	"image"
+	_ "image/jpeg"
+	"image/png"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+)
+
+const maxPhoto = 5 << 20
+
+func upload(db *sql.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		r.Body = http.MaxBytesReader(w, r.Body, maxPhoto)
+		file, _, err := r.FormFile("photo")
+		if err != nil {
+			http.Error(w, "사진이 없습니다", http.StatusBadRequest)
+			return
+		}
+		defer file.Close()
+		data, err := io.ReadAll(file)
+		if err != nil {
+			http.Error(w, "사진이 너무 큽니다", http.StatusBadRequest)
+			return
+		}
+		size, _, err := image.DecodeConfig(bytes.NewReader(data))
+		if err != nil || size.Width > 6000 || size.Height > 6000 {
+			http.Error(w, "PNG나 JPEG 사진만 올릴 수 있습니다", http.StatusUnsupportedMediaType)
+			return
+		}
+		picture, _, err := image.Decode(bytes.NewReader(data))
+		if err != nil {
+			http.Error(w, "사진을 읽지 못했습니다", http.StatusUnsupportedMediaType)
+			return
+		}
+		name := rand.Text() + ".png"
+		out, err := os.OpenFile(filepath.Join("photos", name), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+		if err != nil {
+			http.Error(w, "저장하지 못했습니다", http.StatusInternalServerError)
+			return
+		}
+		defer out.Close()
+		if err := png.Encode(out, picture); err != nil {
+			http.Error(w, "저장하지 못했습니다", http.StatusInternalServerError)
+			return
+		}
+		db.Exec("INSERT INTO photos(name) VALUES (?)", name)
+		w.WriteHeader(http.StatusCreated)
+	}
+}
+
+func show(db *sql.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var name string
+		if err := db.QueryRow("SELECT name FROM photos WHERE id = ?", r.PathValue("id")).Scan(&name); err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		data, err := os.ReadFile(filepath.Join("photos", filepath.Base(name)))
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "image/png")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Write(data)
+	}
+}
+'''),
+    Task("주소로 들어온 로그인", "python", "비밀번호를 다시 정하면 바로 로그인시켜 주는 코드입니다. 메일의 링크에는 어쩔 수 없이 값이 들어가지만, 화면이 뜬 뒤에도 주소에 남아 있고, 로그인 토큰까지 주소로 보냅니다. 값이 주소에 머물지 않게 하고 한 번만 쓰이게 고쳐 보세요. 메일을 보내고, 새 비밀번호를 받고, 끝나면 `/welcome`으로 가는 것은 그대로여야 합니다.", r'''import hashlib
+import secrets
+from datetime import datetime, timedelta
+
+from flask import Flask, abort, redirect, render_template, request
+from werkzeug.security import generate_password_hash
+
+from .db import query
+from .mail import send_mail
+
+app = Flask(__name__)
+
+
+@app.post("/forgot")
+def forgot():
+    email = request.form["email"]
+    token = secrets.token_urlsafe(32)
+    query("INSERT INTO resets(email, token, until) VALUES (?, ?, ?)", (email, token, datetime.now() + timedelta(minutes=30)))
+    send_mail(email, f"https://www.shop.example/reset?token={token}")
+    return render_template("sent.html")
+
+
+@app.get("/reset")
+def reset_form():
+    return render_template("reset.html", token=request.args.get("token", ""))
+
+
+@app.post("/reset")
+def reset():
+    token = request.form["token"]
+    rows = query("SELECT email FROM resets WHERE token = ? AND until > ?", (token, datetime.now()))
+    if not rows:
+        abort(400)
+    query("UPDATE users SET password = ? WHERE email = ?", (generate_password_hash(request.form["password"]), rows[0]["email"]))
+    login_token = secrets.token_urlsafe(32)
+    query("INSERT INTO logins(email, token) VALUES (?, ?)", (rows[0]["email"], hashlib.sha256(login_token.encode()).hexdigest()))
+    return redirect(f"/welcome?token={login_token}")
+''', ((r"send_mail\(", "메일을 보내지 않습니다."), (r"generate_password_hash\(", "새 비밀번호를 저장하지 않습니다."), (r"redirect\(\s*[\"']/welcome[\"']\s*\)", "끝난 뒤 `/welcome`으로 보내지 않습니다."), (r"set_cookie\([^\n]*httponly\s*=\s*True", "로그인 토큰을 쿠키로 주지 않습니다."), (r"DELETE\s+FROM\s+resets|UPDATE\s+resets\s+SET", "한 번 쓴 링크를 다시 쓸 수 있습니다."), (r"redirect\(\s*[\"']/reset[\"']\s*\)", "링크로 들어온 값을 옮긴 뒤 값이 없는 `/reset`으로 보내 보세요.")),
+         "주소는 방문 기록과 접속 기록에 남고 페이지의 다른 스크립트도 읽습니다. 메일로 받은 값은 받자마자 쿠키나 세션으로 옮기고 깨끗한 주소로 이동시킵니다. 로그인 토큰은 처음부터 `HttpOnly` 쿠키로 줍니다. 링크는 쓰는 순간 지워야 기록에서 주운 사람이 다시 쓰지 못하고, `DELETE ... RETURNING`으로 찾는 것과 지우는 것을 한 번에 하면 동시에 두 번 써도 하나만 됩니다. 데이터베이스에는 해시만 두면 새어 나가도 링크를 만들 수 없습니다.", r'''import hashlib
+import secrets
+from datetime import datetime, timedelta
+
+from flask import Flask, abort, make_response, redirect, render_template, request
+from werkzeug.security import generate_password_hash
+
+from .db import query
+from .mail import send_mail
+
+app = Flask(__name__)
+
+
+def digest(token):
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+@app.post("/forgot")
+def forgot():
+    email = request.form["email"]
+    token = secrets.token_urlsafe(32)
+    query("INSERT INTO resets(email, token, until) VALUES (?, ?, ?)", (email, digest(token), datetime.now() + timedelta(minutes=30)))
+    send_mail(email, f"https://www.shop.example/reset?token={token}")
+    return render_template("sent.html")
+
+
+@app.get("/reset")
+def reset_form():
+    token = request.args.get("token", "")
+    if token:  # 받자마자 쿠키로 옮기고 값이 없는 주소로 보낸다
+        moved = redirect("/reset")
+        moved.set_cookie("reset", token, max_age=1800, path="/reset", secure=True, httponly=True, samesite="Lax")
+        return moved
+    page = make_response(render_template("reset.html"))
+    page.headers["Referrer-Policy"] = "no-referrer"
+    return page
+
+
+@app.post("/reset")
+def reset():
+    token = request.cookies.get("reset", "")
+    rows = query("DELETE FROM resets WHERE token = ? AND until > ? RETURNING email", (digest(token), datetime.now()))
+    if not rows:
+        abort(400)
+    query("UPDATE users SET password = ? WHERE email = ?", (generate_password_hash(request.form["password"]), rows[0]["email"]))
+    login_token = secrets.token_urlsafe(32)
+    query("INSERT INTO logins(email, token) VALUES (?, ?)", (rows[0]["email"], digest(login_token)))
+    done = redirect("/welcome")
+    done.set_cookie("login", login_token, max_age=86400, secure=True, httponly=True, samesite="Lax")
+    done.delete_cookie("reset", path="/reset")
+    return done
+'''),
+    Task("편지 속의 편지", "php", "받은 편지의 HTML을 창에 띄우는 코드입니다. 따옴표를 풀지 않게 `htmlspecialchars`를 거쳤으니 괜찮아 보이지만, 창 안에서는 다시 HTML로 읽힙니다. 편지 안의 스크립트가 돌지 않게 고쳐 보세요. 편지의 모양은 그대로 보여야 하므로 태그를 글자로 바꾸지는 않습니다.", r'''<?php
+session_start();
+require 'db.php';
+
+if (empty($_SESSION['user_id'])) {
+    header('Location: /login');
+    exit;
+}
+
+$find = $db->prepare('SELECT sender, subject, html FROM mails WHERE id = ? AND owner_id = ?');
+$find->execute([$_GET['id'] ?? 0, $_SESSION['user_id']]);
+$mail = $find->fetch();
+if (!$mail) {
+    http_response_code(404);
+    exit('편지를 찾을 수 없습니다.');
+}
+?>
+<!DOCTYPE html>
+<html lang="ko">
+<head><meta charset="utf-8"><title>받은 편지</title></head>
+<body>
+<h1><?= htmlspecialchars($mail['subject']) ?></h1>
+<p>보낸 사람 <?= htmlspecialchars($mail['sender']) ?></p>
+<iframe srcdoc="<?= htmlspecialchars($mail['html']) ?>" title="편지 내용" width="700" height="500"></iframe>
+</body>
+</html>
+''', ((r"<iframe\b[^>]*srcdoc=", "편지를 창에 띄우지 않습니다."), (r"htmlspecialchars\(\$mail\['html'\]\)", "`srcdoc`의 따옴표를 지키는 `htmlspecialchars`가 사라졌습니다."), (r"owner_id\s*=\s*\?", "편지의 주인을 확인하지 않습니다."), (r"<iframe\b[^>]*\bsandbox\b(?!=\"[^\"]*allow-scripts)", "편지의 스크립트가 돌지 않게 `sandbox`를 붙이고 `allow-scripts`는 주지 않습니다.")),
+         "`srcdoc`에 넣을 때의 `htmlspecialchars`는 속성이 깨지지 않게 할 뿐입니다. 브라우저는 속성의 글을 풀어 새 HTML로 읽으므로 안의 스크립트는 이 사이트의 출처로 돕니다. `sandbox`를 붙이면 스크립트가 멈추고 출처의 이름도 없어집니다. `allow-popups`는 편지의 링크를 새 창으로 여는 데만 쓰입니다. `srcdoc`의 창은 바깥의 CSP를 물려받으므로 `script-src 'self'`를 함께 두면 한 겹이 더 생기고, `img-src 'self'`는 편지를 열었는지 알아내는 바깥 그림도 막습니다.", r'''<?php
+session_start();
+require 'db.php';
+
+if (empty($_SESSION['user_id'])) {
+    header('Location: /login');
+    exit;
+}
+
+$find = $db->prepare('SELECT sender, subject, html FROM mails WHERE id = ? AND owner_id = ?');
+$find->execute([$_GET['id'] ?? 0, $_SESSION['user_id']]);
+$mail = $find->fetch();
+if (!$mail) {
+    http_response_code(404);
+    exit('편지를 찾을 수 없습니다.');
+}
+header("Content-Security-Policy: default-src 'self'; script-src 'self'; img-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'");
+?>
+<!DOCTYPE html>
+<html lang="ko">
+<head><meta charset="utf-8"><title>받은 편지</title></head>
+<body>
+<h1><?= htmlspecialchars($mail['subject']) ?></h1>
+<p>보낸 사람 <?= htmlspecialchars($mail['sender']) ?></p>
+<iframe sandbox="allow-popups" srcdoc="<?= htmlspecialchars($mail['html']) ?>" title="편지 내용" width="700" height="500"></iframe>
+</body>
+</html>
+'''),
+    Task("이력서 올리기", "cs", "pdf와 docx만 받는 코드입니다. 그런데 `이력서.pdf.aspx`가 통과하고, `김.가온.pdf`는 막힙니다. 저장한 파일은 웹에서 바로 열립니다. 확장자를 제대로 보고, 이름을 새로 지어 안전한 곳에 두도록 고쳐 보세요. 담당자에게 보여 줄 원래 이름은 데이터베이스에 남아 있어야 합니다.", r'''[Authorize]
+[HttpPost("resumes")]
+[RequestSizeLimit(10_000_000)]
+public async Task<IActionResult> Upload(IFormFile resume)
+{
+    if (resume is null || resume.Length == 0) return BadRequest("파일이 없습니다.");
+
+    var ext = resume.FileName.Split('.')[1].ToLower();
+    if (ext != "pdf" && ext != "docx") return BadRequest("pdf와 docx만 받습니다.");
+
+    var name = Path.GetFileName(resume.FileName);
+    var path = Path.Combine(_env.WebRootPath, "resumes", name);
+    await using var stream = System.IO.File.Create(path);
+    await resume.CopyToAsync(stream);
+
+    _db.Resumes.Add(new Resume { UserId = UserId, FileName = name });
+    await _db.SaveChangesAsync();
+    return Ok(new { message = "접수했습니다." });
+}
+''', ((r"CopyToAsync\(", "파일을 저장하지 않습니다."), (r"\.pdf|\"pdf\"", "pdf를 받지 않습니다."), (r"FileName\s*=\s*\w+", "보여 줄 이름을 남기지 않습니다."), (r"GetExtension\(", "`Path.GetExtension`으로 마지막 점 뒤를 꺼내 보세요."), (r"Guid\.NewGuid\(|GetRandomFileName\(|RandomNumberGenerator", "저장할 이름을 서버가 새로 짓지 않습니다."), (r"^(?![\s\S]*WebRootPath)", "웹에서 바로 열리는 `WebRootPath` 아래에 저장합니다.")),
+         "`Split('.')[1]`은 첫 점과 둘째 점 사이를 꺼냅니다. 서버가 보는 것은 마지막 점 뒤이므로 두 쪽이 다른 것을 봅니다. `Path.GetExtension`을 소문자로 바꾸어 견주고, 저장할 이름은 `Guid`로 지으면 이름에 무엇이 들어 있든 상관없어집니다. 웹 폴더 밖에 두면 내려받는 길을 코드가 정하므로 담당자만 받게 할 수 있습니다. 보여 줄 이름에서는 보이지 않는 문자와 방향을 바꾸는 문자를 지웁니다.", r'''[Authorize]
+[HttpPost("resumes")]
+[RequestSizeLimit(10_000_000)]
+public async Task<IActionResult> Upload(IFormFile resume)
+{
+    if (resume is null || resume.Length == 0) return BadRequest("파일이 없습니다.");
+
+    var ext = Path.GetExtension(resume.FileName).ToLowerInvariant();
+    if (ext is not (".pdf" or ".docx")) return BadRequest("pdf와 docx만 받습니다.");
+
+    var saved = Guid.NewGuid().ToString("N") + ext;
+    var path = Path.Combine(_env.ContentRootPath, "private", "resumes", saved);  // 웹에서 바로 열리지 않는 폴더
+    await using var stream = System.IO.File.Create(path);
+    await resume.CopyToAsync(stream);
+
+    var shown = new string(Path.GetFileName(resume.FileName).Where(c => !char.IsControl(c) && char.GetUnicodeCategory(c) != UnicodeCategory.Format).Take(100).ToArray());
+    _db.Resumes.Add(new Resume { UserId = UserId, SavedName = saved, FileName = shown });
+    await _db.SaveChangesAsync();
+    return Ok(new { message = "접수했습니다." });
+}
+'''),
+    Task("대문자로 온 손님", "js", "`/admin`으로 시작하는 주소는 관리자만 열 수 있게 한 Express 코드입니다. 그런데 `/Admin/members`로 들어오면 누구에게나 열립니다. 견주는 쪽과 길을 고르는 쪽이 어긋나지 않게 고쳐 보세요. 첫 화면은 누구나 볼 수 있어야 하고, 관리자의 두 화면은 주소가 그대로여야 합니다.", r'''const express = require("express");
+const session = require("express-session");
+const { members, notices } = require("./db");
+
+const app = express();
+app.use(express.urlencoded({ extended: false }));
+app.use(session({ secret: process.env.SESSION_SECRET, resave: false, saveUninitialized: false, cookie: { httpOnly: true, secure: true, sameSite: "lax" } }));
+
+app.use((req, res, next) => {
+  if (req.path.startsWith("/admin") && req.session.role !== "admin") {
+    return res.sendStatus(403);
+  }
+  next();
+});
+
+app.get("/", async (req, res) => {
+  res.render("home", { notices: await notices.latest() });
+});
+
+app.get("/admin/members", async (req, res) => {
+  res.render("members", { members: await members.all() });
+});
+
+app.get("/admin/notices", async (req, res) => {
+  res.render("notices", { notices: await notices.all() });
+});
+
+app.listen(3000, "127.0.0.1");
+''', ((r"\.get\(\s*[\"']/[\"']", "첫 화면이 사라졌습니다."), (r"members\.all\(\)", "회원 화면이 사라졌습니다."), (r"notices\.all\(\)", "공지 화면이 사라졌습니다."), (r"role\s*!==?\s*[\"']admin[\"']|role\s*===?\s*[\"']admin[\"']", "관리자인지 확인하지 않습니다."), (r"\.use\(\s*[\"']/admin[\"']\s*,|\.get\(\s*[\"']/admin/members[\"']\s*,\s*(?!async)\w+", "확인을 `/admin`에 직접 붙여 보세요. `app.use('/admin', ...)`는 Express가 길을 고를 때와 같은 눈으로 봅니다.")),
+         "Express는 길을 고를 때 대소문자를 가리지 않는데 `startsWith`는 가립니다. 그래서 `/Admin/members`는 확인을 지나치고 같은 함수에 닿습니다. `toLowerCase()`를 붙이면 이것은 막히지만, 다음에 다른 차이가 나오면 또 열립니다. `Router`에 확인을 달고 `/admin`에 붙이면 그 길로 들어온 요청은 반드시 확인을 지납니다. 새 화면을 더할 때 빠뜨릴 일도 없습니다.", r'''const express = require("express");
+const session = require("express-session");
+const { members, notices } = require("./db");
+
+const app = express();
+app.use(express.urlencoded({ extended: false }));
+app.use(session({ secret: process.env.SESSION_SECRET, resave: false, saveUninitialized: false, cookie: { httpOnly: true, secure: true, sameSite: "lax" } }));
+
+const admin = express.Router();
+admin.use((req, res, next) => {
+  if (req.session.role !== "admin") return res.sendStatus(403);
+  next();
+});
+
+app.get("/", async (req, res) => {
+  res.render("home", { notices: await notices.latest() });
+});
+
+admin.get("/members", async (req, res) => {
+  res.render("members", { members: await members.all() });
+});
+
+admin.get("/notices", async (req, res) => {
+  res.render("notices", { notices: await notices.all() });
+});
+
+app.use("/admin", admin);  // 이 길로 들어온 요청은 모두 위의 확인을 지난다
+
+app.listen(3000, "127.0.0.1");
+'''),
+    Task("남의 표를 취소하는 두 번째 번호", "ruby", "내 표인지 확인한 뒤에 좌석 서버로 취소를 보내는 레일스 코드입니다. 그런데 `number=내표&number=남의표`를 보내면 좌석 서버가 남의 표를 취소하기도 합니다. 확인한 표만 취소되게 고쳐 보세요. 좌석 서버의 주소와 값의 이름은 그대로여야 합니다.", r'''require "net/http"
+
+class TicketsController < ApplicationController
+  before_action :require_login
+
+  SEATS = URI("http://127.0.0.1:8090").freeze
+
+  def index
+    @tickets = current_user.tickets.order(created_at: :desc)
+  end
+
+  def cancel
+    ticket = current_user.tickets.find_by(number: params[:number])
+    return head :not_found unless ticket
+
+    target = "/cancel?#{request.query_string}"
+    reply = Net::HTTP.start(SEATS.host, SEATS.port, open_timeout: 3, read_timeout: 5) { |http| http.post(target, "") }
+    return head :bad_gateway unless reply.code == "200"
+
+    redirect_to tickets_path, notice: "표를 취소했습니다."
+  end
+end
+''', ((r"current_user\.tickets\.find_by\(\s*number:", "내 표인지 확인하지 않습니다."), (r"/cancel", "좌석 서버로 취소를 보내지 않습니다."), (r"\.post\(", "좌석 서버로 취소를 보내지 않습니다."), (r"\bnumber\b[^\n]{0,80}(?:ticket\.number|to_query|encode_www_form)|ticket\.number", "찾아낸 표의 번호(`ticket.number`)로 보낼 주소를 만들어 보세요."), (r"not_found", "표가 없을 때의 답이 사라졌습니다.")),
+         "레일스는 같은 이름이 두 번 오면 마지막 값을 줍니다. 좌석 서버가 첫 번째를 고르는 프로그램이면, 내 표를 뒤에 적고 남의 표를 앞에 적어 확인을 지나갈 수 있습니다. 두 번 왔는지 세는 것도 도움이 되지만, 받은 글을 넘기지 않는 것이 먼저입니다. 데이터베이스에서 찾은 표의 번호로 주소를 새로 만들면 확인한 것과 보내는 것이 언제나 같습니다.", r'''require "net/http"
+
+class TicketsController < ApplicationController
+  before_action :require_login
+
+  SEATS = URI("http://127.0.0.1:8090").freeze
+
+  def index
+    @tickets = current_user.tickets.order(created_at: :desc)
+  end
+
+  def cancel
+    ticket = current_user.tickets.find_by(number: params[:number])
+    return head :not_found unless ticket
+
+    target = "/cancel?#{{ number: ticket.number }.to_query}"
+    reply = Net::HTTP.start(SEATS.host, SEATS.port, open_timeout: 3, read_timeout: 5) { |http| http.post(target, "") }
+    return head :bad_gateway unless reply.code == "200"
+
+    redirect_to tickets_path, notice: "표를 취소했습니다."
+  end
+end
+'''),
+    Task("네 장까지만 파는 표", "php", "한 사람이 네 장까지만 살 수 있는 매표소입니다. 그런데 장수에 `4.9`를 적어 보내면 확인할 때는 4였다가, MySQL의 정수 칸에는 반올림되어 5로 들어갑니다. 확인한 수와 저장하는 수가 같아지게 고쳐 보세요. 네 장까지라는 한도와 주문을 적는 일은 그대로여야 합니다.", r'''<?php
+session_start();
+require __DIR__ . '/db.php';
+
+if (!isset($_SESSION['member'])) {
+    http_response_code(401);
+    exit;
+}
+if (!hash_equals($_SESSION['csrf'] ?? '', $_POST['csrf'] ?? '')) {
+    http_response_code(403);
+    exit;
+}
+
+// 한 사람이 네 장까지만 살 수 있다
+$count = (int) $_POST['count'];
+if ($count < 1 || $count > 4) {
+    http_response_code(400);
+    exit('한 장부터 네 장까지 살 수 있습니다.');
+}
+
+$order = $db->prepare('INSERT INTO orders (member, show_id, seats) VALUES (?, ?, ?)');
+$order->execute([$_SESSION['member'], (int) $_POST['show'], $_POST['count']]);
+
+header('Location: /orders');
+''', ((r"INSERT INTO orders", "주문을 적지 않습니다."), (r">\s*4\b|\b4\s*<|max_range['\"]?\s*=>\s*4\b", "네 장까지라는 한도가 사라졌습니다."), (r"<\s*1\b|<=\s*0\b|min_range['\"]?\s*=>\s*1\b", "한 장보다 적은 주문을 막지 않습니다."), (r"execute\([^;]*\$count\b", "확인을 마친 `$count`를 저장해 보세요."), (r"hash_equals", "내 화면에서 보낸 주문인지 보는 확인이 사라졌습니다.")),
+         "PHP의 `(int)`는 `4.9`의 소수를 버리고, `4abc`에서는 앞의 4만 읽습니다. 그 수로 한도를 확인하고는 받은 글자를 그대로 저장하면, 데이터베이스가 그 글자를 다른 수로 읽을 수 있습니다. 확인한 `$count`를 저장하면 둘은 언제나 같습니다. `filter_var($_POST['count'], FILTER_VALIDATE_INT)`를 쓰면 글자가 섞인 값을 처음부터 물리칠 수도 있습니다.", r'''<?php
+session_start();
+require __DIR__ . '/db.php';
+
+if (!isset($_SESSION['member'])) {
+    http_response_code(401);
+    exit;
+}
+if (!hash_equals($_SESSION['csrf'] ?? '', $_POST['csrf'] ?? '')) {
+    http_response_code(403);
+    exit;
+}
+
+// 한 사람이 네 장까지만 살 수 있다
+$count = (int) $_POST['count'];
+if ($count < 1 || $count > 4) {
+    http_response_code(400);
+    exit('한 장부터 네 장까지 살 수 있습니다.');
+}
+
+$order = $db->prepare('INSERT INTO orders (member, show_id, seats) VALUES (?, ?, ?)');
+$order->execute([$_SESSION['member'], (int) $_POST['show'], $count]);
+
+header('Location: /orders');
+'''),
+    Task("배지에 붙은 꼬리", "java", "배지의 이름을 소문자와 숫자, `-`로만 받으려는 스프링 코드입니다. 이 이름은 나중에 파일 이름이 됩니다. 그런데 `star/../../secret`도 통과합니다. 정해 둔 글자로만 된 이름을 받도록 고쳐 보세요.", r'''@RestController
+public class BadgeController {
+
+    private static final Pattern NAME = Pattern.compile("^[a-z0-9-]+");
+
+    private final BadgeStore badges;
+
+    public BadgeController(BadgeStore badges) {
+        this.badges = badges;
+    }
+
+    @PostMapping("/badges")
+    @PreAuthorize("isAuthenticated()")
+    public Badge create(@RequestParam String name, Principal principal) {
+        // 배지의 이름은 나중에 그대로 파일 이름과 주소가 된다
+        if (!NAME.matcher(name).find()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "소문자와 숫자, -만 쓸 수 있습니다.");
+        }
+        return badges.save(new Badge(name, principal.getName()));
+    }
+}
+''', ((r"\[a-z0-9-\]|\[a-z\\\\d-\]|\[-a-z0-9\]", "받을 글자(소문자, 숫자, `-`)가 달라졌습니다."), (r"badges\.save\(", "배지를 저장하지 않습니다."), (r"BAD_REQUEST", "맞지 않는 이름을 물리치지 않습니다."), (r"@PreAuthorize", "로그인을 보는 확인이 사라졌습니다."), (r"\.matches\(|\\\\z\"|\$\"", "이름의 끝까지 맞는지 확인하지 않습니다.")),
+         "자바의 `find()`는 글의 어딘가에 맞는 곳이 있으면 참입니다. `^`가 있어 처음은 묶였지만 끝은 묶이지 않아, `star` 뒤에 무엇이 와도 통과했습니다. `matches()`는 글 전체가 맞아야 참입니다. `$`를 붙여도 대부분 막히지만, 자바의 `$`는 맨 끝의 줄바꿈 앞에서도 맞으므로 `matches()`나 `\\z`가 더 정확합니다. 길이도 함께 정해 두면 좋습니다.", r'''@RestController
+public class BadgeController {
+
+    private static final Pattern NAME = Pattern.compile("[a-z0-9-]{1,40}");
+
+    private final BadgeStore badges;
+
+    public BadgeController(BadgeStore badges) {
+        this.badges = badges;
+    }
+
+    @PostMapping("/badges")
+    @PreAuthorize("isAuthenticated()")
+    public Badge create(@RequestParam String name, Principal principal) {
+        // 배지의 이름은 나중에 그대로 파일 이름과 주소가 된다
+        if (!NAME.matcher(name).matches()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "소문자와 숫자, -만 쓸 수 있습니다.");
+        }
+        return badges.save(new Badge(name, principal.getName()));
+    }
+}
+'''),
 ]
+
+
+HASH_NOTE = re.compile(r'"[^"\n]*"|\'[^\'\n]*\'|(?<!\S)\#[^\n]*')  # 설정 파일의 주석
 
 
 def without_comments(code, lang):
     """주석에 적어 둔 것은 기능으로 치지 않는다."""
     if lang == "python":
         return ast.unparse(ast.parse(textwrap.dedent(code)))
-    return PIECES[lang].sub(lambda m: m.group() if m.group()[0] in "\"'`" else " ", code)
+    if lang in ("deps", "app", "html"):
+        return blank(code, "<!--", "-->")
+    if lang == "shell":
+        return read_shell(code)[0]
+    if lang == "sql":
+        return split(code)[0]
+    return PIECES.get("java" if lang in ("kotlin", "rules", "c", "rust", "swift", "cs") else lang, HASH_NOTE).sub(lambda m: m.group() if m.group()[0] in "\"'`" else " ", code)
 
 
 def grade(task, code):
@@ -174,7 +4498,12 @@ def grade(task, code):
     return not result.issues and not lost, result.issues, lost, ""
 
 
-def register(app):
+def register(app, missions):
+    @app.get("/code/practice")
+    def code_practice_list():
+        return render_template("code_list.html", heading="직접 고쳐 보기", about="취약한 코드를 고쳐서 내면 채점합니다. 낸 코드는 실행하지 않습니다.",
+                               items=TASKS, done=missions.finished("practice"), groups=grouped(t.lang for t in TASKS), endpoint="code_practice", langs=LANGS)
+
     @app.route("/code/practice/<int:number>", methods=["GET", "POST"])
     def code_practice(number):
         if not 1 <= number <= len(TASKS):
@@ -182,6 +4511,8 @@ def register(app):
         task = TASKS[number - 1]
         code, tried = request.form.get("code", "")[:MAX_ANSWER], request.method == "POST"
         passed, issues, lost, error = grade(task, code) if tried else (False, [], [], "")
+        if passed:
+            missions.finish("practice", number)
         return render_template(
-            "code_practice.html", task=task, number=number, total=len(TASKS), titles=[t.title for t in TASKS], tried=tried,
+            "code_practice.html", task=task, number=number, total=len(TASKS), tried=tried,
             code=code if tried else task.code, passed=passed, issues=issues, lost=lost, error=error, lang=LANGS[task.lang], topics=TOPICS)

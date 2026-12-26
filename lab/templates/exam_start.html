@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}종합 모의 시험{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('index') }}">← 처음으로</a></p>
+<div class="deep-hero">
+  <p class="kicker">배운 것 한꺼번에 확인하기</p>
+  <h1>종합 모의 시험</h1>
+  <p>까닭 고르기, 취약한 줄 찾기, 속임수 가려내기에서 {{ size }}문제를 섞어 냅니다. 채점하면 약한 주제와 다시 볼 곳을 알려 줍니다.</p>
+</div>
+<p><a class="lab-cta" href="{{ url_for('exam', number=fresh) }}">시험지 받기</a></p>
+{% if wrong %}<div class="callout warn" role="alert"><p>1부터 {{ last }}까지의 번호를 넣어 주세요.</p></div>{% endif %}
+<form method="get" class="auto-form">
+  <label>풀었던 시험지의 번호 <input name="number" inputmode="numeric" maxlength="3" autocomplete="off"></label>
+  <button class="ghost">다시 풀기</button>
+</form>
+<p class="card-note">번호가 같으면 문제도 같습니다. 며칠 뒤에 같은 번호를 다시 풀어 보면 얼마나 늘었는지 알 수 있습니다. 점수는 저장하지 않습니다.</p>
+</div>
+{% endblock %}

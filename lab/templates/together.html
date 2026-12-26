@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}여러 기록 함께 보기{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>여러 기록 함께 보기</h1>
+<p class="lead">웹 접속 기록, 서버 로그인 기록, 방화벽, DNS, 메일 서버, 데이터베이스 기록, AWS 활동 기록, 패킷 캡처를 함께 올리면 같은 주소가 한 일을 시간표 하나로 합쳐 줍니다. 실행한 프로그램의 기록까지 올리면 어떤 요청이 서버에서 명령을 실행시켰는지 이어 봅니다.</p>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error }}</p></div>{% endif %}
+{% if looked %}
+<section>
+  <h2>올린 기록</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="올린 기록"><table>
+    <tr><th>파일</th><th>종류</th><th>기간</th></tr>
+    {% for name, kind, began, ended in looked.files %}<tr><td>{{ name }}</td><td>{{ kind }}</td><td>{{ clock(began, hours) }} ~ {{ clock(ended, hours) }}</td></tr>{% endfor %}
+    {% for name, why in looked.problems %}<tr><td>{{ name }}</td><td>읽지 못함</td><td class="page-why">{{ why|note }}</td></tr>{% endfor %}
+  </table></div>
+  {% for text in looked.notes %}<p class="card-note">{{ text }}</p>{% endfor %}
+</section>
+{% if looked.order %}
+<section>
+  <h2>일어난 차례</h2>
+  <p class="card-note">주소를 모르는 일까지, 급한 것만 시각 차례로 놓았습니다. 하나마다의 자세한 내용은 아래에 있습니다.</p>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="일어난 차례"><table>
+    <tr><th>시각</th><th>어디</th><th>누가</th><th>일어난 일</th></tr>
+    {% for m in looked.order %}<tr><td>{{ clock(m.ts, hours) }}{% if m.lasted >= 1 %}<br><span class="note-small">{{ duration(m.lasted) }} 동안</span>{% endif %}</td><td>{{ m.kind }}</td><td class="page-why">{{ m.who }}</td><td class="page-why"><span class="sev sev-{{ m.severity }}">{{ m.severity }}</span> <strong>{{ m.text }}</strong>{% if m.detail %}<br><code>{{ m.detail }}</code>{% endif %}</td></tr>
+    {% endfor %}
+  </table></div>
+</section>
+{% endif %}
+{% if looked.links %}
+<section>
+  <h2>요청과 그때 실행된 명령</h2>
+  <p class="card-note">웹 서버가 띄운 명령마다 앞뒤 3초 안에 온 요청을 찾았습니다. "값이 같음"은 보낸 값이 명령에 그대로 들어 있어 그 요청이 시킨 것으로 보이고, "시각만 맞음"은 그때 요청한 곳이 하나뿐이라 그렇게 보일 뿐입니다. 둘 이상이면 누가 시켰는지 말하지 않습니다.</p>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="요청과 그때 실행된 명령"><table>
+    <tr><th>시각</th><th>요청</th><th>실행된 명령</th><th>얼마나 확실한가</th></tr>
+    {% for link in looked.links %}<tr><td>{{ clock(link.ts, hours) }}</td><td class="page-why">{% if link.ip %}<code>{{ link.ip }}</code><br>{{ link.asked }}{% else %}{{ link.asked }}{% endif %}</td><td class="page-why">{% if link.severity %}<span class="sev sev-{{ link.severity }}">{{ link.severity }}</span> {% endif %}{% for line in link.ran[:12] %}<code>{{ line }}</code>{% if not loop.last %}<br>{% endif %}{% endfor %}{% if link.ran|length > 12 %}<br>외 {{ link.ran|length - 12 }}가지{% endif %}</td><td>{{ link.sure }}</td></tr>
+    {% endfor %}
+  </table></div>
+</section>
+{% endif %}
+{% for p in looked.people %}
+<section>
+  <h2><code>{{ p.ip }}</code>{% if p.kinds|length > 1 %} <span class="verdict v0">기록 {{ p.kinds|length }}곳에 나옴</span>{% endif %}</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="{{ p.ip }}가 한 일"><table>
+    <tr><th>시각</th><th>어디</th><th>한 일</th></tr>
+    {% for s in p.steps %}<tr><td>{{ clock(s.ts, hours) }}{% if s.lasted >= 1 %}<br><span class="note-small">{{ duration(s.lasted) }} 동안</span>{% endif %}</td><td>{{ s.kind }}</td><td class="page-why">{% if s.severity %}<span class="sev sev-{{ s.severity }}">{{ s.severity }}</span> {% endif %}<strong>{{ s.text }}</strong>{% if s.detail %}<br>{{ s.detail }}{% endif %}</td></tr>
+    {% endfor %}
+  </table></div>
+  {% if p.more %}<p class="card-note">뒤의 {{ p.more }}줄은 줄였습니다.</p>{% endif %}
+</section>
+{% else %}{% if looked.files %}<p>공격한 것으로 보이는 주소를 찾지 못했습니다. 안전하다는 보증은 아닙니다.</p>{% endif %}{% endfor %}
+{% endif %}
+<section>
+  <h2>{{ '다른 기록 보기' if looked else '기록 넣기' }}</h2>
+  <form method="post" enctype="multipart/form-data">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <p class="auto-form"><input type="file" name="files" multiple accept=".log,.txt,.csv,.gz,.1,.pcap,.pcapng,.har,.json,.jsonl" aria-label="기록 파일(여러 개 가능)"></p>
+    <label>서버의 시간대 <select name="zone">{% for key, label in zones.items() %}<option value="{{ key }}"{% if key == hours|string %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+    <p class="auto-form"><button>합쳐 보기</button> <button class="ghost" name="format" value="txt">결과를 텍스트로 받기</button> <button class="ghost" name="sample" value="1">예제로 보기</button> <button class="ghost" name="sample" value="run">명령까지 이은 예제로 보기</button></p>
+  </form>
+  <p class="card-note">모두 합쳐 20MB까지, 6개까지 됩니다. <code>docker compose logs</code>의 결과는 컨테이너마다 나누어 읽습니다. 저장하지 않습니다. 첫 번째 예제는 <a href="{{ url_for('case_study', number=4) }}">사고 조사 연습의 네 번째 사건</a>에 나오는 기록이니, 먼저 풀어 보고 확인해 보세요.</p>
+  <p class="card-note">시계가 틀린 서버의 기록은 순서가 어긋납니다. CDN이나 앞단 서버를 거친 웹 기록에는 사용자 대신 그 서버의 주소가 남아, 다른 기록과 이어지지 않을 수 있습니다. 문제마다 자세한 설명은 <a href="{{ url_for('log_checker') }}">접속 기록 분석</a>, <a href="{{ url_for('login_log') }}">서버 로그인 기록</a>, <a href="{{ url_for('waf_log') }}">웹 방화벽 기록</a>, <a href="{{ url_for('fire_log') }}">방화벽 기록</a>, <a href="{{ url_for('dns_log') }}">DNS 질의 기록</a>, <a href="{{ url_for('mail_log') }}">메일 서버 기록</a>, <a href="{{ url_for('db_log') }}">데이터베이스 기록</a>, <a href="{{ url_for('cloud_log') }}">클라우드 활동 기록</a>, <a href="{{ url_for('audit_log') }}">GitHub와 쿠버네티스 감사 기록</a>, <a href="{{ url_for('run_log') }}">실행한 프로그램의 기록</a>, <a href="{{ url_for('app_log') }}">내 앱의 기록</a>, <a href="{{ url_for('packets_auto') }}">패킷 자동 분석</a>에서 하나씩 볼 수 있습니다.</p>
+</section>
+</div>
+{% endblock %}

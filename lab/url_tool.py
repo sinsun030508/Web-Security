@@ -14,6 +14,7 @@ from flask import render_template, request
 
 from lab.deep import TOPICS
 from lab.detect import RULES
+from lab.host_name import ip_of, one_apart, read_host
 from lab.mail_check import BRANDS, SHORT, fake_brand, is_real
 from lab.pcap_auto import hide
 from lab.pcap_base import PASSWORD_FIELD, SEVERITY_ORDER, TOKEN_FIELD, clean, mask
@@ -26,8 +27,6 @@ APP_SCHEMES = {"intent", "ms-msdt", "search-ms", "ms-officecmd", "ms-word", "ms-
 SCHEME = re.compile(r"([a-z][a-z0-9+.-]*):", re.I)
 HOST_FIRST = re.compile(r"(?!(?:https?|wss?|ftp):)[\w.-]+:\d{1,5}(?:[/?#]|\Z)", re.I)  # localhost:5000처럼 스킴 없이 적은 것
 IN_TEXT = re.compile(r"(?:[a-z][a-z0-9+.-]{1,20}://|www\.)[^\s<>\"']+|(?<![\w@.-])(?:[\w-]{1,63}\.){1,8}[a-z]{2,24}(?![\w.-])(?:[/?#:][^\s<>\"']*)?", re.I)
-FORBIDDEN = re.compile(r"[\x00-\x20\x7f#/:<>?@\[\\\]^|%]")
-SKIPPED = re.compile("[\u00ad\u200b\u2060\ufeff\ufe00-\ufe0f]")  # 브라우저가 이름에서 빼고 읽는, 보이지 않는 글자
 HIDDEN = re.compile("[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]")
 FAKE_SLASH = re.compile("[\u2044\u2215\u29f8\uff0f\u2571\u3033]")
 NEXT_FIELD = re.compile(r"\A(?:next|url|uri|u|to|go|goto|link|target|dest(?:ination)?|redir(?:ect)?(?:[_-]?ur[li])?|return(?:[_-]?(?:to|ur[li]))?|continue|callback|back(?:url)?|forward|rurl)\Z", re.I)
@@ -104,39 +103,6 @@ def split_address(text: str) -> Address:
     return a
 
 
-def read_host(name: str) -> str:
-    """적힌 이름을 브라우저처럼 정리한다. 퍼센트 인코딩, 전각 글자, 숫자로만 적은 IP를 모두 푼다."""
-    if name.startswith("["):
-        try:
-            ip = ipaddress.IPv6Address(name[1:-1])
-            return f"[::ffff:{int(ip) >> 16 & 0xffff:x}:{int(ip) & 0xffff:x}]" if ip.ipv4_mapped else f"[{ip}]"
-        except ValueError:
-            raise ValueError("IPv6 주소의 모양이 틀렸습니다.") from None
-    name = urllib.parse.unquote_to_bytes(name).decode("utf-8", "replace")
-    name = unicodedata.normalize("NFKC", SKIPPED.sub("", name).lower()).lower().replace("\u3002", ".")
-    if not name or FORBIDDEN.search(name) or "\ufffd" in name:
-        raise ValueError("브라우저가 열지 못하는 이름입니다.")
-    labels = name.split(".")
-    last = labels[-2] if len(labels) > 1 and not labels[-1] else labels[-1]
-    if last.isascii() and (last.isdigit() or re.fullmatch(r"0x[0-9a-f]*", last)):
-        return read_number_host(labels[:-1] if not labels[-1] else labels)
-    return ".".join(x if x.isascii() else "xn--" + x.encode("punycode").decode() for x in labels)
-
-
-def read_number_host(labels) -> str:
-    """2130706433, 0x7f.1, 0177.0.0.1 → 127.0.0.1"""
-    numbers = []
-    for text in labels:
-        kind = 16 if text.startswith("0x") else 8 if len(text) > 1 and text.startswith("0") else 10
-        digits = text[2:] if kind == 16 else text
-        if len(text) > 80 or not re.fullmatch({16: r"[0-9a-f]*", 8: "[0-7]+", 10: r"[0-9]+"}[kind], digits):
-            raise ValueError("숫자로 된 주소의 모양이 틀렸습니다.")
-        numbers.append(int(digits or "0", kind))
-    if len(numbers) > 4 or any(n > 255 for n in numbers[:-1]) or numbers[-1] >= 256 ** (5 - len(numbers)):
-        raise ValueError("숫자로 된 주소의 범위가 틀렸습니다.")
-    return str(ipaddress.IPv4Address(sum(n * 256 ** (3 - i) for i, n in enumerate(numbers[:-1])) + numbers[-1]))
-
-
 def readable(host: str) -> str:
     """xn--... 이름을 사람이 읽는 글자로 되돌린다."""
     out = []
@@ -146,14 +112,6 @@ def readable(host: str) -> str:
         except (UnicodeError, ValueError):
             out.append(label)
     return ".".join(out)
-
-
-def ip_of(host: str):
-    try:
-        ip = ipaddress.ip_address(host.strip("[]"))
-    except ValueError:
-        return None
-    return getattr(ip, "ipv4_mapped", None) or ip
 
 
 def scripts(label: str) -> set[str]:
@@ -169,14 +127,6 @@ def near_brand(host: str) -> str:
             if len(word) >= 5 and label != word and one_apart(label, word):
                 return name
     return ""
-
-
-def one_apart(a: str, b: str) -> bool:
-    if len(a) == len(b):
-        wrong = [i for i in range(len(a)) if a[i] != b[i]]
-        return len(wrong) == 1 or len(wrong) == 2 and wrong[1] == wrong[0] + 1 and a[wrong[0]] == b[wrong[1]] and a[wrong[1]] == b[wrong[0]]
-    short, long = sorted((a, b), key=len)
-    return len(long) == len(short) + 1 and any(long[:i] + long[i + 1:] == short for i in range(len(long)))
 
 
 def python_host(text: str) -> str:

@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}데이터베이스 계정과 권한 살펴보기{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>데이터베이스 계정과 권한 살펴보기</h1>
+<p class="lead">웹 앱에 SQL 인젝션이 하나 있을 때 어디까지 잃는지는 앱이 쓰는 계정의 권한이 정합니다. 계정과 권한의 목록을 넣으면 관리자로 접속한 앱, 모든 계정에 열린 표, 비밀번호 없는 계정을 찾습니다.</p>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
+<form method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>계정과 권한의 목록 <textarea name="text" rows="12" spellcheck="false" autocomplete="off" placeholder="GRANT ALL PRIVILEGES ON *.* TO `shop`@`%`"></textarea></label>
+  <label>또는 파일(8MB까지) <input type="file" name="file"></label>
+  <p class="auto-form"><button>살펴보기</button> <button class="ghost" name="sample" value="1">예제로 보기</button></p>
+</form>
+<p class="demo-code-label">PostgreSQL에서 목록을 받는 명령</p>
+<pre class="source" tabindex="0" role="region" aria-label="PostgreSQL에서 목록을 받는 명령">{{ postgres }}</pre>
+<p class="demo-code-label">MySQL과 MariaDB에서 목록을 받는 명령</p>
+<pre class="source" tabindex="0" role="region" aria-label="MySQL과 MariaDB에서 목록을 받는 명령">{{ mysql }}</pre>
+<p class="card-note">읽기만 하는 명령입니다. 비밀번호 해시는 꺼내지 않고 있는지 없는지만 봅니다. MariaDB의 <code>SHOW GRANTS</code>에는 해시가 함께 나오지만, 넣은 것은 저장하지 않고 화면에도 보이지 않습니다. <code>\drg</code>는 PostgreSQL 16부터 있습니다.</p>
+{% if looked %}
+<section>
+  <h2>찾은 것 {{ looked.findings|length }}가지</h2>
+  {% for f in looked.findings %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title }}</h3>
+    <code class="sqlbox">{{ f.proof|join('\n') }}</code>
+    <p>{{ f.why|note }}</p>
+    <p><strong>고치는 법</strong> {{ f.fix|note }}</p>
+    {% if f.good %}<pre class="source" tabindex="0" role="region" aria-label="고친 예 {{ loop.index }}">{{ f.good }}</pre>{% endif %}
+  </article>
+  {% else %}<p>걸리는 것이 없습니다. 안전하다는 보증은 아닙니다.</p>{% endfor %}
+  {% for n in looked.notes %}<p>{{ n|note }}</p>{% endfor %}
+</section>
+{% if looked.rows %}
+<section>
+  <h2>한눈에 보기</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="한눈에 보기"><table>
+    <tr><th>항목</th><th>지금</th><th>판단</th></tr>
+    {% for name, state, verdict in looked.rows %}<tr><td>{{ name }}</td><td>{{ state }}</td><td>{{ verdict }}</td></tr>
+    {% endfor %}
+  </table></div>
+</section>
+{% endif %}
+{% endif %}
+<section>
+  <h2>권한 글자 읽는 법</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="권한 글자 읽는 법"><table>
+    <tr><th>모양</th><th>뜻</th></tr>
+    <tr><td><code>shop=arw/postgres</code></td><td>postgres가 shop에게 넣기(a), 읽기(r), 고치기(w)를 주었습니다.</td></tr>
+    <tr><td><code>=r/postgres</code></td><td>이름이 비어 있으면 모든 계정(PUBLIC)입니다.</td></tr>
+    <tr><td><code>d D</code></td><td>줄 지우기와 표 비우기(TRUNCATE)입니다.</td></tr>
+    <tr><td><code>r*</code></td><td>별표가 있으면 받은 권한을 남에게 넘길 수 있습니다.</td></tr>
+    <tr><td>(빈칸)</td><td>권한을 따로 정한 적이 없습니다. 표라면 주인만 닿습니다.</td></tr>
+    <tr><td><code>'shop'@'%'</code></td><td>MySQL은 이름과 접속하는 곳을 묶어 한 계정으로 봅니다. <code>%</code>는 모든 곳입니다.</td></tr>
+  </table></div>
+</section>
+<section>
+  <h2>고친 예</h2>
+  <pre class="source" tabindex="0" role="region" aria-label="고친 예">{{ good }}</pre>
+  <p class="card-note">보여 주기만 합니다. 거두기 전에 그 계정을 쓰는 곳이 있는지 먼저 보세요. 진짜 PostgreSQL 16의 답과 견주었고, MySQL 쪽은 MariaDB 10.11과 MySQL 8.0이 내보낸 모양으로 맞추었습니다. <code>pg_hba.conf</code>와 <code>my.cnf</code>는 '서버 코드 검사'에서 봅니다.</p>
+</section>
+</div>
+{% endblock %}

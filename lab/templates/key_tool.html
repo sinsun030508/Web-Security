@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}새어 나간 열쇠 알아보기{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>새어 나간 열쇠 알아보기</h1>
+<p class="lead">저장소, 대화방, 게시판에 API 열쇠나 토큰이 올라갔을 때 씁니다. 어느 서비스의 것인지, 주운 사람이 무엇을 할 수 있는지, 어떤 순서로 끊는지 알려 줍니다.</p>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
+<form method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>열쇠가 적힌 글 <textarea name="text" rows="8" spellcheck="false" autocomplete="off" placeholder="설정 파일, 대화, 오류 기록을 앞뒤 줄까지 함께 넣으세요."></textarea></label>
+  <label>또는 파일(1MB까지) <input type="file" name="file"></label>
+  <p class="auto-form"><button>알아보기</button> <button class="ghost" name="sample" value="1">지어낸 예제로 보기</button></p>
+</form>
+<p class="card-note">값은 앞머리만 남기고 가려서 보여 주며 저장하지 않습니다. 열쇠가 살아 있는지 접속해 보지도 않습니다. 남의 열쇠라면 시험해 보지 말고 주인에게 알리세요.</p>
+{% if looked %}
+<section>
+  <h2>열쇠 {{ looked.keys|length }}개{% if looked.urgent %}, 바로 끊을 것 {{ looked.urgent }}개{% endif %}</h2>
+  {% for k in looked.keys %}
+  <article class="finding">
+    <h3>{% if k.severity %}<span class="sev sev-{{ k.severity }}">{{ k.severity }}</span>{% else %}<span class="sev-none">끊지 않아도 됨</span>{% endif %} {{ k.shape.name }}</h3>
+    <code class="sqlbox">{{ k.shown }}</code>
+    <p class="card-note">{{ k.lines[:8]|join(', ') }}번째 줄{% if k.lines|length > 8 %} 밖에도 {{ k.lines|length - 8 }}곳{% endif %}</p>
+    {% for n in k.notes %}<p>{{ n|note }}</p>{% endfor %}
+    <p><strong>할 수 있는 일</strong> {{ k.shape.can|note }}</p>
+    {% if k.severity %}
+    <p><strong>끊는 순서</strong></p>
+    <ol>{% for step in k.shape.off %}<li>{{ step|note }}</li>{% endfor %}</ol>
+    <p><strong>쓰였는지 볼 곳</strong> {{ k.shape.look|note }}</p>
+    {% endif %}
+  </article>
+  {% else %}<p>아는 모양의 열쇠는 찾지 못했습니다. 모양이 정해지지 않은 열쇠도 많으니, 비밀이 없다는 보증은 아닙니다.</p>{% endfor %}
+</section>
+{% if looked.named %}
+<section>
+  <h2>어느 서비스의 것인지 알 수 없는 비밀 값</h2>
+  <p>값의 모양만으로는 알 수 없지만, 이름을 보면 비밀입니다. 어디에 쓰는 것인지 찾아 함께 바꾸세요.</p>
+  <ul>{% for name, line in looked.named %}<li><code>{{ name }}</code> ({{ line }}번째 줄)</li>{% endfor %}</ul>
+</section>
+{% endif %}
+{% endif %}
+<section>
+  <h2>어떤 열쇠든 같은 순서</h2>
+  <ol>{% for title, what in order %}<li><strong>{{ title }}.</strong> {{ what }}</li>{% endfor %}</ol>
+  <p>새어 나간 뒤에 할 일은 <a href="{{ url_for('respond') }}">사고 대응 순서</a>에, 저장소의 옛 커밋에서 찾는 방법은 <a href="{{ url_for('code_checker') }}">서버 코드 검사</a>에 있습니다.</p>
+</section>
+<section>
+  <h2>코드에서는 이렇게 고칩니다</h2>
+  <p class="demo-code-label">취약한 코드</p>
+  <pre class="source" tabindex="0" role="region" aria-label="취약한 코드">client = MailClient(api_key="SG.****")   # 저장소를 보는 모두가 열쇠를 가진다</pre>
+  <p class="demo-code-label">고친 코드</p>
+  <pre class="source" tabindex="0" role="region" aria-label="고친 코드">client = MailClient(api_key=os.environ["MAIL_API_KEY"])   # 열쇠는 서버의 환경 변수에만 있다</pre>
+  <p>이미 올라간 열쇠는 코드를 고쳐도 살아 있습니다. 새것으로 바꾸고 옛것을 끊어야 끝납니다.</p>
+</section>
+<section>
+  <h2>알아보는 열쇠 {{ shapes|length }}가지</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="알아보는 열쇠"><table>
+    <tr><th>열쇠</th><th>위험</th><th>할 수 있는 일</th></tr>
+    {% for s in shapes %}<tr><td>{{ s.name }}</td><td>{{ s.level or '공개용' }}</td><td class="page-why">{{ s.can|note }}</td></tr>
+    {% endfor %}
+  </table></div>
+</section>
+</div>
+{% endblock %}

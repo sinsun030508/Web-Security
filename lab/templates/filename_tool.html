@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}파일 이름 살펴보기{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>파일 이름 살펴보기</h1>
+<p class="lead"><code>photo.php.jpg</code>는 그림일까요, 프로그램일까요? 웹 서버, 윈도우, 브라우저는 같은 이름을 저마다 다르게 읽습니다. 확인하는 쪽과 여는 쪽이 다르게 읽는 틈으로 나쁜 파일이 들어옵니다. 이름을 넣으면 누가 어떻게 읽는지 나란히 보여 줍니다.</p>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
+<form method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>파일 이름 (한 줄에 하나) <textarea name="text" rows="11" spellcheck="false" autocomplete="off" placeholder="photo.php.jpg&#10;invoice.pdf.exe">{{ text }}</textarea></label>
+  <label>또는 이름을 적은 글 파일 <input type="file" name="file"></label>
+  <p class="auto-form"><button>살펴보기</button> <button class="ghost" name="sample" value="1">예제로 보기</button></p>
+</form>
+<p class="card-note">올리기 요청을 통째로 넣으면 <code>filename="..."</code>에 적힌 이름만 골라 봅니다. 이 도구는 이름만 보고, 파일을 만들거나 저장하지 않습니다.</p>
+{% if looked %}
+{% for n in looked.notes %}<p>{{ n|note }}</p>{% endfor %}
+<section>
+  <h2>짚을 곳 {{ looked.findings|length }}가지</h2>
+  {% for f in looked.findings %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title|note }}</h3>
+    <code class="sqlbox">{{ f.proof|join('\n') }}</code>
+    <p>{{ f.why|note }}</p>
+    <p><strong>고치는 법</strong> {{ f.fix|note }}</p>
+    {% if f.good %}<pre class="source" tabindex="0" role="region" aria-label="고친 모양 {{ loop.index }}">{{ f.good }}</pre>{% endif %}
+  </article>
+  {% else %}<p>걸리는 것이 없습니다.</p>{% endfor %}
+</section>
+{% for n in looked.names %}
+<section>
+  <h2>이름 {{ loop.index }}</h2>
+  <p><code>{{ n.shown }}</code>{% if n.looks %} 눈에는 <code>{{ n.looks }}</code>처럼 보입니다.{% endif %}</p>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="이름 {{ loop.index }}을 읽는 방법"><table>
+    <tr><th>누가</th><th>어떻게</th><th>까닭</th></tr>
+    {% for who, what, danger, why in n.ways %}<tr><td class="page-why">{{ who|note }}</td><td class="page-why">{% if danger %}<strong>{{ what }}</strong>{% else %}{{ what }}{% endif %}</td><td class="page-why">{{ why|note }}</td></tr>
+    {% endfor %}
+  </table></div>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="이름 {{ loop.index }}이 그림 확인을 통과하는지"><table>
+    <tr><th>그림만 받으려고 확인하는 방법</th><th>통과하나요?</th><th>본 것</th></tr>
+    {% for how, passed, piece in n.checks %}<tr><td class="page-why">{{ how|note }}</td><td>{% if passed %}통과{% else %}막힘{% endif %}</td><td class="page-why">{% if piece %}<code>{{ piece|truncate(40, true) }}</code>{% endif %}</td></tr>
+    {% endfor %}
+  </table></div>
+</section>
+{% endfor %}
+{% endif %}
+<section>
+  <h2>이름을 다루는 순서</h2>
+  <ol class="flow">
+    <li>받은 이름에서 마지막 점 뒤만 떼어 소문자로 바꾸고, 허용 목록과 견줍니다.</li>
+    <li>내용의 앞부분이 그 종류가 맞는지 봅니다. <a href="{{ url_for('file_tool') }}">파일 살펴보기</a>가 하는 일입니다.</li>
+    <li>저장할 이름은 서버가 무작위로 짓고, 방금 견준 확장자만 붙입니다.</li>
+    <li>웹에서 바로 열리지 않는 폴더에 두고, 프로그램이 읽어서 내려보냅니다.</li>
+    <li>받은 이름은 따로 적어 두고 화면에 보여 줄 때만 씁니다. 보이지 않는 문자는 지웁니다.</li>
+  </ol>
+  <p class="card-note">Apache 2.4와 nginx 1.24는 이름 10,000개를 진짜로 요청해 견주었고, 내려받기 이름은 리눅스의 크로미움 159에서 1,278개를 견주었습니다. 윈도우의 규칙은 <a href="https://learn.microsoft.com/windows/win32/fileio/naming-a-file" rel="noreferrer">Microsoft 문서</a>를 따랐고 진짜 윈도우와는 견주지 못했습니다. 올리기 공격은 <a href="/vulnerable/upload">파일 업로드 실습</a>에서 해 볼 수 있습니다.</p>
+</section>
+</div>
+{% endblock %}

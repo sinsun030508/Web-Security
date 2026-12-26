@@ -3,11 +3,12 @@
 import re
 from dataclasses import dataclass, field
 
+from lab import code_server, code_waf
 from lab.code_base import Problem, Problems, cover
 from lab.pcap_base import clean
 
-NGINX = re.compile(r"^\s*(?:server|location\b[^{\n]*|http|events|upstream\s+\S+)\s*\{", re.M)
-APACHE = re.compile(r"^\s*(?:<(?:VirtualHost|Directory|Location|Files|IfModule)|(?:RewriteRule|RewriteEngine|ServerName|DocumentRoot|Options|AllowOverride)\s)", re.M | re.I)
+NGINX = re.compile(r"^[ \t]*(?:server|location\b[^{\n]*|http|events|upstream\s+\S+)\s*\{", re.M)
+APACHE = re.compile(r"^[ \t]*(?:<(?:VirtualHost|Directory|Location|Files|IfModule)|(?:RewriteRule|RewriteEngine|ServerName|DocumentRoot|Options|AllowOverride)[ \t]+(?![=:.,({]))", re.M | re.I)
 TOKEN = re.compile(r"\s+|#[^\n]*|\"(?:[^\"\\]|\\.)*\"|'(?:[^'\\]|\\.)*'|[{};]|(?:\$\{\w+\}|\\.|[^\s{};\"'])+(?:\{\d+,?\d*\}[^\s{};]*)*|.", re.S)
 MAX_DEPTH = 20
 HEADERS = ("Content-Security-Policy", "X-Content-Type-Options", "X-Frame-Options")
@@ -62,6 +63,32 @@ def read_nginx(text) -> Rule:
     return top
 
 
+PASSES = ("proxy_pass", "fastcgi_pass", "uwsgi_pass", "grpc_pass", "scgi_pass")
+
+
+def tells_early(rule) -> bool:
+    """앱으로 넘기는 규칙이 0-RTT로 온 요청임을 알려 주나. 안쪽에 헤더를 하나라도 적으면 바깥의 것은 이어받지 않는다."""
+    setters = {"proxy_pass": "proxy_set_header", "grpc_pass": "grpc_set_header"}
+    setter = setters.get(rule.name, rule.name.replace("_pass", "_param"))
+    here = rule.parent
+    while here:
+        if rows := here.all(setter):
+            return any("$ssl_early_data" in " ".join(r.args) for r in rows)
+        here = here.parent
+    return False
+
+
+def check_early(rule, out):
+    scope = rule.parent
+    if any(r.name == "if" and "$ssl_early_data" in " ".join(r.args) for r in scope.walk()):
+        return  # 스스로 425로 돌려보낸다
+    if any(r.name in PASSES and not tells_early(r) for r in scope.walk()):
+        out.add("중간", "미리 온 요청(0-RTT)을 앱에 알리지 않음", rule.line,
+                "0-RTT는 전에 만난 손님이 인사와 요청을 한꺼번에 보내게 합니다. 엿들은 사람은 내용을 몰라도 그 패킷을 그대로 다시 보낼 수 있고, 앱은 같은 주문을 한 번 더 처리합니다.",
+                "미리 온 요청임을 앱에 알리고, 앱은 값을 바꾸는 요청이면 425로 돌려보냅니다. `proxy_set_header`를 안쪽에 하나라도 적으면 바깥의 것이 사라지므로 같은 곳에 적습니다. 쓰지 않는다면 끕니다.",
+                "proxy_set_header Early-Data $ssl_early_data;   # 또는 ssl_early_data off;", "")
+
+
 class Out:
     def __init__(self, problems, key="conf"):
         self.problems, self.key = problems, key
@@ -74,6 +101,9 @@ class Out:
 
 def check_nginx(text, out):
     top = read_nginx(text)
+    check_cache(top, out)
+    for rule in [r for r in top.walk() if r.name == "ssl_early_data" and r.args == ["on"]][:20]:
+        check_early(rule, out)
     for rule in top.walk():
         words = " ".join(rule.args)
         if rule.name == "location":
@@ -140,6 +170,22 @@ def check_location(rule, out):
                     "바깥의 헤더를 파일로 빼서 두 곳에서 모두 불러옵니다.", "include snippets/security-headers.conf;  # 바깥과 이 안에 모두 적는다", "xss")
 
 
+def check_cache(top, out):
+    """앱이 저장하지 말라고 한 응답까지 저장하는 곳."""
+    for rule in top.walk():
+        ignored = {a.lower() for a in rule.args} & {"cache-control", "set-cookie"} if rule.name == "proxy_ignore_headers" else set()
+        around = rule.parent
+        while ignored and around and not any(a != "off" for r in around.all("proxy_cache") for a in r.args):
+            around = around.parent
+        if not ignored or not around:
+            continue
+        where = rule.parent.args[-1] if rule.parent and rule.parent.name == "location" and rule.parent.args else ""
+        by_end = "\\." in where and "|" in where  # \.(css|js|png)$
+        out.add("높음" if by_end and "cache-control" in ignored else "중간", "저장하지 말라는 화면까지 저장함", rule.line,
+                "앱이 `Cache-Control: private`이나 쿠키를 붙인 응답도 저장해 다른 사람에게 줍니다. " + ("주소의 끝만 보고 파일로 여기므로, `/me/orders/a.css`처럼 붙인 링크를 회원이 누르면 그 회원의 화면이 모두에게 보입니다." if by_end else "로그인한 화면이 섞여 있으면 남에게 보입니다."),
+                "이 줄을 지우고, 파일만 있는 폴더를 정해 저장합니다.", "location /static/ {\n    proxy_cache files;\n    proxy_cache_valid 200 10m;\n    proxy_pass http://127.0.0.1:8000;\n}", "cachetrick")
+
+
 def check_server(rule, out):
     inside = list(rule.walk())
     if any(r.name == "return" and re.match(r"30\d", " ".join(r.args)) for r in rule.rules) or any(r.name == "include" for r in rule.rules):
@@ -163,8 +209,8 @@ def check_apache(text, out):
     rows, sections = re.sub(r"\\\n", " \n", text).split("\n"), []
     host_line, headers, host_secret, host_proxy, included = 0, set(), False, False, False
     # 여러 가상 호스트가 있으면 하나씩 본다.
-    credentials = re.search(r"^\s*Header\b.*Access-Control-Allow-Credentials[\"'\s]+true", text, re.M | re.I)
-    hidden = re.search(r"<(?:Files|Directory|Location)Match\s[^>\n]*\\?\.(?:git|env|ht|\(\?!)|RedirectMatch\s+40[34]\s+\S*\\\.", text, re.I)
+    credentials = re.search(r"^[ \t]*Header\b.*Access-Control-Allow-Credentials[\"'\s]+true", text, re.M | re.I)
+    hidden = re.search(r"<(?:Files|Directory|Location)Match\s[^>\n]{0,300}\\?\.(?:git|env|ht|\(\?!)|RedirectMatch\s+40[34]\s+\S*\\\.", text, re.I)
     outside, inside = set(), False  # 가상 호스트 바깥에 적어 모두에게 붙는 헤더
     for row in rows:
         inside = (inside or bool(re.match(r"\s*<VirtualHost", row, re.I))) and not re.match(r"\s*</VirtualHost", row, re.I)
@@ -247,7 +293,7 @@ def _old_apache_tls(words):
 
 
 def looks_like_conf(text) -> bool:
-    return bool(NGINX.search(text) or APACHE.search(text))
+    return bool(NGINX.search(text) or APACHE.search(text) or code_waf.WAF.search(text) or code_server.kind_of(text))
 
 
 def check(text: str) -> Problems:
@@ -257,4 +303,8 @@ def check(text: str) -> Problems:
         check_nginx(text, out)
     elif APACHE.search(text):
         check_apache(text, out)
+    elif not code_waf.WAF.search(text):
+        code_server.check(text, out)
+    if code_waf.WAF.search(text):
+        code_waf.check(text, out)
     return problems

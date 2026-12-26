@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}안에 품은 창의 권한{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>안에 품은 창의 권한</h1>
+<p class="lead">지도, 영상, 채팅, 날씨는 대개 <code>iframe</code>으로 품은 남의 페이지입니다. 그 창이 뜨는지, 어느 출처로 도는지, 바깥 화면과 카메라에 손이 닿는지는 양쪽의 헤더와 태그의 속성이 함께 정합니다. 화면을 넣으면 창마다 하나씩 풀어 보여 줍니다.</p>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
+<form method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>창을 품은 페이지의 주소 (아래에 요청까지 넣었으면 비워 두세요) <input name="page" autocomplete="off" placeholder="https://www.shop.example/"></label>
+  <label>품은 페이지의 응답. 품어지는 페이지의 응답도 있으면 그 아래에 이어 넣으세요. <textarea name="text" rows="16" spellcheck="false" autocomplete="off" placeholder="HTTP/1.1 200 OK&#10;Content-Security-Policy: frame-src ...&#10;&#10;&lt;iframe src=&quot;https://...&quot; sandbox=&quot;...&quot;&gt;&lt;/iframe&gt;">{{ text }}</textarea></label>
+  <label>또는 파일 <input type="file" name="file"></label>
+  <p class="auto-form"><button>살펴보기</button> <button class="ghost" name="sample" value="1">예제로 보기</button></p>
+</form>
+<p class="card-note">헤더 없이 HTML만 넣어도 됩니다. 이 도구는 사이트에 접속하지 않고, 넣은 것은 저장하지 않으며, 주소의 값은 가려서 보여 줍니다.</p>
+{% if looked %}
+<p>품은 페이지: {% if looked.guessed %}주소를 몰라 어느 사이트인지 정하지 않고 보았습니다. <code>/</code>로 시작하는 주소는 같은 출처로 봅니다.{% else %}<code>{{ looked.page }}</code>{% endif %}</p>
+{% for n in looked.notes %}<p>{{ n|note }}</p>{% endfor %}
+{% for f in looked.frames %}
+<section>
+  <h2>창 {{ loop.index }}. {{ f.line }}번째 줄</h2>
+  <p><code>{{ f.shown }}</code> {% if f.runs %}<span class="sev sev-none">{{ f.who }}</span>{% else %}<span class="sev sev-none">뜨지 않음</span>{% endif %}</p>
+  <ol class="flow">{% for s in f.steps %}<li>{{ s|note }}</li>{% endfor %}</ol>
+  {% if f.can %}
+  <div class="pkt-table" tabindex="0" role="region" aria-label="창 {{ loop.index }}이 할 수 있는 것"><table>
+    <tr><th>할 수 있는 것</th><th>되나요?</th><th>까닭</th></tr>
+    {% for what, able, why in f.can %}<tr><td class="page-why">{{ what }}</td><td>{% if able %}<strong>됨</strong>{% else %}안 됨{% endif %}</td><td class="page-why">{{ why|note }}</td></tr>
+    {% endfor %}
+    <tr><td class="page-why">카메라, 위치 같은 기능</td><td>{% if f.given %}<strong>{{ f.given|length }}가지</strong>{% else %}없음{% endif %}</td><td class="page-why">{{ f.given|join(', ') }}</td></tr>
+  </table></div>
+  {% endif %}
+</section>
+{% endfor %}
+<section>
+  <h2>짚을 곳 {{ looked.findings|length }}가지</h2>
+  {% for f in looked.findings %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title|note }}</h3>
+    <code class="sqlbox">{{ f.proof|join('\n') }}</code>
+    <p>{{ f.why|note }}</p>
+    <p><strong>고치는 법</strong> {{ f.fix|note }}</p>
+    {% if f.good %}<pre class="source" tabindex="0" role="region" aria-label="고친 모양 {{ loop.index }}">{{ f.good }}</pre>{% endif %}
+  </article>
+  {% else %}<p>걸리는 것이 없습니다.</p>{% endfor %}
+</section>
+{% endif %}
+<section>
+  <h2>누가 무엇을 정하나요?</h2>
+  <ul class="checklist">
+    <li>품는 쪽의 CSP <code>frame-src</code>는 어디를 품을지, 품어지는 쪽의 <code>frame-ancestors</code>는 누구에게 품길지를 정합니다.</li>
+    <li><code>sandbox</code>는 적은 것만 허락합니다. 빈 채로 붙이면 가장 좁습니다.</li>
+    <li>카메라와 위치 같은 기능은 <code>Permissions-Policy</code> 헤더와 <code>allow</code> 속성이 모두 허락해야 다른 사이트의 창에서 됩니다.</li>
+    <li>된다고 적힌 기능도 처음 쓸 때 브라우저가 사람에게 묻는 것이 많습니다.</li>
+  </ul>
+  <p class="card-note">규칙은 진짜 크로미움 159에 창 9,200가지를 띄워 견주며 맞추었고, 마지막 4,000가지는 모두 같았습니다. 남의 창에 내 페이지가 품기는 문제는 <a href="/vulnerable/clickjack">클릭재킹 실습</a>에서 해 볼 수 있습니다.</p>
+</section>
+</div>
+{% endblock %}

@@ -6,8 +6,8 @@ import zipfile
 import pytest
 from test_pcap_auto import client, send  # noqa: F401
 
-from lab import cert_tool, code_check, mail_check, regex_check, request_tool, url_tool
-from lab.any_tool import TOOLS, tool_for_file, tool_for_text
+from lab import any_tool, cert_tool, code_check, mail_check, regex_check, request_tool, url_tool
+from lab.any_tool import GROUPS, TOOLS, tool_for_file, tool_for_text
 from lab.file_tool import sample as photo
 from lab.log_check import sample_log
 
@@ -94,3 +94,17 @@ def test_broken_and_large():
     for text in ("a" * 400_000, "a=" * 200_000, "a." * 200_000, "GET " * 100_000, "a(" * 200_000, "<" * 400_000, "a=b;" * 100_000, " " * 400_000 + "a", "a\n" * 200_000, "[" * 400_000, "-----BEGIN " * 40_000):
         tool_for_text(text)
     assert time.perf_counter() - began < 15
+
+
+def test_every_tool_is_in_one_group():
+    grouped = [name for _key, _title, names in GROUPS for name in names]
+    assert sorted(grouped) == sorted(name for name, _title, _about in TOOLS)
+
+
+@pytest.mark.parametrize("name", sorted(n for n in vars(any_tool) if n.startswith(("is_", "looks_"))))
+def test_guessing_is_quick(name):
+    """어떤 도구가 맞는지 고르는 함수마다, 길이가 두 배면 네 배씩 느려지는 글이 없는지 본다."""
+    for piece in (" ", "\t", "\n", '"', '\\"\\a', "a.", "a ", "{", "[", "# ", "- a\n", "a: b\n", "<a ", "'"):
+        began = time.perf_counter()
+        getattr(any_tool, name)(piece * (100_000 // len(piece)))
+        assert time.perf_counter() - began < 4, piece

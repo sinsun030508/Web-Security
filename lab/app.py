@@ -29,21 +29,96 @@ from lab import (
     more_labs4, more_labs5, more_labs6, more_labs7, more_labs8, more_labs9, more_labs10, more_labs11, more_labs12, more_labs13, more_labs14, quiz, scan_page, tools,
 )
 from lab.auto_page import register as register_auto_page
+from lab.search import find as find_everywhere
 from lab.code_check import register as register_code_check
+from lab.code_cards import register as register_code_cards
+from lab.code_routes import register as register_code_routes
+from lab.code_compare import register as register_code_compare
 from lab.code_practice import register as register_code_practice
 from lab.code_quiz import register as register_code_quiz
 from lab.db import create_db
 from lab.filter_helper import register as register_filter_helper
 from lab.any_tool import register as register_any_tool
+from lab.case_study import register as register_case_study
+from lab.app_log import register as register_app_log
+from lab.run_log import register as register_run_log
+from lab.history_log import register as register_history_log
+from lab.audit_log import register as register_audit_log
+from lab.log_ready import register as register_log_ready
+from lab.cloud_log import register as register_cloud_log
+from lab.login_log import register as register_login_log
+from lab.together import register as register_together
+from lab.changes_tool import register as register_changes_tool
+from lab.command_tool import register as register_command_tool
+from lab.respond import register as register_respond
+from lab.startup_tool import register as register_startup_tool
+from lab.extension_tool import register as register_extension_tool
+from lab.perm_tool import register as register_perm_tool
+from lab.container_tool import register as register_container_tool
+from lab.port_tool import register as register_port_tool
+from lab.cvss_tool import register as register_cvss_tool
+from lab.exam import register as register_exam
+from lab.report_tool import register as register_report_tool
+from lab.site_checklist import register as register_site_checklist
 from lab.cert_tool import register as register_cert_tool
+from lab.db_log import register as register_db_log
+from lab.dns_log import register as register_dns_log
+from lab.csp_log import register as register_csp_log
+from lab.proxy_log import register as register_proxy_log
+from lab.dns_tool import register as register_dns_tool
 from lab.file_tool import register as register_file_tool
+from lab.header_tool import register as register_header_tool
+from lab.account_tool import register as register_account_tool
+from lab.fire_log import register as register_fire_log
+from lab.waf_log import register as register_waf_log
+from lab.firewall_tool import register as register_firewall_tool
+from lab.integrity_tool import register as register_integrity_tool
+from lab.securitytxt_tool import register as register_securitytxt_tool
 from lab.trick_quiz import register as register_trick_quiz
 from lab.url_tool import register as register_url_tool
 from lab.harden import register as register_harden
 from lab.learn_path import register as register_learn_path
+from lab.today import register as register_today
 from lab.log_check import register as register_log_check
 from lab.missions import Missions
 from lab.token_tool import register as register_token_tool
+from lab.random_tool import register as register_random_tool
+from lab.libs_tool import register as register_libs_tool
+from lab.repo_tool import register as register_repo_tool
+from lab.key_tool import register as register_key_tool
+from lab.mcp_tool import register as register_mcp_tool
+from lab.backup_tool import register as register_backup_tool
+from lab.webroot_tool import register as register_webroot_tool
+from lab.ssh_tool import register as register_ssh_tool
+from lab.unit_tool import register as register_unit_tool
+from lab.sudo_tool import register as register_sudo_tool
+from lab.share_tool import register as register_share_tool
+from lab.mailserver_tool import register as register_mailserver_tool
+from lab.nameserver_tool import register as register_nameserver_tool
+from lab.dbgrant_tool import register as register_dbgrant_tool
+from lab.ghrepo_tool import register as register_ghrepo_tool
+from lab.ctlog_tool import register as register_ctlog_tool
+from lab.passkey_tool import register as register_passkey_tool
+from lab.process_tool import register as register_process_tool
+from lab.referrer_tool import register as register_referrer_tool
+from lab.anchor_tool import register as register_anchor_tool
+from lab.number_tool import register as register_number_tool
+from lab.param_tool import register as register_param_tool
+from lab.route_tool import register as register_route_tool
+from lab.filename_tool import register as register_filename_tool
+from lab.frame_tool import register as register_frame_tool
+from lab.mime_tool import register as register_mime_tool
+from lab.https_tool import register as register_https_tool
+from lab.cache_tool import register as register_cache_tool
+from lab.cors_tool import register as register_cors_tool
+from lab.cookie_tool import register as register_cookie_tool
+from lab.sbom_tool import register as register_sbom_tool
+from lab.sigma_tool import register as register_sigma_tool
+from lab.router_tool import register as register_router_tool
+from lab.windows_tool import register as register_windows_tool
+from lab.vpn_tool import register as register_vpn_tool
+from lab.sso_tool import register as register_sso_tool
+from lab.mail_log import register as register_mail_log
 from lab.mail_check import register as register_mail_check
 from lab.password_tool import register as register_password_tool
 from lab.regex_check import register as register_regex_tool
@@ -102,9 +177,9 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
     @app.before_request
     def allow_larger_uploads():
         # 본문을 읽기 전(CSRF 확인보다 먼저)에 정해야 적용된다.
-        if request.path.endswith("/upload") or request.path == "/code":
+        if request.path.endswith("/upload") or request.path in ("/code", "/code/routes"):
             request.max_content_length = MAX_UPLOAD
-        elif request.path in ("/packets/auto", "/tools/mail", "/tools/file", "/tools/any", "/logs/file"):
+        elif request.path in ("/packets/auto", "/tools/mail", "/tools/file", "/tools/extension", "/tools/integrity", "/tools/accounts", "/tools/firewall", "/tools/container", "/tools/repo", "/tools/libs", "/tools/sso", "/tools/keys", "/tools/mcp", "/tools/backup", "/tools/webroot", "/tools/ssh", "/tools/vpn", "/tools/mailserver", "/tools/nameserver", "/tools/share", "/tools/sudo", "/tools/unit", "/tools/windows", "/tools/any", "/tools/sigma", "/tools/sbom", "/tools/passkey", "/logs/csp", "/logs/file", "/logs/login", "/logs/firewall", "/logs/waf", "/logs/dns", "/logs/proxy", "/logs/mail", "/logs/database", "/logs/audit", "/logs/run", "/logs/history", "/logs/app", "/logs/cloud", "/logs/together"):
             request.max_content_length = MAX_CAPTURE
     app.add_template_filter(format_note, "note")
     app.add_template_global(csrf_token)
@@ -160,7 +235,7 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
         if todo:
             shown = [lab for lab in shown if lab.key not in missions.solved]
         return render_template("index.html", labs=shown, total=len(lessons.LABS), q=q, todo=todo,
-                               matched=matched,
+                               matched=matched, others=find_everywhere(q),
                                owasp_tags=tags)
 
     @app.post("/reset-progress")
@@ -170,7 +245,9 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
 
     @app.errorhandler(413)
     def too_large(_error):
-        return "입력이나 파일이 너무 큽니다. (파일은 5MB, 캡처 파일은 20MB까지)", 413, {"Content-Type": "text/plain; charset=utf-8"}
+        commands = {"/tools/container": "lab.image_file image.tar", "/packets/auto": "lab.pcap_auto capture.pcapng", "/logs/file": "lab.log_check access.log"}
+        command = commands.get(request.path)
+        return render_template("too_large.html", command=command and rf".venv\Scripts\python -m {command}"), 413
 
     @app.before_request
     def check_csrf_token():
@@ -316,6 +393,11 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
         folder = os.path.join(app.root_path, "captures")
         return send_from_directory(folder, "sample-attack.pcap", as_attachment=True)
 
+    @app.get("/captures/sample-http3.pcapng")
+    def http3_capture():
+        folder = os.path.join(app.root_path, "captures")
+        return send_from_directory(folder, "sample-http3.pcapng", as_attachment=True)
+
     more_labs.register(app, query, missions)
     more_labs2.register(app, query, missions)
     more_labs3.register(app, query, missions)
@@ -351,6 +433,42 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
     register_packet_challenge(app)
     register_filter_helper(app)
     register_token_tool(app)
+    register_random_tool(app)
+    register_repo_tool(app)
+    register_sso_tool(app)
+    register_key_tool(app)
+    register_mcp_tool(app)
+    register_backup_tool(app)
+    register_webroot_tool(app)
+    register_ssh_tool(app)
+    register_unit_tool(app)
+    register_sudo_tool(app)
+    register_share_tool(app)
+    register_mailserver_tool(app)
+    register_nameserver_tool(app)
+    register_windows_tool(app)
+    register_router_tool(app)
+    register_passkey_tool(app)
+    register_process_tool(app)
+    register_cors_tool(app)
+    register_cache_tool(app)
+    register_https_tool(app)
+    register_mime_tool(app)
+    register_frame_tool(app)
+    register_filename_tool(app)
+    register_route_tool(app)
+    register_param_tool(app)
+    register_number_tool(app)
+    register_anchor_tool(app)
+    register_referrer_tool(app)
+    register_cookie_tool(app)
+    register_sbom_tool(app)
+    register_sigma_tool(app)
+    register_ctlog_tool(app)
+    register_ghrepo_tool(app)
+    register_dbgrant_tool(app)
+    register_vpn_tool(app)
+    register_libs_tool(app)
     register_mail_check(app)
     register_password_tool(app)
     register_request_tool(app)
@@ -359,11 +477,49 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
     register_url_tool(app)
     register_cert_tool(app)
     register_any_tool(app)
+    register_dns_tool(app)
+    register_header_tool(app)
+    register_securitytxt_tool(app)
+    register_integrity_tool(app)
+    register_firewall_tool(app)
+    register_fire_log(app)
+    register_waf_log(app)
+    register_dns_log(app)
+    register_csp_log(app)
+    register_proxy_log(app)
+    register_mail_log(app)
+    register_db_log(app)
+    register_audit_log(app)
+    register_run_log(app)
+    register_history_log(app)
+    register_app_log(app)
+    register_log_ready(app)
+    register_account_tool(app)
+    register_case_study(app, missions)
+    register_site_checklist(app)
+    register_login_log(app)
+    register_cloud_log(app)
+    register_together(app)
+    register_port_tool(app)
+    register_extension_tool(app)
+    register_perm_tool(app)
+    register_container_tool(app)
+    register_command_tool(app)
+    register_changes_tool(app)
+    register_startup_tool(app)
+    register_respond(app)
+    register_cvss_tool(app)
+    register_report_tool(app)
+    register_exam(app)
     register_trick_quiz(app)
     register_code_check(app)
-    register_code_quiz(app)
-    register_code_practice(app)
+    register_code_quiz(app, missions)
+    register_code_practice(app, missions)
+    register_code_compare(app)
+    register_code_routes(app)
+    register_code_cards(app)
     register_learn_path(app, missions)
+    register_today(app, missions)
     register_log_check(app)
     register_harden(app)
 

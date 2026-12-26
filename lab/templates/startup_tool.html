@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}저절로 실행되는 것 살펴보기{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>저절로 실행되는 것 살펴보기</h1>
+<p class="lead">악성코드는 컴퓨터를 껐다 켜도 살아남으려고 저절로 실행되는 자리에 자신을 적어 둡니다. 그 목록을 붙여 넣으면 수상한 항목을 골라 줍니다.</p>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error }}</p></div>{% endif %}
+<form method="post">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>목록 <textarea name="text" rows="8" spellcheck="false" autocomplete="off">{{ given }}</textarea></label>
+  <p class="auto-form"><button>살펴보기</button>{% for key, (label, _) in samples.items() %} <button class="ghost" name="sample" value="{{ key }}">예제: {{ label }}</button>{% endfor %}</p>
+</form>
+<details><summary>윈도우에서 목록을 뽑는 명령</summary>
+  <p>관리자 PowerShell에 붙여 넣으면 결과가 클립보드에 복사됩니다. 그대로 위 칸에 붙여 넣으세요. 읽기만 하고 아무것도 바꾸지 않습니다. 무엇을 하는 명령인지 먼저 <a href="{{ url_for('command_tool') }}">수상한 명령 살펴보기</a>에 넣어 봐도 좋습니다.</p>
+  <pre tabindex="0" role="region" aria-label="윈도우에서 목록을 뽑는 명령">{{ windows }}</pre>
+</details>
+<details><summary>리눅스에서 목록을 뽑는 명령</summary>
+  <p>cron과 systemd의 설정을 화면에 보여 주기만 합니다.</p>
+  <pre tabindex="0" role="region" aria-label="리눅스에서 목록을 뽑는 명령">{{ linux }}</pre>
+</details>
+<p class="card-note">이 사이트가 컴퓨터를 직접 읽지는 않습니다. 붙여 넣은 글은 저장하지 않습니다.</p>
+{% if looked %}
+<section>
+  <h2>{{ looked.items|length }}개 가운데 확인할 것 {{ looked.odd|length }}개</h2>
+  {% for i in looked.issues %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ i.severity }}">{{ i.severity }}</span> {{ i.title }}</h3>
+    <p class="card-note">{{ i.item.kind }}{% if i.item.kind != 'cron' %} · {{ i.item.name|truncate(80) }}{% endif %}{% if i.item.when %} · {{ i.item.when }}{% endif %}{% if i.item.user %} · 권한 {{ i.item.user|truncate(40) }}{% endif %}</p>
+    <code class="sqlbox">{{ i.source }}</code>
+    <p>{{ i.why|note }}</p>
+  </article>
+  {% else %}<p>수상한 모양을 찾지 못했습니다. 정상 프로그램 속에 숨은 것은 이 목록만으로 알 수 없으니, 백신 검사를 대신하지는 못합니다.</p>{% endfor %}
+  {% for text in looked.notes %}<p class="card-note">{{ text }}</p>{% endfor %}
+</section>
+{% if looked.odd %}
+<section>
+  <h2>확인하는 순서</h2>
+  <ol>
+    <li>지우기 전에 이름, 명령, 파일이 만들어진 시각을 적어 둡니다. 언제 들어왔는지 알려 주는 단서입니다.</li>
+    <li>직접 깔았거나 회사가 깐 프로그램인지 이름과 폴더로 확인합니다.</li>
+    <li>{% if looked.windows %}모르는 것이면 먼저 끕니다. 예약 작업은 <code>Disable-ScheduledTask</code>, 서비스는 <code>Set-Service -StartupType Disabled</code>, 자동 실행은 작업 관리자의 '시작 앱'에서 끕니다. 그다음 'Windows 보안'의 오프라인 검사를 돌립니다.{% else %}모르는 것이면 먼저 끕니다. cron은 줄 앞에 <code>#</code>을 붙이고, systemd는 <code>systemctl disable --now 이름</code>을 씁니다.{% endif %}</li>
+    <li>한 군데만 지우면 다른 자리에서 되살아나기도 합니다. 목록을 다시 뽑아 보고, 언제 어떻게 들어왔는지는 <a href="{{ url_for('login_log') }}">서버 로그인 기록</a>에서 찾습니다.</li>
+  </ol>
+</section>
+{% endif %}
+<section>
+  <h2>모든 항목</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="모든 항목"><table>
+    <tr><th>종류</th><th>이름</th><th>명령</th><th>권한</th></tr>
+    {% for kind, name, command, user, when in rows %}<tr><td>{{ kind }}</td><td class="page-why">{{ when or name }}</td><td class="page-why"><code>{{ command }}</code></td><td class="page-why">{{ user or '모름' }}</td></tr>
+    {% endfor %}
+  </table></div>
+  {% if looked.items|length > 300 %}<p class="card-note">확인할 것부터 300개까지 보여 줍니다.</p>{% endif %}
+</section>
+{% endif %}
+</div>
+{% endblock %}
