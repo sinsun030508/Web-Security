@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 from flask import Response, abort, render_template, request
 
-from lab import case_study10, case_study11, case_study12, case_study13, case_study14, case_study15, case_study16, case_study17, case_study18, case_study19, case_study2, case_study20, case_study21, case_study22, case_study23, case_study24, case_study25, case_study26, case_study3, case_study4, case_study5, case_study6, case_study7, case_study8, case_study9
+from lab import case_study10, case_study11, case_study12, case_study13, case_study14, case_study15, case_study16, case_study17, case_study18, case_study19, case_study2, case_study20, case_study21, case_study22, case_study23, case_study24, case_study25, case_study26, case_study27, case_study3, case_study4, case_study5, case_study6, case_study7, case_study8, case_study9
 from lab.pcap_challenge import mark
 
 MAIL = """\
@@ -146,6 +146,8 @@ CASES = [
          case_study25.CLUES, case_study25.QUESTIONS, case_study25.STORY, case_study25.TODO),
     Case("새 주인", "6월 21일 저녁, 쇼핑몰 회원들의 주소록이 바깥에서 팔린다는 연락을 받았습니다. 관리자 화면은 비밀번호와 인증 번호를 모두 물어보고, 직원은 수상한 메일을 연 적이 없다고 합니다. 다섯 가지 단서를 보고 밝혀 보세요.",
          case_study26.CLUES, case_study26.QUESTIONS, case_study26.STORY, case_study26.TODO),
+    Case("들어오지 않은 돈", "7월 6일 아침, 쇼핑몰이 보낸 상품권은 아홉 장인데 돈은 세 장 값만 들어왔습니다. 관리자 화면에는 모두 '결제 완료'로 적혀 있고, 데이터베이스에 누가 들어온 흔적은 없습니다. 네 가지 단서를 보고 밝혀 보세요.",
+         case_study27.CLUES, case_study27.QUESTIONS, case_study27.STORY, case_study27.TODO),
 ]
 
 

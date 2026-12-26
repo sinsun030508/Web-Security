@@ -1,6 +1,6 @@
 """달라진 것 살펴보기: 멀쩡할 때 뽑아 둔 목록과 지금 목록을 비교해 새로 생긴 것, 바뀐 것, 사라진 것을 보여 준다.
 
-열린 포트, 저절로 실행되는 것, 서버 권한과 계정, 파일 지문(sha256sum)을 읽는다. 읽고 판단하는 일은 각 도구에 맡기고 여기서는 비교만 한다.
+열린 포트, 저절로 실행되는 것, 서버 권한과 계정, 파일 지문(sha256sum), 브라우저 확장 프로그램의 manifest.json을 읽는다. 읽고 판단하는 일은 각 도구에 맡기고 여기서는 비교만 한다.
 """
 
 import hashlib
@@ -9,12 +9,12 @@ from dataclasses import dataclass, field
 
 from flask import render_template, request
 
-from lab import perm_tool, port_tool, startup_tool
+from lab import extension_tool, perm_tool, port_tool, startup_tool
 from lab.command_tool import shown
 from lab.pcap_base import SEVERITY_ORDER, clean
 
-PORTS, STARTUP, PERM, HASH = "열린 포트", "저절로 실행되는 것", "서버 권한과 계정", "파일 지문"
-TOOL = {PORTS: "port_tool", STARTUP: "startup_tool", PERM: "perm_tool", HASH: ""}
+PORTS, STARTUP, PERM, HASH, EXTENSION = "열린 포트", "저절로 실행되는 것", "서버 권한과 계정", "파일 지문", "브라우저 확장 프로그램"
+TOOL = {PORTS: "port_tool", STARTUP: "startup_tool", PERM: "perm_tool", HASH: "", EXTENSION: "extension_tool"}
 GUARD = re.compile(r"defend|firewall|ufw\b|fail2ban|auditd|syslog|journald|clamav|apparmor|crowdsec|wazuh|backup|백업|windefend|mpssvc|eventlog|sysmon", re.I)
 MAX_SHOWN = 200
 MAX_HASHES = 10_000
@@ -110,6 +110,20 @@ def perm_entries(text):
     return entries
 
 
+def extension_entries(text):
+    looked = extension_tool.look_text(text)
+    entries = {"name": Entry("이름과 판", f"{looked.name} {looked.version}".strip() or "적지 않음")}
+    for name, meaning, warning, later in looked.permissions:
+        entries["permission", name] = Entry(f"권한 {name}" + " (나중에 물음)" * later, f"{meaning} 설치할 때 크롬이 알리는 것: {warning or '아무것도 알리지 않음'}")
+    for site in looked.sites:
+        entries["site", site] = Entry(f"사이트 {site}", "이 사이트의 화면에 손댈 수 있음")
+    for host in looked.hosts:
+        entries["host", host] = Entry(f"코드에 적힌 주소 {host}", "확장 프로그램의 코드에 나오는 주소")
+    for issue in looked.issues:
+        entries["issue", issue.title] = Entry(issue.title, issue.source, [(issue.severity, issue.title, issue.why)])
+    return entries
+
+
 def hash_entries(text):
     entries = {}
     for row in text.splitlines()[:MAX_HASHES]:
@@ -133,7 +147,7 @@ def is_hash_list(text):
     return bool(rows) and sum(bool(DIGEST.fullmatch(row)) for row in rows) * 2 >= len(rows)
 
 
-READ = [(HASH, is_hash_list, hash_entries), (STARTUP, startup_tool.is_startup_list, startup_entries), (PERM, perm_tool.is_perm_list, perm_entries), (PORTS, port_tool.is_port_list, port_entries)]
+READ = [(EXTENSION, extension_tool.is_manifest, extension_entries), (HASH, is_hash_list, hash_entries), (STARTUP, startup_tool.is_startup_list, startup_entries), (PERM, perm_tool.is_perm_list, perm_entries), (PORTS, port_tool.is_port_list, port_entries)]
 
 
 def kind_of(text):
@@ -175,12 +189,14 @@ def look_changes(before: str, now: str):
     for changes in (added, changed, gone):
         changes.sort(key=lambda c: order.index(c.severity))
     notes = []
-    limit = {HASH: MAX_HASHES, STARTUP: startup_tool.MAX_ITEMS, PERM: perm_tool.MAX_ROWS, PORTS: port_tool.MAX_ROWS}[kinds[0]]
-    longest = {STARTUP: startup_tool.MAX_TEXT, PERM: perm_tool.MAX_TEXT, PORTS: port_tool.MAX_TEXT}.get(kinds[0], 10**9)
+    limit = {HASH: MAX_HASHES, STARTUP: startup_tool.MAX_ITEMS, PERM: perm_tool.MAX_ROWS, PORTS: port_tool.MAX_ROWS, EXTENSION: 10**9}[kinds[0]]
+    longest = {STARTUP: startup_tool.MAX_TEXT, PERM: perm_tool.MAX_TEXT, PORTS: port_tool.MAX_TEXT, EXTENSION: extension_tool.MAX_TEXT}.get(kinds[0], 10**9)
     if any(text.count("\n") >= limit or len(text) > longest for text in (before, now)):
         notes.append(f"목록이 길어 앞부분만 비교했습니다(많아야 {limit:,}줄). 뒤의 것은 빠졌으니 폴더별로 나눠 넣으세요.")
     if max(map(len, (added, changed, gone))) > MAX_SHOWN:
         notes.append(f"묶음마다 급한 것부터 {MAX_SHOWN}개만 보여 줍니다.")
+    if kinds[0] == EXTENSION and any(key[0] in ("permission", "site") for key in new.keys() - old.keys()):
+        notes.append("새 판이 권한을 더 받습니다. 크롬은 새 권한에 경고가 딸려 있을 때만 다시 물어보고, 그렇지 않으면 조용히 바꿉니다. 만든 사람이 바뀌지 않았는지, 새 기능에 정말 필요한 권한인지 확인하세요.")
     if len(gone) > 5 and len(gone) * 2 > len(old):
         notes.append("예전 것의 절반 넘게 사라졌습니다. 다른 컴퓨터의 목록이거나, 한쪽을 `sudo` 없이 뽑아 덜 나온 것일 수 있습니다.")
     same = sum(key in old and old[key].detail == e.detail for key, e in new.items())
@@ -208,6 +224,7 @@ sudo:x:27:deploy
 -rw-r----- 1 root     www-data  318 Dec 20 11:04 /srv/shop/.env
 -rwxrwxrwx 1 root     root      530 Dec 28 09:05 /srv/shop/backup.sh
 """),
+    "extension": ("확장 프로그램", '{\n  "manifest_version": 3,\n  "name": "쿠폰 찾기 도우미",\n  "version": "2.3.1",\n  "permissions": ["alarms", "storage"],\n  "host_permissions": ["https://*.coupon-helper.example/*"]\n}\n', extension_tool.SAMPLES["coupon"][1]),
     "hash": ("파일 지문", "".join(f"{hashlib.sha256(body).hexdigest()}  {path}\n" for path, body in (("./index.php", b"1"), ("./config.php", b"2"), ("./uploads/cat.jpg", b"3"))),
              "".join(f"{hashlib.sha256(body).hexdigest()}  {path}\n" for path, body in (("./index.php", b"1 changed"), ("./config.php", b"2"), ("./uploads/cat.jpg", b"3"), ("./uploads/dog.jpg", b"4"), ("./uploads/thumb.php", b"5")))),
 }

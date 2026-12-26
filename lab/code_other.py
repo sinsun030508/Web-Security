@@ -411,6 +411,8 @@ class Checker:
     def shapes(self):
         for key, severity, pattern in SHAPES[self.lang]:
             for match in pattern.finditer(self.text):
+                if key == "mass" and re.search(r"create(?:Hmac|Hash|Sign|Verify)\s*\([^()\n]{0,100}\)\s*\Z", self.text[max(0, match.start() - 200):match.start()]):
+                    continue  # 본문으로 서명을 만드는 update다
                 self.out.add(key, self.line(match.start()), severity)
         for match in HASHES.finditer(self.text):
             line = self.text[match.start():].split(";", 1)[0][:300]

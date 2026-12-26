@@ -23,7 +23,7 @@ from pathlib import Path, PurePosixPath
 
 from flask import Response, render_template, request
 
-from lab import code_api, code_app, code_c, code_ci, code_conf, code_csharp, code_deploy, code_deps, code_front, code_go, code_graphql, code_host, code_kotlin, code_laravel, code_other, code_ps, code_python, code_query, code_race, code_ruby, code_rules, code_rust, code_shell, code_spring, code_sql, code_swift, code_template
+from lab import code_api, code_app, code_c, code_ci, code_conf, code_csharp, code_deploy, code_deps, code_front, code_go, code_graphql, code_hook, code_host, code_kotlin, code_laravel, code_other, code_ps, code_python, code_query, code_race, code_ruby, code_rules, code_rust, code_shell, code_spring, code_sql, code_swift, code_template
 from lab.code_base import HELP, KNOWN_KEY, Problem
 from lab.code_tests import NODE_TESTS, TESTS
 from lab.deep import TOPICS
@@ -752,15 +752,20 @@ def guess_lang(text: str) -> str:
     return "python"
 
 
+LONG_WORD = re.compile(r"(?<!\w)\w{1000,}")  # 코드에 통째로 넣은 그림이나 글꼴. 이름이 아니므로 앞부분만 남긴다.
+
+
 def check_code(text: str, name: str = "붙여 넣은 코드", lang: str = "") -> Checked:
     text = text.replace("\r\n", "\n").replace("\r", "\n").lstrip("\ufeff")
+    size = len(text)
+    text = LONG_WORD.sub(lambda m: m.group()[:200], text)
     lang = lang if lang in LANGS else SUFFIXES.get(suffix(name)) or guess_lang(text)
     if suffix(name) == ".application.yml" and code_ci.is_ansible(text):
         lang = "deploy"
     if lang == "deploy" and suffix(name) in (".yml", ".yaml") and code_api.looks_like_api(text):
         lang = "api"
     result = Checked(clean(name, 200), lang)
-    if len(text) > MAX_CODE:
+    if size > MAX_CODE:
         result.error = f"파일이 너무 큽니다({MAX_CODE // 1000}KB까지)."
         return result
     try:
@@ -836,6 +841,8 @@ def check_code(text: str, name: str = "붙여 넣은 코드", lang: str = "") ->
         code_host.add_links(text, found)
     if lang in code_query.LANGS:
         code_query.add_queries(text, found)
+    if lang in code_hook.LANGS:
+        code_hook.add_hooks(text, found)
     if lang in code_race.LANGS:
         code_race.add_races(text, found)
     found.add_secrets()

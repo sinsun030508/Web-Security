@@ -1,9 +1,10 @@
-"""속임수 가려내기: 주소, 파일, 쿠키, 명령, 클라우드 기록을 보고 괜찮은지 직접 고른 뒤, 살펴보기 도구의 판정으로 답을 맞춰 본다."""
+"""속임수 가려내기: 주소, 파일, 쿠키, 명령, 클라우드 기록, 확장 프로그램을 보고 괜찮은지 직접 고른 뒤, 살펴보기 도구의 판정으로 답을 맞춰 본다."""
 
 from flask import render_template, request
 
 from lab.cloud_log import look_cloud
 from lab.command_tool import look_command
+from lab.extension_tool import look_text
 from lab.file_tool import look_file
 from lab.token_tool import read_tokens
 from lab.url_tool import look_address
@@ -44,10 +45,13 @@ QUESTIONS = [
      "`Root`는 무엇이든 할 수 있고 권한을 줄일 수도 없는 계정입니다. 그런데 비밀번호 하나로 들어왔습니다. 본인이 한 일이라도 2단계 인증을 걸어야 합니다."),
     ("cloud", activity("PutBucketPolicy", '{"bucketName": "shop-reports", "bucketPolicy": {"Statement": [\n   {"Effect": "Allow", "Principal": "*", "Action": "s3:GetObject",\n    "Resource": "arn:aws:s3:::shop-reports/*",\n    "Condition": {"IpAddress": {"aws:SourceIp": "192.0.2.0/24"}}}]}}'), None, False,
      "`Principal`이 `*`라 모두에게 연 것처럼 보이지만, `Condition`이 회사의 주소에서 온 요청만 허락합니다. 이 줄이 없었다면 누구나 볼 수 있었습니다."),
+    ("extension", '{\n "manifest_version": 3,\n "name": "메모장",\n "version": "1.8.0",\n "permissions": [\n  "storage",\n  "cookies"\n ],\n "host_permissions": [\n  "<all_urls>"\n ]\n}', None, True, "메모장에 모든 사이트의 쿠키가 필요할 까닭이 없습니다. 이 두 권한이면 메일과 은행의 로그인을 통째로 가져갈 수 있고, 크롬은 쿠키 이야기를 따로 알려 주지 않습니다."),
+    ("extension", '{\n "manifest_version": 3,\n "name": "화면 확대",\n "version": "3.1.0",\n "permissions": [\n  "activeTab",\n  "scripting",\n  "storage"\n ]\n}', None, False, "`scripting`은 화면에 코드를 넣는 권한이라 무서워 보이지만, 사이트를 적지 않고 `activeTab`만 받았습니다. 아이콘을 눌렀을 때 그 탭에서만 일합니다."),
 ]
 NAMES = {"url": ("이 주소를 열어도 될까요?", "url_tool"), "file": ("이 파일을 열어도 될까요?", "file_tool"), "cookie": ("로그인 쿠키로 써도 될까요?", "token_tool"),
          "command": ("이 명령을 실행해도 될까요?", "command_tool"),
-         "cloud": ("이 일이 내 클라우드 계정에 남았다면 괜찮을까요?", "cloud_log")}
+         "cloud": ("이 일이 내 클라우드 계정에 남았다면 괜찮을까요?", "cloud_log"),
+         "extension": ("이 확장 프로그램을 깔아도 될까요?", "extension_tool")}
 
 
 def judge(kind, shown, data) -> list[tuple[str, str]]:
@@ -58,6 +62,8 @@ def judge(kind, shown, data) -> list[tuple[str, str]]:
         return [(i.severity, f"{i.title}. {i.why}") for i in look_file(shown, data).issues]
     if kind == "command":
         return [(i.severity, f"{i.title}. {i.why}") for i in look_command(shown).issues]
+    if kind == "extension":
+        return [(i.severity, f"{i.title}. {i.why}") for i in look_text(shown).issues]
     if kind == "cloud":
         return [(f.severity, f"{f.title}. {f.why}") for f in look_cloud(shown).findings]
     return [(severity, why) for token in read_tokens(shown) for severity, why, _fix, _deep in token.issues]

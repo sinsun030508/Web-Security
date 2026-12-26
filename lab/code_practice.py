@@ -1360,6 +1360,27 @@ def login():
     session["user"] = str(found.cn)
     return redirect("/")
 '''),
+    Task("결제 완료 알림", "python", "결제 회사가 결제가 끝났다고 알려 오면 주문을 결제된 것으로 바꿉니다. 결제 회사는 본문을 `HOOK_SECRET`(바이트)과 함께 HMAC-SHA256으로 계산해 `X-Pay-Signature` 헤더에 16진수로 적어 보냅니다.", '''@app.post("/webhooks/payment")
+def payment_done():
+    event = request.get_json()
+    if event["status"] == "DONE":
+        db.execute("UPDATE orders SET status = 'paid' WHERE id = ?", (event["orderId"],))
+        db.commit()
+    return "", 204
+''',
+         ((r"webhooks/payment", "알림을 받는 주소가 없어졌습니다."), (r"UPDATE orders", "주문을 결제된 것으로 바꾸지 않습니다."), (r"\bhmac\.(?:new|digest)\(", "본문으로 서명을 만들어 보지 않습니다."), (r"X-Pay-Signature", "결제 회사가 보낸 서명을 읽지 않습니다."), (r"get_data\(|request\.data\b", "서명은 풀어 읽은 값이 아니라 받은 본문 그대로(`request.get_data()`)로 만들어야 합니다."), (r"abort\(|\b40[013]\b|raise ", "서명이 틀렸을 때 거절하지 않습니다.")),
+         "본문을 읽어 서명을 직접 만들고, 받은 서명과 `hmac.compare_digest`로 견줍니다. JSON을 푸는 일은 그다음입니다.",
+         '''@app.post("/webhooks/payment")
+def payment_done():
+    made = hmac.new(HOOK_SECRET, request.get_data(), hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(made, request.headers.get("X-Pay-Signature", "")):
+        abort(400)
+    event = request.get_json()
+    if event["status"] == "DONE":
+        db.execute("UPDATE orders SET status = 'paid' WHERE id = ?", (event["orderId"],))
+        db.commit()
+    return "", 204
+'''),
 ]
 
 

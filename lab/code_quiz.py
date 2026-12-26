@@ -586,6 +586,23 @@ public List<String> find(@RequestParam String name) throws NamingException {
 }
 ''', "`safe`와 `clean`은 이름만 보면 둘 다 안전해 보입니다. 무엇을 거쳤는지 보세요.",
            "4행의 `safe`는 괄호와 별표를 이스케이프했습니다. 14행의 `clean`은 빈칸을 지우고 소문자로 바꾸었을 뿐이라, `*)(employeeNumber=4*` 같은 값이 그대로 새 조건이 됩니다. 결과의 수를 제한해도 있는지 없는지는 알 수 있습니다."),
+    Puzzle("알림을 받는 두 곳", "js", '''app.post("/webhooks/github", express.raw({ type: "application/json" }), (req, res) => {
+  const made = crypto.createHmac("sha256", process.env.GITHUB_HOOK_KEY).update(req.body).digest();
+  const sent = Buffer.from((req.get("X-Hub-Signature-256") ?? "").replace("sha256=", ""), "hex");
+  if (sent.length !== made.length || !crypto.timingSafeEqual(sent, made)) return res.sendStatus(400);
+  deployQueue.add(JSON.parse(req.body).after);
+  res.sendStatus(202);
+});
+
+app.post("/webhooks/payment", express.json(), async (req, res) => {
+  const { orderId, status, amount } = req.body;
+  const order = await Order.findOne({ number: String(orderId) });
+  if (!order || order.amount !== amount) return res.sendStatus(404);
+  if (status === "DONE") await order.updateOne({ paid: true });
+  res.sendStatus(204);
+});
+''', "로그인하지 않은 사람도 두 주소를 모두 부를 수 있습니다. 보낸 쪽이 진짜인지 어떻게 아는지 견주어 보세요.",
+           "1행은 GitHub와 나만 아는 열쇠로 서명을 확인합니다. 9행은 주문의 금액이 맞는지만 보는데, 주문한 사람은 자기 주문의 번호와 금액을 이미 압니다."),
 ]
 
 
