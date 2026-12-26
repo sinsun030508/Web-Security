@@ -204,7 +204,7 @@ td a { white-space: nowrap; }
 .auto-form input:not([type]) { flex: 1 1 16rem; min-width: 0; width: auto; margin: 0; }
 .deep textarea { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .85rem; }
 .pkt-table td.page-guess { white-space: normal; min-width: 18rem; } .page-guess p { margin: .1rem 0 .4rem; }
-.pkt-table td.page-why { white-space: normal; min-width: 9rem; }
+.pkt-table td.page-why { white-space: normal; min-width: 9rem; } .page-why .sev-none { overflow-wrap: anywhere; }
 .traffic { display: block; width: 100%; height: auto; }
 .traffic text { font: 12px system-ui, sans-serif; fill: #5a6676; }
 .traffic .grid { stroke: #e4e9f0; } .traffic .axis { stroke: #a8b2c0; }

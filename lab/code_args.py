@@ -22,7 +22,7 @@ MIXED = rf"(?:\{{|\$\{{?\w|#\{{|%[sv]|'?{QUOTE}\s*(?:\+|\.(?!\w)))"
 SPLIT = re.compile(rf"(?<![\w-]){FLAG}{QUOTE}\s*(?:,|=>|\)\s*\.\s*arg\s*\()\s*(?!{QUOTE}|\]|\)|None\b|null\b|nil\b|\w{{1,30}}\s*=[^=])&?[\w$@(]", re.I)
 JOINED = re.compile(rf"(?<![\w-]){FLAG}[= ]'?{MIXED}", re.I)
 SHORT = re.compile(rf"(?<=[\"'` ])-p'?{MIXED}")
-SHORT_SPLIT = re.compile(rf"\bsshpass{QUOTE}\s*,\s*{QUOTE}-p{QUOTE}\s*,\s*(?!{QUOTE})")
+SHORT_SPLIT = re.compile(rf"\bsshpass{QUOTE}\s*,\s*{QUOTE}-p{QUOTE}\s*,(?!\s*{QUOTE})")
 CURL = re.compile(rf"\bcurl\b[\s\S]{{0,600}}?(?<![\w-])(?:-u|--user)(?:{QUOTE}\s*,\s*|[ =])(?:[frbu$@]{{0,2}}{QUOTE})?[^,\]\n]{{0,80}}:[^/\s\"'`]{{0,3}}{MIXED}")
 OPENSSL = re.compile(rf"\bpass:{MIXED}")
 GOOD = {  # 파일은 권한을 600으로 두고, [client] 아래에 password=를 적는다

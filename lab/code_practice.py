@@ -3701,6 +3701,78 @@ post "/cards" do
   redirect "/cards"
 end
 '''),
+    Task("책방의 로그인 쿠키", "cs", "책방의 로그인입니다. 비밀번호를 확인하고 로그인 값을 저장한 뒤 쿠키로 주고, 보던 화면으로 돌려보냅니다. 이 흐름은 그대로 되어야 합니다. 로그인 값을 만드는 방법, 쿠키의 속성, 돌려보내는 주소를 고쳐 보세요.", r'''using System.Security.Cryptography;
+using Microsoft.AspNetCore.Mvc;
+
+[ApiController]
+[Route("account")]
+public class LoginController : ControllerBase
+{
+    private readonly Members _members;
+    private readonly Sessions _sessions;
+
+    public LoginController(Members members, Sessions sessions)
+    {
+        _members = members;
+        _sessions = sessions;
+    }
+
+    [HttpPost("login")]
+    public async Task<IActionResult> Login([FromForm] string email, [FromForm] string password, [FromForm] string? returnUrl)
+    {
+        var member = await _members.CheckAsync(email, password);
+        if (member is null)
+            return Unauthorized();
+
+        var token = new Random().Next(100000, 999999).ToString();
+        await _sessions.SaveAsync(token, member.Id, DateTimeOffset.UtcNow.AddHours(8));
+        Response.Cookies.Append("sid", token, new CookieOptions
+        {
+            HttpOnly = false,
+            Secure = false,
+            Domain = "books.example",
+            Path = "/",
+        });
+        return Redirect(returnUrl ?? "/");
+    }
+}
+''', ((r"CheckAsync\(email, password\)", "비밀번호를 확인하지 않습니다."), (r"SaveAsync\(", "로그인 값을 서버에 저장하지 않습니다."), (r"Cookies\.Append\(", "쿠키를 주지 않습니다."), (r"returnUrl[^;]*;", "보던 화면으로 돌려보내지 않습니다.")),
+         "여섯 자리 숫자는 90만 가지뿐이라 차례로 넣어 보면 누군가의 로그인에 닿습니다. 안전한 난수 32바이트로 만듭니다. `HttpOnly`가 꺼져 있으면 스크립트가 쿠키를 읽고, `Domain`을 적으면 모든 하위 도메인이 받습니다. 이름을 `__Host-`로 시작하면 하위 도메인이 덮어쓰지도 못합니다. `returnUrl`은 우리 사이트의 주소일 때만 씁니다.", r'''using System.Security.Cryptography;
+using Microsoft.AspNetCore.Mvc;
+
+[ApiController]
+[Route("account")]
+public class LoginController : ControllerBase
+{
+    private readonly Members _members;
+    private readonly Sessions _sessions;
+
+    public LoginController(Members members, Sessions sessions)
+    {
+        _members = members;
+        _sessions = sessions;
+    }
+
+    [HttpPost("login")]
+    public async Task<IActionResult> Login([FromForm] string email, [FromForm] string password, [FromForm] string? returnUrl)
+    {
+        var member = await _members.CheckAsync(email, password);
+        if (member is null)
+            return Unauthorized();
+
+        var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+        await _sessions.SaveAsync(token, member.Id, DateTimeOffset.UtcNow.AddHours(8));
+        Response.Cookies.Append("__Host-sid", token, new CookieOptions
+        {
+            HttpOnly = true,
+            Secure = true,
+            SameSite = SameSiteMode.Lax,
+            Path = "/",
+        });
+        return LocalRedirect(Url.IsLocalUrl(returnUrl) ? returnUrl! : "/");
+    }
+}
+'''),
 ]
 
 

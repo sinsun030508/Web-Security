@@ -88,7 +88,7 @@ KEEPS = frozenset("String URL URI URLRequest Substring Data NSString get decode 
 CLEAN = {"escapeHTML": "html", "htmlEscaped": "html", "addingUnicodeEntities": "html", "escapingHTML": "html", "addingPercentEncoding": "url", "lastPathComponent": "path"}
 CHECKED = re.compile(r"\bswitch\s+(\w+)\b|\b\w*(?:allow|white|valid|permit|safe|known|trust)\w*\s*\.\s*contains\s*\(\s*(\w+)|\b(?:is(?:Valid|Safe|Allowed|Trusted|Internal)\w*|validate\w*)\s*\(\s*(?:\w+\s*:\s*)?(\w+)|\[[^\[\]\n]{1,300}\]\s*\.\s*contains\s*\(\s*(\w+)", re.I)
 HOST_CHECK = re.compile(r"\bhost\s*(?:\(\s*\)\s*)?(?:==|!=|\?\?|\?\.|\.\s*hasSuffix)|\bscheme\s*[=!]=\s*\"https|\bcase\s+\"|\bhasPrefix\s*\(\s*\"https?://|\bcontains\s*\(\s*\w*[hH]ost\b")
-INSIDE = re.compile(r"\bhasPrefix\s*\(\s*(?!\")|\bcontains\s*\(\s*\"\.\.\"", re.I)
+INSIDE = re.compile(r"\bhasPrefix\s*\((?!\s*\")|\bcontains\s*\(\s*\"\.\.\"", re.I)
 WEB = re.compile(r"^\s*import\s+(?:Vapor|Hummingbird|Fluent)\b|\bapp\s*\.\s*(?:get|post)\s*\([^)\n]{0,200}\)\s*\{\s*req\b|\breq\s*:\s*Request\b", re.M)
 
 CALLS = [(key, re.compile(rf"(?:{pattern})\s*\("), kind) for key, pattern, kind in [

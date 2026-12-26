@@ -108,6 +108,7 @@ def test_upload(body, expected):
     ("var token = RandomNumberGenerator.GetHexString(32);", None),
     ('Response.Cookies.Append("session", id);', ("cookie", MID)),
     ('Response.Cookies.Append("session", id, new CookieOptions { HttpOnly = true, Secure = true });', None),
+    ('Response.Cookies.Append("session", id, new CookieOptions { HttpOnly = false, Secure = true });', ("cookie", MID)),
     ('Response.Cookies.Append("theme", id);', None),
     ("return StatusCode(500, ex.ToString());", ("errors", "낮음")),
 ])

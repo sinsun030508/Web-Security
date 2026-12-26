@@ -100,6 +100,7 @@ from lab.ghrepo_tool import register as register_ghrepo_tool
 from lab.ctlog_tool import register as register_ctlog_tool
 from lab.passkey_tool import register as register_passkey_tool
 from lab.process_tool import register as register_process_tool
+from lab.cookie_tool import register as register_cookie_tool
 from lab.sbom_tool import register as register_sbom_tool
 from lab.sigma_tool import register as register_sigma_tool
 from lab.router_tool import register as register_router_tool
@@ -438,6 +439,7 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
     register_router_tool(app)
     register_passkey_tool(app)
     register_process_tool(app)
+    register_cookie_tool(app)
     register_sbom_tool(app)
     register_sigma_tool(app)
     register_ctlog_tool(app)

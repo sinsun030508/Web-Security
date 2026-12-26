@@ -87,7 +87,7 @@ GIVEN_INTENT = re.compile(r"\bget(?:Intent\s*\(\s*\)|\w*)\s*\.\s*getParcelableEx
 CHECKED = re.compile(r"(?<![\w.])(?-i:[A-Z][A-Z_\d]+)\s*\.\s*(?:matches|matchEntire)\s*\(\s*(\w+)|\b(\w+)\s+!?in\s+\w|\b\w*(?:allow|white|valid|permit|safe|known|trust)\w*\s*\.\s*(?:contains|containsKey|matches|any)\s*\(\s*(\w+)|\bwhen\s*\(\s*(\w+)\s*\)|\b(\w+)\s*(?:\?|!!)?\s*\.\s*matches\s*\(|\.matches\s*\(\s*(\w+)\s*\)"
                      r"|\b(?:is(?:Valid|Safe|Allowed|Trusted|Internal|Our)\w*|check\w*|validate\w*|require(?:Valid|Safe)\w*)\s*\(\s*(\w+)|(?<![\w.])[A-Z][A-Z_\d]+\s*\.\s*(?:contains|containsKey)\s*\(\s*(\w+)|\bswitch\s*\(\s*(\w+)\s*\)", re.I)
 HOST_CHECK = re.compile(r"\b(?:host|authority|getHost\s*\(\s*\)|getAuthority\s*\(\s*\))\s*(?:\)\s*)?(?:==|!=|\?\.|\.\s*(?:equals|endsWith)|!?in\b)|\bstartsWith\s*\(\s*\"https?://|\.equals\s*\([^()]{0,80}\.getHost\(")
-INSIDE = re.compile(r"\bstartsWith\s*\(\s*(?!\")|\bcontains\s*\(\s*\"\.\.\"|\"\.\.\"\s*!?in\b|\bcanonical(?:Path|File)\b|\bgetCanonical|\bisInside\w*\(|\bcombineSafe\s*\(", re.I)
+INSIDE = re.compile(r"\bstartsWith\s*\((?!\s*\")|\bcontains\s*\(\s*\"\.\.\"|\"\.\.\"\s*!?in\b|\bcanonical(?:Path|File)\b|\bgetCanonical|\bisInside\w*\(|\bcombineSafe\s*\(", re.I)
 WEB = re.compile(r"\bio\.ktor\.server\b|\bcall\s*\.\s*(?:respond|receive|parameters|request)|@(?:Rest)?Controller\b|@(?:Get|Post|Put|Delete|Patch|Request)Mapping\b|\bHttpServletRequest\b|\bio\.javalin\b")
 ANDROID = re.compile(r"^[ \t]*import\s+(?:static\s+)?androidx?\.|\b(?:webView|WebView|Activity|Intent|BroadcastReceiver|ContentProvider|SharedPreferences|SQLiteDatabase|HostnameVerifier|X509TrustManager)\b", re.M)
 

@@ -59,6 +59,7 @@ TOOLS = [
     ("GitHub 저장소 설정 살펴보기", "ghrepo_tool", "검토 없이 합쳐지는 가지, 쓰기 되는 자동 토큰과 배포 열쇠, 서명하지 않는 웹훅을 찾습니다.", "github gitlab 깃허브 저장소 repository branch protection ruleset 가지 보호 actions 권한 토큰 GITHUB_TOKEN deploy key 배포 열쇠 webhook 웹훅 collaborator 협력자 secret scanning gh api"),
     ("인증서 발급 기록 살펴보기", "ctlog_tool", "신청한 적 없는 인증서, 갱신이 멈춘 이름, 잊고 있던 시험용 서버를 찾습니다.", "certificate transparency ct log crt.sh crtsh 인증서 투명성 발급 기록 하위 도메인 subdomain 갱신 만료 let's encrypt certbot caa https"),
     ("패스키 살펴보기", "passkey_tool", "패스키의 등록과 로그인 때 오가는 값을 풀고, 서버가 확인할 것을 대신 확인합니다.", "passkey 패스키 webauthn fido2 fido 보안 키 yubikey challenge clientdatajson authenticatordata attestation rpid origin 지문 얼굴 생체 비밀번호 없는 로그인"),
+    ("쿠키 살펴보기", "cookie_tool", "쿠키가 어떤 요청에 실리는지 보고, 브라우저가 버리는 쿠키와 고칠 수 있는 값을 찾습니다.", "cookie 쿠키 set-cookie samesite httponly secure domain path __host- 세션 csrf 하위 도메인"),
     ("부품 목록(SBOM) 살펴보기", "sbom_tool", "프로그램에 든 라이브러리의 목록에서 악성 버전과 빈칸, 달라진 부품을 찾습니다.", "sbom 에스봄 cyclonedx spdx vex purl 부품 자재 명세서 bom 공급망 라이브러리 목록 supply chain"),
     ("탐지 규칙 살펴보기", "sigma_tool", "Sigma 규칙이 무엇을 찾는지 풀고, 한 번도 맞지 않을 조건을 짚고, 기록에 맞춰 봅니다.", "sigma 시그마 탐지 규칙 룰 detection rule yaml siem 알림 alert 오탐 edr 관제 sysmon elastic splunk"),
     ("실행 중인 프로그램 살펴보기", "process_tool", "지워진 파일로 도는 것, 웹 서버가 띄운 셸, 이름을 속인 것, 명령줄에 드러난 비밀 값을 찾습니다.", "process ps aux top 프로세스 프로그램 목록 실행 중 채굴기 miner xmrig 웹셸 셸 reverse shell memfd deleted kworker hidepid 리눅스 서버"),

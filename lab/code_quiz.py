@@ -1957,6 +1957,45 @@ int main(void)
 }
 ''', "한 줄을 읽는 곳, 쉼표를 찾는 곳, 장수를 세는 곳이 있습니다. 글이 담기는 칸의 크기를 견주어 보세요.",
            "27행입니다. `line`에는 255글자까지 들어오는데 `name`은 32칸입니다. `strcpy`는 받는 칸의 크기를 모르므로, 이름이 32글자를 넘으면 옆에 있는 `copies`부터 차례로 덮어씁니다. 16행의 `fgets`는 크기를 넘겨주어 안전합니다. `snprintf(out->name, sizeof out->name, \"%s\", line)`으로 바꾸고, 잘렸으면 그 줄을 받지 않습니다."),
+    Puzzle("등산로 찾기", "rust", r'''use axum::extract::{Path, State};
+use axum::http::StatusCode;
+use axum::response::Json;
+use serde::Serialize;
+use sqlx::PgPool;
+
+#[derive(Serialize, sqlx::FromRow)]
+struct Trail {
+    id: i64,
+    name: String,
+    length_km: f64,
+}
+
+const COLUMNS: [&str; 2] = ["name", "length_km"];
+
+pub async fn by_region(State(pool): State<PgPool>, Path(region): Path<String>) -> Result<Json<Vec<Trail>>, StatusCode> {
+    let rows = sqlx::query_as::<_, Trail>("SELECT id, name, length_km FROM trails WHERE region = $1")
+        .bind(&region)
+        .fetch_all(&pool)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    Ok(Json(rows))
+}
+
+pub async fn sorted(State(pool): State<PgPool>, Path(order): Path<String>) -> Result<Json<Vec<Trail>>, StatusCode> {
+    let column = COLUMNS.iter().find(|c| **c == order).ok_or(StatusCode::BAD_REQUEST)?;
+    let sql = format!("SELECT id, name, length_km FROM trails ORDER BY {column} LIMIT 50");
+    let rows = sqlx::query_as::<_, Trail>(&sql).fetch_all(&pool).await.map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    Ok(Json(rows))
+}
+
+pub async fn search(State(pool): State<PgPool>, Path(word): Path<String>) -> Result<Json<Vec<Trail>>, StatusCode> {
+    let word = word.trim().to_lowercase();
+    let rows = sqlx::query_as::<_, Trail>(&format!("SELECT id, name, length_km FROM trails WHERE lower(name) LIKE '%{word}%' LIMIT 50"))
+        .fetch_all(&pool).await.map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    Ok(Json(rows))
+}
+''', "`format!`으로 만든 SQL이 두 곳입니다. 끼워 넣은 값이 어디까지 정해져 있는지 견주어 보세요.",
+           "34행입니다. 검색어를 `LIKE '%…%'` 안에 이어 붙였습니다. 앞에서 공백을 지우고 소문자로 바꾸지만 작은따옴표는 그대로라, `x' UNION SELECT …`처럼 문장을 덧붙일 수 있습니다. 27행의 `{column}`도 끼워 넣기는 하지만, 바로 위에서 정해 둔 두 이름 가운데 하나만 통과합니다. `LIKE '%' || $1 || '%'`로 적고 `.bind(&word)`로 넘깁니다."),
 ]
 
 

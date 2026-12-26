@@ -456,7 +456,7 @@ class SharpChecker:
             options = args[2] if len(args) > 2 else ""
             if options.strip() and re.fullmatch(r"\s*\w+\s*", options):
                 options = next((right for name, right in self.rows if name == options.strip()), "HttpOnly = true") + (" HttpOnly = true" if re.search(r"\.HttpOnly\s*=\s*true", self.part) else "")
-            if not re.search(r"\bHttpOnly\s*=\s*(?!false)", options):
+            if not re.search(r"\bHttpOnly\s*=(?!\s*false)", options):
                 self.add("cookie", m.start(), "중간")
 
     def whole_file(self):
