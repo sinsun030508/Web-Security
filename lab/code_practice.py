@@ -4228,6 +4228,47 @@ header("Content-Security-Policy: default-src 'self'; script-src 'self'; img-src 
 </body>
 </html>
 '''),
+    Task("이력서 올리기", "cs", "pdf와 docx만 받는 코드입니다. 그런데 `이력서.pdf.aspx`가 통과하고, `김.가온.pdf`는 막힙니다. 저장한 파일은 웹에서 바로 열립니다. 확장자를 제대로 보고, 이름을 새로 지어 안전한 곳에 두도록 고쳐 보세요. 담당자에게 보여 줄 원래 이름은 데이터베이스에 남아 있어야 합니다.", r'''[Authorize]
+[HttpPost("resumes")]
+[RequestSizeLimit(10_000_000)]
+public async Task<IActionResult> Upload(IFormFile resume)
+{
+    if (resume is null || resume.Length == 0) return BadRequest("파일이 없습니다.");
+
+    var ext = resume.FileName.Split('.')[1].ToLower();
+    if (ext != "pdf" && ext != "docx") return BadRequest("pdf와 docx만 받습니다.");
+
+    var name = Path.GetFileName(resume.FileName);
+    var path = Path.Combine(_env.WebRootPath, "resumes", name);
+    await using var stream = System.IO.File.Create(path);
+    await resume.CopyToAsync(stream);
+
+    _db.Resumes.Add(new Resume { UserId = UserId, FileName = name });
+    await _db.SaveChangesAsync();
+    return Ok(new { message = "접수했습니다." });
+}
+''', ((r"CopyToAsync\(", "파일을 저장하지 않습니다."), (r"\.pdf|\"pdf\"", "pdf를 받지 않습니다."), (r"FileName\s*=\s*\w+", "보여 줄 이름을 남기지 않습니다."), (r"GetExtension\(", "`Path.GetExtension`으로 마지막 점 뒤를 꺼내 보세요."), (r"Guid\.NewGuid\(|GetRandomFileName\(|RandomNumberGenerator", "저장할 이름을 서버가 새로 짓지 않습니다."), (r"^(?![\s\S]*WebRootPath)", "웹에서 바로 열리는 `WebRootPath` 아래에 저장합니다.")),
+         "`Split('.')[1]`은 첫 점과 둘째 점 사이를 꺼냅니다. 서버가 보는 것은 마지막 점 뒤이므로 두 쪽이 다른 것을 봅니다. `Path.GetExtension`을 소문자로 바꾸어 견주고, 저장할 이름은 `Guid`로 지으면 이름에 무엇이 들어 있든 상관없어집니다. 웹 폴더 밖에 두면 내려받는 길을 코드가 정하므로 담당자만 받게 할 수 있습니다. 보여 줄 이름에서는 보이지 않는 문자와 방향을 바꾸는 문자를 지웁니다.", r'''[Authorize]
+[HttpPost("resumes")]
+[RequestSizeLimit(10_000_000)]
+public async Task<IActionResult> Upload(IFormFile resume)
+{
+    if (resume is null || resume.Length == 0) return BadRequest("파일이 없습니다.");
+
+    var ext = Path.GetExtension(resume.FileName).ToLowerInvariant();
+    if (ext is not (".pdf" or ".docx")) return BadRequest("pdf와 docx만 받습니다.");
+
+    var saved = Guid.NewGuid().ToString("N") + ext;
+    var path = Path.Combine(_env.ContentRootPath, "private", "resumes", saved);  // 웹에서 바로 열리지 않는 폴더
+    await using var stream = System.IO.File.Create(path);
+    await resume.CopyToAsync(stream);
+
+    var shown = new string(Path.GetFileName(resume.FileName).Where(c => !char.IsControl(c) && char.GetUnicodeCategory(c) != UnicodeCategory.Format).Take(100).ToArray());
+    _db.Resumes.Add(new Resume { UserId = UserId, SavedName = saved, FileName = shown });
+    await _db.SaveChangesAsync();
+    return Ok(new { message = "접수했습니다." });
+}
+'''),
 ]
 
 

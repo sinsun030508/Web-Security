@@ -2221,6 +2221,54 @@ export default function Notice({ id, me }) {
 }
 ''', "창이 셋이고 `sandbox`도 셋 다 있습니다. 창마다 안의 글이 어느 출처로 도는지 견주어 보세요.",
            "30행입니다. `srcDoc`으로 띄운 창은 이 사이트의 출처를 물려받는데, 31행이 `allow-scripts`와 `allow-same-origin`을 함께 줍니다. 공지에 든 스크립트가 읽는 사람의 쿠키로 요청을 보내고, 자기 태그의 `sandbox`까지 지울 수 있습니다. 23행도 같은 두 값을 주지만 안의 페이지가 `player.example`이라는 다른 출처여서 이 화면에는 닿지 못합니다. 27행은 `sandbox`가 비어 있어 스크립트가 돌지 않습니다."),
+    Puzzle("사진만 받는 곳", "go", r'''package photos
+
+import (
+	"crypto/rand"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+const folder = "/srv/www/public/photos"
+
+func Upload(w http.ResponseWriter, r *http.Request) {
+	user, ok := currentUser(r)
+	if !ok {
+		http.Error(w, "login first", http.StatusUnauthorized)
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 5<<20)
+	file, header, err := r.FormFile("photo")
+	if err != nil {
+		http.Error(w, "no photo", http.StatusBadRequest)
+		return
+	}
+	defer file.Close()
+
+	name := strings.ToLower(filepath.Base(header.Filename))
+	if !strings.Contains(name, ".jpg") && !strings.Contains(name, ".png") {
+		http.Error(w, "only jpg and png", http.StatusBadRequest)
+		return
+	}
+	saved := rand.Text() + name[strings.Index(name, "."):]
+	out, err := os.Create(filepath.Join(folder, saved))
+	if err != nil {
+		http.Error(w, "try again", http.StatusInternalServerError)
+		return
+	}
+	defer out.Close()
+	if _, err := io.Copy(out, file); err != nil {
+		http.Error(w, "try again", http.StatusInternalServerError)
+		return
+	}
+	user.SetPhoto(saved)
+	w.WriteHeader(http.StatusCreated)
+}
+''', "이름을 새로 짓고, 크기도 막고, 확장자도 봅니다. `a.jpg.html`이라는 이름을 넣고 한 줄씩 따라가 보세요.",
+           "29행입니다. 이름 어딘가에 `.jpg`가 있기만 하면 통과합니다. `a.jpg.html`은 33행에서 첫 점 뒤를 통째로 붙여 `무작위.jpg.html`로 저장되고, 13행의 폴더가 웹에서 바로 열리므로 누구나 이 사이트의 힘으로 도는 페이지를 올릴 수 있습니다. `filepath.Ext`로 마지막 점 뒤만 꺼내 허용 목록과 견주고, 저장할 때도 그 값을 붙입니다. 19행의 크기 제한과 28행의 `filepath.Base`는 맞습니다."),
 ]
 
 

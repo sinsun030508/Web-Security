@@ -238,7 +238,7 @@ def test_marking(client):  # noqa: F811
     assert "/tools/case" in client.get("/").text and "/tools/case" in client.get("/tools").text
     page = client.get("/tools/case/2", query_string={f"a{i}": q[1][-1] for i, q in enumerate(second.QUESTIONS)}).text
     assert "7개</strong> 맞혔습니다" in page and "사건의 흐름" in page and "정답:" not in page
-    assert client.get("/tools/case/84").status_code == client.get("/tools/case/0").status_code == 404
+    assert client.get("/tools/case/85").status_code == client.get("/tools/case/0").status_code == 404
 
 
 def test_example_addresses_are_not_called_internal():
@@ -764,8 +764,8 @@ def test_fifty_fourth_case_agrees_with_the_tools():
     from lab import case_study54 as case
     from lab.webroot_tool import look_webroot
     answers = [q[1][0] for q in case.QUESTIONS]
-    issue, = check_code(case.CODE).issues
-    assert issue.key == "upload" and str(issue.line) == answers[1] and f"/uploads/2028/03/{answers[0]}" in case.ACCESS and answers[0] not in case.FILES
+    issues = {i.key: i.line for i in check_code(case.CODE).issues}
+    assert set(issues) == {"upload", "extcheck"} and str(issues["upload"]) == answers[1] and "'.jpg'" in case.CODE.split("\n")[issues["extcheck"] - 1] and f"/uploads/2028/03/{answers[0]}" in case.ACCESS and answers[0] not in case.FILES
     found = {f.title: f.files for f in look_webroot(case.FILES).findings}
     assert set(found) == {"고친 때를 다른 파일에 맞춰 놓음", "웹 서버가 만든 코드"} and all(len(rows) == 1 and answers[2] in rows[0] and f"손댄 때 {answers[3]}" in rows[0] and f"주인 {answers[4]}" in rows[0] for rows in found.values())
     assert answers[2] not in case.REPO and [r for r in case.ACCESS.split("\n") if "04/Apr/2028:03" in r][0].startswith(answers[5])
