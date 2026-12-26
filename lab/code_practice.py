@@ -4954,6 +4954,39 @@ public class NotesServlet extends HttpServlet {
     }
 }
 '''),
+    Task("내 쿠폰 목록", "js", "로그인한 사람의 쿠폰을 보여 주는 Express 코드입니다. 다른 하위 도메인에서 심은 `old_session` 쿠키가 함께 오면 남의 쿠폰이 나옵니다. 로그인 쿠키만 정확히 읽게 고쳐 보세요.", r'''import express from "express";
+import { findLogin } from "./logins.js";
+import { coupons } from "./coupons.js";
+
+const app = express();
+
+app.get("/coupons", async (req, res) => {
+  const line = req.headers.cookie ?? "";
+  const found = line.match(/session=([\w-]+)/);
+  const user = found && (await findLogin(found[1]));
+  if (!user) return res.status(401).send("로그인하세요");
+  res.json(await coupons.forUser(user.id));
+});
+
+app.listen(3000, "127.0.0.1");
+''', ((r"/coupons", "쿠폰 주소가 사라졌습니다."), (r"findLogin\(", "로그인을 찾지 않습니다."), (r"\b401\b", "로그인하지 않은 사람에게 401로 답하지 않습니다."), (r"forUser\(", "그 사람의 쿠폰을 불러오지 않습니다.")),
+         "정규식 `session=`은 `old_session=`의 뒷부분에도 맞고, 줄에서 먼저 나온 것을 고릅니다. `cookie-parser`는 이름 전체로 꺼내 줍니다. 이름을 `__Host-`로 시작하게 하면 하위 도메인이 같은 이름을 심을 수도 없습니다. `j:`로 시작하는 값은 객체가 되므로 글자인지도 확인합니다.", r'''import express from "express";
+import cookieParser from "cookie-parser";
+import { findLogin } from "./logins.js";
+import { coupons } from "./coupons.js";
+
+const app = express();
+app.use(cookieParser());
+
+app.get("/coupons", async (req, res) => {
+  const session = req.cookies["__Host-session"];
+  const user = typeof session === "string" && (await findLogin(session));
+  if (!user) return res.status(401).send("로그인하세요");
+  res.json(await coupons.forUser(user.id));
+});
+
+app.listen(3000, "127.0.0.1");
+'''),
 ]
 
 

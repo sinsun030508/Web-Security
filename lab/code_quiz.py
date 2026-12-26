@@ -2768,6 +2768,35 @@ public class ReviewsController : Controller
 }
 ''', "손님이 쓴 후기를 저장하는 C# 코드입니다. 굵은 글씨는 쓸 수 있고 스크립트는 못 쓰게 했다고 합니다.",
            "29행입니다. 정규식은 `<script>`부터 `</script>`까지만 지웁니다. `<img src=x onerror=…>`에는 손대지 않고, `<scr<script></script>ipt>`는 가운데를 지운 뒤 앞뒤가 붙어 `<script>`가 됩니다. 화면이 이 글을 그대로 그리므로 후기를 연 손님의 브라우저에서 실행됩니다. `HtmlSanitizer`처럼 허용할 태그와 속성만 남겨 새로 적는 라이브러리를 쓰고, 굵은 글씨가 필요 없다면 그대로 저장한 뒤 `@Model.Text`로 보여 줍니다."),
+    Puzzle("도서관 자원봉사 관리", "kotlin", r'''// StaffRoutes.kt  도서관 자원봉사 관리
+package library
+
+import io.ktor.http.*
+import io.ktor.server.application.*
+import io.ktor.server.request.*
+import io.ktor.server.response.*
+import io.ktor.server.routing.*
+
+// 로그인할 때 서버가 role 쿠키를 함께 준다. 이름은 봉사자가 적은 대로 name 쿠키에 담는다.
+private fun ApplicationCall.isStaff(): Boolean {
+    val line = request.header(HttpHeaders.Cookie) ?: return false
+    return line.contains("role=staff")
+}
+
+fun Route.staffRoutes(shifts: ShiftStore) {
+    get("/shifts") {
+        call.respond(shifts.thisWeek().map { it.publicView() })
+    }
+
+    get("/staff/volunteers") {
+        if (!call.isStaff()) {
+            return@get call.respond(HttpStatusCode.Forbidden)
+        }
+        call.respond(shifts.volunteers())
+    }
+}
+''', "봉사자 명단은 직원만 볼 수 있습니다. 그런데 이름을 조금 이상하게 지은 봉사자에게도 명단이 열립니다.",
+           "13행입니다. 쿠키 한 줄 전체에서 `role=staff`라는 글자를 찾습니다. 이름을 `role=staff`로 지은 봉사자는 `name=role=staff`를 보내므로 직원이 됩니다. 브라우저의 쿠키는 고칠 수도 있으니 `role`이라는 쿠키의 값만 꺼내 비교해도 모자랍니다. `call.request.cookies`에서 로그인 쿠키를 꺼내고, 서버에 저장한 로그인에서 직원인지 읽습니다."),
 ]
 
 

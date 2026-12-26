@@ -77,6 +77,7 @@ from lab.address_tool import is_addresses
 from lab.zip_tool import is_zip_text, splits
 from lab.length_tool import is_lengths
 from lab.framing_tool import is_framing
+from lab.cookieread_tool import is_cookieread
 from lab.html_tool import is_piece
 from lab.frame_tool import is_frame
 from lab.sbom_tool import is_sbom
@@ -104,6 +105,7 @@ TOOLS = [
     ("dbgrant_tool", "데이터베이스 계정과 권한", "앱이 쓰는 계정이 너무 많은 것을 할 수 있는지, 모든 계정에 열린 표와 비밀번호 없는 계정이 있는지 찾습니다."),
     ("ghrepo_tool", "GitHub 저장소 설정", "검토 없이 합쳐지는 가지, 쓰기 되는 자동 토큰과 배포 열쇠, 서명하지 않는 웹훅을 찾습니다."),
     ("ctlog_tool", "인증서 발급 기록", "신청한 적 없는 인증서, 갱신이 멈춘 이름, 잊고 있던 시험용 서버를 찾습니다."),
+    ("cookieread_tool", "같은 쿠키를 다르게 읽는 서버들", "Cookie 머리글 한 줄을 서버마다 무엇으로 읽는지 보여 줍니다."),
     ("html_tool", "같은 HTML을 다르게 읽는 거르개와 브라우저", "태그를 지운 뒤에 브라우저가 실행할 것이 남는지 보여 줍니다."),
     ("framing_tool", "같은 요청을 다르게 읽는 서버들", "요청 글을 서버마다 어디서 끊어 몇 개로 읽는지 보여 줍니다."),
     ("length_tool", "길이를 다르게 세는 언어들", "글의 길이를 단위마다 세고, 자르면 어떻게 되는지 보여 줍니다."),
@@ -186,7 +188,7 @@ TOOLS = [
 # (주소에 쓰는 이름, 언제 쓰는지, 그때 쓰는 도구). 모든 도구가 꼭 한 묶음에 들어간다.
 GROUPS = [
     ("received", "받은 것이 수상할 때", ["url_tool", "mail_check", "command_tool", "file_tool", "repo_tool", "sbom_tool", "libs_tool", "extension_tool", "mcp_tool"]),
-    ("build", "내 사이트를 만들 때", ["code_checker", "ghrepo_tool", "page_analyzer", "header_tool", "cookie_tool", "cors_tool", "cache_tool", "https_tool", "mime_tool", "referrer_tool", "frame_tool", "filename_tool", "route_tool", "param_tool", "number_tool", "anchor_tool", "when_tool", "same_tool", "join_tool", "yaml_tool", "json_tool", "csv_tool", "address_tool", "zip_tool", "length_tool", "framing_tool", "html_tool", "token_tool", "passkey_tool", "sso_tool", "random_tool", "request_tool", "password_tool", "regex_tool", "integrity_tool", "report_tool"]),
+    ("build", "내 사이트를 만들 때", ["code_checker", "ghrepo_tool", "page_analyzer", "header_tool", "cookie_tool", "cors_tool", "cache_tool", "https_tool", "mime_tool", "referrer_tool", "frame_tool", "filename_tool", "route_tool", "param_tool", "number_tool", "anchor_tool", "when_tool", "same_tool", "join_tool", "yaml_tool", "json_tool", "csv_tool", "address_tool", "zip_tool", "length_tool", "framing_tool", "html_tool", "cookieread_tool", "token_tool", "passkey_tool", "sso_tool", "random_tool", "request_tool", "password_tool", "regex_tool", "integrity_tool", "report_tool"]),
     ("server", "내 서버와 도메인을 지킬 때", ["port_tool", "firewall_tool", "share_tool", "mailserver_tool", "process_tool", "nameserver_tool", "ctlog_tool", "dbgrant_tool", "router_tool", "windows_tool", "perm_tool", "sudo_tool", "unit_tool", "ssh_tool", "vpn_tool", "webroot_tool", "container_tool", "account_tool", "startup_tool", "backup_tool", "changes_tool", "cert_tool", "dns_tool", "securitytxt_tool", "log_ready"]),
     ("incident", "공격받았는지 조사할 때", ["log_checker", "login_log", "waf_log", "sigma_tool", "csp_log", "fire_log", "dns_log", "proxy_log", "mail_log", "db_log", "cloud_log", "audit_log", "run_log", "history_log", "app_log", "together", "packets_auto", "key_tool"]),
 ]
@@ -359,6 +361,8 @@ def tool_for_text(text: str) -> str:
         return "framing_tool" if is_framing(text) else "request_tool"
     if len(MAIL_HEAD.findall(text[:20_000])) >= 3 and MAIL_HEAD.match(text):
         return "mail_check"
+    if is_cookieread(text):
+        return "cookieread_tool"
     if TOKEN.match(text) or single and "://" not in text and COOKIES.fullmatch(text) and not text.endswith("("):
         return "token_tool"
     if single and check_hash(text[:2000]):
