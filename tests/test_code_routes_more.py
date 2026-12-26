@@ -176,7 +176,7 @@ def small_app():
 
 
 def test_made_pytest_works(tmp_path):
-    (name, code), _node = make_tests(find_routes([("app.py", APP)]), [("app.py", APP)])
+    (name, code), *_rest = make_tests(find_routes([("app.py", APP)]), [("app.py", APP)])
     assert name == "pytest"
     space = {}
     exec(compile(code, "made", "exec"), space)  # noqa: S102 - 방금 만든 코드가 정말 맞게 판정하는지 본다
@@ -191,7 +191,7 @@ def test_made_pytest_works(tmp_path):
 
 @pytest.mark.skipif(not shutil.which("node"), reason="Node가 있어야 돌려 볼 수 있다")
 def test_made_node_test_works(tmp_path):
-    code = make_tests(find_routes([("app.py", APP)]))[-1][1]
+    code = make_tests(find_routes([("app.py", APP)]))[1][1]
     server = make_server("127.0.0.1", 0, small_app())
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:

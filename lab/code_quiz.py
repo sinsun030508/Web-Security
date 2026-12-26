@@ -603,6 +603,38 @@ app.post("/webhooks/payment", express.json(), async (req, res) => {
 });
 ''', "로그인하지 않은 사람도 두 주소를 모두 부를 수 있습니다. 보낸 쪽이 진짜인지 어떻게 아는지 견주어 보세요.",
            "1행은 GitHub와 나만 아는 열쇠로 서명을 확인합니다. 9행은 주문의 금액이 맞는지만 보는데, 주문한 사람은 자기 주문의 번호와 금액을 이미 압니다."),
+    Puzzle("쇼핑몰의 관리자 주소", "python", '''@app.get("/products")
+def products():
+    return jsonify(all_products())
+
+
+@app.get("/admin/orders")
+@admin_required
+def orders():
+    return jsonify(all_orders())
+
+
+@app.post("/admin/orders/<int:number>/memo")
+@admin_required
+@limit("30/minute")
+def write_memo(number):
+    save_memo(number, request.form["memo"])
+    return "", 204
+
+
+@app.post("/admin/orders/<int:number>/refund")
+@limit("30/minute")
+def refund(number):
+    give_back(number, request.form.get("reason", ""))
+    return "", 204
+
+
+@app.post("/admin/login")
+@limit("5/minute")
+def admin_login():
+    return check_admin(request.form["name"], request.form["pw"])
+''', "위험한 함수를 쓴 곳은 없습니다. 있어야 하는데 없는 것을 찾아보세요. 확인이 없어도 되는 주소도 섞여 있습니다.",
+           "환불 주소에는 `@limit`만 있고 `@admin_required`가 없습니다. 횟수를 막는 것은 누구인지 확인하는 것이 아닙니다. 상품 목록과 로그인은 누구나 써야 하므로 없는 것이 맞습니다."),
 ]
 
 

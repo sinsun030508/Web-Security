@@ -87,6 +87,13 @@ HELP = {
                "php": 'if (!preg_match(\'/\\A\\w{1,30}\\z/\', $name)) { exit; }\n$users = $xml->xpath("//user[name=\'$name\']");',
                "js": 'if (!/^\\w{1,30}$/.test(name)) return res.sendStatus(400);',
                "cs": 'var user = doc.Descendants("user").FirstOrDefault(u => (string)u.Element("name") == name);  // LINQ to XML'}),
+    "noguard": ("다른 관리자 주소에는 있는 확인이 이 주소에만 없음", "같은 파일의 비슷한 주소는 로그인이나 권한을 확인하는데 이 주소에서는 보이지 않습니다. 화면에서 단추를 숨겼어도 주소를 직접 부르면 됩니다. "
+                "다른 곳에서 확인한다면 괜찮습니다.",
+                "빠진 확인을 붙입니다. 관리자 주소를 한 묶음에 넣고 묶음 전체에 확인을 걸면 다음에 깜빡해도 막힙니다.", "access",
+                {"python": '@admin.before_request  # 이 묶음의 모든 주소에 걸린다\ndef only_staff():\n    if session.get("role") != "admin":\n        abort(403)',
+                 "js": 'app.use("/admin", requireLogin, requireAdmin);  // 아래에 적는 관리자 주소에 모두 걸린다',
+                 "php": "Route::middleware(['auth', 'can:admin'])->prefix('admin')->group(function () {\n    Route::post('/refund', [RefundController::class, 'store']);\n});",
+                 "go": 'admin := r.Group("/admin", RequireAdmin())\nadmin.POST("/refund", refund)'}),
     "mass": ("요청의 모든 항목을 그대로 저장함", "`role=admin`처럼 화면에 없던 항목을 끼워 넣을 수 있습니다.",
              "바꿔도 되는 항목만 골라 저장합니다.", "mass",
              {"python": 'user.email = request.form["email"]', "js": "const { email, name } = req.body;\nawait user.update({ email, name });"}),

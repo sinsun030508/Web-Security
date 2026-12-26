@@ -91,3 +91,10 @@ def test_cloud_and_library_tasks():
     assert grade(cloud, cloud.solution.replace("password            = var.db_password", "manage_master_user_password = true"))[0]
     assert not grade(libs, libs.solution.replace("https://", "http://"))[0]
     assert not grade(libs, libs.solution.replace("${log4j.version}", "2.17.0").replace("log4j-core</artifactId>\n      <version>2.17.0</version>", "log4j-core</artifactId>"))[0]
+
+
+def test_missing_admin_check_task():
+    admin = task("관리자 주소 막기")
+    assert [i.key for i in grade(admin, admin.code)[1]] == ["noguard"]
+    assert grade(admin, admin.code.replace('"/admin/points", async', '"/admin/points", requireAdmin, async'))[0]
+    assert not grade(admin, admin.code.replace(", requireAdmin", ""))[0]

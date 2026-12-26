@@ -1381,6 +1381,51 @@ def payment_done():
         db.commit()
     return "", 204
 '''),
+    Task("관리자 주소 막기", "js", "관리자만 쓰는 주소가 네 개 있습니다. 한 곳에 확인이 빠졌습니다. 네 주소의 기능은 모두 남아야 합니다.", '''const router = express.Router();
+
+router.get("/admin/members", requireAdmin, async (req, res) => {
+  res.json(await Member.find({}));
+});
+
+router.post("/admin/members/:id/block", requireAdmin, async (req, res) => {
+  await Member.updateOne({ _id: String(req.params.id) }, { blocked: true });
+  res.sendStatus(204);
+});
+
+router.post("/admin/points", async (req, res) => {
+  const { member, amount } = req.body;
+  await addPoints(String(member), Number(amount));
+  res.sendStatus(204);
+});
+
+router.post("/admin/notice", requireAdmin, async (req, res) => {
+  await saveNotice(String(req.body.text));
+  res.sendStatus(204);
+});
+''', ((r"/members['\"`]", "회원 목록 주소가 없습니다."), (r"/block['\"`]", "회원을 막는 주소가 없습니다."), (r"/points['\"`]", "적립금을 주는 주소가 없습니다."), (r"addPoints\(", "적립금을 주는 기능이 없습니다."), (r"/notice['\"`]", "공지를 쓰는 주소가 없습니다."), (r"requireAdmin", "관리자인지 확인하는 곳이 없습니다.")),
+         "빠진 곳에 `requireAdmin`을 넣어도 됩니다. 다음에 또 깜빡하지 않으려면 `/admin` 전체에 한 번에 거는 방법을 생각해 보세요.", '''const router = express.Router();
+router.use("/admin", requireAdmin);  // 아래에 새로 적는 관리자 주소에도 모두 걸린다
+
+router.get("/admin/members", async (req, res) => {
+  res.json(await Member.find({}));
+});
+
+router.post("/admin/members/:id/block", async (req, res) => {
+  await Member.updateOne({ _id: String(req.params.id) }, { blocked: true });
+  res.sendStatus(204);
+});
+
+router.post("/admin/points", async (req, res) => {
+  const { member, amount } = req.body;
+  await addPoints(String(member), Number(amount));
+  res.sendStatus(204);
+});
+
+router.post("/admin/notice", async (req, res) => {
+  await saveNotice(String(req.body.text));
+  res.sendStatus(204);
+});
+'''),
 ]
 
 

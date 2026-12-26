@@ -27,6 +27,7 @@ from lab.code_other import blank, drop_comments, split_args
 from lab.pcap_base import clean
 
 LANGS = {"python", "js", "php", "java", "ruby", "go", "cs"}
+ENDS = {"python": ".py", "js": ".js", "php": ".php", "java": ".java", "ruby": ".rb", "go": ".go", "cs": ".cs"}
 MAX_ROUTES = 2000
 SEEN, UNSEEN, OPEN = "보임", "보이지 않음", "열어 둘 만한 곳"
 VERBS = ("get", "post", "put", "patch", "delete")
@@ -668,23 +669,48 @@ SAMPLE_LOG = """\
 """
 
 
+SAMPLE_CONF = """\
+server {
+    listen 443 ssl;
+    server_name shop.example;
+
+    # 주문은 회사의 상담 화면에서만 취소한다
+    location /shop/orders/ {
+        allow 192.0.2.0/24;
+        deny all;
+        proxy_pass http://127.0.0.1:8000;
+    }
+
+    location / {
+        proxy_pass http://127.0.0.1:8000;
+    }
+}
+"""
+
+
 def register(app):
     @app.route("/code/routes", methods=["GET", "POST"])
     def code_routes():
-        from lab.code_routes_use import compare, make_tests  # 그 파일이 이 파일의 것을 쓴다
+        from lab.code_routes_use import compare, difference, make_tests  # 그 파일이 이 파일의 것을 쓴다
+        from lab.code_routes_front import look
         from lab.log_check import unpack
 
-        found = error = used = None
+        def sent(name):
+            texts = []
+            for f in [f for f in request.files.getlist(name) if f.filename][:MAX_UPLOADS]:
+                data = f.read()
+                texts += zip_texts(data) if f.filename.lower().endswith(".zip") else [(f.filename, data[:MAX_CODE].decode("utf-8", "replace"))]
+            return texts
+
+        found = error = used = front = change = None
         tests = []
         sample, text = "sample" in request.form, request.form.get("code") or request.form.get("text", "")
         if request.method == "POST":
             texts = []
             try:
-                for f in [f for f in request.files.getlist("files") if f.filename][:MAX_UPLOADS]:
-                    data = f.read()
-                    texts += zip_texts(data) if f.filename.lower().endswith(".zip") else [(f.filename, data[:MAX_CODE].decode("utf-8", "replace"))]
+                texts = sent("files")
                 if sample or text.strip() and not texts:
-                    texts = [("예제" if sample else "붙여 넣은 코드", SAMPLE if sample else text)]
+                    texts = [("예제.py", SAMPLE) if sample else ("붙여 넣은 코드" + ENDS.get(guess_lang(text), ""), text)]
                 found = find_routes(texts)
                 if not found.routes:
                     error = "주소를 정하는 코드를 찾지 못했습니다. Flask, FastAPI, Django, Express, Next.js, 라라벨, 스프링, Rails, Go, ASP.NET의 코드를 읽습니다. Django와 라라벨은 주소를 적은 파일과 처리하는 파일을 함께 압축해 넣으세요." + (f" 읽지 못한 파일: {', '.join(found.unread[:3])}" if found.unread else "")
@@ -694,24 +720,33 @@ def register(app):
                     log = request.files.get("log")
                     rows = SAMPLE_LOG if sample else unpack(log.read()) if log and log.filename else request.form.get("log_text", "")
                     used = compare(found.routes, rows) if rows.strip() else None
+                    conf = SAMPLE_CONF if sample else request.form.get("nginx", "")[:MAX_CODE]
+                    front = look(found.routes, conf) if conf.strip() else None
+                    old = sent("before")
+                    change = difference(find_routes(old).routes, found.routes) if old else None
             except ValueError as exc:
                 error = str(exc)
         count = Counter(r.state for r in found.routes) if found else {}
-        return render_template("code_routes.html", found=found, error=error, used=used, tests=tests, count=count, urgent=sum(r.rank == 0 for r in found.routes) if found else 0, given=SAMPLE if sample else "", states=(SEEN, UNSEEN, OPEN))
+        return render_template("code_routes.html", found=found, error=error, used=used, front=front, change=change, tests=tests, count=count, urgent=sum(r.rank == 0 for r in found.routes) if found else 0, given=SAMPLE if sample else "", states=(SEEN, UNSEEN, OPEN))
+
+
+def folder_texts(path):
+    root = path if path.is_dir() else path.parent
+    return [(p.relative_to(root).as_posix(), p.read_bytes()[:MAX_CODE].decode("utf-8", "replace")) for p in find_files(path) if SUFFIXES.get(suffix(str(p))) in LANGS]
 
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="python -m lab.code_routes", description="코드에서 주소를 뽑아 로그인 확인이 보이는지 적는다")
     parser.add_argument("path", type=Path)
     parser.add_argument("--log", type=Path, help="함께 견줄 접속 기록")
+    parser.add_argument("--nginx", type=Path, help="함께 견줄 nginx 설정")
+    parser.add_argument("--before", type=Path, help="견줄 옛 코드의 폴더. 확인이 사라졌거나 확인 없이 새로 생긴 주소가 있으면 끝날 때 1을 돌려준다")
     parser.add_argument("--all", action="store_true", help="확인이 보이는 곳까지 모두 적기")
     args = parser.parse_args(argv)
     if not args.path.exists():
         print("그런 파일이나 폴더가 없습니다.", file=sys.stderr)
         return 2
-    root = args.path if args.path.is_dir() else args.path.parent
-    texts = [(p.relative_to(root).as_posix(), p.read_bytes()[:MAX_CODE].decode("utf-8", "replace")) for p in find_files(args.path) if SUFFIXES.get(suffix(str(p))) in LANGS]
-    found = find_routes(texts)
+    found = find_routes(folder_texts(args.path))
     count = Counter(r.state for r in found.routes)
     print(f"파일 {found.files}개에서 주소 {len(found.routes)}개를 찾았습니다. " + ", ".join(f"{s} {count[s]}" for s in (SEEN, UNSEEN, OPEN)))
     for note in found.notes:
@@ -735,6 +770,28 @@ def main(argv=None) -> int:
                 print(f"[다른 모양으로 부름] {no}행 {client} {path} -> {status}  (코드에는 {u.route.path})")
         for method, path, count in used.unknown:
             print(f"[코드에서 찾지 못함] {method} {path}  성공 {count}번")
+    if args.nginx:
+        from lab.code_routes_front import look
+        try:
+            behind, _servers = look(found.routes, args.nginx.read_text("utf-8", "replace")[:MAX_CODE])
+        except (OSError, ValueError) as exc:
+            print(f"nginx 설정을 읽지 못했습니다: {exc}", file=sys.stderr)
+            return 2
+        print(f"\nnginx에서만 막은 주소 {len(behind)}개")
+        for b in behind:
+            print(f"[{'돌아갈 수 있음' if b.detours else 'nginx에서만 막음'}] {b.route.method} {b.route.path}  설정 {b.line}행 location {b.where}" + "".join(f"  {way} 는 location {other}" for way, other, _line in b.detours))
+    if args.before:
+        from lab.code_routes_use import difference
+        if not args.before.exists():
+            print("옛 코드의 폴더가 없습니다.", file=sys.stderr)
+            return 2
+        change = difference(find_routes(folder_texts(args.before)).routes, found.routes)
+        print(f"\n옛 코드와 견주면 새 주소 {change.added}개, 없어진 주소 {len(change.gone)}개")
+        for old, r in change.lost:
+            print(f"[확인이 사라짐] {r.method} {r.path}  {r.file}:{r.line}  (예전: {old.guard})")
+        for r in change.fresh:
+            print(f"[확인 없이 새로 생김] {r.method} {r.path}  {r.file}:{r.line}")
+        return 1 if change.lost or any(r.state == UNSEEN for r in change.fresh) else 0
     return 0
 
 

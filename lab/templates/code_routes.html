@@ -10,9 +10,12 @@
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <label>주소를 정하는 코드 <textarea name="code" rows="8" spellcheck="false" autocomplete="off" placeholder='@app.post("/orders/&lt;int:number&gt;/cancel")'>{{ given }}</textarea></label>
   <label>또는 파일이나 폴더를 압축한 .zip <input type="file" name="files" multiple accept=".py,.js,.mjs,.cjs,.ts,.php,.tsx,.jsx,.java,.rb,.go,.cs,.zip"></label>
-  <details><summary>접속 기록도 함께 넣어, 확인이 보이지 않는 주소를 누가 불렀는지 보기</summary>
+  <details><summary>접속 기록, nginx 설정, 옛 코드도 함께 넣어 견주기</summary>
     <label>접속 기록 <textarea name="log_text" rows="4" spellcheck="false" autocomplete="off"></textarea></label>
     <label>또는 기록 파일 <input type="file" name="log" accept=".log,.txt,.gz,.1"></label>
+    <label>nginx 설정 <textarea name="nginx" rows="4" spellcheck="false" autocomplete="off"></textarea></label>
+    <label>고치기 전의 코드나 .zip <input type="file" name="before" multiple accept=".py,.js,.mjs,.cjs,.ts,.php,.tsx,.jsx,.java,.rb,.go,.cs,.zip"></label>
+    <p class="card-note">접속 기록은 확인이 보이지 않는 주소를 누가 불렀는지, nginx 설정은 앞단에서만 막은 주소가 있는지, 옛 코드는 고치면서 확인이 사라진 주소가 있는지 봅니다.</p>
   </details>
   <p class="auto-form"><button>목록 만들기</button> <button class="ghost" name="sample" value="1">예제로 해 보기</button></p>
 </form>
@@ -36,6 +39,30 @@
   <ul class="checklist">{% for method, path, count in used.unknown %}<li><strong>{{ method }}</strong> <code>{{ path }}</code> {{ count }}번</li>{% endfor %}</ul>
   <p class="card-note">코드를 다 넣지 않았거나 이 도구가 읽지 못한 주소일 수 있습니다. 둘 다 아니라면 잊고 켜 둔 옛 프로그램이나 몰래 넣은 파일일 수 있으니 확인하세요.</p>{% endif %}
   <p class="card-note">접속 기록에는 로그인했는지가 적히지 않습니다. 성공한 요청이 모두 잘못된 것은 아니며, 누가 불렀는지 보고 판단해야 합니다.</p>
+</section>
+{% endif %}
+{% if front %}
+<section>
+  <h2>nginx 설정과 견준 결과</h2>
+  {% if front[0] %}<p>코드에는 확인이 보이지 않고 nginx에서만 막은 주소가 {{ front[0]|length }}개 있습니다. nginx를 거치지 않는 길이 하나라도 생기거나 두 프로그램이 주소를 다르게 읽으면 그대로 열립니다.</p>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="nginx에서만 막은 주소"><table>
+    <tr><th>주소</th><th>막는 곳</th><th>돌아가는 길</th></tr>
+    {% for b in front[0][:100] %}<tr><td class="page-why"><strong>{{ b.route.method }}</strong> <code>{{ b.route.path }}</code></td><td class="page-why"><code>location {{ b.where }}</code>의 <code>{{ b.how }}</code> ({{ b.line }}행)</td><td class="page-why">{% for way, other, line in b.detours %}<span class="sev sev-중간">살펴보기</span> <code>{{ way }}</code>는 <code>location {{ other }}</code>({{ line }}행)로 갑니다.<br>{% else %}찾지 못함{% endfor %}</td></tr>
+    {% endfor %}
+  </table></div>
+  <p class="card-note">프로그램이 끝의 <code>/</code>나 대문자를 같은 주소로 알아듣는지는 설정에 따라 다릅니다. 코드에서도 로그인과 권한을 확인하면 어느 모양으로 들어와도 막힙니다. nginx만으로 막아야 한다면 <code>location ~* ^/admin(/|$)</code>처럼 대문자까지 함께 막습니다.</p>
+  {% else %}<p>코드에 확인이 보이지 않는 주소 가운데 nginx에서 막는 곳은 없습니다.</p>{% endif %}
+</section>
+{% endif %}
+{% if change %}
+<section>
+  <h2>옛 코드와 견준 결과</h2>
+  <p>새로 생긴 주소 {{ change.added }}개, 없어진 주소 {{ change.gone|length }}개, 확인이 새로 붙은 주소 {{ change.fixed|length }}개입니다.</p>
+  <ul class="checklist">
+    {% for old, r in change.lost[:50] %}<li><span class="sev sev-높음">확인이 사라짐</span> <strong>{{ r.method }}</strong> <code>{{ r.path }}</code> {{ r.file }} {{ r.line }}행. 예전에는 {{ old.guard }}</li>{% endfor %}
+    {% for r in change.fresh[:50] %}<li><span class="sev sev-{{ '중간' if r.rank == 0 else '낮음' }}">확인 없이 새로 생김</span> <strong>{{ r.method }}</strong> <code>{{ r.path }}</code> {{ r.file }} {{ r.line }}행</li>{% endfor %}
+  </ul>
+  {% if not change.lost and not change.fresh %}<p class="result ok">확인이 사라졌거나 확인 없이 새로 생긴 주소가 없습니다.</p>{% endif %}
 </section>
 {% endif %}
 <section>
@@ -68,7 +95,7 @@
 <section>
   <h2>폴더에서 바로 보기</h2>
   <code class="sqlbox">.venv\Scripts\python -m lab.code_routes C:\내프로젝트</code>
-  <p class="card-note">확인이 보이는 곳까지 모두 보려면 <code>--all</code>을, 접속 기록과 견주려면 <code>--log access.log</code>를 붙입니다.</p>
+  <p class="card-note">확인이 보이는 곳까지 모두 보려면 <code>--all</code>을, 접속 기록과 견주려면 <code>--log access.log</code>를 붙입니다. <code>--nginx nginx.conf</code>와 <code>--before 옛폴더</code>도 쓸 수 있습니다.</p>
 </section>
 </div>
 {% endblock %}
