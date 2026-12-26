@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 from flask import Response, abort, render_template, request
 
-from lab import case_study10, case_study11, case_study12, case_study13, case_study14, case_study15, case_study16, case_study17, case_study18, case_study19, case_study2, case_study20, case_study21, case_study22, case_study23, case_study24, case_study25, case_study26, case_study27, case_study28, case_study29, case_study3, case_study30, case_study31, case_study32, case_study33, case_study34, case_study35, case_study36, case_study37, case_study38, case_study39, case_study4, case_study40, case_study41, case_study42, case_study43, case_study44, case_study45, case_study46, case_study47, case_study48, case_study49, case_study5, case_study50, case_study51, case_study52, case_study53, case_study54, case_study55, case_study56, case_study57, case_study58, case_study59, case_study60, case_study61, case_study62, case_study63, case_study64, case_study65, case_study66, case_study67, case_study68, case_study69, case_study70, case_study71, case_study72, case_study6, case_study7, case_study8, case_study9
+from lab import case_study10, case_study11, case_study12, case_study13, case_study14, case_study15, case_study16, case_study17, case_study18, case_study19, case_study2, case_study20, case_study21, case_study22, case_study23, case_study24, case_study25, case_study26, case_study27, case_study28, case_study29, case_study3, case_study30, case_study31, case_study32, case_study33, case_study34, case_study35, case_study36, case_study37, case_study38, case_study39, case_study4, case_study40, case_study41, case_study42, case_study43, case_study44, case_study45, case_study46, case_study47, case_study48, case_study49, case_study5, case_study50, case_study51, case_study52, case_study53, case_study54, case_study55, case_study56, case_study57, case_study58, case_study59, case_study60, case_study61, case_study62, case_study63, case_study64, case_study65, case_study66, case_study67, case_study68, case_study69, case_study70, case_study71, case_study72, case_study73, case_study6, case_study7, case_study8, case_study9
 from lab.pcap_challenge import mark
 
 MAIL = """\
@@ -238,6 +238,8 @@ CASES = [
          case_study71.CLUES, case_study71.QUESTIONS, case_study71.STORY, case_study71.TODO),
     Case("네 시간 동안의 공개", "자전거 대여 서비스의 회원들이 낸 면허증 사진을 모르는 사람이 가지고 있습니다. 저장소에도 데이터베이스에도 들어온 흔적이 없습니다. 지난주에 한 일은 외주 업체에 서버의 디스크 사본을 하나 넘긴 것뿐이고, 그것도 그날 저녁에 되돌렸습니다. 무엇이 어떻게 나갔는지 찾아 보세요.",
          case_study72.CLUES, case_study72.QUESTIONS, case_study72.STORY, case_study72.TODO),
+    Case("알림이 없던 두 주", "주문 가구 회사의 도면이 다른 공방의 상품으로 나왔습니다. 자료를 바깥으로 보내는 프로그램을 찾는 탐지 규칙이 켜져 있었고 오류도 없었는데, 41GB가 나가는 동안 한 번도 울리지 않았습니다. 규칙이 왜 조용했는지 찾아 보세요.",
+         case_study73.CLUES, case_study73.QUESTIONS, case_study73.STORY, case_study73.TODO),
 ]
 
 

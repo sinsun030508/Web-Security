@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}탐지 규칙 살펴보기{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>탐지 규칙 살펴보기</h1>
+<p class="lead">Sigma는 '이런 기록이 나오면 알려라'를 적는 공개된 형식입니다. 규칙을 넣으면 무엇을 찾는지 풀어 주고, 한 번도 맞지 않을 조건과 너무 많이 걸리는 조건을 짚습니다. 기록을 함께 넣으면 어느 줄이 왜 걸렸는지, 왜 빠졌는지 보여 줍니다.</p>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
+<form method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>규칙(YAML) <textarea name="text" rows="14" spellcheck="false" autocomplete="off" placeholder="title:&#10;logsource:&#10;detection:&#10;    selection:&#10;    condition: selection">{{ rule }}</textarea></label>
+  <label>또는 규칙 파일(.yml) <input type="file" name="file"></label>
+  <label>맞춰 볼 기록(넣지 않아도 됩니다) <textarea name="log" rows="8" spellcheck="false" autocomplete="off" placeholder="한 줄에 하나씩: JSON, 웹 서버의 접속 기록, 이름=값">{{ log }}</textarea></label>
+  <p class="auto-form"><button>살펴보기</button> <button class="ghost" name="sample" value="1">예제로 보기</button></p>
+</form>
+<p class="card-note">규칙을 켜거나 어디로 보내지 않습니다. 넣은 것은 저장하지 않고, 비밀 값은 가려서 보여 줍니다. 기록은 {{ '{:,}'.format(most) }}개까지 봅니다.</p>
+{% if looked %}
+<section>
+  <h2>{{ looked.title }}</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="규칙의 기본 정보"><table>
+    {% for name, value in looked.facts %}<tr><th>{{ name }}</th><td>{{ value }}</td></tr>
+    {% endfor %}
+  </table></div>
+  <h3>찾는 것</h3>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="규칙이 찾는 것"><table>
+    <tr><th>묶음</th><th>행</th><th>조건</th></tr>
+    {% for name, line, rows in looked.meaning %}<tr><td><code>{{ name }}</code></td><td>{{ line }}</td><td>{% for row in rows %}{% if not loop.first %}<p><strong>또는</strong></p>{% endif %}<ul>{% for said in row %}<li>{{ said|note }}</li>{% endfor %}</ul>{% endfor %}</td></tr>
+    {% endfor %}
+  </table></div>
+  {% for said in looked.condition %}<p><strong>알리는 때</strong> {{ said|note }}</p>{% endfor %}
+  <p class="card-note">한 묶음 안의 칸은 모두 맞아야 하고, 한 칸에 적은 여러 값은 하나만 맞아도 됩니다. 대소문자는 가리지 않습니다.</p>
+</section>
+<section>
+  <h2>짚을 곳 {{ looked.findings|length }}가지</h2>
+  {% for f in looked.findings %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title }}</h3>
+    <code class="sqlbox">{{ f.proof|join('\n') }}</code>
+    <p>{{ f.why|note }}</p>
+    <p><strong>고치는 법</strong> {{ f.fix|note }}</p>
+    {% if f.good %}<pre class="source" tabindex="0" role="region" aria-label="고친 예 {{ loop.index }}">{{ f.good }}</pre>{% endif %}
+  </article>
+  {% else %}<p>걸리는 것이 없습니다. 규칙이 공격을 모두 찾는다는 뜻은 아닙니다.</p>{% endfor %}
+  {% for n in looked.notes %}<p>{{ n|note }}</p>{% endfor %}
+</section>
+{% if looked.total %}
+<section>
+  <h2>기록 {{ '{:,}'.format(looked.total) }}개 가운데 {{ '{:,}'.format(looked.matched) }}개가 걸림</h2>
+  {% if looked.unsure %}<p>{{ looked.unsure }}개는 판정하지 못했습니다. 느려질 수 있는 정규식이나 목록이 따로 있어야 하는 조건은 맞춰 보지 않습니다.</p>{% endif %}
+  {% if looked.missing %}<p>기록에 한 번도 나오지 않은 칸: {% for name, near in looked.missing %}<code>{{ name }}</code>{% if near %}(기록에는 <code>{{ near }}</code>){% endif %}{% if not loop.last %}, {% endif %}{% endfor %}. 칸의 이름이 다르면 규칙은 오류 없이 조용히 맞지 않습니다.</p>{% endif %}
+  <div class="pkt-table" tabindex="0" role="region" aria-label="기록에 맞춰 본 결과"><table>
+    <tr><th>번호</th><th>결과</th><th>맞은 묶음</th><th>기록과 까닭</th></tr>
+    {% for h in looked.hits %}<tr><td>{{ h.no }}</td><td>{% if h.result %}<strong>걸림</strong>{% elif h.result is none %}모름{% else %}안 걸림{% endif %}</td>
+      <td>{% for name, good in h.groups if good %}<code>{{ name }}</code> {% else %}없음{% endfor %}</td>
+      <td><code>{{ h.brief }}</code>{% for w in h.why %}<br>{{ w }}{% endfor %}</td></tr>
+    {% endfor %}
+  </table></div>
+  {% if looked.total > looked.hits|length %}<p class="card-note">걸린 것부터 {{ looked.hits|length }}개만 보입니다.</p>{% endif %}
+</section>
+{% endif %}
+{% endif %}
+<section>
+  <h2>규칙을 켜기 전에 볼 것</h2>
+  <ul class="checklist">
+    <li>찾으려는 일이 담긴 기록을 하나 만들어, 그 기록에 정말 걸리는지 봅니다. 알림이 없는 것과 규칙이 고장 난 것은 겉으로 같아 보입니다.</li>
+    <li>평소의 기록에도 맞춰 보아 하루에 몇 번 울릴지 셉니다.</li>
+    <li>빼는 조건을 더할 때는 앞의 시험 기록이 그대로 걸리는지 다시 봅니다.</li>
+    <li>칸의 이름은 기록을 모으는 프로그램마다 다릅니다. 같은 이름인지 확인합니다.</li>
+  </ul>
+  <p class="card-note">읽는 법은 공개된 SigmaHQ 규칙으로, 맞추는 법은 pySigma 2.5.0의 결과와 견주어 확인했습니다. 여러 사건을 세거나 잇는 규칙(correlation)은 맞춰 보지 못합니다.</p>
+</section>
+</div>
+{% endblock %}

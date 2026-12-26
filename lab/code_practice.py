@@ -3484,6 +3484,69 @@ aws ec2 modify-snapshot-attribute --snapshot-id "$made" --attribute createVolume
 
 curl -fsS -X POST https://backup.example/api/ready -d "snapshot=$made"
 '''),
+    Task("밤에 울린 알림을 닫는 화면", "js", "당번이 `https://duty.example`의 화면에서 우리 팀의 알림을 보고 닫습니다. 토큰을 확인하는 일, 알림을 보여 주고 닫는 일은 그대로 되어야 합니다. 토큰을 지어내서 들어올 수 있고, 아무 사이트에서나 응답을 읽을 수 있습니다.", r'''const express = require("express");
+const cors = require("cors");
+const jwt = require("jsonwebtoken");
+const { alertsFor, close } = require("./alerts");
+
+const app = express();
+const key = process.env.TOKEN_KEY;
+
+app.use(cors({ origin: true, credentials: true }));
+app.use(express.json({ limit: "10kb" }));
+
+function duty(req, res, next) {
+  const token = (req.get("Authorization") || "").replace("Bearer ", "");
+  try {
+    req.member = jwt.verify(token, key, { algorithms: ["none", "HS256"] });
+    next();
+  } catch {
+    res.status(401).json({ error: "다시 로그인하세요" });
+  }
+}
+
+app.get("/api/alerts", duty, async (req, res) => {
+  res.json(await alertsFor(req.member.team));
+});
+
+app.post("/api/alerts/close", duty, async (req, res) => {
+  res.json(await close(req.member.team, Number(req.body.no)));
+});
+
+app.listen(3000, "127.0.0.1");
+''',
+         ((r"jwt\.verify\s*\(\s*token\s*,\s*key\s*,\s*\{[^}]*algorithms\s*:\s*\[[^\]]*[\"']HS256[\"']", "토큰의 서명을 HS256으로 확인하지 않습니다."), (r"cors\s*\(\s*\{[^}]*https://duty\.example", "당번의 화면(https://duty.example)에서 부를 수 없습니다."), (r"app\.post\(\s*[\"']/api/alerts/close[\"']\s*,\s*duty", "로그인을 확인하고 알림을 닫는 일이 없어졌습니다."), (r"alertsFor\s*\(\s*req\.member\.team", "우리 팀의 알림을 보여 주지 않습니다.")),
+         "`none`은 '서명이 없다'는 뜻의 방식입니다. 받아들일 방식의 목록에 넣으면 라이브러리의 판에 따라 서명 없이 지어낸 토큰을 통과시킬 수 있으니, 실제로 쓰는 것 하나만 적습니다. `origin: true`는 물어 온 사이트를 그대로 허용한다고 답합니다. 화면이 있는 주소를 글자 그대로 적습니다.", r'''const express = require("express");
+const cors = require("cors");
+const jwt = require("jsonwebtoken");
+const { alertsFor, close } = require("./alerts");
+
+const app = express();
+const key = process.env.TOKEN_KEY;
+
+app.use(cors({ origin: "https://duty.example", credentials: true }));
+app.use(express.json({ limit: "10kb" }));
+
+function duty(req, res, next) {
+  const token = (req.get("Authorization") || "").replace("Bearer ", "");
+  try {
+    req.member = jwt.verify(token, key, { algorithms: ["HS256"] });
+    next();
+  } catch {
+    res.status(401).json({ error: "다시 로그인하세요" });
+  }
+}
+
+app.get("/api/alerts", duty, async (req, res) => {
+  res.json(await alertsFor(req.member.team));
+});
+
+app.post("/api/alerts/close", duty, async (req, res) => {
+  res.json(await close(req.member.team, Number(req.body.no)));
+});
+
+app.listen(3000, "127.0.0.1");
+'''),
 ]
 
 

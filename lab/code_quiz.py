@@ -1829,6 +1829,34 @@ func routes(mux *http.ServeMux, db *sql.DB) {
 }
 ''', "SQL의 값은 따로 넘기고, 회원의 번호는 로그인에서 가져옵니다. 회원이 그 주소를 직접 누르지 않아도 열리는 때를 떠올려 보세요.",
            "27행입니다. 구독을 끊는 일을 `GET /subscriptions/stop`으로 받습니다. 게시판의 글에 이 주소를 그림으로 넣어 두면, 글을 연 회원의 구독이 모두 끊깁니다. 로그인도 맞고 회원 번호도 맞아서 서버는 알아채지 못합니다. `POST /subscriptions/stop`으로 바꾸고 CSRF 토큰을 확인합니다. Go 1.25부터는 표준 라이브러리의 `http.CrossOriginProtection`이 다른 사이트에서 온 POST를 막아 주는데, 이것도 GET은 그대로 통과시킵니다."),
+    Puzzle("잠을 재는 시계의 서버", "kotlin", r'''data class Sleep(val day: String, val minutes: Int)
+
+fun Application.module(store: SleepStore) {
+    install(ContentNegotiation) { json() }
+    install(Sessions) {
+        cookie<Member>("session") {
+            cookie.httpOnly = true
+            cookie.secure = true
+            cookie.extensions["SameSite"] = "None"
+            transform(SessionTransportTransformerMessageAuthentication(System.getenv("SESSION_KEY").toByteArray()))
+        }
+    }
+    install(CORS) {
+        allowMethod(HttpMethod.Get)
+        allowHeader(HttpHeaders.ContentType)
+        allowCredentials = true
+        anyHost()
+        maxAgeInSeconds = 600
+    }
+    routing {
+        get("/api/sleep") {
+            val member = call.sessions.get<Member>() ?: return@get call.respond(HttpStatusCode.Unauthorized)
+            call.respond(store.lastWeek(member.id))
+        }
+    }
+}
+''', "로그인은 쿠키로 확인하고, 다른 사람의 기록은 주지 않습니다. 회원이 로그인한 채로 전혀 다른 사이트를 열었다면 그 사이트의 스크립트는 무엇을 할 수 있을까요?",
+           "16행입니다. `anyHost()`는 어느 사이트든 응답을 읽게 하고, 바로 위의 `allowCredentials = true`는 그 요청에 쿠키도 실어 보내게 합니다. 쿠키의 `SameSite`도 `None`이라, 회원이 아무 사이트나 열면 그곳의 스크립트가 잠든 시각을 읽어 갑니다. `allowHost(\"app.sleep.example\", schemes = listOf(\"https\"))`처럼 우리 화면의 주소만 적습니다. 화면과 서버의 주소가 같은 사이트이면 `SameSite`도 `Lax`로 돌립니다."),
 ]
 
 
