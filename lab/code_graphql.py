@@ -6,7 +6,7 @@ from lab.code_api import BEFORE_LOGIN, SECRET_FIELD
 from lab.code_base import Problems
 from lab.code_other import blank
 
-NOTE = re.compile(r'"""(?:(?!""").)*(?:"""|\Z)|"(?:\\.|[^"\\\n])*"|\#[^\n]*', re.S)
+NOTE = re.compile(r'"""(?:(?!""").)*(?:"""|\Z)|"(?:\\.|[^"\\\n])*"?|\#[^\n]*', re.S)
 BLOCK = re.compile(r"^[ \t]*(?:extend[ \t]+)?(type|interface)[ \t]+(\w+)([^{}\n]{0,500})\{([^{}]{0,200000})\}", re.M)
 FIELD = re.compile(r"^[ \t]*(\w+)[ \t]*(\((?:[^()]|\([^()]{0,300}\)){0,3000}\))?[ \t]*:[ \t]*([\[\]\w!]+)([^\n]{0,500})", re.M)
 GUARD = re.compile(r"@(?:\w*(?:auth|permission|role|login|private|scope|policy|guard|admin|internal|inaccessible)\w*)", re.I)

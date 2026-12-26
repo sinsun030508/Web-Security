@@ -1737,6 +1737,30 @@ $pdo->commit();
 echo '선물했습니다. 남은 포인트: ' . $left;
 ''', "SQL은 모두 `?`로 넘기고 트랜잭션도 있습니다. 같은 회원이 선물 단추를 똑같은 순간에 열 번 누르면, 열 개의 요청이 각각 어떤 잔액을 읽을지 따라가 보세요.",
            "23행입니다. 트랜잭션은 '모두 되거나 모두 안 되거나'를 지켜 줄 뿐, 다른 요청이 같은 줄을 읽는 것은 막지 않습니다. 1만 포인트가 있을 때 1만을 선물하는 요청 열 개가 함께 오면, 모두 1만을 읽고 모두 통과한 다음 잔액을 0으로 적습니다. 받는 쪽에는 10만이 더해집니다. 24행은 데이터베이스가 지금 값에 더하는 것이라 괜찮습니다. 고치려면 `UPDATE wallets SET balance = balance - ? WHERE member_id = ? AND balance >= ?`로 확인과 빼기를 한 문장에 넣고, `rowCount()`가 1이 아니면 되돌립니다. 13행의 `SELECT`에 `FOR UPDATE`를 붙여 줄을 잠그는 방법도 있습니다."),
+    Puzzle("설계 도면을 찾는 사내 화면", "python", r'''"""설계 도면을 찾아 주는 사내 화면. 윈도우 서버에서 서비스 계정으로 돈다."""
+import os
+
+from flask import Flask, abort, request, send_file
+from flask_login import login_required
+
+app = Flask(__name__)
+BASE = r"D:\drawings"
+KINDS = {".pdf", ".dwg", ".png"}
+
+
+@app.get("/drawing")
+@login_required
+def drawing():
+    name = request.args.get("name", "")
+    if ".." in name or os.path.splitext(name)[1].lower() not in KINDS:
+        abort(400)
+    path = os.path.join(BASE, name)
+    if not os.path.isfile(path):
+        abort(404)
+    app.logger.info("도면 %s", os.path.basename(path))
+    return send_file(path, max_age=0)
+''', "`..`도 막고 확장자도 봅니다. `os.path.join`의 뒤쪽 값이 `D:`나 `\\\\`로 시작하면 앞의 폴더가 어떻게 되는지 떠올려 보세요. 윈도우에서 `\\\\이름\\폴더`는 다른 컴퓨터의 파일입니다.",
+           "22행입니다. `os.path.join`은 뒤의 값이 절대 경로이면 앞의 폴더를 버립니다. `name`에 `D:\\hr\\list.pdf`를 넣으면 도면 폴더 밖의 파일이 그대로 나갑니다. 윈도우에서는 한 가지가 더 있습니다. `\\\\공격자의 서버\\a\\b.pdf`를 넣으면 19행의 `isfile`이 그 서버에 접속하면서 서비스 계정의 로그인(NTLM)을 보냅니다. 파일이 없어도 이미 넘어간 뒤입니다. 고치려면 이름에 `\\`, `/`, `:`이 있으면 거절하고, 파일을 만지기 전에 확인합니다. 하위 폴더가 필요 없다면 `send_from_directory(BASE, name)`이 가장 간단합니다."),
 ]
 
 

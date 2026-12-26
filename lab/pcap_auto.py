@@ -23,7 +23,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from lab import access_log, har, http2, pcap_db, pcap_files, pcap_leak, pcap_login, pcap_more, pcap_quic, pcap_remote, pcap_rules, pcap_web, pcap_ws, tls_decrypt
+from lab import access_log, har, http2, pcap_db, pcap_files, pcap_leak, pcap_login, pcap_more, pcap_names, pcap_quic, pcap_remote, pcap_rules, pcap_web, pcap_ws, tls_decrypt
 from lab.detect import RULES
 from lab.pcap_base import (
     HTTPS_FIX, PASSWORD_FIELD, SESSION_COOKIE, SEVERITY_ORDER, TOKEN_FIELD, VERDICTS, WINDOW, Finding, Findings,
@@ -981,7 +981,7 @@ def analyze(data: bytes, name: str = "캡처", keylog: str = "") -> Report:
         raise CaptureError("패킷이 하나도 없는 캡처 파일입니다.")
     out, messages, tls_hosts, tls_frames = Findings(), [], Counter(), set()
     keys = tls_decrypt.parse_keylog(keylog + "\n" + read_tls_keys(data))
-    opened_count, slow, tries = 0, [], []
+    opened_count, slow, tries, logins = 0, [], [], []
     for stream in build_streams(packets):
         chunks = {side: reassemble(segments) for side, segments in stream.sides.items()}
         found = read_http(stream, chunks)
@@ -1004,6 +1004,7 @@ def analyze(data: bytes, name: str = "캡처", keylog: str = "") -> Report:
         pcap_db.find_databases(stream, chunks, out)
         pcap_login.find_logins(stream, chunks, out)
         pcap_remote.find_remote(stream, chunks, out, tries)
+        logins += pcap_names.stream_logins(stream, chunks)
         pcap_rules.find_weak_tls(stream, chunks, out)
     talks, quic_frames, quic_opened, quic_notes = read_quic(packets, keys, tls_hosts, out)
     messages += talks
@@ -1021,6 +1022,7 @@ def analyze(data: bytes, name: str = "캡처", keylog: str = "") -> Report:
     queries = [(p.no, q) for p in packets if p.proto == "UDP" and p.dport == 53
                and (q := dns_query_name(p.payload))]
     find_dns_tunnel(queries, out)
+    pcap_names.find_names(packets, logins + list(pcap_names.http_logins(messages)), out)
     pcap_rules.find_dns_spoof(packets, out)
     pcap_rules.find_rogue_dhcp(packets, out)
     pcap_rules.find_beacon(packets, out)

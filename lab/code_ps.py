@@ -32,6 +32,11 @@ GIVEN = re.compile(r"[ \t]-(\w*(?:Password|Secret|ApiKey|Token))[ \t]+(\"[^\"\n]
 EVERYONE = re.compile(r"\bicacls(?:\.exe)?\b[^\n]{0,300}(?<![\w-])(?:Everyone|\*S-1-1-0|(?:BUILTIN\\)?Users|Authenticated Users)['\"]?:?['\"]?(?:\([A-Z]{1,3}\)){0,4}\(?[FMW]\)?|FileSystemAccessRule\s*\(?\s*['\"](?:Everyone|BUILTIN\\Users)['\"]\s*,\s*['\"](?:FullControl|Modify|Write)|-(?:FullAccess|ChangeAccess)[ \t]+['\"]?Everyone\b", re.I)
 POLICY = re.compile(r"\bSet-ExecutionPolicy\b[^\n;|]{0,200}\b(?:Bypass|Unrestricted)\b", re.I)
 DEFENSE = re.compile(r"\bSet-MpPreference\b[^\n]{0,300}-Disable\w+[ \t:]+(?:\$true|1)\b|\bAdd-MpPreference\b[^\n]{0,300}-Exclusion(?:Path[ \t]+['\"]?[A-Z]:\\?['\"]?(?=\s|$)|Extension[ \t]+['\"]?\.?(?:exe|ps1|dll)\b)|\bSet-NetFirewallProfile\b[^\n]{0,200}-Enabled[ \t:]+['\"]?\$?False\b|\bnetsh[ \t]+advfirewall[ \t]+set[ \t]+\w+[ \t]+state[ \t]+off\b|-EnableSMB1Protocol[ \t:]+\$true|-FeatureName[ \t]+['\"]?SMB1Protocol\b(?=[^\n]{0,50}$)", re.I | re.M)
+# 사내망에서 로그인을 가로채기 쉽게 되돌리는 설정: 서명 끄기, 옛 NTLM, 이름을 옆 컴퓨터에 묻기, 비밀번호를 메모리에 두기, 관리자 확인 창 끄기
+LOOSER = re.compile(r"-(?:RequireSecuritySignature|EnableSecuritySignature|EncryptData|RejectUnencryptedAccess)[ \t:]+\$false\b|-EnableInsecureGuestLogons[ \t:]+\$true\b"
+                    r"|\b(?:Set|New)-ItemProperty\b[^\n]{0,300}?(?:\bLmCompatibilityLevel\b(?=['\"]?(?:[ \t]+-(?:Value|PropertyType|Type|Force)\b(?:[ \t]+DWord\b)?){0,3}[ \t]+['\"]?[0-2]\b)"
+                    r"|\b(?:EnableMulticast|UseLogonCredential|LocalAccountTokenFilterPolicy|AllowInsecureGuestAuth)\b(?=['\"]?(?:[ \t]+-(?:Value|PropertyType|Type|Force)\b(?:[ \t]+DWord\b)?){0,3}[ \t]+['\"]?1\b)"
+                    r"|\b(?:EnableLUA|RunAsPPL|RequireSecuritySignature)\b(?=['\"]?(?:[ \t]+-(?:Value|PropertyType|Type|Force)\b(?:[ \t]+DWord\b)?){0,3}[ \t]+['\"]?0\b))", re.I)
 REMOTE = re.compile(r"\bAllowUnencrypted\b['\"]?[^\n]{0,60}\btrue\b|\bTrustedHosts\b[^\n]{0,60}['\"]\*['\"]", re.I)
 PLAIN = re.compile(r"\b(?:iwr|Invoke-WebRequest|Start-BitsTransfer|DownloadFile)\b[^\n]{0,300}?['\"]?(http://(?!localhost|127\.|10\.|192\.168\.)[^\s'\"]{3,300}\.(?:exe|msi|ps1|zip|dll|cab|msu|bat|cmd))\b", re.I)
 WEAK = re.compile(r"\b(?:MD5|SHA1|SHA256|SHA512)\w*(?:\]::|\.)Create\(\)|(?:MD5|SHA1|SHA256|SHA512)CryptoServiceProvider", re.I)
@@ -47,6 +52,7 @@ GOOD = {
     "openmode": "icacls C:\\shop\\uploads /grant 'IIS AppPool\\shop:(OI)(CI)M'  # 앱을 돌리는 계정에만 준다",
     "execpolicy": "Set-ExecutionPolicy RemoteSigned -Scope CurrentUser  # 이번 창에서만 필요하면 -Scope Process",
     "defense": "Add-MpPreference -ExclusionPath 'C:\\shop\\cache'  # 꼭 필요한 폴더 하나만 뺀다",
+    "looser": "Set-SmbServerConfiguration -RequireSecuritySignature $true -Force\nSet-ItemProperty 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Lsa' LmCompatibilityLevel 5 -Type DWord  # NTLMv2만 받는다",
     "remoting": "Enter-PSSession -ComputerName web1.corp.example -UseSSL",
     "plainget": "Invoke-WebRequest https://files.example/tool.zip -OutFile tool.zip\n(Get-FileHash tool.zip).Hash -eq '<확인한 SHA-256>'",
     "storage": "$hash = [Security.Cryptography.Rfc2898DeriveBytes]::Pbkdf2($Password, $salt, 600000, 'SHA256', 32)  # PowerShell 7",
@@ -141,7 +147,7 @@ class PowerShell:
                 self.found("sqli", m.start(1), level if level == 2 or COMPARED.search(text) else 0)
 
     def settings(self):
-        for pattern, key, severity in ((NO_TLS, "tls", "중간"), (EVERYONE, "openmode", "중간"), (POLICY, "execpolicy", "낮음"), (DEFENSE, "defense", "중간"), (REMOTE, "remoting", "중간"), (PLAIN, "plainget", "중간"), (RANDOM, "token", "중간")):
+        for pattern, key, severity in ((NO_TLS, "tls", "중간"), (EVERYONE, "openmode", "중간"), (POLICY, "execpolicy", "낮음"), (DEFENSE, "defense", "중간"), (LOOSER, "looser", "중간"), (REMOTE, "remoting", "중간"), (PLAIN, "plainget", "중간"), (RANDOM, "token", "중간")):
             for m in pattern.finditer(self.whole):
                 row = self.row(m.start())
                 if not self.real(m) or key == "tls" and re.search(r"//(?:localhost|127\.)", row) or key == "execpolicy" and re.search(r"-Scope[ \t]+['\"]?Process\b", row, re.I) \

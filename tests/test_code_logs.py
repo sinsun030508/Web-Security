@@ -57,3 +57,11 @@ def test_fake_lines(lang, code, bad):
     assert bool(issues) == bad
     if bad:
         assert issues[0].severity == "낮음" and not [i for i in check_code("\n" + issues[0].good, lang=lang).issues if i.key == "logline"]
+
+
+@pytest.mark.parametrize("lang", ["js", "php", "java", "go", "cs", "c", "rules", "graphql"])
+def test_escaped_quotes_are_quick(lang):
+    began = time.perf_counter()
+    for piece in ('\\"\\a', "\\'\\a", "\\`\\a"):
+        check_code(piece * 10_000, lang=lang)
+    assert time.perf_counter() - began < 5

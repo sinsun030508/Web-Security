@@ -49,7 +49,7 @@ class Script:
     def __init__(self, text, out, split_args, live):
         self.text, self.out, self.split_args, self.live = text, out, split_args, live
         self.starts = [0] + [m.end() for m in re.finditer("\n", text)]
-        self.braces = [(m.start(), m[0]) for m in re.finditer(r"[{}]", re.sub(r"\"(?:\\.|[^\"\\\n])*\"|'(?:\\.|[^'\\\n])*'", lambda m: " " * len(m[0]), text))]
+        self.braces = [(m.start(), m[0]) for m in re.finditer(r"[{}]", re.sub(r"\"(?<!\\\")(?:\\.|[^\"\\\n])*\"|'(?<!\\')(?:\\.|[^'\\\n])*'", lambda m: " " * len(m[0]), text))]
         self.known = []  # (이름, 시작, 끝, "ai"나 "input")
         self.names()
         self.sinks()

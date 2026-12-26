@@ -11,7 +11,7 @@ from bisect import bisect_right
 from lab.code_base import PASSWORD_WORD, Problems, is_secret
 from lab.code_other import blank, split_args
 
-TOKEN = re.compile(r"//[^\n]*|/\*(?:(?!\*/).)*(?:\*/|\Z)|\"(?:\\.|[^\"\\\n])*\"|'(?:\\.|[^'\\\n])*'", re.S)
+TOKEN = re.compile(r"//[^\n]*|/\*(?:(?!\*/).)*(?:\*/|\Z)|\"(?<!\\\")(?:\\.|[^\"\\\n])*\"|'(?<!\\')(?:\\.|[^'\\\n])*'", re.S)
 CALL = re.compile(r"\b(\w+)[ \t]*\(")
 WORD = re.compile(r"(?<![\w.>])([A-Za-z_]\w*)\b(?![ \t]*\()")
 NUMBERED = re.compile(r"\b(?:atoi|atol|strtol|strtoul|strlen|sizeof|stoi|stoul|size|length)[ \t]*\([^()]{0,200}\)")
@@ -95,7 +95,7 @@ def check(text) -> Problems:
             add("secret", m.start(), "높음")
     code = re.sub(r"^[ \t]*#(?:[^\\\n]|\\\n|\\)*", lambda m: blank(m[0]), code, flags=re.M)  # 전처리 줄. `\`로 이어지는 줄까지
     here = Function()
-    for piece in re.finditer(r"(?:\"(?:\\.|[^\"\\\n])*\"|'(?:\\.|[^'\\\n])*'|[^;{}\"']|[\"'])+|[;{}]", code):
+    for piece in re.finditer(r"(?:\"(?<!\\\")(?:\\.|[^\"\\\n])*\"|'(?<!\\')(?:\\.|[^'\\\n])*'|[^;{}\"']|[\"'])+|[;{}]", code):
         if piece[0] == "}" and code[piece.start() - 1:piece.start()] in ("\n", ""):
             here = Function()
         elif len(piece[0]) > 1 and len(piece[0]) <= MAX_STATEMENT:

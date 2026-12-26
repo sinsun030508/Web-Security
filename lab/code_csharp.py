@@ -15,7 +15,7 @@ from lab.code_python import SQL
 from lab.code_ssh import is_ssh, remote_calls, remote_words
 from lab.pcap_base import SESSION_COOKIE
 
-STRING = re.compile(r'"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'')
+STRING = re.compile(r'"(?<!\\")(?:\\.|[^"\\\n])*"|\'(?<!\\\')(?:\\.|[^\'\\\n])*\'')
 START = re.compile(r"""//|/\*|[$@]{0,4}"|'""")
 SOURCE = re.compile(r"\bnew\s+StreamReader\s*\(\s*(?:\w+\.)?[Rr]equest\.Body\b|\b(?:request|req)\s*\.\s*(?:Query|QueryString|Form|Cookies|RouteValues|ReadFormAsync|ReadFromJsonAsync)\b|\bRequest\s*(?:\.\s*(?:Query|QueryString|Form|Headers|Cookies|Params|Path|RawUrl|Url|Body|InputStream|RouteValues|UserAgent|ReadFormAsync|ReadFromJsonAsync|GetDisplayUrl|GetEncodedUrl)\b|\[)"
                     r"|\b(?:txt|tb|TextBox)\w*\.Text\b")

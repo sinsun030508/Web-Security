@@ -107,7 +107,7 @@ class Laravel(Checker):
     def __init__(self, text, out):
         self.lang, self.out = "php", out
         self.whole = self.text = clean_php(text)
-        self.bare = re.sub(r'"(?:\\.|[^"\\])*"|' r"'(?:\\.|[^'\\])*'", lambda m: m[0][0] + re.sub(r"[^\n]", " ", m[0][1:-1]) + m[0][0], self.whole)
+        self.bare = re.sub(r'"(?<!\\")(?:\\.|[^"\\])*"|' r"'(?<!\\')(?:\\.|[^'\\])*'", lambda m: m[0][0] + re.sub(r"[^\n]", " ", m[0][1:-1]) + m[0][0], self.whole)
         self.starts = [0] + [m.end() for m in re.finditer("\n", self.whole)]
         self.name = re.compile(r"(?<![\w$.>])\$[A-Za-z_]\w*")
         self.web = bool(WEB.search(self.whole)) or not re.search(r"^\s*(?:namespace|class|trait)\s", self.whole, re.M)
@@ -319,7 +319,7 @@ def find_blade(text) -> list[tuple]:
         before = flat[max(0, m.start() - 500):m.start()]
         if in_script:
             row = before[before.rfind("\n") + 1:]
-            quoted = bool(re.search(r"[\"'`]", re.sub(r"'(?:\\.|[^'\\])*'|\"(?:\\.|[^\"\\])*\"|`[^`]*`", "", row)))
+            quoted = bool(re.search(r"[\"'`]", re.sub(r"'(?<!\\')(?:\\.|[^'\\])*'|\"(?<!\\\")(?:\\.|[^\"\\])*\"|`[^`]*`", "", row)))
             found.append(("중간" if quoted else "높음", "스크립트 안에 값을 그대로 넣음", *m.span(), "HTML 이스케이프는 자바스크립트 문법을 막지 못합니다. "
                           + ("값이 역슬래시로 끝나면 닫는 따옴표가 풀려, 뒤에 오는 값이 코드가 될 수 있습니다." if quoted else "따옴표가 없는 자리라 값이 그대로 코드로 읽힙니다."),
                           f"{{{{ Js::from({value}) }}}}  // 둘레의 따옴표는 지운다", "xss"))

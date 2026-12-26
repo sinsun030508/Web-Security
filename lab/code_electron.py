@@ -8,7 +8,7 @@ import re
 
 LANGS = {"js"}
 USES = re.compile(r"[\"']electron(?:/\w{1,20})?[\"']|\bnew\s+BrowserWindow\s*\(")
-NOTES = re.compile(r"\"(?:\\.|[^\"\\\n])*\"|'(?:\\.|[^'\\\n])*'|(?<![:\\])//[^\n]*|/\*.*?\*/", re.S)
+NOTES = re.compile(r"\"(?<!\\\")(?:\\.|[^\"\\\n])*\"|'(?<!\\')(?:\\.|[^'\\\n])*'|(?<![:\\])//[^\n]*|/\*.*?\*/", re.S)
 WINDOW = [("높음", re.compile(r"\bnodeIntegration(?:InWorker|InSubFrames)?\s*:\s*true\b")), ("높음", re.compile(r"\bcontextIsolation\s*:\s*false\b")), ("높음", re.compile(r"\bwebSecurity\s*:\s*false\b")),
           ("중간", re.compile(r"\ballowRunningInsecureContent\s*:\s*true\b")), ("낮음", re.compile(r"\bsandbox\s*:\s*false\b"))]
 OPEN = re.compile(r"\bshell\s*\.\s*openExternal\s*\(\s*(?![\"'`]https?://[^\"'`/$]{1,200}(?:[\"'`]|/))(?![\"'`]mailto:)([^\s,;]{1,200})")

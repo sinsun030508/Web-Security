@@ -106,7 +106,7 @@ class Spring(Checker):
     def __init__(self, text, out):
         self.lang, self.out = "java", out
         self.whole = self.text = clean_java(text)
-        self.bare = re.sub(r'"(?:\\.|[^"\\\n])*"|' r"'(?:\\.|[^'\\\n])*'", lambda m: '"' + " " * (len(m[0]) - 2) + '"', self.whole)
+        self.bare = re.sub(r'"(?<!\\")(?:\\.|[^"\\\n])*"|' r"'(?<!\\')(?:\\.|[^'\\\n])*'", lambda m: '"' + " " * (len(m[0]) - 2) + '"', self.whole)
         self.starts = [0] + [m.end() for m in re.finditer("\n", text)]
         self.name = re.compile(r"(?<![\w.\"])[a-z_]\w*(?!\w|\s*\()")
         self.source = SOURCE["java"]

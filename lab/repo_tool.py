@@ -24,7 +24,7 @@ MOST_FILES, MOST_ONE, MOST_ALL, MOST_TEXT = 4000, 1_000_000, 40_000_000, 1_000_0
 SCRIPT = re.compile(r"\.(?:[cm]?[jt]sx?|py|pyw|sh|bash|zsh|ps1|psm1|bat|cmd|rb|php|pl|lua|vbs|rs|vue|svelte|ejs)\Z", re.I)
 CONFIG = re.compile(r"(?:^|/)(?:package\.json|composer\.json|\.npmrc|\.pnpmfile\.cjs|\.envrc|\.gitmodules|\.mcp\.json|mcp\.json|devcontainer\.json|(?:tasks|settings|launch|hooks)(?:\.local)?\.json|gradle-wrapper\.properties|maven-wrapper\.properties|startup\.xml|binding\.gyp)\Z|"
                     r"(?:^|/)\.devcontainer/.*\.json\Z|\.code-workspace\Z|(?:^|/)\.git/(?:config|hooks/[^/]{1,60})\Z|(?:^|/)\.(?:husky|githooks)/[^/]{1,60}\Z|\.pth\Z|\.(?:cs|vb|fs|vcx)proj\Z|(?:^|/)Directory\.Build\.(?:props|targets)\Z", re.I)
-HEADER = re.compile(r"^[ \t]*(?://|#)?[ \t]*(?:={3,}|-{3,})[ \t]*([\w@+.\-][\w@+.\- /\\]{0,200}?\.?[\w-]{1,40})[ \t]*(?:={3,}|-{3,})[ \t]*$", re.M)
+HEADER = re.compile(r"^[ \t]*(?:(?://|#)[ \t]*)?(?:={3,}|-{3,})[ \t]*([\w@+.\-][\w@+.\- /\\]{0,200}?\.?[\w-]{1,40})[ \t]*(?:={3,}|-{3,})[ \t]*$", re.M)
 INSTALL = ("preinstall", "install", "postinstall", "prepublish", "preprepare", "prepare", "postprepare", "pnpm:devPreinstall")
 # 흔히 쓰고 하는 일이 알려진 설치 뒤의 일. 앞뒤에 다른 명령이 붙어 있으면 그 명령은 따로 본다.
 USUAL = re.compile(r"(?:npx |pnpm (?:exec |dlx )?|yarn (?:run )?|bunx |npm exec )?(?:husky(?: install)?(?: [\w./-]{1,40})?|is-ci|lefthook install|simple-git-hooks|patch-package|node-gyp(?:-build)?(?: rebuild)?|prebuild-install|only-allow \w{1,8}|tsc\b[\w ./=-]{0,80}|vite build|rollup -c[\w ./-]{0,40}|webpack[\w ./=-]{0,60}|playwright install[\w -]{0,40}|"

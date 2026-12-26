@@ -3360,6 +3360,37 @@ server {
     }
 }
 '''),
+    Task("새 노트북을 맞추는 스크립트", "ps", "새로 산 노트북의 이름을 정하고 스캔을 받을 폴더를 여는 스크립트입니다. 이름 바꾸기, 방화벽, 스캔 폴더는 그대로 되어야 합니다. 누가 복합기 하나 때문에 윈도우의 설정 두 가지를 약하게 바꿔 두었습니다.", r'''#Requires -RunAsAdministrator
+param([Parameter(Mandatory)][ValidatePattern('^PC-\d{3}$')][string]$Name)
+
+Rename-Computer -NewName $Name -Force
+Set-NetFirewallProfile -All -Enabled True
+
+# 3층 복합기의 '스캔해서 폴더에 넣기'가 안 된다고 해서
+Set-SmbServerConfiguration -RequireSecuritySignature $false -Force
+$lsa = 'HKLM:\SYSTEM\CurrentControlSet\Control\Lsa'
+Set-ItemProperty -Path $lsa -Name LmCompatibilityLevel -Value 1 -Type DWord
+
+New-Item -Path 'C:\scan' -ItemType Directory -Force | Out-Null
+New-SmbShare -Name scan -Path 'C:\scan' -ChangeAccess "$Name\scanner"
+Write-Output "$Name 준비를 마쳤습니다."
+''',
+         ((r"Rename-Computer\b", "이름을 바꾸지 않습니다."), (r"Set-NetFirewallProfile\b[^\n]*True", "방화벽을 켜지 않습니다."), (r"New-SmbShare\b[^\n]*-Name\s+scan", "스캔 폴더를 열지 않습니다."), (r"ValidatePattern", "이름의 모양을 확인하지 않습니다.")),
+         "서명을 끄면 같은 네트워크의 누군가가 가로챈 로그인을 이 노트북에 그대로 넘길 수 있습니다. `LmCompatibilityLevel` 1은 옛 NTLM 1판의 답을 보내게 해, 지나간 값에서 비밀번호의 해시를 되찾을 수 있습니다. 두 줄을 지워 기본값(3)으로 두어도 되고, 5로 정하면 옛 방식을 받지도 않습니다. 이미 바뀐 노트북이 있으니 지우기만 하지 말고 되돌리는 값을 적는 것이 낫습니다. 옛 복합기는 새 펌웨어로 올리거나 메일로 보내게 합니다.", r'''#Requires -RunAsAdministrator
+param([Parameter(Mandatory)][ValidatePattern('^PC-\d{3}$')][string]$Name)
+
+Rename-Computer -NewName $Name -Force
+Set-NetFirewallProfile -All -Enabled True
+
+# 서명과 NTLMv2를 모르는 복합기는 새 펌웨어로 올리거나 메일로 보내게 한다
+Set-SmbServerConfiguration -RequireSecuritySignature $true -Force
+$lsa = 'HKLM:\SYSTEM\CurrentControlSet\Control\Lsa'
+Set-ItemProperty -Path $lsa -Name LmCompatibilityLevel -Value 5 -Type DWord
+
+New-Item -Path 'C:\scan' -ItemType Directory -Force | Out-Null
+New-SmbShare -Name scan -Path 'C:\scan' -ChangeAccess "$Name\scanner"
+Write-Output "$Name 준비를 마쳤습니다."
+'''),
 ]
 
 

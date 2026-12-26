@@ -11,7 +11,7 @@ from lab.code_base import Problems
 from lab.code_laravel import pairs
 from lab.code_other import blank
 
-NOTE = re.compile(r"\"(?:\\.|[^\"\\\n])*\"|'(?:\\.|[^'\\\n])*'|//[^\n]*|/\*(?:(?!\*/).)*(?:\*/|\Z)", re.S)
+NOTE = re.compile(r"\"(?<!\\\")(?:\\.|[^\"\\\n])*\"|'(?<!\\')(?:\\.|[^'\\\n])*'|//[^\n]*|/\*(?:(?!\*/).)*(?:\*/|\Z)", re.S)
 MATCH = re.compile(r"\bmatch\s+(/(?:[^\s{]|\{[^{}\n]{0,200}\}){0,500})\s*\{")
 ALLOW = re.compile(r"\ballow\s+([a-z, ]{3,80}?)\s*(?:;|:\s*if\b([^;]{1,5000});)")
 FUNCTION = re.compile(r"\bfunction\s+(\w+)\s*\([^()]{0,300}\)\s*\{")

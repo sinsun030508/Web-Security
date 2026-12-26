@@ -206,7 +206,7 @@ class Server(Checker):
     def __init__(self, text, out):
         self.lang, self.out = "js", out
         self.whole = self.text = drop_comments(text, "js")
-        self.bare = re.sub(r'"(?:\\.|[^"\\\n])*"|' r"'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`", lambda m: m[0][0] + re.sub(r"[^\n]", " ", m[0][1:-1]) + m[0][0], self.whole)
+        self.bare = re.sub(r'"(?<!\\")(?:\\.|[^"\\\n])*"|' r"'(?<!\\')(?:\\.|[^'\\\n])*'|`(?<!\\`)(?:\\.|[^`\\])*`", lambda m: m[0][0] + re.sub(r"[^\n]", " ", m[0][1:-1]) + m[0][0], self.whole)
         self.starts = [0] + [m.end() for m in re.finditer("\n", text)]
         self.name = re.compile(r"(?<![\w$.'\"])[A-Za-z_$][\w$]*(?!\s*[\w$]*\s*(?:\(|:(?!:)))")
         self.actions = bool(FILE_ACTION.search(self.whole))

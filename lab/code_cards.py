@@ -15,7 +15,7 @@ GROUPS = [
     ("설정, 비밀 값, 그 밖의 코드", ["secret", "seclog", "logline", "publickey", "tls", "wsplain", "debug", "errors", "actuator", "h2", "race", "redos", "anchor", "proto", "overflow"]),
     ("데이터베이스와 API", ["norls", "rlsopen", "rlsmeta", "rlsview", "definer", "dbgrant", "dbshell", "rulesopen", "ruleslogin", "rulestime", "rulesrole", "rulesfile", "apinologin", "apiscope", "apihttp", "apiquery", "apiparam", "apifield", "apiflow", "gqlintro", "gqldepth"]),
     ("모바일 앱", ["appdebug", "cleartext", "usercert", "exported", "backup", "deeplink", "apppath", "webview", "relay", "applog", "prefs", "worldread", "keychain", "webfile", "webbridge"]),
-    ("스크립트와 서버 관리", ["pipeshell", "plainget", "openmode", "sshhost", "sudoall", "tmpname", "argpass", "execpolicy", "defense", "remoting"]),
+    ("스크립트와 서버 관리", ["pipeshell", "plainget", "openmode", "sshhost", "sudoall", "tmpname", "argpass", "execpolicy", "defense", "looser", "remoting"]),
 ]
 MORE = [("kotlin", code_kotlin.GOOD), ("swift", code_swift.GOOD), ("rust", code_rust.GOOD), ("c", code_c.GOOD), ("shell", code_shell.GOOD), ("ps", code_ps.GOOD), ("sql", code_sql.GOOD), ("rules", code_rules.GOOD),
         ("api", code_api.GOOD), ("graphql", code_graphql.GOOD), ("app", code_app.GOOD)]

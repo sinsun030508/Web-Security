@@ -53,3 +53,15 @@ def test_sample_broken_and_large_files():
         start = time.time()
         check_code(HEAD + piece * (200_000 // len(piece)), "a.ps1")
         assert time.time() - start < 6, piece
+
+
+@pytest.mark.parametrize("line, wrong", [
+    ("Set-SmbServerConfiguration -RequireSecuritySignature $false -Force", True), ("Set-SmbServerConfiguration -RequireSecuritySignature $true -Force", False),
+    ("Set-SmbClientConfiguration -EnableInsecureGuestLogons $true -Force", True), ("Set-ItemProperty $lsa LmCompatibilityLevel 1 -Type DWord", True),
+    ("Set-ItemProperty -Path $lsa -Name 'LmCompatibilityLevel' -Value 2", True), ("New-ItemProperty $lsa -Name LmCompatibilityLevel -PropertyType DWord -Value 5", False),
+    ("Set-ItemProperty $key EnableMulticast 0 -Type DWord", False), ("Set-ItemProperty $key -Name EnableMulticast -Value 1", True),
+    ("Set-ItemProperty $key -Name EnableLUA -Value 0", True), ("Set-ItemProperty $key -Name EnableLUA -Value 1", False),
+    ("Set-ItemProperty $key -Name UseLogonCredential -Value 1", True), ("# Set-ItemProperty $key -Name EnableLUA -Value 0", False),
+])
+def test_loosened_windows(line, wrong):
+    assert ("looser" in {i.key for i in check_code(line + "\n", lang="ps").issues}) == wrong
