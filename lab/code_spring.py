@@ -306,7 +306,7 @@ class Spring(Checker):
                 if key == "traversal" and re.match(r"\s*(?:\w+\s*\.\s*toPath|file|path)\s*$", value) and value.strip() not in self.given:
                     continue
                 if key == "cmdi" and "ProcessBuilder" in m[0] and not re.search(r"\"(?:sh|bash|/bin/(?:ba)?sh|cmd(?:\.exe)?)\"", value):
-                    value = args[0] if not args[0].lstrip().startswith('"') else '""'
+                    value = args[0] if not re.match(r"\s*(?:(?:List\s*\.\s*of|Arrays\s*\.\s*asList)\s*\(\s*)?\"", args[0]) or len(args) == 1 and "+" in args[0] and "," not in args[0] else '""'
                 level = self.level(value, kind) or int(value.strip() in self.cold)
                 old = self.out.found.get((key, self.line(m.start())))
                 if not level and key in ("sqli", "cmdi") and old and old.severity == "중간":

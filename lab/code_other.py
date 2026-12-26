@@ -366,6 +366,8 @@ class Checker:
                 if key == "traversal" and re.match(r"\s*[\"']php://(?:input|stdin|output|memory|temp)\b", args[0]):
                     continue  # 파일이 아니라 요청의 본문
                 value = ",".join(args) if index is None else args[index]
+                if key == "cmdi" and "ProcessBuilder" in match[0] and not re.search(r"\"(?:sh|bash|/bin/(?:ba)?sh|cmd(?:\.exe)?|powershell(?:\.exe)?)\"", value):
+                    value = re.sub(r"^\s*(?:List\s*\.\s*of|Arrays\s*\.\s*asList)\s*\(\s*(\"[^\"]{0,200}\")\s*,.*", r"\1", args[0], flags=re.S)  # 인자를 따로 넘기면 셸이 읽지 않는다
                 if key == "nosql" and ("=>" in value or re.search(r"\bfunction\b", value)):
                     continue  # 배열의 find
                 if key == "nosql" and self.lang == "js" and (re.search(r"\bwhere\s*:", ",".join(args)) or re.search(r"(?i)service$", before)):

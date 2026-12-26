@@ -2998,6 +2998,42 @@ $body = "$Shop 매장의 오늘 매출은 $total 원입니다."
 Send-MailMessage -SmtpServer mail.shop.example -Port 587 -UseSsl -Credential $card `
     -From $user -To $To -Subject "오늘의 매출" -Body $body -Encoding utf8
 '''),
+    Task("이름을 찾아 주는 화면", "java", "도메인의 이름을 넣으면 `dig`로 주소를 찾아 보여 줍니다. 찾는 일은 그대로 되어야 합니다. 문제는 두 가지입니다.", r'''@WebServlet("/lookup")
+public class LookupServlet extends HttpServlet {
+    @Override
+    protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws IOException {
+        String name = req.getParameter("name");
+        String[] command = {"sh", "-c", "dig +short +time=2 " + name + " | head -5"};
+        Process process = Runtime.getRuntime().exec(command);
+        String answer = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        resp.setContentType("text/html; charset=UTF-8");
+        PrintWriter out = resp.getWriter();
+        out.println("<h1>" + name + "</h1>");
+        out.println("<pre>" + Encode.forHtml(answer) + "</pre>");
+    }
+}
+''',
+         ((r"getParameter\(\s*\"name\"\s*\)", "이름을 받지 않습니다."), (r"\bdig\b", "`dig`로 찾지 않습니다."), (r"getInputStream|inputReader", "찾은 답을 읽지 않습니다."), (r"\banswer\b", "찾은 답을 보여 주지 않습니다.")),
+         "`sh -c`에 이어 붙이면 이름에 넣은 `;` 뒤가 명령으로 실행됩니다. `ProcessBuilder`에 인자를 따로 넘기면 셸이 읽지 않습니다. 그래도 `-f /etc/passwd`처럼 `-`로 시작하는 값은 옵션이 되므로 첫 글자까지 모양을 확인합니다. 화면에 넣는 이름도 글자로 바꿉니다.", r'''@WebServlet("/lookup")
+public class LookupServlet extends HttpServlet {
+    private static final Pattern NAME = Pattern.compile("[a-z0-9][a-z0-9.-]{0,200}");
+
+    @Override
+    protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws IOException {
+        String name = req.getParameter("name");
+        if (name == null || !NAME.matcher(name).matches()) {
+            resp.sendError(400);
+            return;
+        }
+        Process process = new ProcessBuilder("dig", "+short", "+time=2", name).start();
+        String answer = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        resp.setContentType("text/html; charset=UTF-8");
+        PrintWriter out = resp.getWriter();
+        out.println("<h1>" + Encode.forHtml(name) + "</h1>");
+        out.println("<pre>" + Encode.forHtml(answer) + "</pre>");
+    }
+}
+'''),
 ]
 
 

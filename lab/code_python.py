@@ -66,6 +66,8 @@ REDIRECTS = {"flask.redirect", "redirect", "django.shortcuts.redirect", "django.
 RAW_HTML = {"markupsafe.Markup", "flask.Markup", "Markup", "django.utils.safestring.mark_safe", "mark_safe"}
 HTML_REPLIES = {"flask.make_response", "make_response", "django.http.HttpResponse", "HttpResponse", "fastapi.responses.HTMLResponse",
                 "HTMLResponse", "starlette.responses.HTMLResponse", "flask.Response"}
+LISTENERS = {"nsupdate", "psql", "mysql", "mariadb", "sqlite3", "redis-cli", "mongosh", "ftp", "lftp", "sftp", "bc", "gnuplot", "sh", "bash", "zsh", "dash", "chpasswd",
+             "crontab", "at", "batch", "nft", "iptables-restore", "ldapmodify", "ldapadd", "sendmail", "gdb", "telnet"}  # 표준 입력의 줄을 명령으로 읽는 프로그램
 AI_SINKS = {"sqli": "sql", "cmdi": "code", "code": "code", "xss": "html"}
 RANDOMS = re.compile(r"^random\.(?:random|randint|randrange|choice|choices|sample|getrandbits|uniform)$")
 ROUTES = {"route", "get", "post", "put", "patch", "delete", "websocket"}
@@ -94,6 +96,13 @@ def names(node) -> str:
             return ".".join([node.id, *reversed(parts)])
         else:
             return ".".join(["?", *reversed(parts)])
+
+
+
+def program(node):
+    """`["/usr/bin/nsupdate", "-k", 열쇠]`에서 프로그램의 이름."""
+    first = node.elts[0] if isinstance(node, (ast.List, ast.Tuple)) and node.elts else node
+    return first.value.split(" ")[0].rsplit("/", 1)[-1] if isinstance(first, ast.Constant) and isinstance(first.value, str) else ""
 
 
 class Checker:
@@ -548,6 +557,10 @@ class Checker:
                 self.out.add("cmdi", node.lineno, "낮음", unsure=True)
             else:
                 self.report("cmdi", node, first, kind="cmd", good=self.tailor("cmdi", node, node.args[0], env) if node.args else "")
+        elif name in RUNNERS and "input" in options and node.args and program(node.args[0]) in LISTENERS:
+            typed = self.value(options["input"], env)
+            if typed.level == INPUT:
+                self.report("typedcmd", options["input"], typed, kind="cmd")
         elif name in ("eval", "exec", "builtins.eval", "builtins.exec"):
             self.report("code", node, first)
         elif name in REVIVERS or (name == "yaml.load" and "Safe" not in " ".join(

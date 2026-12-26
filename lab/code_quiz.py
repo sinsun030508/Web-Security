@@ -1442,6 +1442,43 @@ if (isset($_POST['copy'])) {
 answer(200, $title . ' 문의를 보냈습니다.');
 ''', "메일은 두 번 나갑니다. 받는 사람, 제목, 본문, 머리글 가운데 줄바꿈이 뜻을 가지는 것은 어디인가요?",
            "34행은 손님이 적은 이름을 머리글에 이어 붙입니다. 이름에 줄바꿈과 `Bcc:`를 넣으면 받는 사람을 더할 수 있어, 우리 서버가 남에게 스팸을 보냅니다. 머리글을 배열로 넘기면 PHP 7.2부터 줄바꿈이 든 값을 거절합니다: `mail($from, '문의를 받았습니다', $body, ['From' => 'web@shop.example', 'X-Customer' => $name])`. 17행은 주소의 모양을 확인하므로 줄바꿈이 들어갈 수 없고, 28행의 제목은 PHPMailer가 줄바꿈을 지웁니다. 36행은 `answer` 안에서 글자로 바꿔 내보냅니다."),
+    Puzzle("내 서버의 이름 등록", "python", r'''"""직원이 제 개발 서버의 이름을 정하면 office.example에 등록하는 화면"""
+import ipaddress
+import re
+import subprocess
+
+from flask import Flask, abort, render_template, request, session
+
+app = Flask(__name__)
+app.config.from_prefixed_env()
+KEY = "/etc/dns/office.key"
+NAME = re.compile(r"[a-z][a-z0-9-]{0,30}")
+
+
+def nsupdate(lines):
+    subprocess.run(["nsupdate", "-k", KEY], input="\n".join([*lines, "send", ""]), text=True, check=True, timeout=10)
+
+
+@app.post("/names")
+def add():
+    if "user" not in session:
+        abort(401)
+    name = request.form["name"].lower()
+    if not NAME.fullmatch(name):
+        abort(400)
+    try:
+        address = ipaddress.IPv4Address(request.form["address"])
+    except ValueError:
+        abort(400)
+    note = request.form.get("note", "")[:60]
+    full = f"{name}.office.example."
+    nsupdate([f"update delete {full} A", f"update add {full} 300 A {address}"])
+    if note:
+        script = f'update add {full} 300 TXT "{note}"\nsend\n'
+        subprocess.run(["nsupdate", "-k", KEY], input=script, text=True, check=True, timeout=10)
+    return render_template("done.html", full=full, note=note)
+''', "셸은 쓰지 않습니다. 그래도 `nsupdate`가 표준 입력을 어떻게 읽는지 생각해 보세요. 같은 일을 하는 줄이 둘인데, 넣는 값이 다릅니다.",
+           "34행이 넘기는 글에는 손님이 적은 메모가 그대로 들어 있습니다. `nsupdate`는 한 줄을 한 명령으로 읽으므로, 메모에 따옴표와 줄바꿈, `update delete www.office.example.`을 넣으면 남의 이름을 지웁니다. 60글자면 충분합니다. 15행도 같은 프로그램을 부르지만 이름은 `NAME.fullmatch`로, 주소는 `IPv4Address`로 확인한 값입니다. 고치려면 메모에서 따옴표와 줄바꿈을 거절합니다: `if not re.fullmatch(r'[\\w .-]{0,60}', note, re.ASCII): abort(400)`. 메모를 도메인이 아니라 데이터베이스에 두면 더 낫습니다."),
 ]
 
 

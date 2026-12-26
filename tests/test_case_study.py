@@ -238,7 +238,7 @@ def test_marking(client):  # noqa: F811
     assert "/tools/case" in client.get("/").text and "/tools/case" in client.get("/tools").text
     page = client.get("/tools/case/2", query_string={f"a{i}": q[1][-1] for i, q in enumerate(second.QUESTIONS)}).text
     assert "7개</strong> 맞혔습니다" in page and "사건의 흐름" in page and "정답:" not in page
-    assert client.get("/tools/case/62").status_code == client.get("/tools/case/0").status_code == 404
+    assert client.get("/tools/case/63").status_code == client.get("/tools/case/0").status_code == 404
 
 
 def test_example_addresses_are_not_called_internal():
@@ -855,3 +855,16 @@ def test_sixty_first_case_agrees_with_the_tools():
     assert [f.title for f in found] == ["안쪽 네트워크는 로그인 없이 보냄"] and answers[1] in found[0].proof[0]
     assert f"4XyD2: client=unknown[{answers[0]}]" in case.LOG and f"May  8 03:12:05  {answers[2]}:" in case.PROXY and f"May  7 23:51:07  {answers[4]}:" in case.PROXY
     assert f"sasl_username={answers[5]}\n" in case.LOG and case.PROXY.count(answers[6]) == 1 and f"2028-{answers[3]} 14:50" in case.PROXY
+
+
+def test_sixty_second_case_agrees_with_the_tools():
+    from lab import case_study62 as case
+    from lab.nameserver_tool import look_nameserver
+    answers = [q[1][0] for q in case.QUESTIONS]
+    found = look_nameserver(case.CONF)
+    assert [f.title for f in found.findings] == ["주소만 보고 도메인을 고치게 함"] and answers[3] in found.findings[0].proof[0]
+    rows = [r for r in case.LOG.splitlines() if "adding an RR at 'www." in r]
+    assert [r.rsplit(" ", 1)[1] for r in rows] == [answers[0], "203.0.113.80"] and all(f" {answers[1]}#" in r for r in rows) and answers[6] == answers[1]
+    assert f"7200  IN A {answers[0]}" in case.REPORT and f"{answers[1]}   52:54:00:9e:44:18   {answers[2]} " in case.LISTS and case.LISTS.count(answers[4]) == 1
+    hour, minute, _sec = rows[1].split()[1].split(":")
+    assert f"{int(hour) + 7200 // 3600:02}:{minute}" == answers[5]
