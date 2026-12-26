@@ -23,7 +23,7 @@ from pathlib import Path, PurePosixPath
 
 from flask import Response, render_template, request
 
-from lab import code_passkey, code_api, code_app, code_args, code_c, code_ci, code_clock, code_conf, code_csharp, code_deploy, code_deps, code_electron, code_ext, code_frame, code_front, code_gate, code_getchange, code_go, code_graphql, code_guard, code_half, code_hook, code_host, code_kotlin, code_laravel, code_logs, code_mime, code_number, code_origin, code_shared, code_urltoken, code_other, code_prefix, code_ps, code_python, code_query, code_race, code_ruby, code_rules, code_rust, code_same, code_server, code_shell, code_spring, code_sshhost, code_sql, code_swift, code_template, code_unzip, code_values, code_when, code_word, code_ws
+from lab import code_passkey, code_api, code_app, code_args, code_c, code_ci, code_clock, code_conf, code_csharp, code_deploy, code_deps, code_electron, code_ext, code_frame, code_front, code_gate, code_getchange, code_glue, code_go, code_graphql, code_guard, code_half, code_hook, code_host, code_kotlin, code_laravel, code_logs, code_mime, code_number, code_origin, code_shared, code_urltoken, code_other, code_prefix, code_ps, code_python, code_query, code_race, code_ruby, code_rules, code_rust, code_same, code_server, code_shell, code_spring, code_sshhost, code_sql, code_swift, code_template, code_unzip, code_values, code_when, code_word, code_ws
 from lab.code_base import HELP, KNOWN_KEY, Problem
 from lab.code_python import only_command
 from lab.code_tests import NODE_TESTS, TESTS
@@ -865,6 +865,8 @@ def check_code(text: str, name: str = "붙여 넣은 코드", lang: str = "") ->
         code_electron.add_windows(text, found)
     if lang in code_ws.LANGS:
         code_ws.add_sockets(text, found)
+    if lang in code_glue.LANGS:
+        code_glue.add_glued(text, found)
     if lang in code_word.LANGS:
         code_word.add_words(text, found)
     if lang in code_prefix.LANGS:

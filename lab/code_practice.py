@@ -4576,6 +4576,67 @@ app.register_blueprint(views.shop)
 if __name__ == "__main__":
     app.run(host="127.0.0.1", port=8000, debug=DEBUG)
 '''),
+    Task("저절로 승인된 후기", "go", "후기 제목을 받아 안쪽 서버로 보내는 Go 코드입니다. 승인은 언제나 `no`로 보내는데, 제목에 `\"`를 넣으면 승인된 것처럼 보낼 수 있습니다. JSON을 안전하게 만들어 보세요.", r'''package main
+
+import (
+	"fmt"
+	"net/http"
+	"strings"
+	"time"
+)
+
+var client = &http.Client{Timeout: 5 * time.Second}
+
+func sendReview(w http.ResponseWriter, r *http.Request) {
+	title := strings.TrimSpace(r.PostFormValue("title"))
+	if title == "" || len(title) > 200 {
+		http.Error(w, "제목을 확인해 주세요.", http.StatusBadRequest)
+		return
+	}
+	body := fmt.Sprintf(`{"approved":"no","title":"%s"}`, title)
+
+	res, err := client.Post("http://127.0.0.1:9100/reviews", "application/json", strings.NewReader(body))
+	if err != nil {
+		http.Error(w, "잠시 뒤에 다시 해 주세요.", http.StatusBadGateway)
+		return
+	}
+	defer res.Body.Close()
+	w.WriteHeader(http.StatusCreated)
+}
+''', ((r"approved", "승인 칸(`approved`)이 사라졌습니다."), (r"title", "제목을 보내지 않습니다."), (r"json\.(?:Marshal|NewEncoder)", "JSON 라이브러리(`encoding/json`)로 바꾸지 않습니다."), (r"9100/reviews", "안쪽 서버로 보내지 않습니다.")),
+         "`fmt.Sprintf`의 `%s`는 글자를 그대로 끼워 넣습니다. 제목에 `좋아요\",\"approved\":\"yes`를 넣으면 `approved`가 두 번 나오고 뒤의 것이 이깁니다. `json.Marshal`은 `\"`를 `\\\"`로 바꿔 제목 안에 가둡니다. 제목에서 `\"`를 지우는 것보다 낫습니다. `\\`와 줄바꿈도 함께 처리하고, 사람이 적은 글을 그대로 지킵니다.", r'''package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"net/http"
+	"strings"
+	"time"
+)
+
+var client = &http.Client{Timeout: 5 * time.Second}
+
+func sendReview(w http.ResponseWriter, r *http.Request) {
+	title := strings.TrimSpace(r.PostFormValue("title"))
+	if title == "" || len(title) > 200 {
+		http.Error(w, "제목을 확인해 주세요.", http.StatusBadRequest)
+		return
+	}
+	body, err := json.Marshal(map[string]string{"approved": "no", "title": title})
+	if err != nil {
+		http.Error(w, "제목을 확인해 주세요.", http.StatusBadRequest)
+		return
+	}
+
+	res, err := client.Post("http://127.0.0.1:9100/reviews", "application/json", bytes.NewReader(body))
+	if err != nil {
+		http.Error(w, "잠시 뒤에 다시 해 주세요.", http.StatusBadGateway)
+		return
+	}
+	defer res.Body.Close()
+	w.WriteHeader(http.StatusCreated)
+}
+'''),
 ]
 
 

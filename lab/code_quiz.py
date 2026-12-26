@@ -2532,6 +2532,38 @@ app.get("/albums/:id(\\d+)", async (req, res) => {
 app.listen(3000, "127.0.0.1");
 ''', "환경 변수로 손님을 받을지 정하는 가족 사진첩입니다. 운영하는 사람은 `ALLOW_GUESTS=false`로 적어 두었는데, 로그인하지 않아도 사진이 보입니다.",
            "9행입니다. 환경 변수는 언제나 글이라 `process.env.ALLOW_GUESTS`는 `\"false\"`이고, `Boolean(\"false\")`는 참입니다. 비어 있거나 아예 없을 때만 거짓이 됩니다. 8행처럼 `=== \"true\"`로 켜는 말과 똑같은지 봐야 합니다. 13행의 확인은 맞지만 받은 값이 이미 뒤집혀 있습니다."),
+    Puzzle("체험 공방의 방문 예약", "kotlin", r'''package shop.bell.visit
+
+import org.springframework.http.MediaType
+import org.springframework.security.core.annotation.AuthenticationPrincipal
+import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.bind.annotation.RequestBody
+import org.springframework.web.bind.annotation.RestController
+import org.springframework.web.client.RestClient
+
+data class Visit(val nickname: String, val people: Int)
+
+@RestController
+class VisitController(private val desk: RestClient) {
+
+    @PostMapping("/visits")
+    fun book(@AuthenticationPrincipal member: Member, @RequestBody visit: Visit): String {
+        require(visit.people in 1..8) { "한 번에 여덟 명까지 받습니다." }
+        require(visit.nickname.length <= 60) { "별명이 너무 깁니다." }
+
+        val path = "/internal/visits/${member.id}"
+        val body = "{\"grade\":\"basic\",\"people\":${visit.people},\"nickname\":\"${visit.nickname}\"}"
+
+        desk.post().uri(path)
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(body)
+            .retrieve()
+            .toBodilessEntity()
+        return "예약했습니다."
+    }
+}
+''', "회원이 방문을 예약하면 안쪽 안내대 서버로 JSON을 보내는 코틀린(스프링) 코드입니다. 등급은 언제나 `basic`으로 보내는데, 어떤 예약은 `vip`로 들어왔습니다.",
+           "21행입니다. 별명을 JSON 글 속에 그대로 끼워 넣습니다. 별명에 `지우\",\"grade\":\"vip`를 적으면 `grade`가 두 번 나오고, 안내대는 뒤의 `vip`를 씁니다. 같은 줄의 `people`은 정수로 받은 값이라 괜찮고, 18행의 길이 확인은 `\"`를 막지 못합니다. `mapOf(...)`를 그대로 `body`에 넘기면 스프링이 JSON으로 바꿔 줍니다."),
 ]
 
 
