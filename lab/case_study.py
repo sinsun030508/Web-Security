@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 from flask import Response, abort, render_template, request
 
-from lab import case_study10, case_study11, case_study12, case_study13, case_study14, case_study15, case_study16, case_study17, case_study18, case_study19, case_study2, case_study20, case_study21, case_study22, case_study23, case_study24, case_study25, case_study26, case_study27, case_study28, case_study29, case_study3, case_study30, case_study31, case_study32, case_study33, case_study34, case_study35, case_study36, case_study37, case_study38, case_study39, case_study4, case_study40, case_study41, case_study42, case_study43, case_study44, case_study45, case_study5, case_study6, case_study7, case_study8, case_study9
+from lab import case_study10, case_study11, case_study12, case_study13, case_study14, case_study15, case_study16, case_study17, case_study18, case_study19, case_study2, case_study20, case_study21, case_study22, case_study23, case_study24, case_study25, case_study26, case_study27, case_study28, case_study29, case_study3, case_study30, case_study31, case_study32, case_study33, case_study34, case_study35, case_study36, case_study37, case_study38, case_study39, case_study4, case_study40, case_study41, case_study42, case_study43, case_study44, case_study45, case_study46, case_study5, case_study6, case_study7, case_study8, case_study9
 from lab.pcap_challenge import mark
 
 MAIL = """\
@@ -184,6 +184,8 @@ CASES = [
          case_study44.CLUES, case_study44.QUESTIONS, case_study44.STORY, case_study44.TODO),
     Case("분명히 껐던 설정", "1월 17일 월요일 아침, 동네 병원의 예약 서버에 토요일 밤과 일요일 새벽 사이 낯선 주소가 들어온 기록이 있습니다. 서버를 맡은 유나는 사흘 전에 비밀번호 로그인을 껐습니다. 키가 없으면 들어올 수 없어야 합니다.",
          case_study45.CLUES, case_study45.QUESTIONS, case_study45.STORY, case_study45.TODO),
+    Case("열어 보기만 한 과제", "1월 20일 목요일 아침, 쇼핑몰의 GitHub에서 새벽에 저장소 여러 개를 내려받았다는 알림이 왔습니다. 계정의 주인인 지호는 그 시각에 자고 있었습니다. 어제 이직 과제로 받은 저장소를 열어 보기는 했지만, 설치도 실행도 하지 않았다고 합니다.",
+         case_study46.CLUES, case_study46.QUESTIONS, case_study46.STORY, case_study46.TODO),
 ]
 
 

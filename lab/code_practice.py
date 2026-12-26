@@ -2150,6 +2150,39 @@ dir /var/lib/redis
 
 enable-debug-command no
 '''),
+    Task("채점 규칙 받아 오기", "python", "과제를 채점하는 프로그램이 시작할 때 서버에서 규칙을 받아 옵니다. 규칙은 과제마다 '가장 낮은 점수'와 '늦으면 깎는 점수'입니다. 받아 온 것으로 `grade`가 점수를 내는 기능은 그대로 둡니다. 고칠 곳이 두 군데입니다.", '''import requests
+
+RULES_URL = "https://rules.school.example/v1/rules"
+rules = {}
+
+
+def load_rules():
+    answer = requests.get(RULES_URL, timeout=5, verify=False)
+    exec(answer.text, {"rules": rules})
+
+
+def grade(task, score, late_days):
+    rule = rules.get(task, {"lowest": 0, "late": 10})
+    return max(rule["lowest"], score - rule["late"] * late_days)
+''',
+         ((r"requests\.get\(", "규칙을 서버에서 받아 오지 않습니다."), (r"\.json\(\)|json\.loads\(", "받은 글을 JSON으로 읽지 않습니다."), (r"def grade\(task, score, late_days\)", "`grade` 함수가 사라졌습니다."), (r"rules(?:\[|\.update|\s*=\s*(?!\{\}))", "읽은 규칙을 `rules`에 넣지 않습니다.")),
+         "서버가 코드 대신 JSON을 준다고 보고 `answer.json()`으로 읽습니다. 값은 `int(...)`로 바꿔 넣으면 다른 것이 섞이지 않습니다.", '''import requests
+
+RULES_URL = "https://rules.school.example/v1/rules"
+rules = {}
+
+
+def load_rules():
+    answer = requests.get(RULES_URL, timeout=5)
+    answer.raise_for_status()
+    for task, rule in answer.json().items():
+        rules[str(task)] = {"lowest": int(rule["lowest"]), "late": int(rule["late"])}
+
+
+def grade(task, score, late_days):
+    rule = rules.get(task, {"lowest": 0, "late": 10})
+    return max(rule["lowest"], score - rule["late"] * late_days)
+'''),
 ]
 
 

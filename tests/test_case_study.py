@@ -238,7 +238,7 @@ def test_marking(client):  # noqa: F811
     assert "/tools/case" in client.get("/").text and "/tools/case" in client.get("/tools").text
     page = client.get("/tools/case/2", query_string={f"a{i}": q[1][-1] for i, q in enumerate(second.QUESTIONS)}).text
     assert "7개</strong> 맞혔습니다" in page and "사건의 흐름" in page and "정답:" not in page
-    assert client.get("/tools/case/46").status_code == client.get("/tools/case/0").status_code == 404
+    assert client.get("/tools/case/47").status_code == client.get("/tools/case/0").status_code == 404
 
 
 def test_example_addresses_are_not_called_internal():
@@ -653,3 +653,19 @@ def test_forty_fifth_case_agrees_with_the_tools():
     assert str(issue.line) == answers[4] and case.HBA.split("\n")[issue.line - 1].endswith("trust")
     found, = look_db(case.SQL).findings
     assert found.frames == [3] and f"COPY {answers[5]} " in case.SQL.split("\n")[2]
+
+
+def test_forty_sixth_case_agrees_with_the_tools():
+    from lab import case_study46 as case
+    from lab.audit_log import look_audit
+    from lab.repo_tool import look_text
+    answers = [q[1][0] for q in case.QUESTIONS]
+    looked = look_text(case.REPO)
+    opened = next(f for f in looked.findings if f.path == ".vscode/tasks.json")
+    assert opened.source == f"node {answers[1]}" and answers[0] in case.REPO and opened.severity == "높음"
+    hidden = next(f for f in looked.findings if "밀어 숨긴" in f.title)
+    assert (hidden.path, str(hidden.line)) == (answers[1], answers[2])
+    assert answers[3] in case.REPO and sum(answers[3] in clue[2] for clue in case.CLUES) == 2
+    found = {f.title: f for f in look_audit(case.GITHUB).findings}
+    assert found["저장소를 한꺼번에 내려받음"].actor == answers[4] and case.GITHUB.count("git.clone") == int(answers[5])
+    assert answers[6] in "".join([found["저장소에 새 배포 키를 넣음"].where, *found["저장소에 새 배포 키를 넣음"].evidence])

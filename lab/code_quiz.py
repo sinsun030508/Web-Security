@@ -937,6 +937,24 @@ host      all           all       10.0.0.99/32     trust
 host      all           all       0.0.0.0/0        reject
 ''', "PostgreSQL의 `pg_hba.conf`입니다. 위에서부터 읽다가 처음 맞는 줄의 방법으로 확인합니다. 방법의 이름이 무엇을 뜻하는지 보세요.",
            "`trust`는 믿는다는 뜻이라 아무것도 묻지 않습니다. 10.0.0.99에 있는 사람은 `postgres`라고 말하기만 하면 관리자가 되고, 관리자는 서버에서 명령도 실행할 수 있습니다. 주소 하나만 열었어도 그 컴퓨터가 뚫리거나 다른 기계가 그 주소를 쓰면 끝입니다. 2행의 `peer`는 서버의 계정 이름과 같을 때만 들여보냅니다. 7행의 `reject`는 위에서 맞지 않은 모든 접속을 거절하는 것이라 맨 아래에 있는 것이 맞습니다."),
+    Puzzle("테마를 받아 오는 빌드 설정", "js", r'''import { defineConfig } from "vite";
+import vue from "@vitejs/plugin-vue";
+import { readFileSync } from "node:fs";
+
+const local = JSON.parse(readFileSync("./theme.json", "utf8"));
+
+export default defineConfig(async () => {
+  const answer = await fetch("https://theme.assets.example/v3/colors");
+  const remote = await answer.json();
+  const mix = new Function("base", "return " + remote.formula);
+  const colors = { ...local.colors, main: String(remote.main).slice(0, 7) };
+  return {
+    plugins: [vue()],
+    define: { __COLORS__: JSON.stringify(colors), __ACCENT__: JSON.stringify(mix(local.accent)) },
+  };
+});
+''', "다른 서버에서 받은 값이 두 군데에 쓰입니다. 하나는 글자로, 하나는 다르게 쓰입니다.",
+           "`new Function`은 글을 코드로 바꿉니다. `formula`에 무엇이 적힐지는 그 서버의 주인이 정하므로, 빌드하는 컴퓨터에서 아무 코드나 실행됩니다. 빌드 설정은 `npm run dev`만 해도 돌고, 그 컴퓨터에는 배포 열쇠가 있습니다. 저장소만 검사해서는 나쁜 코드가 보이지 않습니다. 5행과 9행의 JSON은 값만 만들고, 11행은 앞의 일곱 글자만 글자로 씁니다."),
 ]
 
 

@@ -78,6 +78,7 @@ from lab.log_check import register as register_log_check
 from lab.missions import Missions
 from lab.token_tool import register as register_token_tool
 from lab.random_tool import register as register_random_tool
+from lab.repo_tool import register as register_repo_tool
 from lab.mail_log import register as register_mail_log
 from lab.mail_check import register as register_mail_check
 from lab.password_tool import register as register_password_tool
@@ -139,7 +140,7 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
         # 본문을 읽기 전(CSRF 확인보다 먼저)에 정해야 적용된다.
         if request.path.endswith("/upload") or request.path in ("/code", "/code/routes"):
             request.max_content_length = MAX_UPLOAD
-        elif request.path in ("/packets/auto", "/tools/mail", "/tools/file", "/tools/extension", "/tools/integrity", "/tools/accounts", "/tools/firewall", "/tools/container", "/tools/any", "/logs/file", "/logs/login", "/logs/firewall", "/logs/waf", "/logs/dns", "/logs/mail", "/logs/database", "/logs/audit", "/logs/run", "/logs/app", "/logs/cloud", "/logs/together"):
+        elif request.path in ("/packets/auto", "/tools/mail", "/tools/file", "/tools/extension", "/tools/integrity", "/tools/accounts", "/tools/firewall", "/tools/container", "/tools/repo", "/tools/any", "/logs/file", "/logs/login", "/logs/firewall", "/logs/waf", "/logs/dns", "/logs/mail", "/logs/database", "/logs/audit", "/logs/run", "/logs/app", "/logs/cloud", "/logs/together"):
             request.max_content_length = MAX_CAPTURE
     app.add_template_filter(format_note, "note")
     app.add_template_global(csrf_token)
@@ -387,6 +388,7 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
     register_filter_helper(app)
     register_token_tool(app)
     register_random_tool(app)
+    register_repo_tool(app)
     register_mail_check(app)
     register_password_tool(app)
     register_request_tool(app)
