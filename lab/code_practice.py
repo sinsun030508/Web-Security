@@ -3210,6 +3210,53 @@ GRANT EXECUTE ON FUNCTION refresh_sales(date) TO dashboard;
     return Results.Ok("배포했습니다.");
 });
 '''),
+    Task("영화제의 상영 시간표", "rust", "axum과 sqlx로 만든 상영 시간표입니다. 제목으로 찾고, 제목(`title`)이나 상영관(`hall`), 시작 시각(`starts_at`)으로 줄을 세웁니다. 찾는 말과 순서는 주소에서 받습니다. 문제는 두 가지입니다.", r'''#[derive(Deserialize)]
+struct Find {
+    word: Option<String>,
+    sort: Option<String>,
+}
+
+async fn screenings(State(db): State<PgPool>, Query(find): Query<Find>) -> Result<Html<String>, AppError> {
+    let mut sql: QueryBuilder<Postgres> = QueryBuilder::new("SELECT title, hall, starts_at FROM screenings WHERE open");
+    if let Some(word) = &find.word {
+        sql.push(" AND title ILIKE '%").push(word).push("%'");
+    }
+    let sort = find.sort.unwrap_or_else(|| "starts_at".to_string());
+    sql.push(" ORDER BY ").push(&sort);
+    let rows: Vec<Screening> = sql.build_query_as().fetch_all(&db).await?;
+    let mut page = String::new();
+    for row in rows {
+        page.push_str(&format!("<li>{} ({})</li>", encode_text(&row.title), encode_text(&row.hall)));
+    }
+    Ok(Html(format!("<ul>{page}</ul>")))
+}
+''',
+         ((r"\bfn\s+screenings\b", "시간표를 보여 주는 함수가 없습니다."), (r"(?i)\btitle\s+I?LIKE\b", "제목으로 찾지 않습니다."), (r"\bfind\s*\.\s*word\b", "찾는 말을 읽지 않습니다."), (r"\bfind\s*\.\s*sort\b", "순서를 읽지 않습니다."), (r"(?i)ORDER\s+BY", "줄을 세우지 않습니다."), (r"\bhall\b[\s\S]*\bORDER\s+BY\b", "상영관으로 줄을 세울 수 없습니다.")),
+         "`QueryBuilder`의 `push`는 이름 그대로 글을 잇기만 합니다. 값은 `push_bind`로 넘깁니다. `%`는 SQL이 아니라 값 쪽에 붙입니다: `push_bind(format!(\"%{word}%\"))`. 칸의 이름은 `push_bind`로 넘길 수 없으니, `match`로 정해 둔 세 가지 가운데 하나를 고릅니다.", r'''#[derive(Deserialize)]
+struct Find {
+    word: Option<String>,
+    sort: Option<String>,
+}
+
+async fn screenings(State(db): State<PgPool>, Query(find): Query<Find>) -> Result<Html<String>, AppError> {
+    let mut sql: QueryBuilder<Postgres> = QueryBuilder::new("SELECT title, hall, starts_at FROM screenings WHERE open");
+    if let Some(word) = &find.word {
+        sql.push(" AND title ILIKE ").push_bind(format!("%{word}%"));
+    }
+    let order = match find.sort.as_deref() {
+        Some("title") => "title",
+        Some("hall") => "hall",
+        _ => "starts_at",
+    };
+    sql.push(" ORDER BY ").push(order);
+    let rows: Vec<Screening> = sql.build_query_as().fetch_all(&db).await?;
+    let mut page = String::new();
+    for row in rows {
+        page.push_str(&format!("<li>{} ({})</li>", encode_text(&row.title), encode_text(&row.hall)));
+    }
+    Ok(Html(format!("<ul>{page}</ul>")))
+}
+'''),
 ]
 
 

@@ -96,6 +96,7 @@ from lab.mailserver_tool import register as register_mailserver_tool
 from lab.nameserver_tool import register as register_nameserver_tool
 from lab.dbgrant_tool import register as register_dbgrant_tool
 from lab.ghrepo_tool import register as register_ghrepo_tool
+from lab.ctlog_tool import register as register_ctlog_tool
 from lab.router_tool import register as register_router_tool
 from lab.windows_tool import register as register_windows_tool
 from lab.vpn_tool import register as register_vpn_tool
@@ -425,6 +426,7 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
     register_nameserver_tool(app)
     register_windows_tool(app)
     register_router_tool(app)
+    register_ctlog_tool(app)
     register_ghrepo_tool(app)
     register_dbgrant_tool(app)
     register_vpn_tool(app)

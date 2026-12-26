@@ -1643,6 +1643,38 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
 ''', "이 작업은 댓글을 쓰면 돕니다. 누가 쓴 댓글인지, 13행과 22행이 각각 누구의 코드를 받는지 보세요.",
            "22행입니다. `issue_comment`는 언제나 기본 가지의 작업 파일로 돌고, 그래서 비밀 값과 쓰기 토큰을 가집니다. 10행은 댓글의 첫 글자만 볼 뿐 누가 썼는지는 보지 않습니다. 공개 저장소라면 아무나 PR을 보내고 `/preview`라고 적으면 됩니다. 22행이 그 사람의 코드로 바꾸면, 29행의 `npm ci`가 `package.json`에 적힌 설치 명령을 실행합니다. 35행의 비밀 값은 아직 받지 않지만, 바꿔 놓은 `node_modules`의 `wrangler`가 32행에서 받습니다. 13행은 기본 가지의 코드이고, 17행은 번호만 씁니다. 고치려면 10행에 `contains(fromJSON('[\"OWNER\",\"MEMBER\"]'), github.event.comment.author_association)`을 더하고, 빌드는 비밀 값이 없는 작업에서 한 뒤 결과만 넘깁니다. 동료가 `/preview`를 적은 바로 뒤에 코드를 바꿔 치지 못하게, 확인한 커밋 번호로 받는 것이 더 좋습니다."),
+    Puzzle("영화제의 자원봉사자 찾기", "ruby", r'''# 영화제의 상영작과 자원봉사자 명단을 찾는 화면
+class FestivalController < ApplicationController
+  before_action :require_staff, only: %i[volunteers rename]
+  SORTS = { "title" => "title ASC", "time" => "starts_at ASC" }.freeze
+
+  def films
+    word = params[:word].to_s[0, 40]
+    @films = Film.where("title LIKE ?", "%#{Film.sanitize_sql_like(word)}%")
+                 .order(Arel.sql(SORTS.fetch(params[:sort], "title ASC")))
+  end
+
+  def highlight
+    word = params[:word].to_s[0, 40]
+    pattern = Regexp.new("(#{Regexp.escape(word)})", Regexp::IGNORECASE)
+    parts = Film.find(params[:id]).summary.split(pattern)
+    render json: { parts: parts }
+  end
+
+  def volunteers
+    @people = Volunteer.where(year: params[:year]).select(:name, :phone, :shift)
+    needle = Regexp.new(params[:name].to_s, Regexp::IGNORECASE)
+    @people = @people.select { |person| person.name.match?(needle) }
+  end
+
+  def rename
+    person = Volunteer.find(params[:id])
+    person.update!(params.require(:volunteer).permit(:name, :shift))
+    redirect_to volunteers_path
+  end
+end
+''', "찾을 글을 받는 곳이 세 군데입니다. 받은 글이 각각 SQL의 값, 글자 그대로의 무늬, 정규식 가운데 무엇이 되는지 보세요.",
+           "21행입니다. 받은 글이 그대로 정규식이 됩니다. 느려지도록 꾸민 정규식을 보내면 이름 하나를 견주는 데 몇 분이 걸리고, 그동안 서버의 일꾼 하나가 멈춥니다. 몇 번만 보내면 영화제 사이트 전체가 멈춥니다. 루비 3.2부터는 많은 정규식을 빠르게 처리하지만, `\\1`처럼 앞에서 찾은 글을 다시 찾는 것은 그대로 느립니다. 14행도 받은 글로 정규식을 만들지만 `Regexp.escape`로 감싸 글자 그대로만 찾고, 13행에서 40자로 줄였습니다. 8행은 `?`로 값을 따로 넘기고, 9행의 `Arel.sql`에는 4행의 목록에서 꺼낸 글만 들어갑니다. 27행은 바꿀 수 있는 칸을 정해 두었습니다. 고치려면 21행도 `Regexp.escape(params[:name].to_s[0, 40])`로 감쌉니다. 이름의 일부만 찾는 것이라면 정규식 없이 `include?`나 SQL의 `LIKE`면 됩니다."),
 ]
 
 

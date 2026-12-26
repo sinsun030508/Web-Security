@@ -34,6 +34,8 @@ ENDS = {"len", "is_empty", "is_some", "is_none", "contains", "starts_with", "end
 CHECKED = re.compile(r"\bmatch\s+(\w+)(?:\.(\w+))?(?:\s*\.\s*(?:as_str|as_deref|as_ref|trim)\(\))*\s*\{|\b\w*(?i:allow|white|valid|permit|safe|known|trust)\w*\s*\.\s*contains(?:_key)?\s*\(\s*&?(\w+)(?:\.(\w+))?|\bis_(?:valid|safe|allowed)\w*\s*\(\s*&?(\w+)(?:\.(\w+))?|\bmatches!\s*\(\s*(\w+)(?:\.(\w+))?")
 INSIDE = re.compile(r"\bcanonicalize\s*\(|\bComponent\s*::\s*(?:Normal|ParentDir)|\.\s*contains\s*\(\s*\"\.\.\"|\.\s*strip_prefix\s*\(|\bsanitize\w*\s*[:(]|\bcontains\s*\(\s*&?\[?\s*'/'")
 HOSTED = re.compile(r"\bhost(?:_str)?\s*\(\s*\)|\.\s*starts_with\s*\(\s*(?:\"(?:https?://|/)|'/')|\bis_(?:loopback|private|relative|local)\w*\s*\(|\ballowed_?hosts?\b", re.I)
+PICKED = re.compile(r"\s*if\s[^{};\"]{0,200}(?:\"[^\"\n]{0,100}\"[^{};\"]{0,100}){0,3}\{\s*\"[^\"\n]{0,200}\"\s*\}\s*else\s*\{\s*\"[^\"\n]{0,200}\"\s*\}")  # 둘 가운데 하나를 고른 글
+BUILDER = re.compile(r"\blet\s+(?:mut\s+)?(\w+)\s*(?::[^=;\n]{1,200})?=\s*(?:(?:sqlx\s*::\s*)?QueryBuilder\b|\w+\s*\.\s*separated\s*\()")
 SHELL = re.compile(r"\bCommand\s*::\s*new\s*\(\s*\"(?:/\w+/|/usr/bin/)?(?:ba|z|da)?sh\"\s*\)|\bCommand\s*::\s*new\s*\(\s*\"(?:cmd|powershell|pwsh)(?:\.exe)?\"\s*\)")
 SINKS = [(key, re.compile(pattern), kind) for key, pattern, kind in [
     ("sqli", r"\b(?:sqlx\s*::\s*)?(?:query|query_as|query_scalar|query_with|query_as_with|raw_sql|sql_query)\s*(?:::\s*<[^()]{0,150}>\s*)?\(|\bStatement\s*::\s*from_(?:string|sql_and_values)\s*\(|\bQueryBuilder\s*::\s*new\s*\(|\.\s*(?:execute|query|query_row|query_one|query_opt|prepare|batch_execute|simple_query|execute_batch|query_drop|exec_drop|query_map|query_first)\s*\(", "sql"),
@@ -233,7 +235,7 @@ class Rust:
         return max(at, limit)
 
     def follow(self):
-        rows = [(m[1] or m[3], m.end(), self.until_end(m.end()), m[2] or "") for m in ASSIGN.finditer(self.bare, self.begin, self.end)]
+        rows = [(m[1] or m[3], m.end(), self.until_end(m.end()), m[2] or "") for m in ASSIGN.finditer(self.bare, self.begin, self.end) if not PICKED.match(self.whole, m.end())]
         for m in PUSHED.finditer(self.bare, self.begin, self.end):
             at = m.start() + m[0].index("(")
             rows.append((m[1] or m[2], at + 1, self.ends.get(at, at + 1), ""))
@@ -292,10 +294,23 @@ class Rust:
                     if self.upload:
                         key = "upload"
                 self.add(key, m.start(), "높음")
+        self.builders()
         if re.search(r"text/html", self.whole[self.begin:self.end]):
             for m in re.compile(r"\.\s*body\s*\(").finditer(self.bare, self.begin, self.end):
                 if self.level(m.end(), self.ends.get(m.end() - 1, m.end())):
                     self.add("xss", m.start(), "높음")
+
+    def builders(self):
+        """sqlx의 QueryBuilder. push는 글을 그대로 잇고, push_bind만 값을 따로 넘긴다."""
+        makers = {m[1] for m in BUILDER.finditer(self.bare, self.begin, self.end)}
+        if not makers:
+            return
+        for m in re.compile(r"\.\s{0,40}push\s*\(").finditer(self.bare, self.begin, self.end):
+            begin = max(self.bare.rfind(c, self.begin, m.start()) for c in ";{}") + 1
+            owner = re.match(r"\s*(?:let\s+(?:mut\s+)?)?(\w+)", self.bare[max(begin, m.start() - 3000):m.start()])
+            args = self.args(m.end() - 1)
+            if owner and owner[1] in makers and args and self.level(*args[0]):
+                self.add("sqli", m.start(), "높음")
 
     def shapes(self):
         for key, severity, pattern in SHAPES:

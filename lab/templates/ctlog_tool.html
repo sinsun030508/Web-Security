@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}인증서 발급 기록 살펴보기{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>인증서 발급 기록 살펴보기</h1>
+<p class="lead">자물쇠가 달린 사이트의 인증서는 모두 공개 기록에 실립니다. 내 도메인의 기록을 넣으면 신청한 적 없는 인증서, 갱신이 멈춘 이름, 잊고 있던 시험용 서버를 찾습니다. 공격자도 같은 목록부터 받아 봅니다.</p>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
+<form method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>발급 기록(JSON) <textarea name="text" rows="12" spellcheck="false" autocomplete="off" placeholder='[{"issuer_name": "C=US, O=Let&#39;s Encrypt, CN=R12", "name_value": "www.shop.example", "not_before": "2026-12-01T00:00:00"}]'></textarea></label>
+  <label>또는 파일(8MB까지) <input type="file" name="file"></label>
+  <p class="auto-form"><button>살펴보기</button> <button class="ghost" name="sample" value="1">예제로 보기</button></p>
+</form>
+<p class="demo-code-label">내 도메인의 기록을 받는 명령</p>
+<pre class="source" tabindex="0" role="region" aria-label="내 도메인의 기록을 받는 명령">{{ command }}</pre>
+<p class="card-note"><a href="https://crt.sh/">crt.sh</a>는 누구나 쓰는 공개 검색입니다. 이 사이트는 crt.sh에 접속하지 않고, 넣은 것도 저장하지 않습니다. 바쁠 때는 오류 화면이 오니 잠시 뒤에 다시 받으세요. SSLMate의 Cert Spotter가 주는 JSON도 읽습니다.</p>
+{% if looked %}
+<section>
+  <h2>찾은 것 {{ looked.findings|length }}가지</h2>
+  {% for f in looked.findings %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title }}</h3>
+    <code class="sqlbox">{{ f.proof|join('\n') }}</code>
+    <p>{{ f.why|note }}</p>
+    <p><strong>고치는 법</strong> {{ f.fix|note }}</p>
+    {% if f.good %}<pre class="source" tabindex="0" role="region" aria-label="고친 예 {{ loop.index }}">{{ f.good }}</pre>{% endif %}
+  </article>
+  {% else %}<p>걸리는 것이 없습니다. 안전하다는 보증은 아닙니다.</p>{% endfor %}
+  {% for n in looked.notes %}<p>{{ n|note }}</p>{% endfor %}
+</section>
+{% if looked.caa %}
+<section>
+  <h2>발급할 곳을 정해 두기</h2>
+  <pre class="source" tabindex="0" role="region" aria-label="발급할 곳을 정하는 CAA 레코드">{{ looked.caa }}</pre>
+  <p class="card-note">지금 쓰는 인증서를 준 곳만 적은 예입니다. 처음 보는 곳은 뺐습니다. 적용하기 전에 CDN이나 메일 서비스가 대신 받는 인증서가 없는지 보세요. 적용한 뒤에는 <a href="{{ url_for('dns_tool') }}">도메인 설정 살펴보기</a>에 넣어 확인합니다.</p>
+</section>
+{% endif %}
+<section>
+  <h2>기록에 있는 이름</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="기록에 있는 이름"><table>
+    <tr><th>이름</th><th>발급</th><th>마지막 발급 기관</th><th>끝나는 날</th><th>지금</th></tr>
+    {% for name, count, maker, until, state in looked.rows %}<tr><td>{{ name }}</td><td>{{ count }}</td><td>{{ maker }}</td><td>{{ until }}</td><td>{{ state }}</td></tr>
+    {% endfor %}
+  </table></div>
+  {% if looked.more %}<p class="card-note">{{ looked.more }}개는 줄였습니다.</p>{% endif %}
+  <p class="card-note">날짜는 한국 시각입니다. 기록의 시각은 UTC라서 아홉 시간을 더했습니다.</p>
+</section>
+{% endif %}
+<section>
+  <h2>인증서의 기간은 계속 짧아집니다</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="인증서의 기간"><table>
+    <tr><th>언제부터</th><th>가장 긴 기간(모든 기관)</th><th>Let's Encrypt가 처음 주는 기간</th></tr>
+    <tr><td>2026년 3월 15일</td><td>200일</td><td>90일</td></tr>
+    <tr><td>2027년 2월 10일</td><td>200일</td><td>64일</td></tr>
+    <tr><td>2027년 3월 15일</td><td>100일</td><td>64일</td></tr>
+    <tr><td>2028년(예정)</td><td>100일</td><td>45일</td></tr>
+    <tr><td>2029년 3월 15일</td><td>47일</td><td>45일</td></tr>
+  </table></div>
+  <p class="card-note">2026년 12월 26일에 <a href="https://letsencrypt.org/2026/10/07/64-day-certs.html">Let's Encrypt의 글</a>과 CA/Browser Forum의 일정으로 확인했습니다. 날짜를 정해 두고 새로 받는 스크립트는 이때마다 멈출 수 있습니다. 칸의 뜻은 crt.sh가 공개한 소스로 맞추었습니다.</p>
+</section>
+</div>
+{% endblock %}

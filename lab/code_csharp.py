@@ -215,6 +215,7 @@ class SharpChecker:
                     self.add("xss", m.start(), "중간", unsure=True)
             return
         self.controller = bool(re.search(r"\bclass\s+\w+[^{\n]{0,200}(?::|,)\s*(?:\w+\.)?\w*(?:Controller|ControllerBase|PageModel|Hub)\b|\[ApiController\]", self.text))
+        self.far = remote_calls("cs", self.text)  # 파일 전체에서 찾으므로 한 번만
         for self.begin, self.end, self.function, self.inputs, self.safe in self.functions():
             self.part = self.text[self.begin:self.end]
             self.follow()
@@ -431,7 +432,7 @@ class SharpChecker:
 
         added = [(m.start(), self.values(m.end())[0]) for m in self.find(ADDED)] if SSH_START.search(self.part) else []
         tell = [(at, value) for at, value in added if value in remote_words([v for _at, v in added])]
-        tell += [(m.start(), (self.values(m.end())[at:at + 1] or [""])[0]) for call, at in remote_calls("cs", self.text) for m in self.find(call)]
+        tell += [(m.start(), (self.values(m.end())[at:at + 1] or [""])[0]) for call, at in self.far for m in self.find(call)]
         for at, value in tell:
             if self.level(drop_calls(value, CALL, self.keep), "cmd") == 2:
                 self.report("sshcmd", at, 2)

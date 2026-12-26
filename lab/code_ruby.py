@@ -534,6 +534,7 @@ class RubyChecker:
         self.markup()
         self.renders()
         self.models()
+        self.patterns()
 
     def kept(self, value, kind):
         clean = CLEAN.get(kind)
@@ -659,8 +660,8 @@ class RubyChecker:
                         self.report("traversal", m.start(), self.level(self.kept(value, "path"), "path"), severity="높음" if kind == "file" else "중간", good='PAGES = %w[guide price about].freeze\npage = PAGES.include?(params[:page]) ? params[:page] : "guide"\nrender page')
 
     def models(self):
-        for m in self.find(re.compile(r"(?<![\w@])params(?:__\w+|\.(?:permit|require)\([^()\n]{0,100}\))?\.permit!|\bparams\.(?:to_unsafe_h|to_unsafe_hash)\b")):
-            if self.web and ("permit!" in m[0] or re.search(r"\b(?:new|create!?|update!?|assign_attributes|insert\w*)[ (]", self.row(m.start())[:200])):
+        for m in self.find(re.compile(r"(?<![\w@])params(?:__\w+|\.(?:permit|require)\([^()\n]{0,100}\))?\.permit!|\bparams(?:__\w+)?\.(?:to_unsafe_h|to_unsafe_hash)\b")):
+            if self.web and ("permit!" in m[0] or not re.match(r"\s*\.\s*slice\b", self.text[m.end():m.end() + 20]) and re.search(r"\b(?:new|create!?|update!?|assign_attributes|insert\w*)[ (]", self.row(m.start())[:200])):
                 self.add("mass", m.start(), "높음")
         if self.sinatra:
             for m in self.find(re.compile(r"(?:\b[A-Z]\w*\.(?:new|create!?)|\.(?:update!?|assign_attributes|update_attributes))\s*\(?\s*(params(?:__\w+)?)\s*(?=[)\n])")):
@@ -668,6 +669,13 @@ class RubyChecker:
         for m in self.find(re.compile(r"\.permit" + AFTER)):
             if self.web and (field := ADMIN_FIELD.search(" ".join(self.pieces(m.end())))):
                 self.add("mass", m.start(), "중간", unsure=False, good=f"# {field[0]}는 관리자 화면에서만 따로 바꾼다\nparams.require(:user).permit(:name, :email)")
+
+    def patterns(self):
+        """남이 쓴 글로 정규식을 만드는 곳. 글자 그대로 찾으려면 Regexp.escape로 감싼다."""
+        for m in self.find(re.compile(r"\bRegexp\.(?:new|compile)" + AFTER)):
+            args = self.pieces(m.end())
+            if args and self.web and not re.search(r"\bRegexp\.(?:escape|quote|union)\b", args[0]) and self.level(self.value(args[0])) == 2:
+                self.add("redos", m.start(), "중간", good="word = params[:word].to_s[0, 50]\nRegexp.new(Regexp.escape(word))")
 
     # ---- 모양만으로 알 수 있는 것 ----
 
