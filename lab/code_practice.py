@@ -1076,6 +1076,104 @@ service cloud.firestore {
         content: "deploy ALL=(root) NOPASSWD: /usr/bin/systemctl restart shop\\n"
         mode: "0440"
 '''),
+    Task("도서관 앱의 API 설명서", "api", "이 설명서로 앱과 서버의 코드를 함께 만듭니다. 고칠 곳이 세 군데입니다.", '''openapi: 3.1.0
+info:
+  title: 동네 도서관 API
+  version: "1.0"
+servers:
+  - url: http://api.library.example/v1
+paths:
+  /login:
+    post:
+      security: []
+      responses:
+        "200": { description: 토큰 }
+  /books:
+    get:
+      security:
+        - bearerAuth: []
+      responses:
+        "200": { description: 책 목록 }
+  /loans/{id}:
+    get:
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Loan"
+    delete:
+      responses:
+        "204": { description: 반납 }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer }
+  schemas:
+    Loan:
+      type: object
+      properties:
+        book: { type: string }
+        reader:
+          $ref: "#/components/schemas/Reader"
+    Reader:
+      type: object
+      properties:
+        name: { type: string }
+        password: { type: string }
+''',
+         ((r"url:\s*[\"']?https?://api\.library\.example/v1", "서버의 주소가 없어졌습니다."), (r"/loans/\{id\}:[\s\S]{0,1000}\n    delete:", "책을 반납하는 주소가 없어졌습니다."), (r"reader:\s*\n\s*\$ref:", "대출에서 빌린 사람이 없어졌습니다."),
+          (r"Reader:[\s\S]{0,300}\bname:", "빌린 사람의 이름이 없어졌습니다."), (r"/login:[\s\S]{0,100}security:\s*\[\s*\]", "로그인하는 주소는 로그인 없이 부를 수 있어야 합니다.")),
+         "주소의 첫머리, `security`가 빠진 주소, 응답에 따라 들어가는 항목을 차례로 보세요. `security`는 맨 위에 한 번만 적어 모든 주소에 붙일 수도 있습니다.",
+         '''openapi: 3.1.0
+info:
+  title: 동네 도서관 API
+  version: "1.0"
+servers:
+  - url: https://api.library.example/v1
+paths:
+  /login:
+    post:
+      security: []
+      responses:
+        "200": { description: 토큰 }
+  /books:
+    get:
+      security:
+        - bearerAuth: []
+      responses:
+        "200": { description: 책 목록 }
+  /loans/{id}:
+    get:
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Loan"
+    delete:
+      security:
+        - bearerAuth: []
+      responses:
+        "204": { description: 반납 }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer }
+  schemas:
+    Loan:
+      type: object
+      properties:
+        book: { type: string }
+        reader:
+          $ref: "#/components/schemas/Reader"
+    Reader:
+      type: object
+      properties:
+        name: { type: string }
+'''),
 ]
 
 

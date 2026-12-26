@@ -52,9 +52,7 @@ class Node:
 def read(text, line=1) -> Node:
     """JSON과 Terraform의 `{ 이름 = 값 }`을 함께 읽는다. 읽지 못하면 ValueError."""
     tokens, at = [], 0
-    for m in TOKEN.finditer(text):
-        if m.start() != at:
-            raise ValueError
+    while m := TOKEN.match(text, at):  # finditer는 맞지 않는 긴 빈칸에서 한 칸씩 다시 찾느라 느리다
         line += text.count("\n", at, m.start(m.lastindex))
         at = m.end()
         tokens.append((m[1] or m[2] or m[3], line, bool(m[2])))

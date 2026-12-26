@@ -11,6 +11,7 @@ from lab import case_study11 as eleventh
 from lab import case_study12 as twelfth
 from lab import case_study13 as thirteenth
 from lab import case_study14 as fourteenth
+from lab import case_study15 as fifteenth
 from lab import case_study2 as second
 from lab import case_study3 as third
 from lab import case_study4 as fourth
@@ -230,7 +231,7 @@ def test_marking(client):  # noqa: F811
     assert "/tools/case" in client.get("/").text and "/tools/case" in client.get("/tools").text
     page = client.get("/tools/case/2", query_string={f"a{i}": q[1][-1] for i, q in enumerate(second.QUESTIONS)}).text
     assert "7개</strong> 맞혔습니다" in page and "사건의 흐름" in page and "정답:" not in page
-    assert client.get("/tools/case/15").status_code == client.get("/tools/case/0").status_code == 404
+    assert client.get("/tools/case/16").status_code == client.get("/tools/case/0").status_code == 404
 
 
 def test_example_addresses_are_not_called_internal():
@@ -261,3 +262,15 @@ def test_fourteenth_case_agrees_with_the_tools():
     put, = [r for r in rows if '"PUT ' in r and not r.startswith(fourteenth.BUILDER)]
     assert raised in put and put.startswith(fourteenth.THIEF)
     assert len({r.split()[0] for r in rows if f"GET /shop-sdk/-/shop-sdk-{fourteenth.BAD}.tgz" in r and '" 200 ' in r}) == int(count)
+
+
+def test_fifteenth_case_agrees_with_the_tools():
+    path, line, count, _kind, entered, failed, taken = [answers[0] for _q, answers, _h, _e in fifteenth.QUESTIONS]
+    wrong, = check_code(fifteenth.SPEC).issues
+    assert (wrong.key, str(wrong.line)) == ("apifield", line) and f"  {path}:" in fifteenth.SPEC
+    rows = [r for r in fifteenth.ACCESS.split("\n") if r]
+    assert [r.split("[")[1][:20] for r in rows] == sorted(r.split("[")[1][:20] for r in rows)
+    mine = [r for r in rows if r.startswith(fifteenth.THIEF)]
+    assert len([r for r in mine if "/v1/profiles/" in r and '" 200 ' in r]) == int(count)
+    logins = [r for r in mine if "/staff/login" in r]
+    assert len(logins) == int(failed) + 1 and entered in logins[0] and any(taken in r and "/staff/members/export" in r for r in mine)

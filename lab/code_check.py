@@ -22,7 +22,7 @@ from pathlib import Path, PurePosixPath
 
 from flask import Response, render_template, request
 
-from lab import code_app, code_ci, code_conf, code_csharp, code_deploy, code_deps, code_front, code_go, code_kotlin, code_laravel, code_other, code_python, code_ruby, code_rules, code_shell, code_spring, code_sql, code_swift, code_template
+from lab import code_api, code_app, code_ci, code_conf, code_csharp, code_deploy, code_deps, code_front, code_go, code_kotlin, code_laravel, code_other, code_ps, code_python, code_ruby, code_rules, code_shell, code_spring, code_sql, code_swift, code_template
 from lab.code_base import KNOWN_KEY, Problem
 from lab.deep import TOPICS
 from lab.page_analyze import marked_source
@@ -30,12 +30,12 @@ from lab.pcap_base import SEVERITY_ORDER, clean
 
 LANGS = {"python": "파이썬", "js": "자바스크립트(Node, React, Vue)", "php": "PHP(라라벨)", "java": "자바(스프링, 안드로이드)", "kotlin": "코틀린(안드로이드, 스프링, Ktor)", "swift": "스위프트(iOS, Vapor)", "go": "Go", "cs": "C#", "ruby": "루비(Rails)", "shell": "셸 스크립트", "html": "HTML 템플릿", "conf": "서버 설정(nginx, Apache)",
          "deploy": "배포 파일(Docker, GitHub Actions, GitLab CI, Jenkins, Ansible, 쿠버네티스, Terraform, AWS 정책)",
-         "deps": "라이브러리 목록(requirements.txt, package.json, Gemfile 등)", "app": "모바일 앱 설정(안드로이드, iOS)", "rules": "Firebase 규칙", "sql": "SQL(Supabase, PostgreSQL, MySQL)"}
+         "deps": "라이브러리 목록(requirements.txt, package.json, Gemfile 등)", "app": "모바일 앱 설정(안드로이드, iOS)", "rules": "Firebase 규칙", "ps": "PowerShell", "api": "API 설명서(OpenAPI, Swagger)", "sql": "SQL(Supabase, PostgreSQL, MySQL)"}
 SUFFIXES = {"AndroidManifest.xml": "app", "network_security_config.xml": "app", ".plist": "app", ".py": "python", ".js": "js", ".mjs": "js", ".cjs": "js", ".ts": "js", ".jsx": "js", ".tsx": "js", ".vue": "js", ".svelte": "js", ".mts": "js", ".cts": "js",
-            ".php": "php", ".java": "java", ".kt": "kotlin", ".kts": "kotlin", ".swift": "swift", ".sh": "shell", ".rules": "rules", ".sql": "sql", ".bash": "shell", ".mapper.xml": "java", ".properties": "java", ".application.yml": "java", ".go": "go", ".cs": "cs", ".cshtml": "cs", ".razor": "cs", ".rb": "ruby", ".erb": "ruby", ".rake": "ruby", ".ru": "ruby",
+            ".php": "php", ".java": "java", ".kt": "kotlin", ".kts": "kotlin", ".swift": "swift", ".sh": "shell", ".rules": "rules", ".sql": "sql", ".ps1": "ps", ".psm1": "ps", ".openapi.json": "api", ".bash": "shell", ".mapper.xml": "java", ".properties": "java", ".application.yml": "java", ".go": "go", ".cs": "cs", ".cshtml": "cs", ".razor": "cs", ".rb": "ruby", ".erb": "ruby", ".rake": "ruby", ".ru": "ruby",
             ".requirements": "deps", ".npmrc": "deps", "package.json": "deps", "go.mod": "deps", "composer.json": "deps", "Gemfile": "deps", "Gemfile.lock": "deps", "pom.xml": "deps", "settings.xml": "deps", ".gradle": "deps", ".versions.toml": "deps",
             ".html": "html", ".htm": "html", ".jinja": "html", ".jinja2": "html", ".j2": "html", ".conf": "conf", ".htaccess": "conf", ".yml": "deploy", ".yaml": "deploy", ".dockerfile": "deploy", ".tf": "deploy", ".tfvars": "deploy", ".policy.json": "deploy", ".jenkinsfile": "deploy", ".ansible": "deploy"}
-TEST_FILE = re.compile(r"(?:^|[/\\])(?:tests?|__tests__|spec|testdata|fixtures)[/\\]|(?:^|[/\\])(?:test_[^/\\]*|conftest)\.py$|(?:_test\.(?:go|py)|_spec\.rb|\.(?:test|spec)\.[jt]sx?|Tests?\.(?:java|kt|swift|php|cs))$")
+TEST_FILE = re.compile(r"(?:^|[/\\])(?:tests?|__tests__|spec|testdata|fixtures)[/\\]|(?:^|[/\\])(?:test_[^/\\]*|conftest)\.py$|(?:_test\.(?:go|py)|_spec\.rb|\.(?:test|spec)\.[jt]sx?|Tests?\.(?:java|kt|swift|php|cs|ps1))$")
 SKIP_FOLDERS = {"node_modules", "venv", "env", "vendor", "dist", "build", "target", "__pycache__", "site-packages", "bower_components"}
 MAX_CODE, MAX_FILES, MAX_UPLOADS = 400_000, 3000, 50
 MAX_ZIP_FILES, MAX_ZIP_TOTAL = 1000, 10_000_000  # 압축 하나에서 읽는 파일 수와 모두 푼 크기
@@ -305,6 +305,69 @@ create view public.review_list as select id, body from public.reviews;
 grant all on all tables in schema public to anon;
 create user report with password 'shop-3f9c1e77';
 ''',
+    "ps": '''param(
+    [string]$Name,
+    [string]$Command
+)
+# 쇼핑몰 서버를 준비하고 회원을 찾는다
+$password = ConvertTo-SecureString "shop-3f9c1e77" -AsPlainText -Force
+$credential = New-Object PSCredential("shop", $password)
+
+Set-ExecutionPolicy Unrestricted -Force
+Set-MpPreference -DisableRealtimeMonitoring $true
+Invoke-Expression (Invoke-WebRequest https://tools.example/setup.ps1).Content
+Invoke-WebRequest http://files.example/tool.msi -OutFile tool.msi
+Invoke-RestMethod https://intra.example/status -SkipCertificateCheck
+
+icacls C:\\shop\\uploads /grant "Everyone:(OI)(CI)F"
+Set-Item WSMan:\\localhost\\Client\\TrustedHosts -Value "*"
+
+$query = "SELECT * FROM users WHERE name = '$Name'"
+Invoke-Sqlcmd -ServerInstance db1 -Credential $credential -Query $query
+Invoke-Expression "Restart-Service $Command"
+''',
+    "api": '''openapi: 3.1.0
+info: { title: 쇼핑몰 API, version: "2.0" }
+servers:
+  - url: http://api.shop.example/v2
+paths:
+  /login:
+    post:
+      responses:
+        "200": { description: 토큰 }
+  /orders:
+    get:
+      security: [{ apiKey: [] }]
+      parameters:
+        - name: access_token
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Order" }
+  /orders/{id}:
+    delete:
+      responses:
+        "204": { description: 지움 }
+components:
+  securitySchemes:
+    apiKey:
+      type: apiKey
+      in: query
+      name: key
+  schemas:
+    Order:
+      properties:
+        title: { type: string }
+        buyer:
+          $ref: "#/components/schemas/Member"
+    Member:
+      properties:
+        name: { type: string }
+        password: { type: string }
+''',
     "shell": '''#!/bin/bash
 # 쇼핑몰 서버에 새 버전을 올린다
 DB_PASSWORD="shop-3f9c1e77"
@@ -523,6 +586,8 @@ def suffix(name: str) -> str:
         return "network_security_config.xml"
     if re.search(r"(?:database|rtdb)[\w.-]{0,40}rules[\w.-]{0,40}\.json$|(?:^|[/\\])[\w-]{0,60}\.rules\.json$", name, re.I):
         return ".rules"
+    if re.search(r"(?:openapi|swagger)[\w.-]{0,60}\.json$", Path(name).name, re.I):
+        return ".openapi.json"
     if re.search(r"(?:mapper|dao)\.xml$", name, re.I):
         return ".mapper.xml"
     if m := re.match(r"(?:application|bootstrap)(?:-[\w-]+)?\.(?:properties|(ya?ml))$", Path(name).name):
@@ -537,6 +602,8 @@ def suffix(name: str) -> str:
 def guess_lang(text: str) -> str:
     if code_app.looks_like_app(text):
         return "app"
+    if code_api.looks_like_api(text):
+        return "api"
     if code_rules.looks_like_rules(text):
         return "rules"
     if code_sql.looks_like_sql(text):
@@ -557,6 +624,8 @@ def guess_lang(text: str) -> str:
         return "ruby"
     if code_laravel.looks_like_blade(text):
         return "php"
+    if code_ps.looks_like_ps(text):
+        return "ps"
     if code_shell.looks_like_shell(text):
         return "shell"
     if code_swift.looks_like_swift(text):
@@ -588,6 +657,8 @@ def check_code(text: str, name: str = "붙여 넣은 코드", lang: str = "") ->
     lang = lang if lang in LANGS else SUFFIXES.get(suffix(name)) or guess_lang(text)
     if suffix(name) == ".application.yml" and code_ci.is_ansible(text):
         lang = "deploy"
+    if lang == "deploy" and suffix(name) in (".yml", ".yaml") and code_api.looks_like_api(text):
+        lang = "api"
     result = Checked(clean(name, 200), lang)
     if len(text) > MAX_CODE:
         result.error = f"파일이 너무 큽니다({MAX_CODE // 1000}KB까지)."
@@ -608,6 +679,10 @@ def check_code(text: str, name: str = "붙여 넣은 코드", lang: str = "") ->
             found = code_kotlin.check(text)
         elif lang == "rules":
             found = code_rules.check(text)
+        elif lang == "ps":
+            found = code_ps.check(text)
+        elif lang == "api":
+            found = code_api.check(text)
         elif lang == "sql":
             found = code_sql.check(text)
         elif lang == "swift":
@@ -652,6 +727,8 @@ def check_code(text: str, name: str = "붙여 넣은 코드", lang: str = "") ->
         return result
     found.add_secrets()
     if TEST_FILE.search(name):
+        if lang == "ps":  # 시험 파일은 일부러 명령을 글로 만들고, 비밀번호를 지어낸다
+            found.found = {spot: issue for spot, issue in found.found.items() if issue.key not in ("cmdi", "token", "tls")}
         for issue in found.found.values():
             if issue.key == "secret" and not KNOWN_KEY.search(found.rows[issue.line - 1][:5000]):
                 issue.severity, issue.why = "낮음", issue.why + " 시험 파일이라 지어낸 값일 수 있습니다."
@@ -784,7 +861,7 @@ def register(app):
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="python -m lab.code_check", description="서버 코드 검사")
-    parser.add_argument("path", help="검사할 코드 파일이나 폴더(.py .js .ts .tsx .vue .php .java .kt .swift .sh .sql .rules .go .rb .erb .html .conf .yml, Dockerfile)")
+    parser.add_argument("path", help="검사할 코드 파일이나 폴더(.py .js .ts .tsx .vue .php .java .kt .swift .sh .sql .ps1 .rules .go .rb .erb .html .conf .yml, Dockerfile)")
     parser.add_argument("--out", help="보고서를 저장할 텍스트 파일")
     args = parser.parse_args(argv)
     root = Path(args.path)
@@ -804,7 +881,7 @@ def main(argv=None) -> int:
             continue
         results.append(check_code(text, str(path if root.is_file() else path.relative_to(root))))
     if not results:
-        print("검사할 코드 파일이 없습니다(.py .js .ts .tsx .vue .php .java .kt .swift .sh .sql .rules .go .rb .erb .html .conf .yml, Dockerfile).", file=sys.stderr)
+        print("검사할 코드 파일이 없습니다(.py .js .ts .tsx .vue .php .java .kt .swift .sh .sql .ps1 .rules .go .rb .erb .html .conf .yml, Dockerfile).", file=sys.stderr)
         return 1
     if args.out:
         Path(args.out).write_text(as_text(results), encoding="utf-8")

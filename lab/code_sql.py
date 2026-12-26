@@ -145,7 +145,7 @@ class Sql:
             name = m[2].lower()
             if name not in self.secured:
                 shown = name in self.granted or "*" in self.granted
-                self.add("norls", at, "높음" if shown else "중간", not shown)
+                self.add("norls", at, "높음" if shown else "중간")
         if UNSECURE.match(row):
             self.add("norls", at, "높음")
         if m := POLICY.match(row):

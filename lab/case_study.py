@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 from flask import Response, abort, render_template, request
 
-from lab import case_study10, case_study11, case_study12, case_study13, case_study14, case_study2, case_study3, case_study4, case_study5, case_study6, case_study7, case_study8, case_study9
+from lab import case_study10, case_study11, case_study12, case_study13, case_study14, case_study15, case_study2, case_study3, case_study4, case_study5, case_study6, case_study7, case_study8, case_study9
 from lab.pcap_challenge import mark
 
 MAIL = """\
@@ -122,6 +122,8 @@ CASES = [
          case_study13.CLUES, case_study13.QUESTIONS, case_study13.STORY, case_study13.TODO),
     Case("만든 적 없는 버전", "2월 9일 오후, 쇼핑몰의 라이브러리를 쓰는 회사에서 '2.4.1이 이상하다'는 연락이 왔습니다. 그날 올린 버전은 2.4.0뿐이고, 직원의 계정은 새지 않았습니다. 세 가지 단서를 보고 밝혀 보세요.",
          case_study14.CLUES, case_study14.QUESTIONS, case_study14.STORY, case_study14.TODO),
+    Case("한 번에 맞힌 비밀번호", "2월 17일 아침, 직원의 계정으로 간밤에 회원 자료를 내려받은 기록이 나왔습니다. 그 직원은 자고 있었고, 비밀번호를 적어 둔 곳도 없습니다. 로그인에 실패한 기록도 없습니다. 세 가지 단서를 보고 밝혀 보세요.",
+         case_study15.CLUES, case_study15.QUESTIONS, case_study15.STORY, case_study15.TODO),
 ]
 
 

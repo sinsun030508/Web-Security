@@ -397,6 +397,25 @@ deploy:
 ''', "GitLab CI의 `$이름`은 셸의 환경 변수입니다. 값이 명령으로 다시 읽히는 곳을 찾으세요.",
            "10행의 `eval`은 값을 끼워 넣은 글을 한 번 더 명령으로 읽습니다. 브랜치 이름에는 빈칸은 못 쓰지만 `;`, `$`, `|`는 쓸 수 있어 명령이 실행됩니다. `eval`을 빼고 `npm test -- --label=\"$CI_COMMIT_REF_NAME\"`로 적습니다. "
            "8행은 제목에 무엇이 있든 셸이 값으로만 넣습니다. Jenkinsfile의 큰따옴표였다면 위험합니다. 18행의 값은 GitLab이 만든 16진수뿐입니다."),
+    Puzzle("서비스를 다루는 스크립트", "ps", r'''param(
+    [ValidateSet("start", "stop")]
+    [string]$Action,
+    [string]$Service,
+    [int]$Wait = 5
+)
+$credential = Get-Secret -Name shop-admin
+
+if ($Action -eq "start") {
+    Start-Service -Name $Service
+}
+Invoke-Expression "Start-Sleep $Wait"
+Invoke-Expression "Get-Service $Service | Format-List"
+
+$log = "C:\shop\logs\$(Get-Date -Format yyyyMMdd).txt"
+"$Action $Service" | Out-File $log -Append
+''', "`Invoke-Expression`은 두 번 나옵니다. 끼워 넣는 값이 무엇일 수 있는지 `param`에서 보세요.",
+           "13행은 서비스의 이름을 끼워 넣은 글을 명령으로 읽습니다. 이름에 `x; Remove-LocalUser admin`처럼 적으면 뒤의 명령까지 실행됩니다. `Get-Service -Name $Service | Format-List`로 적으면 됩니다. "
+           "12행의 `$Wait`는 숫자만 들어갈 수 있습니다. 10행은 값을 인자로 따로 넘깁니다."),
 ]
 
 
