@@ -136,10 +136,15 @@ def find_js_in(text: str) -> list[tuple]:
     return [row for m, end in blocks(text, SCRIPT, SCRIPT_END) for row in find_js(text[m.end():end], m.end())]
 
 
+# 파일에서 가져온 그림이나 코드에 적힌 글자만 담은 이름
+FIXED_NAME = re.compile(r"^[ \t]*import\s+(\w{1,60})\s+from\s+[\"'][^\"'\n]{1,200}\.(?:svg|html)(?:\?raw)?[\"']|^[ \t]*const\s+(\w{1,60})\s*=\s*(?:\"[^\"\n]{0,2000}\"|'[^'\n]{0,2000}'|`[^`$]{0,2000}`)\s*;?[ \t]*$", re.M)
+
+
 def find_js(text: str, offset: int = 0) -> list[tuple]:
     found = []
+    fixed = {a or b for a, b in FIXED_NAME.findall(text)} if HTML_SINK.search(text) else set()
     for m in HTML_SINK.finditer(text):
-        if CONSTANT.fullmatch(m.group(2).strip()) or re.match(r"(?i)(dompurify|escape\w*|sanitize\w*)\b", m.group(2)):
+        if CONSTANT.fullmatch(m.group(2).strip()) or m.group(2).strip().rstrip(");") in fixed or re.match(r"(?i)(dompurify|escape\w*|sanitize\w*)\b", m.group(2)):
             continue
         found.append(("중간", "스크립트가 값을 HTML로 넣음", offset + m.start(), offset + m.end(), "값에 사용자가 쓴 글이 들어 있으면 `<img onerror=...>` 같은 태그가 실행됩니다(DOM XSS).",
                       f"element.textContent = {m.group(2).strip().removesuffix(')')};", "xss"))

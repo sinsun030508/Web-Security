@@ -29,7 +29,7 @@ from lab.pcap_auto import ATTACK_HELP, match_attacks
 from lab.pcap_base import AI_ORDER, AI_ORDER_HELP, PASSWORD_FIELD, SEVERITY_ORDER, TOKEN_FIELD, VERDICTS, Finding, Findings, burst, clean, mask, show
 from lab.pcap_block import nftables, windows
 from lab.pcap_more import FILE_END, ONCE, SAME_COUNT
-from lab.pcap_web import JNDI, TOOLS
+from lab.pcap_web import JNDI, LDAP, TOOLS
 
 MAX_LOG, MAX_LINES = 20_000_000, 300_000
 BRUTE_COUNT, SWEEP_COUNT, ID_COUNT = 10, 20, 20
@@ -277,6 +277,44 @@ def find_inner(entries, out):
                     fix="서버가 접속하기 전에 이름을 IP로 풀어 공개된 주소인지 확인하고, 리다이렉트를 따라가지 않습니다.", filter="", actor=e.client, verdict=VERDICTS[1] if opened else VERDICTS[2], deep="ssrf")
 
 
+LDAP_GUESS = re.compile(r"\(([\w-]{1,40})=([^()*]{0,100})\*")  # (사번=40*
+SQL_GUESS = re.compile(r"\b(?:substr|substring|mid|ascii|unicode|ord|length)\s{0,5}\(", re.I)
+LETTERS = 10
+
+
+def find_letters(entries, out):
+    """LDAP 검색식을 바꾸는 요청, 그리고 있음과 없음만 보고 한 글자씩 맞히는 요청."""
+    ldap, sql = defaultdict(list), defaultdict(list)
+    for e in entries:
+        for name, value in e.params[:20]:
+            if LDAP.search(value[:2000]):
+                item = out.add(("ldap", e.client, e.path), e.no, evidence(e), severity="높음", title="LDAP 인젝션 시도", where=f"{clean(e.path, 100)}의 {clean(name, 40)}",
+                               why="괄호로 검색 조건을 끊고 새 조건을 붙인 요청입니다. 화면에 보여 주지 않는 항목도 조건으로는 물어볼 수 있습니다.",
+                               fix="입력값의 `( ) * \\`를 이스케이프한 뒤 검색 조건에 넣습니다.", filter="", actor=e.client, verdict=judge(e.status), deep="ldap",
+                               bad='f"(&(objectClass=person)(uid={uid}))"', good='f"(&(objectClass=person)(uid={escape_filter_chars(uid)}))"')
+                item.verdict = urgent(item.verdict, judge(e.status))
+                if guess := LDAP_GUESS.search(value[:2000]):
+                    ldap[e.client, e.path, guess[1]].append((e, len(guess[2])))
+            elif SQL_GUESS.search(value[:2000]):
+                sql[e.client, e.path].append(e)
+    for (client, path, asked), group in ldap.items():
+        right = [size for e, size in group if e.status < 300]
+        if len(group) < LETTERS or not right or len(right) == len(group):
+            continue
+        for e, _size in group:
+            out.add(("letters", client, path, asked), e.no, evidence(e), severity="높음", title="있음과 없음만 보고 한 글자씩 알아냄", where=f"{clean(path, 100)} ({clean(asked, 40)})",
+                    why=f"`{clean(asked, 40)}`의 앞부분을 조금씩 바꿔 {len(group)}번 물었고, 그 가운데 {len(right)}번은 있다고 답했습니다. 맞힌 앞부분은 가장 길 때 {max(right)}글자입니다. 그만큼은 새어 나갔다고 보세요.",
+                    fix="입력값을 이스케이프해 새 조건을 붙이지 못하게 합니다. 새어 나간 항목이 비밀번호나 본인 확인에 쓰인다면 바꿉니다.", filter="", actor=client, verdict=VERDICTS[1], deep="ldap")
+    for (client, path), group in sql.items():
+        if len(group) < LETTERS:
+            continue
+        for e in group:
+            out.add(("letters", client, path), e.no, evidence(e), severity="높음", title="SQL로 한 글자씩 물어봄", where=clean(path, 100),
+                    why=f"글자 하나를 잘라 비교하는 함수가 든 요청이 {len(group)}번 있습니다. 오류나 내용이 보이지 않아도, 응답이 달라지는 것만으로 비밀번호 같은 값을 알아낼 수 있습니다.",
+                    fix="SQL에 값을 이어 붙이지 말고 자리표시(`?`)로 넘깁니다.", filter="", actor=client, verdict=VERDICTS[1], deep="blind",
+                    bad="query(f\"SELECT id FROM users WHERE id = '{user_id}'\")", good='query("SELECT id FROM users WHERE id = ?", (user_id,))')
+
+
 def find_sweeps(entries, out):
     by_client = defaultdict(list)
     for e in entries:
@@ -360,7 +398,7 @@ def analyze_log(text: str, name: str = "접속 기록") -> LogReport:
     # 요청이 끝난 순서로 적히므로 시각이 조금씩 뒤섞인다.
     entries.sort(key=lambda e: e.ts)
     out = Findings()
-    for find in (find_strings, find_exposed, find_storage, find_guessing, find_sweeps, find_stored, find_inner):
+    for find in (find_strings, find_exposed, find_storage, find_guessing, find_sweeps, find_stored, find_inner, find_letters):
         find(entries, out)
     findings = sorted(out.sorted(), key=lambda f: (
         SEVERITY_ORDER.index(f.severity), VERDICTS.index(f.verdict) if f.verdict else 1))

@@ -24,6 +24,8 @@ MARKS = re.compile(r"[()\[\]{};\n]")
 NAME = re.compile(r"(?<![\w.])[A-Za-z_]\w*")
 PACKAGES = {"strconv", "fmt", "strings", "html", "template", "url", "filepath", "path", "os", "time", "http", "sql", "errors", "string", "byte", "nil", "true", "false", "err", "bytes"}
 NUMBER = re.compile(r"^\s*(?:strconv\.(?:Atoi|ParseInt|ParseUint|ParseFloat|ParseBool|Itoa|FormatInt)|uuid\.Parse|netip\.ParseAddr|net\.ParseIP|time\.Parse|len)\s*\([^;]*\)\s*$")
+SIZE = re.compile(r"\b(?:len|cap)\s*\(")
+HOLDER = re.compile(r"\b\w{0,40}[pP]laceholders?\s*\(")  # `?`나 `$1`을 만들어 주는 함수
 ITOA = re.compile(r"\bstrconv\.(?:Itoa|FormatInt|FormatUint|FormatFloat|FormatBool)\s*\(")
 PRINTF = re.compile(r"\bfmt\.Sprintf\s*\(")
 VERB = re.compile(r"%(?:%|[-+# 0]{0,4}[\d*]{0,4}(?:\.[\d*]{0,4})?([a-zA-Z]))")
@@ -165,6 +167,8 @@ class GoChecker:
         text = drop_calls(unformat(text), ITOA)
         if kind in CLEAN:
             text = drop_calls(text, CLEAN[kind])
+        if kind == "sql":
+            text = drop_calls(text, HOLDER)
         if kind == "url":
             # 앞에 경로가 적혀 있으면(prefix + "/orders/" + id) 갈 사이트는 바뀌지 않는다. path.Join의 결과도 `//`로 시작하지 않는다.
             text = re.sub(r"\+\s*\w+\.URL\.(?:Path|RawQuery)\b", "", text)
@@ -178,7 +182,7 @@ class GoChecker:
         risky = {n for n in names if n in self.hot and kind not in self.hot[n]}
         if risky:
             return 2 if risky - self.checked else 1
-        moving = [n for n in names if n not in self.hot and n not in self.numbers and n not in PACKAGES and not n.isupper()]
+        moving = [n for n in names if n not in self.hot and not (kind == "sql" and n in self.whole) and n not in self.numbers and n not in PACKAGES and not n.isupper()]
         return 1 if moving and re.search(r"''\s*\)*\s*\+|\+\s*\(*\s*''", live) else 0
 
     def right_side(self, start) -> str:
@@ -202,6 +206,7 @@ class GoChecker:
         rows = [(name, right) for name, right in rows if not re.match(r"\s*func\b", right)]
         self.numbers = {name for name, right in rows if NUMBER.search(right)} - {name for name, right in rows if not NUMBER.search(right)}
         self.sql = {name for name, right in rows if SQL.search(right)}
+        self.whole = self.made_here(rows)
         self.guards()
         self.hot = {name: self.guard.get(name, frozenset()) for row in FILLED.findall(self.part) for name in row if name}
         for _ in range(4):  # 변수에서 변수로 옮겨 가는 것을 몇 번 따라간다
@@ -219,6 +224,17 @@ class GoChecker:
                     self.hot.setdefault(name, self.guard.get(name, frozenset()))
             if before == self.hot:
                 break
+
+    def made_here(self, rows) -> set:
+        """코드에 적힌 글자만 모은 이름: where = append(where, "id = ?")와 strings.Join(where, " AND ")."""
+        parts = {}
+        for name, right in rows:
+            right = drop_calls(right, SIZE)
+            parts.setdefault(name, set()).update(set(NAME.findall(PIECES["go"].sub("''", right))) - PACKAGES - {name, "append", "make", "int", "len", "any", "interface"} if not SOURCE.search(right) else {"?"})
+        good = set(parts)
+        while bad := {name for name in good if parts[name] - good}:
+            good -= bad
+        return good
 
     def guards(self):
         parsed = dict(PARSED.findall(self.part))

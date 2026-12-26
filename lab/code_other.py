@@ -53,11 +53,12 @@ CALLS = {
         ("sqli", r"\.(?:query|execute|raw|\$queryRawUnsafe|\$executeRawUnsafe)", 0, "sql", True),
         ("cmdi", r"(?<![\w.$])(?:exec|execSync)|\b(?:child_process|cp|childProcess)\.(?:exec|execSync)", 0, "cmd", True),
         ("code", r"(?<![\w.$])eval|\bnew\s+Function|\bvm\.runIn(?:New|This)Context", None, "", True),
+        ("code", r"\bmath(?:js)?\.eval(?:uate)?", 0, "", False),
         ("deserialize", r"\bserialize\.unserialize|(?<![\w.$])unserialize", 0, "", True),
         ("xss", r"\bres(?:ponse)?(?:\.status\s*\(\s*\d+\s*\))?\.(?:send|write|end)", 0, "html", False),
         ("redirect", r"\bres(?:ponse)?\.redirect", -1, "url", False),
         ("traversal", r"\.sendFile|\.download|\b(?:readFile|readFileSync|createReadStream|writeFile|writeFileSync|unlink|unlinkSync)", 0, "path", False),
-        ("ssrf", r"(?<![\w.$])(?:fetch|axios|got|needle)|\b(?:axios|got|http|https|superagent)\.(?:get|post|put|request)", 0, "", False),
+        ("ssrf", r"(?<![\w.$])(?:fetch|axios|got|needle)|\b(?:axios|got|http|https|superagent|needle|request)\.(?:get|post|put|request)", 0, "", False),
         ("nosql", r"\.(?:find|findOne|findOneAndUpdate|updateOne|updateMany|deleteOne|deleteMany|countDocuments)", 0, "nosql", False),
     ],
     "php": [
@@ -92,6 +93,7 @@ SHAPES = {
         ("mass", "중간", r"Object\.assign\s*\(\s*(?!\{)[\w.$]+\s*,\s*req\.body\s*[,)]|\bnew\s+[A-Z]\w*\s*\(\s*req\.body\s*\)|"
                        r"\.(?:create|insertOne|insertMany|update|updateOne|updateMany|replaceOne|findOneAndUpdate|findByIdAndUpdate)\s*\((?:[^()]{0,100},)?\s*(?:\{\s*\$set\s*:\s*|\.\.\.)?req\.body\s*[,)}]"),
         ("proto", "중간", r"\b(?:_|lodash|\$)\.(?:merge|defaultsDeep|extend)\s*\([^;]{0,200}\breq\.(?:body|query)\b"),
+        ("nosql", "중간", r"\$where[\"']?\s*:\s*(?:`[^`]{0,500}?\$\{|[\"'][^\n]{0,300}?[\"']\s*\+)"),
         ("token", "중간", r"(?i:token|secret|session|otp|nonce|password)\w{0,20}\s*[:=][^;\n]{0,80}Math\.random\s*\("),
         ("errors", "중간", r"\bres(?:\.status\s*\(\s*\d+\s*\))?\.(?:send|json|end)\s*\([^;\n]{0,80}\.stack\b"),
     ],
@@ -205,6 +207,11 @@ TAGGED = re.compile(r"(?<![\w$])(?:\w{0,30}[sS]ql|SQL|Prisma\.sql)(?:<[^<>`]{0,1
 # 묻기만 하고 내보내지 않는 값: isset($a[0]), 'x' === $a, $a ? 'b' : 'c'의 $a. `$a ?: 'b'`는 $a를 내보내므로 뺀다.
 ASKED = re.compile(r"\b(?:isset|empty)\s*\([^()]{0,300}\)|(?:'[^'\n]{0,60}'|\w{1,40})\s*[!=]==?\s*\$\w{1,40}(?:\[[^\[\]]{0,80}\])?(?=\s*[?)&|])|"
                    r"\$\w{1,40}(?:\[[^\[\]]{0,80}\])?\s*(?:[!=]==?\s*(?:'[^'\n]{0,60}'|\w{1,40})\s*)?\?(?![:?>-])")
+VERIFIED = re.compile(r"\b(?:jwt|jsonwebtoken|JWT)\.verify\s*\(")
+BUILT_HTML = re.compile(r"(?:(?<![=!<>])\.?=(?![=>])|\breturn\b)\s*([^;]{1,2000});")  # 나중에 내보내려고 모아 두는 HTML
+TAG_TEXT = re.compile(r"[\"'][^\"'<]{0,200}</?[a-zA-Z][\w-]{0,20}[\s>/]")
+SWAPPED = re.compile(r"\b(?:str_i?replace|preg_\w+|str\w*pos|explode|substr_count|in_array)\s*\(\s*(?:\"[^\"]*\"|'[^']*')")
+GUESSED = re.compile(r"(?<![\w$>])(?:time|microtime|rand|mt_rand|uniqid)\s*\(")  # 맞힐 수 있는 값
 PHP_FUNCTION = re.compile(r"(?<![\w$>])function\s+&?\s*\w+\s*\(")
 
 
@@ -276,6 +283,9 @@ class Checker:
             for match in reversed(list(CLEAN[kind].finditer(text))):
                 size = sum(len(a) + 1 for a in split_args(text, match.end()))
                 text = text[:match.start()] + "0" + text[match.end() + size:]
+        if self.lang == "js" and "verify" in text:
+            for match in reversed(list(VERIFIED.finditer(text))):  # 서명을 확인한 토큰에서 나온 값
+                text = text[:match.start()] + "0" + text[match.end() + sum(len(a) + 1 for a in split_args(text, match.end())):]
         if self.lang == "php":
             text = ASKED.sub("0", PICK.sub(r"\1[0]", text))
         source = self.source.search(text)
@@ -353,6 +363,8 @@ class Checker:
                     value = re.sub(r"([{,]\s*)[\w$]+\s*:", r"\1", value)  # { id: ... }의 id는 변수가 아니라 항목 이름
                 if key == "traversal" and any(re.search(r"\broot\s*:", a) for a in args[1:]):
                     continue
+                if key == "xss" and self.lang == "js" and re.match(r"\s*[{\[]", value):
+                    continue  # Express는 객체를 JSON으로 보낸다
                 if key in ("redirect", "ssrf") and (FIXED_START.match(value) or self.lang == "js" and re.match(r"\s*`(?:\.?/[^/$]|\./|\$\{[A-Z][A-Z_\d]+\})", value)):
                     continue
                 if key == "deserialize" and len(args) > 1 and re.search(r"allowed_classes[\"']\s*=>\s*false\b", args[1]):
@@ -370,6 +382,10 @@ class Checker:
                     level = 1
                 self.report(key, match.start(), level, unsure)
         if self.lang == "php":
+            for match in BUILT_HTML.finditer(self.text):
+                made = re.split(r"\bor\s+die\b", (split_args(match.group(1) + ")", 0) or [""])[0])[0]
+                if TAG_TEXT.search(made) and TAG_TEXT.search(SWAPPED.sub("", made)) and self.level(made, "html") == 2:
+                    self.out.add("xss", self.line(match.start(1)), "중간")
             for match in re.finditer(r"(?<![\w$>'\"])(?:echo|print)\b([^;]{1,1000})|<\?=(.{1,1000}?)(?:\?>|;)", self.text, re.S):
                 for part in re.split(r"(?<!\w),(?![^()]*\))", match.group(1) or match.group(2)):
                     self.report("xss", match.start(), self.level(part, "html"), False)
@@ -402,6 +418,13 @@ class Checker:
                 continue  # 함수를 만드는 줄
             if FAST_HASH.search(line) and PASSWORD_WORD.search(re.sub(r"\$|_", " ", line)):
                 self.out.add("storage", self.line(match.start()), "중간")
+        if self.lang == "php":
+            weak = {name for name, right in re.findall(r"(\$\w{1,60})(?:\[[^\[\]\n]{0,80}\])?\s*=(?![=>])\s*([^;\n]{1,300})", self.text) if GUESSED.search(right)}
+            weak |= set(re.findall(r"(\$\w{1,60})(?:\[[^\[\]\n]{0,80}\])?\s*\+\+", self.text))
+            for match in re.finditer(r"(?<![\w$>:])setcookie\s*\(", self.text):
+                args = split_args(self.text, match.end())
+                if len(args) > 1 and re.search(r"sess|token|auth", args[0], re.I) and (GUESSED.search(args[1]) or weak & set(re.findall(r"\$\w+", args[1]))):
+                    self.out.add("token", self.line(match.start()), "중간")
         if self.lang == "js":
             for position in find_unowned_js(self.text, split_args, self.live):
                 self.out.add("owner", self.line(position), "중간")

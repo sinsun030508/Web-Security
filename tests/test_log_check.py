@@ -175,3 +175,24 @@ def test_storage_keys():
     assert calls(IAM, "203.0.113.9", url=signed) == []
     entry = report(S3.format(1, "192.0.2.1", IAM, "REST.GET.OBJECT", signed, 200)).entries[0]
     assert "0123456789abcdef" not in entry.url
+
+
+def _asked(values, statuses):
+    from urllib.parse import quote
+    return "".join(f'203.0.113.9 - - [08/Jun/2027:21:0{n // 60}:{n % 60:02} +0900] "GET /find?id={quote(value)} HTTP/1.1" {status} 90 "-" "x"\n'
+                   for n, (value, status) in enumerate(zip(values, statuses)))
+
+
+def test_guessing_one_letter_at_a_time():
+    ldap = analyze_log(_asked([f"kim)(phone=01{n % 10}*" for n in range(12)], [404] * 11 + [200]))
+    titles = {f.title: f for f in ldap.findings}
+    assert "LDAP 인젝션 시도" in titles
+    assert "12번" in titles["있음과 없음만 보고 한 글자씩 알아냄"].why and "3글자" in titles["있음과 없음만 보고 한 글자씩 알아냄"].why
+    sql = analyze_log(_asked([f"1' AND substr(pw,1,1)='{n}" for n in range(12)], [200] * 12))
+    assert "SQL로 한 글자씩 물어봄" in {f.title for f in sql.findings}
+
+
+def test_ordinary_searches_are_not_guessing():
+    words = ["김(영업)", "length (cm)", "a*b", "(주)가게", "f(x)=2*x"] * 5
+    few = analyze_log(_asked(words, [200, 404] * 13))
+    assert not {f.title for f in few.findings} & {"LDAP 인젝션 시도", "SQL로 한 글자씩 물어봄", "있음과 없음만 보고 한 글자씩 알아냄"}

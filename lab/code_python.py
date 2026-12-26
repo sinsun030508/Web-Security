@@ -47,7 +47,7 @@ CLEANERS = {"escape": "html", "html.escape": "html", "markupsafe.escape": "html"
             "django.urls.reverse": "url", "urllib.parse.quote": "url"}
 PASSING = {"str", "bytes", "repr", "json.loads", "os.path.join", "os.path.abspath", "os.path.normpath", "pathlib.Path", "Path",
            "urllib.parse.unquote", "urllib.parse.unquote_plus", "urllib.parse.urljoin", "base64.b64decode", "list", "dict", "sorted",
-           "tuple", "sqlalchemy.text", "io.BytesIO", "io.StringIO"}
+           "tuple", "urllib.parse.parse_qs", "urllib.parse.parse_qsl", "sqlalchemy.text", "io.BytesIO", "io.StringIO"}
 TEXT_METHODS = {"strip", "lstrip", "rstrip", "lower", "upper", "title", "replace", "format", "join", "decode", "encode", "split", "get",
                 "getlist", "get_json", "get_data", "read", "to_dict", "removeprefix", "removesuffix", "format_map", "partition", "rsplit",
                 "splitlines", "items", "values", "json", "copy", "pop", "resolve", "joinpath"}
@@ -111,6 +111,7 @@ class Checker:
                 old = {k: v for b in node.bases for k, v in self.models.get(names(b), {}).items()}
                 self.models[node.name] = old | {row.target.id: ast.unparse(row.annotation) for row in node.body if isinstance(row, ast.AnnAssign) and isinstance(row.target, ast.Name)}
         self.view = False  # Django의 화면 클래스 안인지
+        self.plain = False  # http.server의 처리 클래스 안인지
         self.target, self.function, self.routed = "", "", False
         self.block(tree.body, {})
 
@@ -160,6 +161,8 @@ class Checker:
         if isinstance(node, ast.Attribute):
             if REQUEST.search(self.name(node)):
                 return Value(INPUT)
+            if self.plain and self.name(node) in ("self.path", "self.headers", "self.rfile"):
+                return Value(INPUT)
             if self.view and self.name(node) == "self.kwargs":
                 return FROM_URL
             base = self.value(node.value, env)
@@ -186,7 +189,7 @@ class Checker:
             return replace(done, safe=done.safe | {CLEANERS[name]})
         if REQUEST.search(name):
             return Value(INPUT)
-        if name in PASSING:
+        if name in PASSING or self.plain and name in ("urllib.parse.urlparse", "urllib.parse.urlsplit"):
             return join(args, built=name in ("os.path.join", "urllib.parse.urljoin"))
         if isinstance(node.func, ast.Attribute) and node.func.attr in TEXT_METHODS:
             base = self.value(node.func.value, env)
@@ -269,9 +272,11 @@ class Checker:
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             return self.define(node, env)
         if isinstance(node, ast.ClassDef):
-            before, self.view = self.view, any(re.search(r"View(?:Set)?$", names(b)) for b in node.bases)
+            before = self.view, self.plain
+            self.view = any(re.search(r"View(?:Set)?$", names(b)) for b in node.bases)
+            self.plain = any(names(b).endswith("HTTPRequestHandler") for b in node.bases)
             self.block(node.body, dict(env))
-            self.view = before
+            self.view, self.plain = before
             return None
         if isinstance(node, (ast.If, ast.While)):
             self.expression(node.test, env)
@@ -549,7 +554,7 @@ class Checker:
                 self.report("ssti", node, first, good=self.tailor("ssti", node, node.args[0], env))
         elif name in RAW_HTML:
             self.report("xss", node, first, only_input=not first.built, kind="html")
-        elif name in HTML_REPLIES and ("<" in first.text or first.ai and last == "HTMLResponse"):
+        elif self.plain and name == "self.wfile.write" and "<" in first.text or name in HTML_REPLIES and ("<" in first.text or first.ai and last == "HTMLResponse"):
             self.report("xss", node, first, only_input=True, kind="html")
         elif name in FILES:
             self.report("traversal", node, first, only_input=True, kind="path")
