@@ -59,6 +59,7 @@ TOOLS = [
     ("GitHub 저장소 설정 살펴보기", "ghrepo_tool", "검토 없이 합쳐지는 가지, 쓰기 되는 자동 토큰과 배포 열쇠, 서명하지 않는 웹훅을 찾습니다.", "github gitlab 깃허브 저장소 repository branch protection ruleset 가지 보호 actions 권한 토큰 GITHUB_TOKEN deploy key 배포 열쇠 webhook 웹훅 collaborator 협력자 secret scanning gh api"),
     ("인증서 발급 기록 살펴보기", "ctlog_tool", "신청한 적 없는 인증서, 갱신이 멈춘 이름, 잊고 있던 시험용 서버를 찾습니다.", "certificate transparency ct log crt.sh crtsh 인증서 투명성 발급 기록 하위 도메인 subdomain 갱신 만료 let's encrypt certbot caa https"),
     ("패스키 살펴보기", "passkey_tool", "패스키의 등록과 로그인 때 오가는 값을 풀고, 서버가 확인할 것을 대신 확인합니다.", "passkey 패스키 webauthn fido2 fido 보안 키 yubikey challenge clientdatajson authenticatordata attestation rpid origin 지문 얼굴 생체 비밀번호 없는 로그인"),
+    ("안에 품은 창의 권한", "frame_tool", "`iframe`의 sandbox와 allow, 양쪽의 헤더가 함께 무엇을 허락하는지 봅니다.", "iframe sandbox allow permissions-policy frame-ancestors frame-src x-frame-options srcdoc allow-same-origin allow-top-navigation 위젯 카메라 마이크 샌드박스"),
     ("주소가 새는 곳", "referrer_tool", "주소에 든 토큰과 개인정보가 그림, 스크립트, 링크를 따라 남의 사이트로 가는지 봅니다.", "referer referrer referrer-policy no-referrer unsafe-url noreferrer 주소 토큰 유출 재설정 링크 통계 스크립트 광고 픽셀 추적"),
     ("받은 파일을 여는 방법", "mime_tool", "올린 파일을 브라우저가 무엇으로 여는지, 스크립트가 도는지 봅니다.", "mime content-type nosniff x-content-type-options content-disposition attachment inline 업로드 올린 파일 svg html 스니핑 sniffing 내려받기"),
     ("HTTPS로 넘어가는 길", "https_tool", "http로 연 주소가 https에 닿을 때까지 어디가 평문인지, 다음에는 건너뛰는지 봅니다.", "https http hsts strict-transport-security includesubdomains preload 리다이렉트 이동 301 302 location 평문 sslstrip 가짜 와이파이 curl"),

@@ -4173,6 +4173,61 @@ def reset():
     done.delete_cookie("reset", path="/reset")
     return done
 '''),
+    Task("편지 속의 편지", "php", "받은 편지의 HTML을 창에 띄우는 코드입니다. 따옴표를 풀지 않게 `htmlspecialchars`를 거쳤으니 괜찮아 보이지만, 창 안에서는 다시 HTML로 읽힙니다. 편지 안의 스크립트가 돌지 않게 고쳐 보세요. 편지의 모양은 그대로 보여야 하므로 태그를 글자로 바꾸지는 않습니다.", r'''<?php
+session_start();
+require 'db.php';
+
+if (empty($_SESSION['user_id'])) {
+    header('Location: /login');
+    exit;
+}
+
+$find = $db->prepare('SELECT sender, subject, html FROM mails WHERE id = ? AND owner_id = ?');
+$find->execute([$_GET['id'] ?? 0, $_SESSION['user_id']]);
+$mail = $find->fetch();
+if (!$mail) {
+    http_response_code(404);
+    exit('편지를 찾을 수 없습니다.');
+}
+?>
+<!DOCTYPE html>
+<html lang="ko">
+<head><meta charset="utf-8"><title>받은 편지</title></head>
+<body>
+<h1><?= htmlspecialchars($mail['subject']) ?></h1>
+<p>보낸 사람 <?= htmlspecialchars($mail['sender']) ?></p>
+<iframe srcdoc="<?= htmlspecialchars($mail['html']) ?>" title="편지 내용" width="700" height="500"></iframe>
+</body>
+</html>
+''', ((r"<iframe\b[^>]*srcdoc=", "편지를 창에 띄우지 않습니다."), (r"htmlspecialchars\(\$mail\['html'\]\)", "`srcdoc`의 따옴표를 지키는 `htmlspecialchars`가 사라졌습니다."), (r"owner_id\s*=\s*\?", "편지의 주인을 확인하지 않습니다."), (r"<iframe\b[^>]*\bsandbox\b(?!=\"[^\"]*allow-scripts)", "편지의 스크립트가 돌지 않게 `sandbox`를 붙이고 `allow-scripts`는 주지 않습니다.")),
+         "`srcdoc`에 넣을 때의 `htmlspecialchars`는 속성이 깨지지 않게 할 뿐입니다. 브라우저는 속성의 글을 풀어 새 HTML로 읽으므로 안의 스크립트는 이 사이트의 출처로 돕니다. `sandbox`를 붙이면 스크립트가 멈추고 출처의 이름도 없어집니다. `allow-popups`는 편지의 링크를 새 창으로 여는 데만 쓰입니다. `srcdoc`의 창은 바깥의 CSP를 물려받으므로 `script-src 'self'`를 함께 두면 한 겹이 더 생기고, `img-src 'self'`는 편지를 열었는지 알아내는 바깥 그림도 막습니다.", r'''<?php
+session_start();
+require 'db.php';
+
+if (empty($_SESSION['user_id'])) {
+    header('Location: /login');
+    exit;
+}
+
+$find = $db->prepare('SELECT sender, subject, html FROM mails WHERE id = ? AND owner_id = ?');
+$find->execute([$_GET['id'] ?? 0, $_SESSION['user_id']]);
+$mail = $find->fetch();
+if (!$mail) {
+    http_response_code(404);
+    exit('편지를 찾을 수 없습니다.');
+}
+header("Content-Security-Policy: default-src 'self'; script-src 'self'; img-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'");
+?>
+<!DOCTYPE html>
+<html lang="ko">
+<head><meta charset="utf-8"><title>받은 편지</title></head>
+<body>
+<h1><?= htmlspecialchars($mail['subject']) ?></h1>
+<p>보낸 사람 <?= htmlspecialchars($mail['sender']) ?></p>
+<iframe sandbox="allow-popups" srcdoc="<?= htmlspecialchars($mail['html']) ?>" title="편지 내용" width="700" height="500"></iframe>
+</body>
+</html>
+'''),
 ]
 
 

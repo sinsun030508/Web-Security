@@ -2182,6 +2182,45 @@ public class LoginController : ControllerBase
 }
 ''', "직원과 손님이 표를 받는 방법이 다릅니다. 받은 뒤에 그 표가 어디에 남는지 생각해 보세요.",
            "29행입니다. 로그인한 표가 주소에 실려 갑니다. 방문 기록과 접속 기록에 남고, 도착한 화면의 통계 스크립트도 읽습니다. 그 주소를 메신저로 보내기만 해도 받은 사람이 로그인한 사람이 됩니다. 23행부터는 같은 표를 `HttpOnly` 쿠키로 줍니다. 17행의 `state` 확인과 19행의 정해진 주소로 보내는 것은 맞습니다."),
+    Puzzle("세 개의 창", "js", r'''import { useEffect, useState } from "react";
+
+export default function Notice({ id, me }) {
+  const [notice, setNotice] = useState(null);
+
+  useEffect(() => {
+    const stop = new AbortController();
+    fetch(`/api/notices/${encodeURIComponent(id)}`, { signal: stop.signal })
+      .then((res) => (res.ok ? res.json() : null))
+      .then(setNotice)
+      .catch(() => {});
+    return () => stop.abort();
+  }, [id]);
+
+  if (!notice) return <p>공지를 불러오는 중입니다.</p>;
+
+  return (
+    <article>
+      <h1>{notice.title}</h1>
+      <p>{notice.author} · {notice.date}</p>
+      {notice.video && (
+        <iframe
+          src={`https://player.example/v/${encodeURIComponent(notice.video)}`}
+          sandbox="allow-scripts allow-same-origin"
+          title="영상"
+        />
+      )}
+      <iframe sandbox="" srcDoc={notice.summary} title="간추린 글" />
+      <iframe
+        srcDoc={notice.html}
+        sandbox="allow-scripts allow-same-origin allow-popups"
+        title="공지 본문"
+      />
+      {me.isTeacher && <a href={`/notices/${notice.id}/edit`}>고치기</a>}
+    </article>
+  );
+}
+''', "창이 셋이고 `sandbox`도 셋 다 있습니다. 창마다 안의 글이 어느 출처로 도는지 견주어 보세요.",
+           "30행입니다. `srcDoc`으로 띄운 창은 이 사이트의 출처를 물려받는데, 31행이 `allow-scripts`와 `allow-same-origin`을 함께 줍니다. 공지에 든 스크립트가 읽는 사람의 쿠키로 요청을 보내고, 자기 태그의 `sandbox`까지 지울 수 있습니다. 23행도 같은 두 값을 주지만 안의 페이지가 `player.example`이라는 다른 출처여서 이 화면에는 닿지 못합니다. 27행은 `sandbox`가 비어 있어 스크립트가 돌지 않습니다."),
 ]
 
 

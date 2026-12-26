@@ -23,7 +23,7 @@ from pathlib import Path, PurePosixPath
 
 from flask import Response, render_template, request
 
-from lab import code_passkey, code_api, code_app, code_args, code_c, code_ci, code_clock, code_conf, code_csharp, code_deploy, code_deps, code_electron, code_front, code_getchange, code_go, code_graphql, code_guard, code_hook, code_host, code_kotlin, code_laravel, code_logs, code_mime, code_origin, code_shared, code_urltoken, code_other, code_ps, code_python, code_query, code_race, code_ruby, code_rules, code_rust, code_server, code_shell, code_spring, code_sshhost, code_sql, code_swift, code_template, code_unzip, code_ws
+from lab import code_passkey, code_api, code_app, code_args, code_c, code_ci, code_clock, code_conf, code_csharp, code_deploy, code_deps, code_electron, code_frame, code_front, code_getchange, code_go, code_graphql, code_guard, code_hook, code_host, code_kotlin, code_laravel, code_logs, code_mime, code_origin, code_shared, code_urltoken, code_other, code_ps, code_python, code_query, code_race, code_ruby, code_rules, code_rust, code_server, code_shell, code_spring, code_sshhost, code_sql, code_swift, code_template, code_unzip, code_ws
 from lab.code_base import HELP, KNOWN_KEY, Problem
 from lab.code_python import only_command
 from lab.code_tests import NODE_TESTS, TESTS
@@ -865,6 +865,8 @@ def check_code(text: str, name: str = "붙여 넣은 코드", lang: str = "") ->
         code_electron.add_windows(text, found)
     if lang in code_ws.LANGS:
         code_ws.add_sockets(text, found)
+    if lang in code_frame.LANGS:
+        code_frame.add_frames(text, found)
     if lang in code_urltoken.LANGS:
         code_urltoken.add_tokens(text, found)
     if lang in code_mime.LANGS:
