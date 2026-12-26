@@ -131,11 +131,11 @@
   </div>
 </section>
 
-{% if missions.solved %}
+{% if missions.solved or missions.drills %}
 <section class="reset-zone">
   <details>
     <summary>해결 기록 지우기</summary>
-    <p class="card-note">해결한 {{ missions.solved|length }}개 기록이 모두 지워집니다. 되돌릴 수 없습니다.</p>
+    <p class="card-note">해결한 실습 {{ missions.solved|length }}개와 연습 문제 {{ missions.drills|length }}개의 기록이 모두 지워집니다. 되돌릴 수 없습니다.</p>
     <form method="post" action="{{ url_for('reset_progress') }}" class="reset-form">{{ csrf_field() }}<button>정말 지우기</button></form>
   </details>
 </section>

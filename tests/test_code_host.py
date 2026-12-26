@@ -58,7 +58,7 @@ def test_every_language_is_in_one_group():
 @pytest.mark.parametrize("path, items", [("/code/quiz", PUZZLES), ("/code/practice", TASKS)])
 def test_lists_show_every_item(client, path, items):  # noqa: F811
     page = client.get(path).text
-    assert all(page.count(f'href="{path}/{n}"') == 1 for n in range(1, len(items) + 1)) and f"연습 문제 {len(items)}개" in page
+    assert all(page.count(f'<li><a href="{path}/{n}"') == 1 for n in range(1, len(items) + 1)) and f"연습 문제 {len(items)}개" in page
     assert f'href="{path}"' in client.get(f"{path}/1").text and f"{len(items)}개" in client.get("/code").text
 
 

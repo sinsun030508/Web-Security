@@ -15,6 +15,7 @@ from lab import case_study15 as fifteenth
 from lab import case_study16 as sixteenth
 from lab import case_study17 as seventeenth
 from lab import case_study18 as eighteenth
+from lab import case_study19 as nineteenth
 from lab import case_study2 as second
 from lab import case_study3 as third
 from lab import case_study4 as fourth
@@ -234,7 +235,7 @@ def test_marking(client):  # noqa: F811
     assert "/tools/case" in client.get("/").text and "/tools/case" in client.get("/tools").text
     page = client.get("/tools/case/2", query_string={f"a{i}": q[1][-1] for i, q in enumerate(second.QUESTIONS)}).text
     assert "7개</strong> 맞혔습니다" in page and "사건의 흐름" in page and "정답:" not in page
-    assert client.get("/tools/case/19").status_code == client.get("/tools/case/0").status_code == 404
+    assert client.get("/tools/case/20").status_code == client.get("/tools/case/0").status_code == 404
 
 
 def test_example_addresses_are_not_called_internal():
@@ -316,3 +317,19 @@ def test_eighteenth_case_agrees_with_the_tools():
     assert [r.split('" ')[1][:3] for r in eighteenth.ACCESS.split("\n") if r.startswith(eighteenth.SHOPPER) and "redeem" in r] == ["302", refused]
     body = eighteenth.REQUEST.split("\n\n")[1].strip()
     assert f"Content-Length: {len(body)}\n" in eighteenth.REQUEST
+
+
+def test_nineteenth_case_agrees_with_the_tools():
+    host, line, name, ending, stored, later, minutes = [answers[0] for _q, answers, _h, _e in nineteenth.QUESTIONS]
+    mail = read_mail(nineteenth.MAIL.encode())
+    assert mail.links[0][1].replace("hxxps", "https").replace("[.]", ".") == f"https://{host}{nineteenth.TRAP}" and nineteenth.TRAP.endswith(ending)
+    assert [(i.title, i.line, i.severity) for i in check_code(nineteenth.CONF).issues] == [("저장하지 말라는 화면까지 저장함", int(line), "높음")]
+    assert [i.title for i in look_headers(nineteenth.HEADERS).issues] == ["저장하지 말라는 응답이 저장되어 있음"] and f"{name}: HIT" in nineteenth.HEADERS
+    rows = [r for r in nineteenth.ACCESS.split("\n") if nineteenth.TRAP in r]
+    clock = lambda r: sum(int(n) * k for n, k in zip(r.split("2027:")[1][:8].split(":"), (3600, 60, 1)))  # noqa: E731
+    owner = next(r for r in rows if r.startswith(nineteenth.OWNER))
+    taken = [r for r in rows if r.startswith(nineteenth.THIEF) and '" 200 ' in r]
+    assert owner.split("2027:")[1][:8] == stored and clock(taken[0]) - clock(owner) == int(later) and f"200 {minutes}m;" in nineteenth.CONF
+    for r in rows:
+        inside = 0 <= clock(r) - clock(owner) < int(minutes) * 60
+        assert ('" 200 9417 ' in r) is inside

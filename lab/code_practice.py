@@ -1285,11 +1285,11 @@ def grade(task, code):
     return not result.issues and not lost, result.issues, lost, ""
 
 
-def register(app):
+def register(app, missions):
     @app.get("/code/practice")
     def code_practice_list():
         return render_template("code_list.html", heading="직접 고쳐 보기", about="취약한 코드를 고쳐서 내면 채점합니다. 낸 코드는 실행하지 않습니다.",
-                               items=TASKS, groups=grouped(t.lang for t in TASKS), endpoint="code_practice", langs=LANGS)
+                               items=TASKS, done=missions.finished("practice"), groups=grouped(t.lang for t in TASKS), endpoint="code_practice", langs=LANGS)
 
     @app.route("/code/practice/<int:number>", methods=["GET", "POST"])
     def code_practice(number):
@@ -1298,6 +1298,8 @@ def register(app):
         task = TASKS[number - 1]
         code, tried = request.form.get("code", "")[:MAX_ANSWER], request.method == "POST"
         passed, issues, lost, error = grade(task, code) if tried else (False, [], [], "")
+        if passed:
+            missions.finish("practice", number)
         return render_template(
             "code_practice.html", task=task, number=number, total=len(TASKS), tried=tried,
             code=code if tried else task.code, passed=passed, issues=issues, lost=lost, error=error, lang=LANGS[task.lang], topics=TOPICS)

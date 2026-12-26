@@ -74,6 +74,7 @@ class Out:
 
 def check_nginx(text, out):
     top = read_nginx(text)
+    check_cache(top, out)
     for rule in top.walk():
         words = " ".join(rule.args)
         if rule.name == "location":
@@ -138,6 +139,22 @@ def check_location(rule, out):
             line = rule.all("add_header")[0].line
             out.add("중간", "안쪽 add_header 때문에 보안 헤더가 빠짐", line, f"`location` 안에 `add_header`를 쓰면 바깥에 적은 헤더는 모두 무시됩니다. 여기서는 {', '.join(map(clean, lost))}이(가) 빠집니다.",
                     "바깥의 헤더를 파일로 빼서 두 곳에서 모두 불러옵니다.", "include snippets/security-headers.conf;  # 바깥과 이 안에 모두 적는다", "xss")
+
+
+def check_cache(top, out):
+    """앱이 저장하지 말라고 한 응답까지 저장하는 곳."""
+    for rule in top.walk():
+        ignored = {a.lower() for a in rule.args} & {"cache-control", "set-cookie"} if rule.name == "proxy_ignore_headers" else set()
+        around = rule.parent
+        while ignored and around and not any(a != "off" for r in around.all("proxy_cache") for a in r.args):
+            around = around.parent
+        if not ignored or not around:
+            continue
+        where = rule.parent.args[-1] if rule.parent and rule.parent.name == "location" and rule.parent.args else ""
+        by_end = "\\." in where and "|" in where  # \.(css|js|png)$
+        out.add("높음" if by_end and "cache-control" in ignored else "중간", "저장하지 말라는 화면까지 저장함", rule.line,
+                "앱이 `Cache-Control: private`이나 쿠키를 붙인 응답도 저장해 다른 사람에게 줍니다. " + ("주소의 끝만 보고 파일로 여기므로, `/me/orders/a.css`처럼 붙인 링크를 회원이 누르면 그 회원의 화면이 모두에게 보입니다." if by_end else "로그인한 화면이 섞여 있으면 남에게 보입니다."),
+                "이 줄을 지우고, 파일만 있는 폴더를 정해 저장합니다.", "location /static/ {\n    proxy_cache files;\n    proxy_cache_valid 200 10m;\n    proxy_pass http://127.0.0.1:8000;\n}", "cachetrick")
 
 
 def check_server(rule, out):

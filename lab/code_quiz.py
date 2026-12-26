@@ -466,11 +466,11 @@ def answers(puzzle):
     return check_code(puzzle.code, lang=puzzle.lang).issues
 
 
-def register(app):
+def register(app, missions):
     @app.get("/code/quiz")
     def code_quiz_list():
         return render_template("code_list.html", heading="취약한 줄 찾기", about="짧은 코드를 읽고 공격할 수 있는 줄을 고릅니다. 비슷하지만 안전한 줄이 섞여 있습니다.",
-                               items=PUZZLES, groups=grouped(p.lang for p in PUZZLES), endpoint="code_quiz", langs=LANGS)
+                               items=PUZZLES, done=missions.finished("quiz"), groups=grouped(p.lang for p in PUZZLES), endpoint="code_quiz", langs=LANGS)
 
     @app.route("/code/quiz/<int:number>", methods=["GET", "POST"])
     def code_quiz(number):
@@ -479,6 +479,8 @@ def register(app):
         puzzle = PUZZLES[number - 1]
         picked = request.form.get("line", type=int)
         issues = answers(puzzle) if request.method == "POST" else []
+        if picked in {i.line for i in issues}:
+            missions.finish("quiz", number)
         return render_template(
             "code_quiz.html", puzzle=puzzle, number=number, total=len(PUZZLES),
             rows=list(enumerate(puzzle.code.rstrip("\n").split("\n"), 1)), picked=picked, issues=issues, tried=request.method == "POST",

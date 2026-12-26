@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 from flask import Response, abort, render_template, request
 
-from lab import case_study10, case_study11, case_study12, case_study13, case_study14, case_study15, case_study16, case_study17, case_study18, case_study2, case_study3, case_study4, case_study5, case_study6, case_study7, case_study8, case_study9
+from lab import case_study10, case_study11, case_study12, case_study13, case_study14, case_study15, case_study16, case_study17, case_study18, case_study19, case_study2, case_study3, case_study4, case_study5, case_study6, case_study7, case_study8, case_study9
 from lab.pcap_challenge import mark
 
 MAIL = """\
@@ -130,17 +130,22 @@ CASES = [
          case_study17.CLUES, case_study17.QUESTIONS, case_study17.STORY, case_study17.TODO),
     Case("한 번만 쓸 수 있는 쿠폰", "3월 21일 아침, 적립금 장부의 숫자가 맞지 않습니다. 어제 만든 계정 하나가 한 번만 쓸 수 있는 환영 쿠폰으로 정해진 것보다 훨씬 많은 적립금을 받았습니다. 이미 쓴 쿠폰인지 확인하는 코드도 있습니다. 세 가지 단서를 보고 밝혀 보세요.",
          case_study18.CLUES, case_study18.QUESTIONS, case_study18.STORY, case_study18.TODO),
+    Case("진짜 주소로 보낸 함정", "3월 24일 낮, 한 회원의 주문 내역이 바깥에 나돌았습니다. 회원은 진짜 쇼핑몰의 주소를 눌렀을 뿐이고, 비밀번호를 적은 적도 없습니다. 범인은 로그인한 적이 없습니다. 네 가지 단서를 보고 밝혀 보세요.",
+         case_study19.CLUES, case_study19.QUESTIONS, case_study19.STORY, case_study19.TODO),
 ]
 
 
-def register(app):
+def register(app, missions):
     @app.get("/tools/case")
     @app.get("/tools/case/<int:number>")
     def case_study(number=1):
         if not 1 <= number <= len(CASES):
             abort(404)
         case = CASES[number - 1]
-        return render_template("case_study.html", case=case, cases=CASES, number=number, **mark(case.questions, request.args))
+        marked = mark(case.questions, request.args)
+        if marked["score"] == len(case.questions) and not marked["show"]:
+            missions.finish("case", number)
+        return render_template("case_study.html", case=case, cases=CASES, number=number, done=missions.finished("case"), **marked)
 
     @app.get("/tools/case/case3.pcap")
     def case_capture():

@@ -24,14 +24,21 @@ def pick(kind: str, size: int, day: int, turn: int) -> int:
     return order[(day + turn * step) % size]
 
 
-def choose(solved, day: int, turn: int = 0) -> dict:
+def pick_new(kind: str, size: int, day: int, turn: int, done) -> int:
+    """그날의 순서에서 아직 안 푼 번호를 고른다. 모두 풀었으면 푼 것 가운데서 고른다. (done의 번호는 1부터)"""
+    order = [pick(kind, size, day, n) for n in range(size)]
+    todo = [n for n in order if n + 1 not in done] or order
+    return todo[turn % len(todo)]
+
+
+def choose(solved, day: int, turn: int = 0, lines=(), fixes=()) -> dict:
     """그날의 실습, 심화 편, 문제 번호(0부터). 실습은 학습 순서에서 아직 안 푼 것을 앞에서부터 준다."""
     path = [lab for _t, _w, labs, _m, _n in build(solved)[0] for lab in labs]
     todo = [lab for lab in path if lab.key not in solved]
     lab = todo[turn % len(todo)] if todo else path[pick("lab", len(path), day, turn)]
     topics = list(TOPICS)
     return {"lab": lab, "review": not todo, "deep": lab.key if lab.key in TOPICS else topics[pick("deep", len(topics), day, turn)],
-            "line": pick("line", len(PUZZLES), day, turn), "fix": pick("fix", len(TASKS), day, turn), "trick": pick("trick", len(QUESTIONS), day, turn)}
+            "line": pick_new("line", len(PUZZLES), day, turn, lines), "fix": pick_new("fix", len(TASKS), day, turn, fixes), "trick": pick("trick", len(QUESTIONS), day, turn)}
 
 
 def register(app, missions):
@@ -39,7 +46,7 @@ def register(app, missions):
     def today():
         now = datetime.now(KOREA)
         turn = min(max(request.args.get("turn", 0, type=int), 0), 99)
-        c = choose(missions.solved, now.toordinal(), turn)
+        c = choose(missions.solved, now.toordinal(), turn, missions.finished("quiz"), missions.finished("practice"))
         lab, puzzle, task = c["lab"], PUZZLES[c["line"]], TASKS[c["fix"]]
         cards = [
             ("다시 해 보기" if c["review"] else "공격해 보기", lab.title, lab.summary, f"/vulnerable/{lab.key}", "도전하기"),

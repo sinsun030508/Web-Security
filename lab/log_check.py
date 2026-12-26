@@ -32,6 +32,7 @@ from lab.pcap_web import JNDI, TOOLS
 MAX_LOG, MAX_LINES = 20_000_000, 300_000
 BRUTE_COUNT, SWEEP_COUNT, ID_COUNT = 10, 20, 20
 SAME_COUNT = 5  # 같은 초에 같은 기능을 부른 횟수
+FILE_END = re.compile(r"\.(?:css|js|png|jpe?g|gif|svg|ico|woff2?|webp|avif)$", re.I)
 ONCE = re.compile(r"redeem|coupon|gift|points?\b|withdraw|transfer|refund|checkout|payment|/pay\b|vote|claim|reward|cash", re.I)
 SPREAD_COUNT, SPREAD_CLIENTS = 30, 5  # 여러 주소가 나눠서 하는 비밀번호 대입
 FLOOD_COUNT, FLOOD_SECONDS = 300, 10
@@ -247,6 +248,22 @@ def find_guessing(entries, out):
                         fix="주소뿐 아니라 계정마다도 시도 횟수를 제한합니다.", filter="", verdict=VERDICTS[1], deep="brute")
 
 
+def find_stored(entries, out):
+    """그림이나 스타일 파일처럼 생긴 주소가 로그인 화면으로 보내기도 하면, 진짜 파일이 아니라 회원의 화면이다."""
+    pages = defaultdict(list)
+    for e in entries:
+        if e.method == "GET" and FILE_END.search(e.path) and e.status in (200, 302, 303, 401):
+            pages[e.path].append(e)
+    for path, group in pages.items():
+        shown = [e for e in group if e.status == 200]
+        if not shown or len(shown) == len(group):
+            continue
+        for e in group:
+            out.add(("stored", path), e.no, f"{evidence(e)} ({e.client})", severity="중간", title="파일처럼 꾸민 주소로 회원의 화면을 엶", where=clean(path, 100),
+                    why=f"끝은 파일 이름인데 로그인 화면으로 보낼 때가 있습니다. 중간의 서버가 이 화면을 파일로 여겨 저장하면, 로그인하지 않은 사람도 볼 수 있습니다. {len({e.client for e in shown})}개 주소가 내용을 받았습니다.",
+                    fix="앱이 모르는 주소에 404로 답하게 하고, 캐시는 파일만 있는 폴더에만 켭니다.", filter="", verdict=VERDICTS[1], deep="cachetrick")
+
+
 def find_sweeps(entries, out):
     by_client = defaultdict(list)
     for e in entries:
@@ -330,7 +347,7 @@ def analyze_log(text: str, name: str = "접속 기록") -> LogReport:
     # 요청이 끝난 순서로 적히므로 시각이 조금씩 뒤섞인다.
     entries.sort(key=lambda e: e.ts)
     out = Findings()
-    for find in (find_strings, find_exposed, find_storage, find_guessing, find_sweeps):
+    for find in (find_strings, find_exposed, find_storage, find_guessing, find_sweeps, find_stored):
         find(entries, out)
     findings = sorted(out.sorted(), key=lambda f: (
         SEVERITY_ORDER.index(f.severity), VERDICTS.index(f.verdict) if f.verdict else 1))

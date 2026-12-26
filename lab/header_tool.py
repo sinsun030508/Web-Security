@@ -107,6 +107,10 @@ def look_headers(text: str) -> Response | None:
         if name.lower() == "set-cookie":
             check_cookie(value, add)
     cache = given.get("cache-control", "").lower()
+    stored = next((f"{n}: {given[n]}" for n in ("x-cache", "cf-cache-status", "x-cache-status", "x-proxy-cache") if re.search(r"\bhit\b", given.get(n, ""), re.I)), "")
+    if stored and re.search(r"\b(?:private|no-store)\b", cache):
+        add("높음", "저장하지 말라는 응답이 저장되어 있음", f"cache-control: {given['cache-control']}, {stored}", "앱은 혼자만 볼 화면이라고 적었는데 중간의 서버가 저장해 두고 나눠 줍니다. 다른 사람의 화면이 보일 수 있습니다.",
+            "저장하는 서버가 `Cache-Control`을 따르게 하고, 파일만 있는 폴더를 정해 저장합니다.", "location /static/ { proxy_cache files; }  # 주소의 끝(.css)으로 고르지 않는다", "cachetrick")
     if any(n.lower() == "set-cookie" and SESSION_COOKIE.search(v.partition("=")[0]) for n, v in headers) and re.search(r"\bpublic\b|s-maxage=[1-9]", cache):
         add("높음", "로그인 쿠키가 든 응답을 모두가 저장함", f"cache-control: {given['cache-control']}", "중간의 캐시 서버가 이 응답을 다른 사람에게도 주면 그 사람이 내 로그인을 쓰게 됩니다.", "로그인한 화면과 쿠키를 주는 응답은 저장하지 않게 합니다.", "Cache-Control: no-store", "cachetrick")
     if given.get("access-control-allow-origin", "").strip() == "*" and given.get("access-control-allow-credentials", "").strip().lower() == "true":

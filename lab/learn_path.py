@@ -44,9 +44,23 @@ def build(solved):
     return shown, after
 
 
+def drills(missions):
+    """[(이름, 주소, 푼 수, 모두, 다음에 풀 것의 주소)]"""
+    from lab.case_study import CASES
+    from lab.code_practice import TASKS
+    from lab.code_quiz import PUZZLES
+
+    rows = []
+    for name, kind, home, items in (("취약한 줄 찾기", "quiz", "/code/quiz", PUZZLES), ("직접 고쳐 보기", "practice", "/code/practice", TASKS), ("사고 조사 연습", "case", "/tools/case", CASES)):
+        done = missions.finished(kind) & set(range(1, len(items) + 1))
+        todo = next((n for n in range(1, len(items) + 1) if n not in done), None)
+        rows.append((name, home, len(done), len(items), f"{home}/{todo}" if todo else ""))
+    return rows
+
+
 def register(app, missions):
     @app.get("/path")
     def learn_path():
         steps, after = build(missions.solved)
-        return render_template("learn_path.html", steps=steps, after=after, total=len(LABS),
+        return render_template("learn_path.html", steps=steps, after=after, drills=drills(missions), total=len(LABS),
                                done=sum(lab.key in missions.solved for lab in LABS))
