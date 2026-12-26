@@ -5015,6 +5015,32 @@ fi
 
 install -m 600 "$work/members.csv" /srv/reports/members.csv
 '''),
+    Task("회원의 프로필 사진", "rules", "앱이 사진을 Firebase 저장소에 바로 올립니다. 남의 폴더에는 올리지 못합니다. 그런데 어떤 회원이 몇 기가짜리 동영상과 HTML 파일을 올렸습니다. 사진만, 정한 크기까지만 올리게 고쳐 보세요.", r'''rules_version = '2';
+
+// 동네 도서관 앱의 저장소: 회원의 프로필 사진
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /profiles/{userId}/{fileName} {
+      allow read: if request.auth != null && request.auth.uid == userId;
+      allow write: if request.auth != null && request.auth.uid == userId;
+    }
+  }
+}
+''', ((r"match /profiles/\{\w+\}/\{\w+\}", "프로필 사진의 자리가 사라졌습니다."), (r"allow\s+[\w, ]*(?:write|create)", "회원이 사진을 올릴 수 없습니다."), (r"request\.auth\.uid\s*==\s*userId|userId\s*==\s*request\.auth\.uid", "올리는 사람이 폴더의 주인인지 확인하지 않습니다."), (r"request\.resource\.size\s*<", "크기를 확인하지 않습니다."), (r"request\.resource\.contentType", "종류를 확인하지 않습니다.")),
+         "앱의 화면에서 크기를 막아도, 저장소는 앱을 거치지 않고 부를 수 있습니다. 규칙에 적은 것만 지켜집니다. `contentType`은 올리는 쪽이 적는 값이라 내용이 정말 사진이라는 뜻은 아닙니다. 그래도 HTML로 열리는 것은 막아 줍니다. 요금을 지키는 것은 크기입니다.", r'''rules_version = '2';
+
+// 동네 도서관 앱의 저장소: 회원의 프로필 사진
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /profiles/{userId}/{fileName} {
+      allow read: if request.auth != null && request.auth.uid == userId;
+      allow write: if request.auth != null && request.auth.uid == userId
+        && request.resource.size < 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/(png|jpeg|webp)');
+    }
+  }
+}
+'''),
 ]
 
 

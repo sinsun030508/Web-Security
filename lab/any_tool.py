@@ -136,7 +136,7 @@ TOOLS = [
     ("process_tool", "실행 중인 프로그램", "지워진 파일로 도는 것, 웹 서버가 띄운 셸, 이름을 속인 것, 명령줄에 드러난 비밀 값을 찾습니다."),
     ("router_tool", "공유기와 와이파이 설정", "약한 와이파이 암호, 바깥에 열린 문, 안쪽에 닿는 손님용 와이파이를 찾습니다."),
     ("windows_tool", "윈도우 보안 설정", "PowerShell에서 받은 결과로 꺼진 보호, 백신의 넓은 예외, 옛 공유 방식을 찾습니다."),
-    ("nameserver_tool", "DNS 서버 설정", "BIND와 unbound의 설정, 존 파일에서 아무나 쓰는 서버와 아무나 고치는 도메인을 찾습니다."),
+    ("nameserver_tool", "DNS 서버 설정", "BIND, unbound, dnsmasq의 설정과 존 파일에서 아무나 쓰는 서버와 아무나 고치는 도메인을 찾습니다."),
     ("mailserver_tool", "메일 서버 설정", "Postfix와 Dovecot의 설정에서 남의 메일을 대신 보내 주는 곳과 비밀번호가 새는 곳을 찾습니다."),
     ("share_tool", "공유 폴더 설정", "Samba의 smb.conf와 NFS의 exports에서 아무나 읽거나 고칠 수 있는 폴더를 찾습니다."),
     ("sudo_tool", "sudo 설정", "sudoers 파일과 sudo -l의 결과에서, 일부만 허용하려다 관리자를 통째로 준 줄을 찾습니다."),

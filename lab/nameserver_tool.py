@@ -1,4 +1,4 @@
-"""DNS 서버 설정 살펴보기: BIND의 named.conf와 존 파일, unbound.conf에서 아무나 쓰는 서버, 통째로 넘기는 존, 아무나 고치는 존을 찾는다.
+"""DNS 서버 설정 살펴보기: BIND의 named.conf와 존 파일, unbound.conf, dnsmasq.conf에서 아무나 쓰는 서버, 통째로 넘기는 존, 아무나 고치는 존을 찾는다.
 
 누가 무엇을 할 수 있는지는, 네트워크를 끊은 곳에서 켠 BIND 9.18과 unbound 1.19에 주소를 바꿔 가며 물어본 답과 견주었다.
 """
@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 
 from flask import render_template, request
 
+from lab import dnsmasq_rules
 from lab.code_base import is_secret
 from lab.key_tool import look_keys
 from lab.pcap_base import SEVERITY_ORDER, clean
@@ -18,7 +19,7 @@ from lab.unit_tool import covered
 
 HIGH, MIDDLE, LOW = SEVERITY_ORDER[:3]
 MAX_TEXT, MAX_TOKENS, MAX_DEPTH, MAX_ZONES = 400_000, 60_000, 30, 60
-COMMAND = "sudo named-checkconf -px; sudo tail -n +1 /etc/bind/db.* /etc/unbound/unbound.conf"
+COMMAND = "sudo named-checkconf -px; sudo tail -n +1 /etc/bind/db.* /etc/unbound/unbound.conf /etc/dnsmasq.conf"
 HEAD = re.compile(r"==> (/?\S{1,300}) <==")
 TOKEN = re.compile(r'\s+|//[^\n]*(?:\n|\Z)|#[^\n]*(?:\n|\Z)|/\*(?:[^*]|\*(?!/))*(?:\*/|\Z)|"[^"\n]*(?:"|\n|\Z)|[{};!]|/(?![/*])|[^\s{};!"#/]+')
 PAIR = re.compile(r"([a-z][a-z0-9-]{1,60}):(?:[ \t]+(.*))?")
@@ -611,13 +612,15 @@ def records(text, line=1, origin=""):
 
 
 def kind_of(text):
-    """BIND의 설정이면 bind, unbound면 unbound, 존 파일이면 zone."""
+    """BIND의 설정이면 bind, unbound면 unbound, dnsmasq면 dnsmasq, 존 파일이면 zone."""
     text = text[:120_000]
     rows = [r.strip() for r in text.split("\n")]
     rows = [r for r in rows if r and r[0] not in "#;" and not r.startswith("//")][:600]
     pairs = [m[1] for r in rows if (m := PAIR.fullmatch(r))]
     if len(pairs) * 10 >= len(rows) * 9 and pairs and (len(set(pairs) & UNBOUND) >= 2 or "server" in pairs and set(pairs) & UNBOUND or len(rows) < 3 and "access-control" in pairs):
         return "unbound"
+    if dnsmasq_rules.is_dnsmasq(text):
+        return "dnsmasq"
     if ";; " not in text and SOA.search(text) and sum(1 for _ in zip(records(text), range(3))) >= 2:
         return "zone"
     if "{" in text:
@@ -631,18 +634,20 @@ def kind_of(text):
 
 def look_nameserver(text):
     look = Look()
-    kinds = {"bind": [], "unbound": [], "zone": []}
+    kinds = {"bind": [], "unbound": [], "dnsmasq": [], "zone": []}
     for part in parts_of(text[:MAX_TEXT].replace("\0", "").replace("\r", "")):
         if kind := kind_of(part.text):
             kinds[kind].append(part)
         elif re.match(r'\s*include\s+"', part.text):
             kinds["bind"].append(part)
     if not any(kinds.values()):
-        raise ValueError("DNS 서버의 설정을 찾지 못했습니다. `named-checkconf -px`의 결과, `named.conf`, 존 파일, `unbound.conf`의 내용을 그대로 넣어 주세요.")
+        raise ValueError("DNS 서버의 설정을 찾지 못했습니다. `named-checkconf -px`의 결과, `named.conf`, 존 파일, `unbound.conf`, `dnsmasq.conf`의 내용을 그대로 넣어 주세요.")
     if kinds["bind"]:
         look.look_bind(kinds["bind"])
     if kinds["unbound"]:
         look.look_unbound(kinds["unbound"])
+    if kinds["dnsmasq"]:
+        dnsmasq_rules.look_dnsmasq([(p.text, p.line) for p in kinds["dnsmasq"]], look.tell, look.rows, look.notes)
     for part in kinds["zone"][:MAX_ZONES]:
         look.look_records(part)
     look.notes.append("넣은 글만 읽었습니다. 서버에 물어보지 않습니다. 앞에 방화벽이 있으면 실제로는 닿지 않을 수 있습니다.")
@@ -650,7 +655,7 @@ def look_nameserver(text):
 
 
 def is_nameserver(text):
-    """BIND, unbound의 설정이나 존 파일인가."""
+    """BIND, unbound, dnsmasq의 설정이나 존 파일인가."""
     return any(kind_of(p.text) for p in parts_of(text[:200_000])[:20])
 
 
@@ -692,4 +697,4 @@ def register(app):
                 looked = look_nameserver(sample_nameserver() if request.form.get("sample") else sent_text())
             except ValueError as exc:
                 error = str(exc)
-        return render_template("nameserver_tool.html", looked=looked, error=error, command=COMMAND, good_bind=GOOD_BIND, good_unbound=GOOD_UNBOUND)
+        return render_template("nameserver_tool.html", looked=looked, error=error, command=COMMAND, good_bind=GOOD_BIND, good_unbound=GOOD_UNBOUND, good_dnsmasq=dnsmasq_rules.GOOD)

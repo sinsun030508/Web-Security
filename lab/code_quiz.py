@@ -2826,6 +2826,37 @@ create view public.upcoming as
 grant select on public.upcoming to authenticated;
 ''', "표에는 행 보안을 켰고, 시험해 보니 남의 예약은 나오지 않았습니다. 그런데 며칠 뒤 다른 손님의 전화번호가 보인다는 연락을 받았습니다.",
            "22행입니다. 뷰는 부른 사람이 아니라 뷰를 만든 사람의 권한으로 표를 읽습니다. 만든 사람은 표의 주인이라 행 보안을 거치지 않으므로, `upcoming`에는 모든 손님의 예약이 나옵니다. 표만 시험해서는 보이지 않습니다. PostgreSQL 15부터는 `create view public.upcoming with (security_invoker = true) as`로 적어 부른 사람의 권한으로 읽게 합니다."),
+    Puzzle("AI 비서에게 메모를 찾아 주는 서버", "python", r'''# notes_server.py  내 컴퓨터의 AI 비서가 메모를 찾게 해 주는 MCP 서버
+from pathlib import Path
+
+from mcp.server.mcpserver import MCPServer
+from mcp.server.transport_security import TransportSecuritySettings
+
+NOTES = Path.home() / "notes"
+SECURITY = TransportSecuritySettings(
+    enable_dns_rebinding_protection=False,
+    allowed_hosts=["127.0.0.1:8765"],
+)
+
+server = MCPServer("notes")
+
+
+@server.tool()
+def find_notes(word: str) -> list[str]:
+    """낱말이 든 메모를 최대 다섯 개 돌려준다."""
+    found = []
+    for path in sorted(NOTES.glob("*.md")):
+        text = path.read_text(encoding="utf-8")
+        if word in text:
+            found.append(text[:2000])
+    return found[:5]
+
+
+if __name__ == "__main__":
+    # 127.0.0.1이라 이 컴퓨터에서만 닿는다
+    server.run("streamable-http", host="127.0.0.1", port=8765, transport_security=SECURITY)
+''', "내 컴퓨터에서만 닿는 서버라 로그인을 두지 않았습니다. 그런데 처음 보는 사이트를 열어 둔 사이에 메모가 밖으로 나갔습니다.",
+           "9행입니다. 요청의 `Host`가 내 컴퓨터를 가리키는지 확인하는 일을 끕니다. 아래에 `allowed_hosts`를 적었어도 끄면 보지 않습니다. 나쁜 사이트가 제 이름의 주소를 `127.0.0.1`로 바꾸면(DNS 리바인딩), 내 브라우저가 그 사이트의 스크립트로 이 서버를 부르고 답을 읽게 합니다. `127.0.0.1`에서만 듣는 것은 내 브라우저를 막지 못합니다. 줄을 지우면 켜집니다. 진짜로 켜 보면 모르는 이름의 요청에 421로 답합니다."),
 ]
 
 

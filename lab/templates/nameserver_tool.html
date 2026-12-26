@@ -4,11 +4,11 @@
 <div class="deep">
 <p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
 <h1>DNS 서버 설정 살펴보기</h1>
-<p class="lead">이름이 가리키는 곳을 바꾸면 홈페이지를 건드리지 않고도 손님을 데려갑니다. BIND와 unbound의 설정, 존 파일을 읽고, 누가 묻고 받아 가고 고칠 수 있는지 봅니다.</p>
+<p class="lead">이름이 가리키는 곳을 바꾸면 홈페이지를 건드리지 않고도 손님을 데려갑니다. BIND, unbound, dnsmasq의 설정과 존 파일을 읽고, 누가 묻고 받아 가고 고칠 수 있는지 봅니다.</p>
 {% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
 <form method="post" enctype="multipart/form-data">
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-  <label>named.conf, 존 파일, unbound.conf의 내용 <textarea name="text" rows="12" spellcheck="false" autocomplete="off" placeholder="options {&#10;    allow-recursion { 10.0.0.0/8; };&#10;};"></textarea></label>
+  <label>named.conf, 존 파일, unbound.conf, dnsmasq.conf의 내용 <textarea name="text" rows="12" spellcheck="false" autocomplete="off" placeholder="options {&#10;    allow-recursion { 10.0.0.0/8; };&#10;};"></textarea></label>
   <label>또는 파일(8MB까지) <input type="file" name="file"></label>
   <p class="auto-form"><button>살펴보기</button> <button class="ghost" name="sample" value="1">예제로 보기</button></p>
 </form>
@@ -56,6 +56,8 @@
   <pre class="source" tabindex="0" role="region" aria-label="고친 BIND 설정">{{ good_bind }}</pre>
   <p class="demo-code-label">unbound</p>
   <pre class="source" tabindex="0" role="region" aria-label="고친 unbound 설정">{{ good_unbound }}</pre>
+  <p class="demo-code-label">dnsmasq (집 공유기, 작은 사무실)</p>
+  <pre class="source" tabindex="0" role="region" aria-label="고친 dnsmasq 설정">{{ good_dnsmasq }}</pre>
   <p class="card-note">보여 주기만 합니다. 바깥에서 보이는 SPF, DMARC와 버려진 하위 도메인은 '도메인 설정'에서 봅니다.</p>
 </section>
 </div>

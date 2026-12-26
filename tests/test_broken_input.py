@@ -73,7 +73,7 @@ CASES = {
     "/tools/process": ([process_tool.sample_process()], f"\n   999       1 kim                Mon Dec 14 09:12:03 2026  0.0 /opt/app --password {SECRET} --url https://a:{SECRET}@b.example/\n"),
     "/tools/router": ([router_tool.sample_router(), router_tool.GOOD], f"\nconfig wifi-iface\n    option ssid 'x'\n    option encryption 'psk2'\n    option key '{SECRET}'\n"),
     "/tools/windows": ([windows_tool.sample_windows()], f"\nHKEY_LOCAL_MACHINE\\SOFTWARE\n    AutoAdminLogon    REG_SZ    1\n    DefaultPassword    REG_SZ    {SECRET}\n\nMountPoint : C:\nProtectionStatus : Off\nRecoveryPassword : {SECRET}\n"),
-    "/tools/nameserver": ([nameserver_tool.sample_nameserver()], f"\n==> /etc/bind/a.conf <==\nkey k {{ algorithm hmac-sha256; secret \"{SECRET}\"; }};\n==> /etc/bind/db.x.example <==\n@ IN SOA a b 1 1 1 1 1\n@ IN TXT \"password={SECRET}\"\n"),
+    "/tools/nameserver": ([nameserver_tool.sample_nameserver(), "interface=" + "," * 4000 + "\nstop-dns-rebind\nlisten-address=::%%%,300.1.1.1\ntftp-root=\nenable-tftp", "interface=" + "*[" * 4000 + "\nno-hosts"], f"\n==> /etc/bind/a.conf <==\nkey k {{ algorithm hmac-sha256; secret \"{SECRET}\"; }};\n==> /etc/bind/db.x.example <==\n@ IN SOA a b 1 1 1 1 1\n@ IN TXT \"password={SECRET}\"\n"),
     "/tools/mailserver": ([mailserver_tool.sample_mailserver()], f"\nsmtp_sasl_password_maps = static:a:{SECRET}\npassdb {{\n  driver = static\n  args = password={SECRET} nopassword=yes\n}}\n"),
     "/tools/share": ([share_tool.sample_share()], f"\n[x]\nroot preexec = /srv/a --password={SECRET} smb://a:{SECRET}@db/x\nvaild users = --password={SECRET}\n"),
     "/tools/sudo": ([sudo_tool.sample_sudo()], f"\nkim ALL=(root) NOPASSWD: /srv/a --password={SECRET} postgres\\://a\\:{SECRET}@db/x\n"),

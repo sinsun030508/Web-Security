@@ -89,7 +89,7 @@ TOOLS = [
     ("실행 중인 프로그램 살펴보기", "process_tool", "지워진 파일로 도는 것, 웹 서버가 띄운 셸, 이름을 속인 것, 명령줄에 드러난 비밀 값을 찾습니다.", "process ps aux top 프로세스 프로그램 목록 실행 중 채굴기 miner xmrig 웹셸 셸 reverse shell memfd deleted kworker hidepid 리눅스 서버"),
     ("공유기와 와이파이 설정 살펴보기", "router_tool", "약한 와이파이 암호, 바깥에 열린 문, 안쪽에 닿는 손님용 와이파이를 찾습니다.", "router wifi 와이파이 무선 공유기 openwrt uci hostapd wpa wpa2 wpa3 wep tkip wps upnp 포트 포워딩 dmz guest 손님 iptime netsh wlan"),
     ("윈도우 보안 설정 살펴보기", "windows_tool", "PowerShell에서 받은 결과로 꺼진 보호, 백신의 넓은 예외, 옛 공유 방식을 찾습니다.", "windows defender 디펜더 백신 예외 smbv1 uac bitlocker 비트로커 방화벽 wdigest rdp 원격 데스크톱 net accounts get-mppreference"),
-    ("DNS 서버 설정 살펴보기", "nameserver_tool", "BIND와 unbound의 설정, 존 파일에서 아무나 쓰는 서버와 아무나 고치는 도메인을 찾습니다.", "bind named.conf unbound zone 존 파일 오픈 리졸버 open resolver axfr allow-transfer allow-update dnssec 네임서버"),
+    ("DNS 서버 설정 살펴보기", "nameserver_tool", "BIND, unbound, dnsmasq의 설정과 존 파일에서 아무나 쓰는 서버와 아무나 고치는 도메인을 찾습니다.", "bind named.conf unbound dnsmasq pi-hole 공유기 tftp zone 존 파일 오픈 리졸버 open resolver axfr allow-transfer allow-update dnssec 네임서버"),
     ("메일 서버 설정 살펴보기", "mailserver_tool", "Postfix와 Dovecot의 설정에서 남의 메일을 대신 보내 주는 곳을 찾습니다.", "postfix main.cf master.cf postconf dovecot doveconf open relay 오픈 릴레이 스팸 mynetworks smtp imap"),
     ("공유 폴더 설정 살펴보기", "share_tool", "Samba와 NFS의 설정에서 아무나 읽거나 고칠 수 있는 폴더를 찾습니다.", "samba smb.conf nfs exports 공유 폴더 파일 서버 SMB1 guest no_root_squash NAS 랜섬웨어"),
     ("sudo 설정 살펴보기", "sudo_tool", "sudoers 파일과 sudo -l의 결과에서 관리자를 통째로 준 줄을 찾습니다.", "sudo sudoers visudo NOPASSWD NOEXEC env_keep 권한 상승 관리자 root"),
