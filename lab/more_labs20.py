@@ -34,7 +34,7 @@ def visit_after_logout_safe(cookie: str) -> str:
 
 SITE_HOST = "shop.example"
 RESET_URL = "https://shop.example/reset?token=R7-demo-token"
-NOT_URL = "https://evil.example/a.png 같은 영문 주소를 적으세요."
+NOT_URL = "https://로 시작하는 영문 주소를 적으세요."
 SAME_SITE = "같은 사이트의 이미지라 바깥으로 나가지 않습니다."
 HOST_RE = re.compile(r"[a-z0-9.-]+")
 

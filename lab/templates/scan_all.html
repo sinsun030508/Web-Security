@@ -8,11 +8,13 @@
 <form><button name="run" value="1">전체 점검 시작 ({{ labs|length }}개 페이지)</button></form>
 {% else %}
 <p><a href="{{ url_for('scan_all') }}">다시 설명 보기</a></p>
+<p>{{ rows|length }}개 페이지 합계: {% for level, n in totals.items() %}<span class="sev sev-{{ level }}">{{ level }} {{ n }}</span> {% endfor %}· 위험한 페이지부터 보여 줍니다.</p>
 <table>
-  <tr><th>실습</th><th>문제 수</th><th>높음</th><th>중간</th><th>낮음</th><th>자세히</th></tr>
+  <tr><th>실습</th><th>등급</th><th>문제 수</th><th>높음</th><th>중간</th><th>낮음</th><th>자세히</th></tr>
   {% for r in rows %}
   <tr>
     <td>{{ r.lab.title }}</td>
+    <td>{{ (r.summary.grade or "–") if r.summary else "접속 실패" }}</td>
     <td>{{ r.total }}</td>
     <td>{% if r.counts['높음'] %}<span class="sev sev-높음">{{ r.counts['높음'] }}</span>{% endif %}</td>
     <td>{% if r.counts['중간'] %}<span class="sev sev-중간">{{ r.counts['중간'] }}</span>{% endif %}</td>

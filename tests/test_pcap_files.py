@@ -52,7 +52,7 @@ def test_programs():
     names, _ = found(talk_packets(get("/photo.png"), reply(exe)))
     assert names["다른 파일로 위장한 실행 파일"].severity == "높음"
     names, _ = found(talk_packets(get("/d"), reply(
-        gzip.compress(exe), 'Content-Encoding: gzip\r\nContent-Disposition: attachment; filename="a.pdf.exe"\r\n',
+        gzip.compress(exe, mtime=0), 'Content-Encoding: gzip\r\nContent-Disposition: attachment; filename="a.pdf.exe"\r\n',
         "application/octet-stream")))
     assert "다른 파일로 위장한 실행 파일" in names
     names, _ = found(talk_packets(get("/setup.exe"), reply(exe, kind="application/octet-stream")))

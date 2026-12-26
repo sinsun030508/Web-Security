@@ -82,7 +82,7 @@ def test_history_and_settings_are_read_too():
     assert "2번째 층(아래부터): COPY .env" in next(i for i in looked.issues if "비밀 파일" in i.title).where
 
 
-@pytest.mark.parametrize("data", [b"", b"hello", pack([("a", "b")]), pack([("manifest.json", "[]")]), pack([("manifest.json", "{")]), pack([("manifest.json", '[{"Config": "x", "Layers": ["y"]}]')]), pack([("index.json", '{"manifests": 3}')]), image([("a", "b")])[:900], gzip.compress(b"x" * 5000)])
+@pytest.mark.parametrize("data", [b"", b"hello", pack([("a", "b")]), pack([("manifest.json", "[]")]), pack([("manifest.json", "{")]), pack([("manifest.json", '[{"Config": "x", "Layers": ["y"]}]')]), pack([("index.json", '{"manifests": 3}')]), image([("a", "b")])[:900], gzip.compress(b"x" * 5000, mtime=0)])
 def test_unreadable(data):
     with pytest.raises(ValueError):
         look(data)

@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}쿠폰 결제{% endblock %}
+{% block content %}
+<h1>쿠폰 결제</h1>
+{% include "mission.html" %}
+<p>상품 {{ "{:,}".format(price) }}원. 쿠폰 <code>{{ code }}</code>는 {{ "{:,}".format(off) }}원 할인이며 <strong>한 번만</strong> 쓸 수 있습니다. 여러 코드는 쉼표로 나눠 적습니다.</p>
+<form method="get">
+  <label>쿠폰 코드 <input name="codes" value="{{ codes }}" placeholder="{{ code }}" autocomplete="off" spellcheck="false"></label>
+  <button>결제 금액 보기</button>
+</form>
+{% if total is not none %}<p class="result">결제 금액 {{ "{:,}".format(total) }}원</p>{% endif %}
+{% include "lesson.html" %}
+{% endblock %}

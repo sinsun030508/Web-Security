@@ -34,6 +34,14 @@ input[type=checkbox], input[type=radio] { display: inline; width: auto; margin: 
 .sev-높음 { background: #b3261e; }
 .sev-중간 { background: #8f5200; }
 .sev-낮음 { background: #4a5a70; }
+.sev-none { color: #4a5a70; font-size: .85rem; }
+.scan-summary { display: flex; gap: 1rem; align-items: center; padding: .5rem 1rem; border: 1px solid #d5dce5; border-radius: 6px; }
+.scan-summary > div { min-width: 0; }
+.scan-grade { flex: none; width: 3.5rem; line-height: 3.5rem; text-align: center; font-size: 2rem; font-weight: 700; color: #fff; border-radius: 8px; background: #4a5a70; }
+.grade-A, .grade-B { background: #1f6f43; }
+.grade-C { background: #8f5200; }
+.grade-D, .grade-F { background: #b3261e; }
+.evidence { white-space: pre-wrap; overflow-wrap: anywhere; }
 .error { color: #b3261e; }
 
 .glossary dt { font-weight: 600; margin-top: .8rem; }

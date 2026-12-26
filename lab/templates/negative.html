@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}송금{% endblock %}
+{% block content %}
+<h1>송금</h1>
+{% include "mission.html" %}
+<p>내 잔액 {{ "{:,}".format(start) }}원, 친구 bob의 잔액 {{ "{:,}".format(other) }}원. bob에게 보낼 금액을 적으세요(흉내, 매번 처음 잔액에서 시작).</p>
+<form method="get">
+  <label>금액 <input name="amount" value="{{ amount }}" placeholder="1000" autocomplete="off" inputmode="numeric"></label>
+  <button>보내기</button>
+</form>
+{% if result %}<p class="result">{{ result[0] }} 내 잔액 {{ "{:,}".format(result[1]) }}원, bob 잔액 {{ "{:,}".format(result[2]) }}원</p>{% endif %}
+{% include "lesson.html" %}
+{% endblock %}

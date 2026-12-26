@@ -16,16 +16,33 @@
 </form>
 {% if error %}<p class="result error">{{ error }}</p>{% endif %}
 {% if status %}
-<h2>점검 결과: 문제 {{ findings|length }}개 <a class="level" href="{{ url_for('scanner', url=url, format='txt') }}">보고서 내려받기</a></h2>
+<h2>점검 결과: 문제 {{ findings|length }}개 <a class="level" href="{{ url_for('scanner', url=url, format='txt') }}">보고서 내려받기</a> <a class="level" href="{{ url_for('scanner', url=url, format='json') }}">JSON</a></h2>
+<div class="scan-summary">
+  <p class="scan-grade grade-{{ summary.grade or 'none' }}">{{ summary.grade or "–" }}</p>
+  <div>
+    <p><strong>{% if summary.grade %}점수 {{ summary.score }} / 100{% else %}페이지를 열지 못해 점수를 매기지 않음{% endif %}</strong> · 응답 코드 {{ status }}</p>
+    <p>{% for level, n in summary.counts.items() %}{% if n %}<span class="sev sev-{{ level }}">{{ level }} {{ n }}</span>{% else %}<span class="sev-none">{{ level }} 0</span>{% endif %} {% endfor %}</p>
+    <p class="card-note">넣어 본 입력 칸: {% if scope.params %}{% for p in scope.params %}<code>{{ p }}</code> {% endfor %}{% else %}페이지에서 찾은 칸 없음(흔한 이름만 시험){% endif %} · POST 폼 {{ scope.post_forms }}개(값은 보내지 않음){% if scope.skipped %} · 시험하지 않은 칸: {% for p in scope.skipped %}<code>{{ p }}</code> {% endfor %}{% endif %}</p>
+  </div>
+</div>
 {% if not findings %}<p class="result">검사한 항목에서는 문제를 찾지 못했습니다.</p>{% endif %}
 <p class="hint">이 점검은 주소(GET)로 값을 넣어 보고 응답 헤더·쿠키·CSRF 토큰 유무를 봅니다. <strong>로그인처럼 POST로 보내는 폼의 입력값은 검사하지 않으므로</strong>, 문제가 0개여도 POST로만 생기는 취약점(예: 로그인 SQL 인젝션)은 없다고 단정할 수 없습니다. 각 실습의 "도전하기"로 직접 확인해 보세요.</p>
 {% for f in findings %}
 <div class="finding">
   <h3><span class="sev sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title }}</h3>
-  <p><strong>무엇이 문제인가요?</strong> {{ f.problem }}</p>
+  <p class="card-note">OWASP {{ f.owasp }}{% if f.param %} · 입력 칸 <code>{{ f.param }}</code>{% endif %}</p>
+  <p><strong>무엇이 문제인가요?</strong> {{ f.problem|note }}</p>
   <p><strong>어떻게 고치나요?</strong> {{ f.fix|note }}</p>
+  {% if f.evidence %}<details><summary>근거 보기</summary><pre class="evidence">{{ f.evidence }}</pre></details>{% endif %}
+  {% if f.lab %}<p><a href="/vulnerable/{{ f.lab }}">관련 실습으로 배우기</a></p>{% endif %}
 </div>
 {% endfor %}
+<h2>점검한 항목</h2>
+<table>
+  <tr><th>항목</th><th>OWASP</th><th>결과</th></tr>
+  {% for c in checks %}<tr><td>{{ c.name }}</td><td>{{ c.owasp }}</td><td>{% if c.count %}<strong>발견 {{ c.count }}</strong>{% else %}발견 없음{% if scope.post_forms and c.check in ("xss", "sqli", "ssti", "cmdi", "traversal") %} (POST 값은 시험 안 함){% endif %}{% endif %}</td></tr>
+  {% endfor %}
+</table>
 <p class="hint">이 점검은 교육용이라 간단한 검사만 합니다. 실제 서비스는 전문 도구와 수동 점검을 함께 써야 하고, 허락받은 사이트에서만 해야 합니다.</p>
 {% endif %}
 {% endblock %}
