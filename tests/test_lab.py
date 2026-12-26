@@ -1829,3 +1829,28 @@ def test_scanner_reads_headers_and_cookies_properly():
     assert "반사형 XSS 가능" not in titles
     assert "X-Frame-Options 헤더 없음" not in titles and "Content-Security-Policy 헤더 없음" not in titles
     assert "쿠키에 HttpOnly 없음" in titles and "쿠키에 SameSite 없음" in titles
+
+
+def test_scanner_connects_to_ipv4_for_localhost():
+    from lab import scan_page
+
+    from email.message import Message
+
+    seen = []
+
+    def fake_fetch(url, params, **kwargs):
+        seen.append(url)
+        return 200, Message(), ""
+
+    original = scan_page.fetch
+    scan_page.fetch = fake_fetch
+    try:
+        scan_page.scan("http://localhost:5000/vulnerable/search")
+    finally:
+        scan_page.fetch = original
+    assert set(seen) == {"http://127.0.0.1:5000/vulnerable/search"}
+
+
+def test_pwchange_own_session_does_not_solve(client):
+    client.get("/vulnerable/pwchange", query_string={"sid": "sess-2Ha8-laptop"})
+    assert "0개 해결" in client.get("/").text
