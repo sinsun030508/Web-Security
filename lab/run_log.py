@@ -48,7 +48,7 @@ KEEPERS = {"passwd", "chpasswd", "useradd", "usermod", "userdel", "groupadd", "g
            "ssh-copy-id", "cloud-init", "unix_chkpwd"}
 TEMP = re.compile(r"(?P<shm>/dev/shm/|/run/shm/)|/(?:var/)?tmp/|[a-z]:\\(?:windows\\temp|users\\public|perflogs)\\|\\appdata\\local\\temp\\", re.I)
 # 다른 일을 하는 프로그램에 든, 명령을 실행하는 기능. sudo로 허락한 프로그램에서 관리자의 셸을 꺼낼 때 쓴다
-BORROWED = re.compile(r"\btar\b.{0,300}--(?:checkpoint-action[= ]exec|to-command|use-compress-program)|\bfind\b.{0,300}\s-(?:exec|ok)(?:dir)?\s{1,3}\S{0,40}\b(?:ba|da|z)?sh\b|\b[gmn]?awk\b.{0,200}\bsystem\s{0,3}\(|\b(?:vim?|less|man|nano)\b.{0,200}!\s{0,3}\S{0,20}sh\b"
+BORROWED = re.compile(r"\btar\b.{0,300}--(?:checkpoint-action[= ]exec|to-command|use-compress-program)|\bfind\b.{0,300}\s-(?:exec|ok)(?:dir)?\s{1,3}(?:/\S{0,30}/)?(?:ba|da|z)?sh\s{0,3}(?:-p\s{0,3})?(?=\\?;|\+|[\"']|$)|\b[gmn]?awk\b.{0,200}\bsystem\s{0,3}\(\s{0,3}\\?[\"']?[^\"')\s]{0,30}sh\b|\b(?:vim?|less|man|nano)\b.{0,200}!\s{0,3}\S{0,20}sh\b"
                       r"|\b(?:python[\d.]{0,4}|perl|ruby)\b.{0,200}\b(?:os\.system|pty\.spawn|os\.exec\w{1,3}|exec)\b.{0,60}\bsh\b|\bzip\b.{0,200}\s-TT\b", re.I)
 MAX_COMMANDS, FOLLOW, SOON = 3000, 1800, 2
 SAFE_ADVICE = "그 서버를 네트워크에서 떼고, 메모리와 디스크를 남긴 다음 조사합니다. 셸을 얻은 사람은 무엇이든 바꿨을 수 있으니 서버를 새로 만드는 것이 안전합니다. "

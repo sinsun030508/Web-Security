@@ -1140,6 +1140,36 @@ $text = "백업을 마쳤습니다. $name ($size 바이트)"
 Invoke-Expression "Send-MailMessage -To $Mail -From backup@shop.example -Subject '백업' -Body '$text' -SmtpServer mail01"
 ''', "비밀번호는 금고에서 꺼내고, 크기도 확인합니다. 부르는 쪽이 정하는 값이 글이 아니라 명령이 되는 곳은 어디일까요?",
            "`Invoke-Expression`은 글을 명령으로 다시 읽습니다. `$Mail`에 `a@b.example; 다른 명령`을 넣으면 세미콜론 뒤가 백업 계정의 권한으로 실행됩니다. 글로 만들지 말고 `Send-MailMessage -To $Mail -Body $text`처럼 바로 부르면 값은 끝까지 값입니다. 12행의 `$Folder`와 `$file`은 명령의 인자로 넘겨서 안전하고, 비밀번호는 11행에서 금고에서 꺼냅니다."),
+    Puzzle("합창단의 악보 창고", "ruby", r'''require "sinatra"
+require "sequel"
+require "open-uri"
+
+DB = Sequel.connect(ENV.fetch("DATABASE_URL"))
+set :show_exceptions, false
+
+helpers do
+  def h(text)
+    Rack::Utils.escape_html(text)
+  end
+end
+
+get "/songs" do
+  songs = DB[:songs].where(Sequel.ilike(:title, "%#{params[:q]}%")).limit(30)
+  songs.map { |s| "<li>#{h(s[:title])}</li>" }.join
+end
+
+get "/songs/:id/cover" do
+  song = DB[:songs].first(id: params[:id].to_i) or halt 404
+  send_file File.join("covers", "#{song[:id]}.jpg")
+end
+
+get "/lyrics" do
+  halt 400, "이름이 필요합니다" if params[:name].to_s.empty?
+  content_type "text/plain"
+  open("lyrics/" + params[:name], &:read)
+end
+''', "검색, 표지, 가사가 모두 주소에서 온 값을 씁니다. 값이 숫자로 바뀌거나 자리표시자로 가지 않고 그대로 파일 이름이 되는 곳은 어디일까요?",
+           "`name`에 `../../../etc/passwd`를 넣으면 가사 폴더를 벗어난 파일이 열립니다. 25행은 비었는지만 봅니다. `File.basename(params[:name])`으로 폴더를 떼어 내고 `File.open`으로 엽니다. 앞에 `lyrics/`가 없었다면 더 나빴습니다. 루비 3의 `open`은 `|`로 시작하는 이름을 명령으로 실행합니다. 20행은 번호로 바꾼 값을 쓰고, 15행은 검색어를 값으로 넘기며, 16행은 화면에 넣기 전에 바꿉니다."),
 ]
 
 

@@ -2461,6 +2461,96 @@ mysqldump --defaults-extra-file=/etc/shop/export.cnf --single-transaction shop "
 echo "$(date) $NOTE" >> /var/log/export.log
 curl --fail -T "$OUT" https://hq.bakery.example/upload/
 '''),
+    Task("도서관의 문자 로그인", "go", "전화번호를 넣으면 로그인 링크를 문자로 보내고, 보냈다는 화면으로 넘깁니다. 문자 회사의 인증서는 정식 인증서입니다. 넘어갈 곳은 `/sent`와 `/loans` 두 곳뿐입니다. 고칠 곳이 세 군데이고, 문자를 보내는 일은 그대로 되어야 합니다.", r'''
+package main
+
+import (
+	"crypto/tls"
+	"fmt"
+	"math/rand"
+	"net/http"
+	"net/url"
+	"time"
+)
+
+var links = map[string]string{}
+
+// 도서관의 문자 회사로 보내는 클라이언트
+var sms = &http.Client{
+	Timeout:   5 * time.Second,
+	Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}},
+}
+
+func newToken() string {
+	return fmt.Sprintf("%08x", rand.Uint32())
+}
+
+// 전화번호로 로그인 링크를 보낸다
+func sendLink(w http.ResponseWriter, r *http.Request) {
+	phone := r.FormValue("phone")
+	token := newToken()
+	links[token] = phone
+	res, err := sms.PostForm("https://sms.library.example/send", url.Values{"to": {phone}, "text": {"https://library.example/enter?t=" + token}})
+	if err != nil {
+		http.Error(w, "보내지 못했습니다", http.StatusBadGateway)
+		return
+	}
+	res.Body.Close()
+	next := r.FormValue("next")
+	http.Redirect(w, r, next, http.StatusSeeOther)
+}
+
+func main() {
+	http.HandleFunc("/link", sendLink)
+	http.ListenAndServe("127.0.0.1:8080", nil)
+}
+''',
+         ((r"PostForm\(\s*\"https://sms\.library\.example/send\"", "문자를 보내는 일이 남아야 합니다."), (r"links\[\w+\]\s*=", "보낸 링크를 기억하는 일이 남아야 합니다."), (r"http\.Redirect\(", "보낸 뒤에 화면을 넘기는 일이 남아야 합니다.")),
+         "링크를 아는 사람이 곧 로그인하는 사람이니 `crypto/rand`로 32바이트를 뽑으세요. 넘어갈 곳은 받은 값을 그대로 쓰지 말고 정해 둔 두 곳에서 고르세요.", r'''
+package main
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"net/http"
+	"net/url"
+	"time"
+)
+
+var links = map[string]string{}
+
+// 도서관의 문자 회사로 보내는 클라이언트
+var sms = &http.Client{Timeout: 5 * time.Second}
+
+func newToken() string {
+	raw := make([]byte, 32)
+	rand.Read(raw)
+	return hex.EncodeToString(raw)
+}
+
+// 전화번호로 로그인 링크를 보낸다
+func sendLink(w http.ResponseWriter, r *http.Request) {
+	phone := r.FormValue("phone")
+	token := newToken()
+	links[token] = phone
+	res, err := sms.PostForm("https://sms.library.example/send", url.Values{"to": {phone}, "text": {"https://library.example/enter?t=" + token}})
+	if err != nil {
+		http.Error(w, "보내지 못했습니다", http.StatusBadGateway)
+		return
+	}
+	res.Body.Close()
+	next := "/sent"
+	if r.FormValue("next") == "loans" {
+		next = "/loans"
+	}
+	http.Redirect(w, r, next, http.StatusSeeOther)
+}
+
+func main() {
+	http.HandleFunc("/link", sendLink)
+	http.ListenAndServe("127.0.0.1:8080", nil)
+}
+'''),
 ]
 
 

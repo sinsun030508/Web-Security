@@ -238,7 +238,7 @@ def test_marking(client):  # noqa: F811
     assert "/tools/case" in client.get("/").text and "/tools/case" in client.get("/tools").text
     page = client.get("/tools/case/2", query_string={f"a{i}": q[1][-1] for i, q in enumerate(second.QUESTIONS)}).text
     assert "7개</strong> 맞혔습니다" in page and "사건의 흐름" in page and "정답:" not in page
-    assert client.get("/tools/case/53").status_code == client.get("/tools/case/0").status_code == 404
+    assert client.get("/tools/case/54").status_code == client.get("/tools/case/0").status_code == 404
 
 
 def test_example_addresses_are_not_called_internal():
@@ -743,3 +743,18 @@ def test_fifty_second_case_agrees_with_the_tools():
     taken = [r for r in case.ACCESS.split("\n") if r.startswith(answers[1]) and int(r.split()[9]) > 10_000]
     assert len(taken) == 1 and f"db-{answers[0]}.sql.gz" in taken[0] and taken[0].split()[9] in case.LISTING
     assert answers[2] in next(r for r in case.ACCESS.split("\n") if r.startswith(answers[1])) and f"{answers[6]} 03:00" in case.LISTING
+
+
+def test_fifty_third_case_agrees_with_the_tools():
+    from lab import case_study53 as case
+    from lab.history_log import look_history
+    answers = [q[1][0] for q in case.QUESTIONS]
+    login = case.CLUES[0][2].split("\n")
+    accepted = [r for r in login if "Accepted" in r and case.THIEF in r]
+    assert f"for {answers[0]} " in accepted[0] and "for dana " in accepted[1] and not any("Failed" in r and "dana" in r for r in login)
+    guest, lab, dana = (look_history(text) for text in (case.GUEST, case.LAB, case.DANA))
+    assert "2028-03-28 17:14:32" in guest.period and answers[1] == "02:14" and f"cat {answers[2]}" in case.GUEST
+    typed, = lab.findings
+    assert typed.frames == [int(answers[3])] and case.LAB.split("\n")[int(answers[3]) - 1] == case.TYPED and case.TYPED not in repr(lab)
+    assert answers[5] in case.DANA and case.DANA.rstrip().endswith(answers[6]) and any("보냄" in f.title for f in dana.findings)
+    assert [r for r in case.HOMES.split("\n") if r.startswith("-rw-r--r--")][0].endswith(answers[2])

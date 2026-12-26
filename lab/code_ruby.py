@@ -521,6 +521,8 @@ class RubyChecker:
         for m in self.find(OPEN):  # `|`로 시작하는 이름은 명령으로 실행된다(루비 4.0에서 없어짐)
             args = self.pieces(m.end())
             self.report("cmdi", m.start(), self.level(self.kept(args[0], "path"), "path") if args and not STRING.match(args[0].lstrip("( ")) else 0, good="File.open(File.join(\"files\", File.basename(name)))  # 주소를 열 때는 URI(ALLOWED[name]).open")
+            if args and STRING.match(args[0]) and not re.match(r"[\"']\w{1,10}://", args[0]):  # 앞에 폴더를 붙이면 명령은 되지 않지만 `../`는 통한다
+                self.report("traversal", m.start(), self.level(self.kept(args[0], "path"), "path"))
         for m in self.find(SEND):
             args = self.pieces(m.end())
             if args and '"' not in args[0]:  # 앞뒤에 고정된 글이 붙으면 부를 수 있는 함수가 정해져 있다
