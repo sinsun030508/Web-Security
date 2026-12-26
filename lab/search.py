@@ -32,6 +32,7 @@ TOOLS = [
     ("내 앱의 기록", "app_log", "앱이 남긴 줄에서 비밀번호 대입, 번호를 올려 가며 본 정보, 가짜 줄을 찾습니다.", "로그 logging json 감사 로그인 내보내기"),
     ("기록 준비 안내", "log_ready", "사고가 나기 전에 켜 둘 기록과 설정, 보관 기간을 보여 줍니다.", "로그 보관 설정 logrotate auditd journald 접속기록 1년"),
     ("데이터베이스 기록", "db_log", "인젝션이 닿은 흔적과 통째로 읽거나 지운 표를 찾습니다.", "로그 postgresql mysql mariadb general log 랜섬"),
+    ("나가는 웹 기록", "proxy_log", "회사의 컴퓨터가 프록시를 거쳐 바깥으로 보낸 요청에서 수상한 것을 찾습니다.", "로그 squid 스퀴드 프록시 proxy connect 비컨 beacon c2 업로드 유출"),
     ("DNS 질의 기록", "dns_log", "이름에 실어 내보낸 자료와 무작위 이름을 찾습니다.", "로그 pihole 파이홀 dnsmasq bind unbound 터널링 dga route53"),
     ("웹 방화벽 기록", "waf_log", "적기만 한 공격, 막힌 뒤 지나간 요청, 멀쩡한 손님을 막은 규칙을 찾습니다.", "로그 waf modsecurity crs owasp 오탐 403 anomaly score 감사 기록"),
     ("방화벽 기록", "fire_log", "막히다가 통과한 접속과 수상하게 나간 접속을 찾습니다.", "로그 ufw iptables vpc flow logs 흐름 기록 pfirewall 포트 스캔"),

@@ -1235,6 +1235,44 @@ public class RenderUpload {
 }
 ''', "비밀번호 대신 열쇠를 쓰고, 이름도 코드가 정합니다. 그런데 접속한 상대가 정말 우리 서버인지는 누가 확인하나요?",
            "25행은 서버의 지문이 처음 보는 것이거나 바뀌었어도 묻지 않고 믿습니다. 중간에 끼어든 컴퓨터가 서버인 척하면 아직 공개하지 않은 영상을 그대로 넘겨줍니다. `jsch.setKnownHosts(파일)`로 미리 적어 둔 지문을 읽고 이 값은 `yes`로 둡니다. 22행의 열쇠는 파일의 자리만 적혀 있어 비밀이 코드에 없고, 15행의 이름은 날짜로만 만듭니다."),
+    Puzzle("체육관 회원의 정보 고치기", "kotlin", r'''@RestController
+@RequestMapping("/api/gym")
+class MemberController(
+    private val members: MemberRepository,
+    private val visits: VisitRepository,
+) {
+    @GetMapping("/me")
+    fun me(@AuthenticationPrincipal user: LoginUser): Member =
+        members.findById(user.id).orElseThrow()
+
+    @GetMapping("/visits")
+    fun visits(@AuthenticationPrincipal user: LoginUser, @RequestParam month: Int): List<Visit> {
+        require(month in 1..12)
+        return visits.findByMemberIdAndMonth(user.id, month)
+    }
+
+    @PutMapping("/me")
+    fun change(@AuthenticationPrincipal user: LoginUser, @RequestBody changed: Member): Member {
+        changed.id = user.id
+        return members.save(changed)
+    }
+
+    @DeleteMapping("/visits/{id}")
+    fun cancel(@AuthenticationPrincipal user: LoginUser, @PathVariable id: Long) {
+        visits.deleteByIdAndMemberId(id, user.id)
+    }
+}
+
+@Entity
+class Member(
+    @Id @GeneratedValue var id: Long = 0,
+    var name: String,
+    var phone: String,
+    var membership: String = "basic",
+    var paidUntil: LocalDate? = null,
+)
+''', "로그인한 사람의 번호로 바꿔 넣으니 남의 정보는 고칠 수 없습니다. 그러면 내 정보 가운데 내가 고치면 안 되는 것은 없을까요?",
+           "20행은 요청에 담긴 `Member`를 통째로 저장합니다. 화면에는 이름과 전화번호 칸만 있어도, 요청에 `membership`과 `paidUntil`을 넣으면 돈을 내지 않고 회원권을 바꿉니다. 고칠 수 있는 칸만 담은 `ChangeMember(name, phone)`를 따로 만들어 받고, 저장된 회원을 불러와 그 칸만 옮깁니다. 14행과 25행은 로그인한 사람의 번호를 조건에 함께 넣어 안전합니다."),
 ]
 
 

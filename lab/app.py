@@ -63,6 +63,7 @@ from lab.site_checklist import register as register_site_checklist
 from lab.cert_tool import register as register_cert_tool
 from lab.db_log import register as register_db_log
 from lab.dns_log import register as register_dns_log
+from lab.proxy_log import register as register_proxy_log
 from lab.dns_tool import register as register_dns_tool
 from lab.file_tool import register as register_file_tool
 from lab.header_tool import register as register_header_tool
@@ -150,7 +151,7 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
         # 본문을 읽기 전(CSRF 확인보다 먼저)에 정해야 적용된다.
         if request.path.endswith("/upload") or request.path in ("/code", "/code/routes"):
             request.max_content_length = MAX_UPLOAD
-        elif request.path in ("/packets/auto", "/tools/mail", "/tools/file", "/tools/extension", "/tools/integrity", "/tools/accounts", "/tools/firewall", "/tools/container", "/tools/repo", "/tools/libs", "/tools/sso", "/tools/keys", "/tools/mcp", "/tools/backup", "/tools/webroot", "/tools/ssh", "/tools/any", "/logs/file", "/logs/login", "/logs/firewall", "/logs/waf", "/logs/dns", "/logs/mail", "/logs/database", "/logs/audit", "/logs/run", "/logs/history", "/logs/app", "/logs/cloud", "/logs/together"):
+        elif request.path in ("/packets/auto", "/tools/mail", "/tools/file", "/tools/extension", "/tools/integrity", "/tools/accounts", "/tools/firewall", "/tools/container", "/tools/repo", "/tools/libs", "/tools/sso", "/tools/keys", "/tools/mcp", "/tools/backup", "/tools/webroot", "/tools/ssh", "/tools/any", "/logs/file", "/logs/login", "/logs/firewall", "/logs/waf", "/logs/dns", "/logs/proxy", "/logs/mail", "/logs/database", "/logs/audit", "/logs/run", "/logs/history", "/logs/app", "/logs/cloud", "/logs/together"):
             request.max_content_length = MAX_CAPTURE
     app.add_template_filter(format_note, "note")
     app.add_template_global(csrf_token)
@@ -424,6 +425,7 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
     register_fire_log(app)
     register_waf_log(app)
     register_dns_log(app)
+    register_proxy_log(app)
     register_mail_log(app)
     register_db_log(app)
     register_audit_log(app)

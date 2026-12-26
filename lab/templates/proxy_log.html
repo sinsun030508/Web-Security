@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}나가는 웹 기록{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<div class="deep-hero">
+  <p class="kicker">도구와 점검</p>
+  {% if looked %}
+  <h1>확인할 문제 {{ looked.findings|length }}가지</h1>
+  <p>{{ looked.name }} · {{ looked.period }} (UTC)</p>
+  <div class="deep-chips">{% for name, n in looked.counts %}<span class="chip">{{ name }} {{ '{:,}'.format(n) }}번</span>{% endfor %}</div>
+  {% else %}
+  <h1>나가는 웹 기록</h1>
+  <p>회사의 컴퓨터가 프록시(Squid)를 거쳐 바깥으로 보낸 요청의 기록입니다. 웹 서버의 접속 기록이 들어온 것을 적는다면, 여기에는 나간 것이 적힙니다. 일정하게 되풀이되는 접속, 큰 업로드, 그림인 척하는 실행 파일을 찾습니다.</p>
+  {% endif %}
+</div>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
+{% if looked %}
+{% if looked.skipped %}<p class="card-note">읽지 못한 줄 {{ '{:,}'.format(looked.skipped) }}개는 건너뛰었습니다.</p>{% endif %}
+{% if looked.truncated %}<div class="callout warn"><p>기록이 커서 앞부분만 봤습니다.</p></div>{% endif %}
+<section>
+  <h2>찾은 문제</h2>
+  {% for f in looked.findings %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title }}</h3>
+    <p><strong>위치</strong> {{ f.where }}<br><strong>기록의 줄</strong> {{ line_list(f.frames) }}</p>
+    {% if f.evidence %}<code class="sqlbox">{{ f.evidence|join('\n') }}</code>{% endif %}
+    <p>{{ f.why|note }}</p>
+    <p><strong>할 일</strong> {{ f.fix|note }}</p>
+  </article>
+  {% else %}<p>확인할 것을 찾지 못했습니다. 안전하다는 보증은 아닙니다.</p>{% endfor %}
+  {% for n in looked.notes %}<p class="card-note">{{ n|note }}</p>{% endfor %}
+</section>
+<section>
+  <h2>많이 간 곳</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="많이 간 곳"><table>
+    <tr><th>도메인</th><th>요청</th><th>기기</th><th>보낸 크기</th><th>받은 크기</th></tr>
+    {% for owner, n, people, sent, got in looked.places %}<tr><td><code>{{ owner }}</code></td><td>{{ '{:,}'.format(n) }}</td><td>{{ people }}대</td><td>{{ sent }}</td><td>{{ got }}</td></tr>{% endfor %}
+  </table></div>
+</section>
+{% endif %}
+<section>
+  <h2>{{ '다른 기록 보기' if looked else '기록 넣기' }}</h2>
+  <form method="post" enctype="multipart/form-data">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <p class="auto-form"><input type="file" name="file" accept=".log,.txt,.gz,.1" aria-label="나가는 웹 기록 파일"></p>
+    <details><summary>파일 대신 붙여 넣기</summary>
+      <textarea name="text" rows="6" aria-label="나가는 웹 기록" spellcheck="false" placeholder="1838858472.080     80 192.168.0.21 TCP_TUNNEL/200 48000 CONNECT shop.example:443 - HIER_DIRECT/198.51.100.10 -"></textarea>
+    </details>
+    <p class="auto-form"><button>분석하기</button> <button class="ghost" name="format" value="txt">결과를 텍스트로 받기</button> <button class="ghost" name="sample" value="1">예제로 보기</button></p>
+  </form>
+  <p class="card-note">우분투의 Squid는 <code>/var/log/squid/access.log</code>에 적습니다. 기본 형식과 <code>common</code>, <code>combined</code>를 읽습니다. 20MB까지 되며 <code>.gz</code>도 읽습니다. 저장하지 않습니다. 이 기록에는 사람들이 어떤 사이트에 갔는지가 남으니, 볼 권한이 있는 기록만 보세요.</p>
+  <p class="demo-code-label">보낸 크기까지 남기는 설정(<code>squid.conf</code>)</p>
+  <pre class="source" tabindex="0" role="region" aria-label="보낸 크기까지 남기는 설정">{{ setup }}</pre>
+  <p class="card-note">기본 형식에는 받은 크기만 있어서 자료가 나간 것을 알 수 없습니다. <code>%&gt;st/%&lt;st</code>는 보낸 크기와 받은 크기입니다. 설정 파일 자체는 <a href="{{ url_for('code_checker') }}">서버 코드 검사</a>에 넣으면 누구나 쓰는 프록시인지 봅니다.</p>
+</section>
+</div>
+{% endblock %}

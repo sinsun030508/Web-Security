@@ -18,6 +18,7 @@ from lab.audit_log import look_audit
 from lab.cloud_log import look_cloud
 from lab.db_log import look_db
 from lab.dns_log import look_dns
+from lab.proxy_log import look_proxy
 from lab.docker_log import boxes
 from lab.fire_log import is_reply, look_fire, name_of, risky, within
 from lab.log_check import MAX_LOG, analyze_log, unpack
@@ -30,7 +31,7 @@ from lab.pcap_base import clean, duration
 
 MAX_FILES, MAX_STEPS, MAX_PEOPLE, MAX_MOMENTS, MAX_LINKS = 6, 60, 20, 120, 40
 NEAR, AFTER = 3, 1800  # 요청과 명령이 이만큼(초) 안이면 견주고, 그 뒤 30분까지 따라간다
-KINDS = {"log_checker": "웹", "login_log": "SSH", "packets_auto": "패킷", "cloud_log": "AWS", "fire_log": "방화벽", "dns_log": "DNS", "mail_log": "메일", "db_log": "데이터베이스", "audit_log": "감사", "run_log": "실행", "app_log": "앱", "waf_log": "웹 방화벽"}
+KINDS = {"log_checker": "웹", "login_log": "SSH", "packets_auto": "패킷", "cloud_log": "AWS", "fire_log": "방화벽", "dns_log": "DNS", "mail_log": "메일", "db_log": "데이터베이스", "audit_log": "감사", "run_log": "실행", "app_log": "앱", "waf_log": "웹 방화벽", "proxy_log": "프록시"}
 ZONES = {"9": "한국(UTC+9)", "0": "UTC"}
 YEAR = 365.25 * 86400
 AT = re.compile(r"^(?:[A-Z][a-z]{2} [ \d]\d|\d{4}-\d\d-\d\d) \d\d:\d\d:\d\d ")  # 시각은 옆 칸에 있다
@@ -186,7 +187,7 @@ def from_audit(looked, shift):
 
 def from_run(looked, shift):
     """실행한 프로그램과 앱의 기록. 주소를 아는 것만 이을 수 있다."""
-    for ip, step in from_findings(looked.findings, {e.no: e.ts for e in looked.events}, looked.place if looked.place in ("앱", "웹 방화벽") else "실행", shift):
+    for ip, step in from_findings(looked.findings, {e.no: e.ts for e in looked.events}, looked.place if looked.place in ("앱", "웹 방화벽", "프록시") else "실행", shift):
         step.detail = AT.sub("", step.detail)
         yield ip, step
 
@@ -272,7 +273,7 @@ def link_up(asked, looked, shift):
 
 
 # 해나 시간대가 없을 수 있는 기록: 종류 → (읽기, 시간표로 옮기기)
-UNDATED = {"login_log": (look_logins, from_logins), "fire_log": (look_fire, from_wall), "dns_log": (look_dns, from_names), "mail_log": (look_mail, from_service), "db_log": (look_db, from_service), "audit_log": (look_audit, from_audit), "run_log": (look_run, from_run), "app_log": (look_app, from_run), "waf_log": (look_waf, from_run)}
+UNDATED = {"login_log": (look_logins, from_logins), "fire_log": (look_fire, from_wall), "dns_log": (look_dns, from_names), "mail_log": (look_mail, from_service), "db_log": (look_db, from_service), "audit_log": (look_audit, from_audit), "run_log": (look_run, from_run), "app_log": (look_app, from_run), "waf_log": (look_waf, from_run), "proxy_log": (look_proxy, from_run)}
 
 
 def span(looked):

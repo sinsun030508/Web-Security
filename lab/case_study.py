@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 from flask import Response, abort, render_template, request
 
-from lab import case_study10, case_study11, case_study12, case_study13, case_study14, case_study15, case_study16, case_study17, case_study18, case_study19, case_study2, case_study20, case_study21, case_study22, case_study23, case_study24, case_study25, case_study26, case_study27, case_study28, case_study29, case_study3, case_study30, case_study31, case_study32, case_study33, case_study34, case_study35, case_study36, case_study37, case_study38, case_study39, case_study4, case_study40, case_study41, case_study42, case_study43, case_study44, case_study45, case_study46, case_study47, case_study48, case_study49, case_study5, case_study50, case_study51, case_study52, case_study53, case_study54, case_study55, case_study6, case_study7, case_study8, case_study9
+from lab import case_study10, case_study11, case_study12, case_study13, case_study14, case_study15, case_study16, case_study17, case_study18, case_study19, case_study2, case_study20, case_study21, case_study22, case_study23, case_study24, case_study25, case_study26, case_study27, case_study28, case_study29, case_study3, case_study30, case_study31, case_study32, case_study33, case_study34, case_study35, case_study36, case_study37, case_study38, case_study39, case_study4, case_study40, case_study41, case_study42, case_study43, case_study44, case_study45, case_study46, case_study47, case_study48, case_study49, case_study5, case_study50, case_study51, case_study52, case_study53, case_study54, case_study55, case_study56, case_study6, case_study7, case_study8, case_study9
 from lab.pcap_challenge import mark
 
 MAIL = """\
@@ -204,6 +204,8 @@ CASES = [
          case_study54.CLUES, case_study54.QUESTIONS, case_study54.STORY, case_study54.TODO),
     Case("카페에서 지운 경고", "4월 10일 월요일, 영상 제작사의 파일 서버에 아무도 만들지 않은 관리자 계정이 하나 있습니다. 서버의 비밀번호를 맞혀 본 흔적은 없습니다. 하루 님은 토요일에 카페에서 접속하다가 처음 보는 경고가 떴던 것을 기억해 냈습니다.",
          case_study55.CLUES, case_study55.QUESTIONS, case_study55.STORY, case_study55.TODO),
+    Case("밤 11시 12분의 도면", "4월 13일, 건축 사무소의 도면이 바깥에 나돕니다. 총무 팀장은 프록시의 기록에서 큰 자료가 나간 시각을 찾았고, 그때 건물에 있던 사람은 경비원 한 사람뿐이라고 합니다. 저녁에 그 사람을 부르기 전에 기록을 다시 봐 달라는 부탁을 받았습니다.",
+         case_study56.CLUES, case_study56.QUESTIONS, case_study56.STORY, case_study56.TODO),
 ]
 
 

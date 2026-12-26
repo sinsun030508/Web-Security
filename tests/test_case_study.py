@@ -238,7 +238,7 @@ def test_marking(client):  # noqa: F811
     assert "/tools/case" in client.get("/").text and "/tools/case" in client.get("/tools").text
     page = client.get("/tools/case/2", query_string={f"a{i}": q[1][-1] for i, q in enumerate(second.QUESTIONS)}).text
     assert "7개</strong> 맞혔습니다" in page and "사건의 흐름" in page and "정답:" not in page
-    assert client.get("/tools/case/56").status_code == client.get("/tools/case/0").status_code == 404
+    assert client.get("/tools/case/57").status_code == client.get("/tools/case/0").status_code == 404
 
 
 def test_example_addresses_are_not_called_internal():
@@ -781,3 +781,21 @@ def test_fifty_fifth_case_agrees_with_the_tools():
     assert answers[1] in case.TERMINAL and any("지문이 둘" in f.title and len(f.proof) == 2 for f in looked.findings)
     login = case.LOGIN.split("\n")
     assert f"haru from {answers[3]}" in login[2] and login[3].endswith(answers[4]) and login[6].startswith("Apr  9 03:20") and f"for {answers[4]} " in login[6] and "publickey for miso" in login[0]
+
+
+def test_fifty_sixth_case_agrees_with_the_tools():
+    from lab import case_study56 as case
+    from lab.proxy_log import look_proxy
+    answers = [q[1][0] for q in case.QUESTIONS]
+    looked = look_proxy(case.PROXY)
+    found = {f.title: f for f in looked.findings}
+    sent, beat, program = found["많은 자료를 바깥으로 보냄"], found["한 기기만 같은 곳에 일정하게 접속함"], found["실행 파일을 HTTP로 받음"]
+    assert "2028-04-12 23:12:20" in sent.evidence[1] and "2028-04-12 23:12:20" in case.NOTE and "214.6MB" in sent.evidence[0] and answers[0] == "9" and answers[1] == "04-13 08:12"
+    assert answers[3] in beat.where and "약 604초" in beat.evidence[0] and answers[4] in program.evidence[0] and answers[5] in case.STARTUP
+    assert f"2028-04-13 07:58  {answers[2]}" in case.DOOR and {f.actor for f in looked.findings} == {case.DESIGN}
+    assert {e.who for e in looked.events if "14:00" <= looked_time(e.ts) < "15:00"} == {case.GUARD}
+
+
+def looked_time(ts):
+    from lab.proxy_log import stamp
+    return stamp(ts)[11:16]

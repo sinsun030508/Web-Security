@@ -1,6 +1,6 @@
-"""서버 프로그램 설정 검사: sshd_config, php.ini, redis.conf, pg_hba.conf, postgresql.conf, my.cnf, mongod.conf에서 위험한 줄을 찾는다.
+"""서버 프로그램 설정 검사: sshd_config, php.ini, redis.conf, pg_hba.conf, postgresql.conf, my.cnf, mongod.conf, squid.conf에서 위험한 줄을 찾는다.
 
-프로그램마다 같은 설정을 두 번 적었을 때 쓰는 줄이 다르다(sshd와 pg_hba는 먼저 적은 것, 나머지는 나중 것). 그 순서대로 읽는다.
+프로그램마다 같은 설정을 두 번 적었을 때 쓰는 줄이 다르다(sshd와 pg_hba와 squid는 먼저 적은 것, 나머지는 나중 것). 그 순서대로 읽는다.
 """
 
 import ipaddress
@@ -33,6 +33,8 @@ def kind_of(text):
         return "redis"
     if len(set(re.split(r"[ \t=]", m[0].strip())[0] for m in PG.finditer(text))) >= 2 or re.search(r"^[ \t]*listen_addresses[ \t]*=", text, re.M):
         return "pg"
+    if SQUID.search(text):
+        return "squid"
     if MONGO.search(text) and re.search(r"^[ \t]+(?:bindIp|bindIpAll|dbPath|authorization):", text, re.M):
         return "mongo"
     return ""
@@ -41,7 +43,7 @@ def kind_of(text):
 def check(text, out):
     kind = kind_of(text)
     if kind:
-        {"sshd": check_ssh, "hba": check_hba, "my": check_my, "php": check_php, "redis": check_redis, "pg": check_pg, "mongo": check_mongo}[kind](text, out)
+        {"sshd": check_ssh, "hba": check_hba, "my": check_my, "php": check_php, "redis": check_redis, "pg": check_pg, "mongo": check_mongo, "squid": check_squid}[kind](text, out)
     return kind
 
 
@@ -308,3 +310,66 @@ def check_mongo(text, out):
         out.add("높음", "비밀번호 없이 누구나 접속함", line, "다른 컴퓨터의 접속을 받으면서 로그인을 켜지 않았습니다. 인터넷에 열린 MongoDB는 몇 시간 안에 자료가 지워지고 돈을 달라는 쪽지가 남곤 합니다.", "관리자 계정을 만든 뒤 `authorization`을 켭니다.", good, "access")
     elif not locked and "authorization" in at:
         out.add("낮음", "로그인 없이 씀", at["authorization"][0], "같은 서버의 다른 프로그램이 뚫리면 자료를 모두 읽습니다.", "계정을 만든 뒤 켭니다.", good, "access")
+
+
+# ---- Squid ----
+
+SQUID = re.compile(r"^http_access[ \t]+(?:allow|deny)[ \t]+\S", re.M)
+ANYONE = {"all", "0.0.0.0/0", "0.0.0.0/0.0.0.0", "::/0"}
+SQUID_GOOD = "http_access deny CONNECT !SSL_ports\nhttp_access deny to_localhost\nhttp_access deny to_linklocal\nhttp_access allow localnet\nhttp_access deny all"
+
+
+def check_squid(text, out):
+    """http_access는 위에서부터 보고 처음 맞은 줄만 따른다. 모두 맞지 않으면 마지막 줄의 반대로 한다(Squid 6.14로 확인)."""
+    lists, rules, ports = {"all": ("src", ["all"])}, [], []
+    for no, row in enumerate(text.split("\n"), 1):
+        words = re.split(r"[ \t]#", row)[0].split()
+        if len(words) < 2 or words[0][0] == "#":
+            continue
+        if words[0] == "acl" and len(words) > 3:
+            kind, old = words[2], lists.get(words[1], ("", []))[1]
+            lists[words[1]] = (kind, old + [w for w in words[3:] if not w.startswith("-")])
+            if kind == "port" and re.search(r"ssl", words[1], re.I):
+                ports += [(no, w) for w in words[3:]]
+        elif words[0] == "http_access" and len(words) > 2:
+            rules.append((no, words[1], words[2:]))
+        elif words[0] == "http_port":
+            lists.setdefault(":ports", ("", []))[1].append(words[1])
+    if not rules:
+        return
+    opened = [p for p in lists.get(":ports", ("", ["3128"]))[1] if not loopback(p.rpartition(":")[0]) or ":" not in p]
+
+    def everyone(names):
+        """누가 보냈는지 가리지 않는 줄인가."""
+        return all(lists.get(n, ("?",))[0] in ("port", "method", "proto", "time") or n in ("CONNECT",) or lists.get(n, ("", []))[0] == "src" and ANYONE & set(lists[n][1]) for n in names)
+
+    def own(names):
+        return bool({"localhost", "manager"} & set(names)) or any(lists.get(n, ("", []))[0] == "src" and all(loopback(a.partition("/")[0]) for a in lists[n][1]) for n in names)
+
+    shut = {"connect": 0, "local": 0}
+    end = 0
+    for no, way, names in rules:
+        if end:
+            out.add("중간", "뒤에 적은 규칙은 쓰이지 않음", no, f"Squid는 위에서부터 보고 처음 맞은 줄만 따릅니다. {end}행이 모든 요청에 맞으므로 여기까지 오지 않습니다.", f"이 줄을 {end}행보다 앞으로 옮깁니다.", SQUID_GOOD, "access")
+            continue
+        if way == "deny":
+            if names[0] == "CONNECT" and len(names) == 2 and names[1].startswith("!") or names == ["CONNECT"]:
+                shut["connect"] = no
+            if names == ["to_localhost"] or len(names) == 1 and lists.get(names[0], ("", []))[0] == "dst" and any(a.startswith("127.") for a in lists[names[0]][1]):
+                shut["local"] = no
+        elif not own(names):
+            if everyone(names) and opened:
+                out.add("높음", "누구나 쓰는 프록시", no, "누가 보냈는지 가리지 않고 들어줍니다. 방화벽이 한 번만 열려도 온 세상이 이 서버의 이름으로 다른 곳을 공격하고, 안쪽 서버에도 들어갑니다.", "쓸 수 있는 주소만 `acl localnet src`로 적어 허용하고, 마지막 줄은 `http_access deny all`로 둡니다.", SQUID_GOOD, "ssrf")
+            missing = [name for name, no in shut.items() if not no]
+            later = [n for n, w, names2 in rules if n > no and w == "deny" and (names2[0] == "CONNECT" or names2 == ["to_localhost"])]
+            if missing and not shut.get("told"):
+                shut["told"] = no
+                out.add("중간", "막기 전에 먼저 허용함", no, "이 줄에 맞은 요청은 아래를 보지 않고 통과합니다. " + ("`CONNECT`로 아무 포트에나 통로를 열 수 있어, 방화벽이 막은 SSH나 원격 데스크톱도 나갑니다. " if "connect" in missing else "") + ("`127.0.0.1`을 적으면 프록시 서버 자신의 관리 화면에 닿습니다. " if "local" in missing else "") + (f"{', '.join(f'{n}행' for n in later)}에 막는 줄이 있지만 여기까지 오지 않습니다." if later else ""),
+                        "막는 줄을 모두 위에 두고 허용하는 줄을 그 뒤에 둡니다.", SQUID_GOOD, "ssrf")
+        if names == ["all"]:
+            end = no
+    if not end and rules[-1][1] == "deny" and opened:
+        out.add("높음", "마지막에 모두 막는 줄이 없음", rules[-1][0], "맞는 줄이 하나도 없으면 Squid는 마지막 줄의 반대로 합니다. 마지막이 `deny`이므로 목록에 없는 사람의 요청을 모두 들어줍니다.", "맨 끝에 `http_access deny all`을 적습니다.", SQUID_GOOD, "access")
+    risky = [(no, w) for no, w in ports if not re.fullmatch(r"443|8443|563", w)]
+    for no in dict.fromkeys(no for no, _w in risky):
+        out.add("중간", "HTTPS가 아닌 포트로 통로를 열어 줌", no, f"{', '.join(w for n, w in risky if n == no)}번으로도 `CONNECT`를 받습니다. 프록시는 그 안을 들여다보지 못하므로 어디로 무엇이 나가는지 알 수 없습니다.", "443만 남깁니다. 원격 접속은 VPN처럼 따로 관리하는 길로 다닙니다.", "acl SSL_ports port 443", "")

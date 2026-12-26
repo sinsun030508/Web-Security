@@ -2688,6 +2688,47 @@ get "/size" do
   out
 end
 '''),
+    Task("컴퓨터실의 프록시", "conf", "학원의 컴퓨터가 바깥으로 나갈 때 거치는 Squid의 설정입니다. 컴퓨터실(`classroom`)과 사무실(`office`)은 계속 쓸 수 있어야 하고, 컴퓨터실에서 게임을 막는 것도 그대로여야 합니다. 고칠 곳이 세 군데입니다.", r'''# 컴퓨터실의 프록시. 바깥에서 오는 접속은 방화벽이 막아 줌
+http_port 3128
+access_log stdio:/var/log/squid/access.log squid
+
+acl classroom src 192.168.10.0/24
+acl office src 192.168.20.0/24
+acl games dstdomain .play.example .arcade.example
+
+# 선생님이 원격으로 고치러 들어갈 때 필요
+acl SSL_ports port 443 22 3389
+
+http_access deny classroom games
+http_access allow classroom
+http_access allow office
+http_access deny CONNECT !SSL_ports
+http_access deny to_localhost
+http_access deny to_linklocal
+
+coredump_dir /var/spool/squid
+''',
+         ((r"(?m)^http_access[ \t]+allow[ \t]+classroom", "컴퓨터실에서 쓸 수 없게 되었습니다."), (r"(?m)^http_access[ \t]+allow[ \t]+office", "사무실에서 쓸 수 없게 되었습니다."), (r"(?ms)^http_access[ \t]+deny[ \t]+classroom[ \t]+games.*^http_access[ \t]+allow[ \t]+classroom", "컴퓨터실에서 게임을 막는 줄이 허용하는 줄보다 앞에 있어야 합니다."), (r"(?m)^http_access[ \t]+deny[ \t]+CONNECT[ \t]+!SSL_ports", "정한 포트가 아니면 통로를 막는 줄이 없습니다.")),
+         "Squid는 위에서부터 보고 처음 맞은 줄만 따릅니다. 하나도 맞지 않으면 마지막 줄의 반대로 합니다. 마지막 줄이 막는 줄이면 어떻게 될까요?", r'''# 컴퓨터실의 프록시. 바깥에서 오는 접속은 방화벽이 막아 줌
+http_port 3128
+access_log stdio:/var/log/squid/access.log squid
+
+acl classroom src 192.168.10.0/24
+acl office src 192.168.20.0/24
+acl games dstdomain .play.example .arcade.example
+
+acl SSL_ports port 443
+
+http_access deny CONNECT !SSL_ports
+http_access deny to_localhost
+http_access deny to_linklocal
+http_access deny classroom games
+http_access allow classroom
+http_access allow office
+http_access deny all
+
+coredump_dir /var/spool/squid
+'''),
 ]
 
 
