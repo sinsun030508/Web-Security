@@ -3892,6 +3892,69 @@ server {
     }
 }
 '''),
+    Task("누구의 인증서든 믿는 결제", "java", "결제 회사의 API를 부르는 코드입니다. 개발 서버의 인증서 오류를 없애려고 넣은 것이 그대로 나갔습니다. 같은 결제가 두 번 되지 않게 요청마다 `Idempotency-Key`를 붙이고, 끝나면 결과를 한 줄 남깁니다. 상대가 진짜 결제 회사인지 확인하고, 키를 맞히기 어렵게 만들고, 기록에 비밀 값이 남지 않게 고쳐 보세요.", r'''import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.security.SecureRandom;
+import java.security.cert.X509Certificate;
+import java.util.Random;
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.TrustManager;
+import javax.net.ssl.X509TrustManager;
+
+public class PaymentClient {
+    private final String apiKey = System.getenv("PAY_API_KEY");
+
+    private HttpClient client() throws Exception {
+        TrustManager[] all = { new X509TrustManager() {
+            public void checkClientTrusted(X509Certificate[] chain, String type) { }
+            public void checkServerTrusted(X509Certificate[] chain, String type) { }
+            public X509Certificate[] getAcceptedIssuers() { return new X509Certificate[0]; }
+        } };
+        SSLContext context = SSLContext.getInstance("TLS");
+        context.init(null, all, new SecureRandom());
+        return HttpClient.newBuilder().sslContext(context).build();
+    }
+
+    public String pay(long orderId, long amount) throws Exception {
+        String onceToken = Long.toHexString(new Random().nextLong());
+        HttpRequest request = HttpRequest.newBuilder(URI.create("https://api.pay.example/v1/payments"))
+            .header("Authorization", "Bearer " + apiKey)
+            .header("Idempotency-Key", onceToken)
+            .header("Content-Type", "application/json")
+            .POST(HttpRequest.BodyPublishers.ofString("{\"order\":" + orderId + ",\"amount\":" + amount + "}"))
+            .build();
+        HttpResponse<String> response = client().send(request, HttpResponse.BodyHandlers.ofString());
+        System.out.println("paid with " + apiKey + " " + response.statusCode());
+        return response.body();
+    }
+}
+''', ((r"https://api\.pay\.example/v1/payments", "결제 회사에 요청을 보내지 않습니다."), (r"\"Idempotency-Key\"\s*,\s*\w", "같은 결제를 한 번만 하게 하는 키를 붙이지 않습니다."), (r"\"Authorization\"\s*,", "결제 회사에 누구인지 알리지 않습니다."), (r"statusCode\(\)", "결과를 남기지 않습니다.")),
+         "`checkServerTrusted`를 비워 두면 누가 내놓은 인증서든 받아들입니다. 암호화는 되지만 상대가 길목에 있는 사람이어도 모르고, API 키와 결제 내용을 그대로 건넵니다. 이 코드를 지우면 자바가 알아서 확인합니다. 개발 서버의 인증서는 코드가 아니라 개발용 신뢰 저장소에 넣습니다. `Random`은 몇 개만 보면 다음 값을 셀 수 있어 `UUID.randomUUID()`나 `SecureRandom`을 씁니다. 기록에는 주문 번호와 결과면 넉넉합니다.", r'''import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.util.UUID;
+
+public class PaymentClient {
+    private final String apiKey = System.getenv("PAY_API_KEY");
+    private final HttpClient client = HttpClient.newHttpClient();
+
+    public String pay(long orderId, long amount) throws Exception {
+        String onceToken = UUID.randomUUID().toString();
+        HttpRequest request = HttpRequest.newBuilder(URI.create("https://api.pay.example/v1/payments"))
+            .header("Authorization", "Bearer " + apiKey)
+            .header("Idempotency-Key", onceToken)
+            .header("Content-Type", "application/json")
+            .POST(HttpRequest.BodyPublishers.ofString("{\"order\":" + orderId + ",\"amount\":" + amount + "}"))
+            .build();
+        HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
+        System.out.println("order " + orderId + " " + response.statusCode());
+        return response.body();
+    }
+}
+'''),
 ]
 
 

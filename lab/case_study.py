@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 from flask import Response, abort, render_template, request
 
-from lab import case_study10, case_study11, case_study12, case_study13, case_study14, case_study15, case_study16, case_study17, case_study18, case_study19, case_study2, case_study20, case_study21, case_study22, case_study23, case_study24, case_study25, case_study26, case_study27, case_study28, case_study29, case_study3, case_study30, case_study31, case_study32, case_study33, case_study34, case_study35, case_study36, case_study37, case_study38, case_study39, case_study4, case_study40, case_study41, case_study42, case_study43, case_study44, case_study45, case_study46, case_study47, case_study48, case_study49, case_study5, case_study50, case_study51, case_study52, case_study53, case_study54, case_study55, case_study56, case_study57, case_study58, case_study59, case_study60, case_study61, case_study62, case_study63, case_study64, case_study65, case_study66, case_study67, case_study68, case_study69, case_study70, case_study71, case_study72, case_study73, case_study74, case_study75, case_study76, case_study77, case_study78, case_study79, case_study6, case_study7, case_study8, case_study9
+from lab import case_study10, case_study11, case_study12, case_study13, case_study14, case_study15, case_study16, case_study17, case_study18, case_study19, case_study2, case_study20, case_study21, case_study22, case_study23, case_study24, case_study25, case_study26, case_study27, case_study28, case_study29, case_study3, case_study30, case_study31, case_study32, case_study33, case_study34, case_study35, case_study36, case_study37, case_study38, case_study39, case_study4, case_study40, case_study41, case_study42, case_study43, case_study44, case_study45, case_study46, case_study47, case_study48, case_study49, case_study5, case_study50, case_study51, case_study52, case_study53, case_study54, case_study55, case_study56, case_study57, case_study58, case_study59, case_study60, case_study61, case_study62, case_study63, case_study64, case_study65, case_study66, case_study67, case_study68, case_study69, case_study70, case_study71, case_study72, case_study73, case_study74, case_study75, case_study76, case_study77, case_study78, case_study79, case_study80, case_study6, case_study7, case_study8, case_study9
 from lab.pcap_challenge import mark
 
 MAIL = """\
@@ -252,6 +252,8 @@ CASES = [
          case_study78.CLUES, case_study78.QUESTIONS, case_study78.STORY, case_study78.TODO),
     Case("모두가 서윤 님이 된 십 분", "서점의 행사 날, 손님 이백여 명의 화면에 같은 사람의 이름이 떴습니다. 서버를 맡은 사람은 세션이 털렸다고 봅니다. 한 사람의 쿠키가 어떻게 모두에게 갔는지 찾습니다.",
          case_study79.CLUES, case_study79.QUESTIONS, case_study79.STORY, case_study79.TODO),
+    Case("같은 카페, 다른 계좌", "두 주민이 같은 카페에서 같은 관리비 사이트를 열었는데 한 사람만 다른 계좌를 보았습니다. 사이트는 모두 HTTPS이고 서버에서 바뀐 것도 없습니다. 무엇이 두 사람을 갈랐는지 찾습니다.",
+         case_study80.CLUES, case_study80.QUESTIONS, case_study80.STORY, case_study80.TODO),
 ]
 
 

@@ -8,7 +8,7 @@ import sys
 import pytest
 from test_pcap_auto import client, send  # noqa: F401
 
-from lab import cache_tool, csp_log, cors_tool, cookie_tool, sbom_tool, passkey_tool, sigma_tool, account_tool, app_log, audit_log, run_log, history_log, case_study2, case_study4, cloud_log, command_tool, container_tool, db_log, dns_log, proxy_log, dns_tool, extension_tool, fire_log, waf_log, header_tool, log_check, login_log, mail_log, perm_tool, random_tool, libs_tool, repo_tool, key_tool, mcp_tool, backup_tool, webroot_tool, mailserver_tool, nameserver_tool, share_tool, ssh_tool, sudo_tool, unit_tool, dbgrant_tool, ctlog_tool, process_tool, ghrepo_tool, router_tool, windows_tool, vpn_tool, sso_tool, port_tool, securitytxt_tool, startup_tool
+from lab import cache_tool, csp_log, https_tool, cors_tool, cookie_tool, sbom_tool, passkey_tool, sigma_tool, account_tool, app_log, audit_log, run_log, history_log, case_study2, case_study4, cloud_log, command_tool, container_tool, db_log, dns_log, proxy_log, dns_tool, extension_tool, fire_log, waf_log, header_tool, log_check, login_log, mail_log, perm_tool, random_tool, libs_tool, repo_tool, key_tool, mcp_tool, backup_tool, webroot_tool, mailserver_tool, nameserver_tool, share_tool, ssh_tool, sudo_tool, unit_tool, dbgrant_tool, ctlog_tool, process_tool, ghrepo_tool, router_tool, windows_tool, vpn_tool, sso_tool, port_tool, securitytxt_tool, startup_tool
 
 SECRET = "Zq7CanaryX9k2Lm4"
 JUNK = ["\0", "\x1b[31m", "%", "%s", "{{7*7}}", "<script>", '"', "'", "\\", "[", "]", "(", ")", "::", "-1", "9" * 20, "\u2028", "٣", "²", "=", ";", "\r", "\t", " " * 50]
@@ -43,6 +43,7 @@ CASES = {
     "/tools/ghrepo": ([ghrepo_tool.sample_ghrepo()], f'\n[{{"type":"Repository","id":1,"active":true,"events":["push"],"config":{{"url":"http://a:{SECRET}@x.example/{SECRET}?k={SECRET}"}}}}]\n'),
     "/tools/ctlog": ([ctlog_tool.sample_ctlog()], f'\n[{{"issuer_name":"O=x","name_value":"kim:{SECRET}@a.example","not_before":"2026-01-01T00:00:00","serial_number":"{SECRET}"}}]\n'),
     "/logs/csp": ([csp_log.sample_csp_log()], "\n" + csp_log.row(f"https://shop.example/a?token={SECRET}&password={SECRET}", "script-src", f"https://kim:{SECRET}@x.example/a.js?token={SECRET}", sample=f"password={SECRET}") + "\n"),
+    "/tools/https": ([https_tool.SAMPLE], "GET /a?token={SECRET} HTTP/1.1\nHost: a.example\nCookie: sid={SECRET}\n\nHTTP/1.1 301 X\nSet-Cookie: sid={SECRET}\nLocation: https://a.example/?token={SECRET}\n\nHTTP/1.1 200 OK\n".replace("{SECRET}", SECRET)),
     "/tools/cache": ([cache_tool.SAMPLE], "GET /me HTTP/1.1\nHost: a.example\nCookie: sid={SECRET}\nAuthorization: Bearer {SECRET}\n\nHTTP/1.1 200 OK\nCache-Control: public, max-age=60\nSet-Cookie: sid={SECRET}\nAge: 3\n".replace("{SECRET}", SECRET)),
     "/tools/cors": ([cors_tool.SAMPLE], "\nGET /api HTTP/1.1\nHost: a.example\nOrigin: https://b.example\nCookie: sid={SECRET}\nAuthorization: Bearer {SECRET}\n\nHTTP/1.1 200 OK\nAccess-Control-Allow-Origin: https://b.example\n".replace("{SECRET}", SECRET)),
     "/tools/cookie": ([cookie_tool.SAMPLE], "\nSet-Cookie: sid={SECRET}; Path=/\nSet-Cookie: role={SECRET}; Secure\n".replace("{SECRET}", SECRET)),

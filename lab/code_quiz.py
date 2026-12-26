@@ -2075,6 +2075,45 @@ def progress(request):
     return JsonResponse({"name": request.user.first_name, "done": done})
 ''', "화면마다 저장해도 되는 곳이 다릅니다. 저장한 것을 나중에 누가 받는지 생각해 보세요.",
            "30행입니다. `public=True`라 사이트 앞의 캐시가 한 학생의 이름과 진도를 저장하고, 60초 동안 같은 주소를 연 다른 학생에게 그대로 줍니다. `@login_required`는 앱까지 온 요청만 막으므로 캐시가 대신 답하면 돌지 않습니다. 9행은 누구에게나 같은 강의 목록이라 저장해도 되고, 16행은 저장하지 않으며, 23행의 `private`은 그 학생의 브라우저에만 둡니다."),
+    Puzzle("저장해 둔 영수증", "kotlin", r'''package com.example.receipts
+
+import android.os.Bundle
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.appcompat.app.AppCompatActivity
+import java.io.File
+
+private const val HOME = "https://receipts.example"
+
+class ReceiptActivity : AppCompatActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val view = WebView(this)
+        view.webViewClient = WebViewClient()
+        view.settings.javaScriptEnabled = true
+        view.settings.allowFileAccess = false
+        val number = intent.getIntExtra("number", 0)
+        view.loadUrl("$HOME/receipts/$number")
+        setContentView(view)
+    }
+}
+
+class SavedReceiptActivity : AppCompatActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val view = WebView(this)
+        view.settings.javaScriptEnabled = true
+        view.settings.allowFileAccess = true
+        view.settings.allowFileAccessFromFileURLs = true
+        val saved = File(filesDir, "saved/last.html")
+        if (saved.exists()) {
+            view.loadUrl("file://${saved.path}")
+        }
+        setContentView(view)
+    }
+}
+''', "두 화면이 여는 것이 다릅니다. 두 번째 화면에서 스크립트가 돌면 무엇을 읽을 수 있는지 생각해 보세요.",
+           "30행입니다. `file://`로 연 페이지의 스크립트가 앱 폴더의 다른 파일까지 읽을 수 있게 합니다. 저장된 영수증에 스크립트가 섞이면 로그인 토큰이 든 파일을 읽어 바깥으로 보냅니다. 29행은 파일을 열기만 하게 할 뿐, 스크립트가 다른 파일을 읽는 것까지 허락하지는 않습니다. 첫 화면은 정해 둔 https 주소에 숫자만 붙여 열고 파일도 막았습니다. 저장한 것은 `WebViewAssetLoader`로 열면 이 설정이 필요 없습니다."),
 ]
 
 
