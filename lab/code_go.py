@@ -10,6 +10,7 @@ from lab.code_base import PASSWORD_WORD, Problems, is_secret
 from lab.code_other import FAST_HASH, MAX_ARGS, PIECES, split_args
 from lab.code_owner import CHECKS, GUARD, MODEL
 from lab.code_python import SQL
+from lab.code_ssh import is_ssh, remote_calls, remote_words
 from lab.pcap_base import SESSION_COOKIE
 
 REQUEST = r"\b(?:r|req|request|c\.Request|ctx\.Request)\."
@@ -263,6 +264,10 @@ class GoChecker:
         elif level == 1 and unsure:
             self.add(key, position, "중간", unsure=True)
 
+    def remote(self, start, words):
+        if self.level(" + ".join(words), "cmd") == 2:
+            self.report("sshcmd", start, 2)
+
     def calls(self):
         for match in self.find(QUERIES):
             for value in split_args(self.text, match.end())[:3]:
@@ -278,8 +283,13 @@ class GoChecker:
             args = split_args(self.text, match.end())[1 if match.group(1) else 0:]
             if args and SHELL.search(args[0]):
                 self.report("cmdi", match.start(), self.level(" + ".join(args[1:]), "cmd"), True)
+            elif args and is_ssh(args[0]):
+                self.remote(match.start(), remote_words(args[1:]))
             elif args:
                 self.report("cmdi", match.start(), self.level(args[0], "cmd"))
+        for call, at in remote_calls("go", self.text):
+            for match in self.find(call):
+                self.remote(match.start(), split_args(self.text, match.end())[at:at + 1])
         for match in self.find(PRINTS):
             args = split_args(self.text, match.end())
             kinds = KIND.findall(self.text, self.begin, match.start())

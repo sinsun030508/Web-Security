@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 from flask import Response, abort, render_template, request
 
-from lab import case_study10, case_study11, case_study12, case_study13, case_study14, case_study15, case_study16, case_study17, case_study18, case_study19, case_study2, case_study20, case_study21, case_study22, case_study23, case_study24, case_study25, case_study26, case_study27, case_study28, case_study29, case_study3, case_study30, case_study31, case_study32, case_study33, case_study34, case_study35, case_study36, case_study37, case_study38, case_study39, case_study4, case_study40, case_study41, case_study42, case_study43, case_study44, case_study45, case_study46, case_study47, case_study48, case_study49, case_study5, case_study50, case_study51, case_study52, case_study53, case_study54, case_study55, case_study56, case_study57, case_study58, case_study59, case_study60, case_study61, case_study62, case_study63, case_study6, case_study7, case_study8, case_study9
+from lab import case_study10, case_study11, case_study12, case_study13, case_study14, case_study15, case_study16, case_study17, case_study18, case_study19, case_study2, case_study20, case_study21, case_study22, case_study23, case_study24, case_study25, case_study26, case_study27, case_study28, case_study29, case_study3, case_study30, case_study31, case_study32, case_study33, case_study34, case_study35, case_study36, case_study37, case_study38, case_study39, case_study4, case_study40, case_study41, case_study42, case_study43, case_study44, case_study45, case_study46, case_study47, case_study48, case_study49, case_study5, case_study50, case_study51, case_study52, case_study53, case_study54, case_study55, case_study56, case_study57, case_study58, case_study59, case_study60, case_study61, case_study62, case_study63, case_study64, case_study6, case_study7, case_study8, case_study9
 from lab.pcap_challenge import mark
 
 MAIL = """\
@@ -220,6 +220,8 @@ CASES = [
          case_study62.CLUES, case_study62.QUESTIONS, case_study62.STORY, case_study62.TODO),
     Case("늘 초록색이던 아이콘", "5월 19일 새벽, 누군가 김 대리의 계정으로 회계 서버에 들어와 거래처 목록을 가져갔습니다. 비밀번호를 한 번도 틀리지 않았습니다. 김 대리는 비밀번호를 알려 준 적이 없고, 컴퓨터의 백신도 늘 켜져 있었다고 합니다. 비밀번호가 어떻게 새어 나갔는지 찾아 주세요.",
          case_study63.CLUES, case_study63.QUESTIONS, case_study63.STORY, case_study63.TODO),
+    Case("세 번 바꾼 암호", "작은 책방의 와이파이에 모르는 기기가 붙어 예약 손님의 명단을 열어 보았습니다. 주인은 사흘 밤 잇따라 길고 어려운 암호로 바꾸었습니다. 그런데 다음 날 점심이면 그 기기가 새 암호로 다시 붙어 있습니다. 암호를 아는 사람은 주인뿐입니다. 누가 알려 주었는지 찾아 주세요.",
+         case_study64.CLUES, case_study64.QUESTIONS, case_study64.STORY, case_study64.TODO),
 ]
 
 

@@ -3094,6 +3094,47 @@ ipcMain.handle('recipe:read', async (event, id) => {
 
 app.whenReady().then(open);
 '''),
+    Task("손님용 와이파이의 QR 코드", "php", "와이파이의 이름과 암호를 받아, 휴대전화로 찍으면 바로 붙는 QR 코드를 보여 줍니다. QR 코드는 그대로 나와야 합니다. 문제는 두 가지입니다.", r'''<?php
+// 손님용 와이파이의 이름과 QR 코드를 인쇄한다
+require __DIR__ . '/staff.php';
+require_login();
+
+$ssid = $_POST['ssid'] ?? 'our-guest';
+$key = $_POST['key'] ?? '';
+if (strlen($key) < 8 || strlen($key) > 63) {
+    http_response_code(400);
+    exit('암호는 8글자에서 63글자까지입니다.');
+}
+
+$text = "WIFI:T:WPA;S:$ssid;P:$key;;";
+$svg = shell_exec("qrencode -t SVG -o - '$text'");
+?>
+<h1>손님용 와이파이</h1>
+<p>이름: <?= $ssid ?></p>
+<img alt="QR 코드" src="data:image/svg+xml;base64,<?= base64_encode($svg) ?>">
+''',
+         ((r"\bqrencode\b", "QR 코드를 만들지 않습니다."), (r"WIFI:", "휴대전화가 와이파이로 알아보지 못합니다."), (r"\$ssid\b[^;]*\?>", "이름을 보여 주지 않습니다."), (r"\$_POST\s*\[\s*['\"]key['\"]", "암호를 받지 않습니다.")),
+         "암호에 `'`가 있으면 셸의 따옴표가 닫히고 그 뒤가 명령으로 실행됩니다. 직원만 쓰는 화면이어도, 따옴표가 든 암호를 정한 것만으로 고장이 납니다. `escapeshellarg`로 감싸고 `--`로 옵션이 끝났음을 알립니다. 화면에 넣는 이름은 `htmlspecialchars`로 바꿉니다.", r'''<?php
+// 손님용 와이파이의 이름과 QR 코드를 인쇄한다
+require __DIR__ . '/staff.php';
+require_login();
+
+$ssid = $_POST['ssid'] ?? 'our-guest';
+$key = $_POST['key'] ?? '';
+if (strlen($key) < 8 || strlen($key) > 63) {
+    http_response_code(400);
+    exit('암호는 8글자에서 63글자까지입니다.');
+}
+
+// QR 코드 안에서 뜻이 있는 글자(\ ; , : ")를 풀어 둔다
+$safe = fn(string $s): string => addcslashes($s, '\\;,:"');
+$text = 'WIFI:T:WPA;S:' . $safe($ssid) . ';P:' . $safe($key) . ';;';
+$svg = shell_exec('qrencode -t SVG -o - -- ' . escapeshellarg($text));
+?>
+<h1>손님용 와이파이</h1>
+<p>이름: <?= htmlspecialchars($ssid, ENT_QUOTES) ?></p>
+<img alt="QR 코드" src="data:image/svg+xml;base64,<?= base64_encode($svg) ?>">
+'''),
 ]
 
 

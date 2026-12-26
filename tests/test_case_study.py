@@ -238,7 +238,7 @@ def test_marking(client):  # noqa: F811
     assert "/tools/case" in client.get("/").text and "/tools/case" in client.get("/tools").text
     page = client.get("/tools/case/2", query_string={f"a{i}": q[1][-1] for i, q in enumerate(second.QUESTIONS)}).text
     assert "7개</strong> 맞혔습니다" in page and "사건의 흐름" in page and "정답:" not in page
-    assert client.get("/tools/case/64").status_code == client.get("/tools/case/0").status_code == 404
+    assert client.get("/tools/case/65").status_code == client.get("/tools/case/0").status_code == 404
 
 
 def test_example_addresses_are_not_called_internal():
@@ -878,3 +878,15 @@ def test_sixty_third_case_agrees_with_the_tools():
     assert answers[1] in found["백신이 보지 않는 넓은 곳이 있음"] and answers[2] in found["찾아낸 나쁜 프로그램을 그대로 둠"] and answers[3] in found["로그인한 비밀번호를 메모리에 그대로 둠"] and answers[6] in found["백신을 끄지 못하게 막는 기능이 꺼짐"]
     assert len(found) == 4 and answers[0] in case.EVENTS and answers[1] in case.EVENTS and answers[3] in case.EVENTS
     assert f"2028-{answers[4]}  kim   다시 켜고" in case.LOGONS and case.LOGONS.strip().endswith(f"({answers[5]})")
+
+
+def test_sixty_fourth_case_agrees_with_the_tools():
+    from lab import case_study64 as case
+    from lab.router_tool import look_router
+    answers = [q[1][0] for q in case.QUESTIONS]
+    found = look_router(case.CONF).findings
+    assert [f.title for f in found] == ["간편 연결(WPS)을 켜 둠"] and answers[6] + "=" in case.CONF
+    rows = [r for r in case.LOG.splitlines() if "hostapd:" in r]
+    joined = [i for i, r in enumerate(rows) if r.endswith(f"AP-STA-CONNECTED {answers[0]}")]
+    assert len(joined) == case.LOG.count("암호를 바꿈 ----") == 3 and all(f"msg={answers[2]} config_error=0" in rows[i - 1] for i in joined) and rows[joined[-1]].startswith(f"2028-{answers[1]}")
+    assert case.LOG.count("config_error=18") == int(answers[4]) and f"  {answers[2]}     공유기" in case.MEANING and f"2028-{answers[5]}  계산대" in case.POSTS

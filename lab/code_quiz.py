@@ -1516,6 +1516,58 @@ app.MapPost("/pcs/{store}/exclusions/remove", async (string store, HttpRequest r
 app.Run();
 ''', "인자를 목록으로 따로 넘기면 셸이 끼어들지 않습니다. 그런데 여기서는 부르는 프로그램이 셸입니다.",
            "29행입니다. `ArgumentList`는 인자를 안전하게 나누어 넘기지만, `powershell.exe`는 `-Command` 뒤의 글을 명령으로 읽습니다. 폴더에 `C:\\a'; 명령 #`을 넣으면 작은따옴표를 닫고 관리 서버에서 명령을 실행합니다. 25행은 앞 세 글자만 봅니다. 14행도 같은 모양이지만 `pc`는 5행의 표에서 꺼낸 값이라 두 가지뿐입니다. 고치려면 값을 명령 글에 넣지 말고 환경 변수로 넘깁니다: `start.Environment[\"FOLDER\"] = folder;`와 `-ExclusionPath $env:FOLDER`. 작은따옴표를 두 개로 바꾸는 것은 PowerShell이 둥근 따옴표(`’`)도 따옴표로 읽어서 모자랍니다."),
+    Puzzle("손님용 와이파이 돌보기", "go", r'''// 카페의 직원이 손님용 와이파이를 돌보는 화면. 공유기에는 ssh로 들어간다
+package main
+
+import (
+	"log/slog"
+	"net/http"
+	"os/exec"
+	"regexp"
+)
+
+const router = "root@10.0.0.1"
+
+var name = regexp.MustCompile(`^[A-Za-z0-9-]{1,32}$`)
+
+// 이름을 바꾼다
+func rename(w http.ResponseWriter, r *http.Request) {
+	ssid := r.PostFormValue("ssid")
+	if !name.MatchString(ssid) {
+		http.Error(w, "영문, 숫자, 빼기만 씁니다.", http.StatusBadRequest)
+		return
+	}
+	run(w, exec.Command("ssh", router, "uci set wireless.guest.ssid="+ssid+"; uci commit wireless; wifi reload"))
+}
+
+// 암호를 바꾼다
+func rekey(w http.ResponseWriter, r *http.Request) {
+	key := r.PostFormValue("key")
+	if len(key) < 12 || len(key) > 63 {
+		http.Error(w, "암호는 12글자에서 63글자까지입니다.", http.StatusBadRequest)
+		return
+	}
+	set := "wireless.guest.key='" + key + "'"
+	run(w, exec.Command("ssh", router, "uci", "set", set, ";", "uci", "commit", "wireless", ";", "wifi", "reload"))
+}
+
+func run(w http.ResponseWriter, cmd *exec.Cmd) {
+	if err := cmd.Run(); err != nil {
+		slog.Error("공유기를 바꾸지 못함", "err", err)
+		http.Error(w, "공유기를 바꾸지 못했습니다.", http.StatusBadGateway)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func main() {
+	staff := http.NewServeMux()
+	staff.HandleFunc("POST /guest/name", rename)
+	staff.HandleFunc("POST /guest/key", rekey)
+	slog.Error("멈춤", "err", http.ListenAndServe("127.0.0.1:8080", signedIn(staff)))
+}
+''', "`exec.Command`는 셸을 거치지 않습니다. 그런데 `ssh`가 인자를 받아서 무엇을 하는지 생각해 보세요.",
+           "33행입니다. `ssh`는 서버의 이름 뒤에 오는 인자를 모두 빈칸으로 이어 붙여 한 줄로 보내고, 공유기의 셸이 그 줄을 읽습니다. 인자를 하나씩 나눠 넘긴 것은 소용이 없습니다. 암호에 `'; 명령 #`을 넣으면 작은따옴표를 닫고 공유기에서 관리자 권한으로 명령을 실행합니다. 28행은 길이만 봅니다. 22행도 글을 이어 붙여 보내지만 18행에서 영문, 숫자, 빼기만 있는지 확인한 값입니다. 고치려면 암호를 명령에 넣지 않고 표준 입력으로 보냅니다: `cmd.Stdin = strings.NewReader(key)`로 넘기고, 공유기에는 표준 입력을 읽어 `uci`에 넘기는 짧은 스크립트를 둡니다."),
 ]
 
 

@@ -9,6 +9,7 @@ from bisect import bisect_left, bisect_right
 from lab.code_base import PASSWORD_WORD, Problems, is_secret
 from lab.code_owner import find_unowned_js
 from lab.code_python import SQL
+from lab.code_ssh import SPAWN, is_ssh, remote_calls, remote_words
 from lab.pcap_base import SESSION_COOKIE
 
 MAX_ARGS = 3000
@@ -40,7 +41,7 @@ MCP_TAKER = re.compile(r"(?:async\s*)?(?:\(\s*(?:\{([^{}]{1,500})\}|([\w$]{1,60}
 NUMBER = re.compile(r"^\s*(?:parseInt|parseFloat|Number|intval|floatval|Integer\.parseInt|Long\.parseLong|UUID\.fromString|"
                     r"absint|count|strlen|substr_count)\s*\([^;]*\)\s*$|^\s*\((?:int|integer|float|bool)\)|^\s*\+\s*req\b|\.length\s*$")
 CLEAN = {
-    "html": re.compile(r"\b(?:htmlspecialchars|htmlentities|escapeHtml|escapeHTML|sanitizeHtml|DOMPurify\.sanitize|forHtml|escapeHtml4|"
+    "html": re.compile(r"\b(?:base64_encode|htmlspecialchars|htmlentities|escapeHtml|escapeHTML|sanitizeHtml|DOMPurify\.sanitize|forHtml|escapeHtml4|"
                        r"_\.escape|validator\.escape|strip_tags|esc_(?:html|attr|url|textarea|js|xml)\w{0,10}|wp_kses\w{0,20}|sanitize_(?:key|html_class|url))\s*\("),
     "cmd": re.compile(r"\b(?:escapeshellarg)\s*\("),
     "path": re.compile(r"\b(?:basename|path\.basename)\s*\("),
@@ -357,6 +358,10 @@ class Checker:
                 break
         return "\n".join(out)
 
+    def remote(self, start, words):
+        if self.level(",".join(words), "cmd") == 2:
+            self.report("sshcmd", start, 2, False)
+
     def calls(self):
         for key, pattern, index, kind, unsure in CALLS[self.lang]:
             for match in pattern.finditer(self.text):
@@ -373,6 +378,10 @@ class Checker:
                 if key == "traversal" and re.match(r"\s*[\"']php://(?:input|stdin|output|memory|temp)\b", args[0]):
                     continue  # 파일이 아니라 요청의 본문
                 value = ",".join(args) if index is None else args[index]
+                if key == "cmdi" and "ProcessBuilder" in match[0]:
+                    each = split_args(self.text, match.end() + inside.end()) if (inside := re.match(r"\s*(?:(?:List|Arrays)\s*\.\s*(?:of|asList)|new\s+String\s*\[\s*\])\s*[({]", args[0])) else args
+                    if each and is_ssh(each[0]):
+                        self.remote(match.start(), remote_words(each[1:]))
                 if key == "cmdi" and "ProcessBuilder" in match[0] and not re.search(r"\"(?:sh|bash|/bin/(?:ba)?sh|cmd(?:\.exe)?|powershell(?:\.exe)?)\"", value):
                     value = re.sub(r"^\s*(?:List\s*\.\s*of|Arrays\s*\.\s*asList)\s*\(\s*(\"[^\"]{0,200}\")\s*,.*", r"\1", args[0], flags=re.S)  # 인자를 따로 넘기면 셸이 읽지 않는다
                 if key == "nosql" and ("=>" in value or re.search(r"\bfunction\b", value)):
@@ -406,7 +415,12 @@ class Checker:
                 if key in ("code", "deserialize") and level == 0 and self.name.search(self.live(value)):
                     level = 1
                 self.report(key, match.start(), level, unsure)
+        for call, at in remote_calls(self.lang, self.text):
+            for m in call.finditer(self.text):
+                self.remote(m.start(), split_args(self.text, m.end())[at:at + 1])
         if self.lang == "js":
+            for m in SPAWN.finditer(self.text):
+                self.remote(m.start(), remote_words(split_args(self.text, m.end())))
             for pattern, whole in SHELL_CALLS:
                 for m in pattern.finditer(self.text):
                     rest = split_args(self.text, m.end())

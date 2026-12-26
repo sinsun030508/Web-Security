@@ -12,6 +12,7 @@ from lab.code_go import drop_calls
 from lab.code_other import MAX_ARGS
 from lab.code_owner import find_unowned_ruby, rails_guards
 from lab.code_python import SQL
+from lab.code_ssh import is_ssh, remote_calls, remote_words
 from lab.pcap_base import SESSION_COOKIE
 
 CLOSE = {"(": ")", "[": "]", "{": "}", "<": ">"}
@@ -576,10 +577,20 @@ class RubyChecker:
                 args = args[1:]
             if not args or args[0][0] in "[*":
                 args = [args[0].strip("[]")] if args and SHELL.search(args[0]) else []
-            if len(args) > 1 and not SHELL.fullmatch(args[0]):
+            if len(args) > 1 and is_ssh(args[0]):
+                self.remote(m.start(), remote_words(args[1:]))
+            elif len(args) > 1 and not SHELL.fullmatch(args[0]):
                 self.report("cmdi", m.start(), self.level(self.kept(args[0], "cmd"), "cmd"))
             elif args:  # 글 하나로 넘기면 셸을 거친다
                 self.report("cmdi", m.start(), max(self.level(self.kept(" ".join(p), "cmd"), "cmd") for p in ([args[-1]], *([right] for name, right in self.rows if name == args[-1]))), True)
+
+        for call, at in remote_calls("ruby", self.text):
+            for m in self.find(call):
+                self.remote(m.start(), self.pieces(m.end())[at:at + 1])
+
+    def remote(self, start, words):
+        if self.level(self.kept(" ".join(words), "cmd"), "cmd") == 2:
+            self.report("sshcmd", start, 2)
 
     def uploaded(self, value):
         value = drop_calls(value, re.compile(r"\bFile\.extname\s*\("))

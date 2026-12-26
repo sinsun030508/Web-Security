@@ -11,6 +11,7 @@ from dataclasses import dataclass, field, replace
 from lab import code_ai, code_django, code_fix, regex_check
 from lab.code_base import PASSWORD_WORD, RANDOM_NAME, Problems, is_secret
 from lab.code_owner import find_unowned
+from lab.code_ssh import remote_words
 from lab.pcap_base import SESSION_COOKIE
 
 # 검사하는 코드의 작은 문법 경고(잘못된 \ 등)가 서버 창에 쌓이지 않게 한다. 이름 없는 글을 읽을 때만 해당한다.
@@ -119,6 +120,9 @@ def program(node):
     return first.value.split(" ")[0].rsplit("/", 1)[-1] if isinstance(first, ast.Constant) and isinstance(first.value, str) else ""
 
 
+REMOTE = re.compile(r"^[ \t]*(?:import|from)[ \t]+(?:asyncssh|fabric)\b", re.M)
+
+
 class Checker:
     def __init__(self, tree, text):
         self.out, self.text = Problems(text, "python"), text
@@ -139,6 +143,11 @@ class Checker:
         self.plain = False  # http.server의 처리 클래스 안인지
         self.target, self.function, self.routed = "", "", False
         self.block(tree.body, {})
+
+    def remote(self, node, values):
+        said = join(values)
+        if said.level == INPUT:
+            self.report("sshcmd", node, said, kind="cmd")
 
     def name(self, node):
         root, dot, rest = names(node).partition(".")
@@ -575,6 +584,12 @@ class Checker:
             made = join(self.value(n, env) for n in typed)
             if made.level == INPUT or made.built or made.ai:
                 self.report("cmdi", node, made, kind="cmd")
+        elif name in RUNNERS and node.args and isinstance(node.args[0], (ast.List, ast.Tuple)) and program(node.args[0]) in ("ssh", "ssh.exe"):
+            parts = node.args[0].elts[1:]
+            said = remote_words([f'"{p.value}"' if isinstance(p, ast.Constant) else "?" for p in parts])
+            self.remote(node, [self.value(p, env) for p in parts[len(parts) - len(said):]])
+        elif last == "exec_command" and node.args or last in ("run", "sudo", "create_process") and node.args and REMOTE.search(self.text) and re.search(r"(?i)^(?:self\.)?\w*(?:conn|ssh|remote|host|server|^c)\w*\.\w+$", name):
+            self.remote(node, [first])
         elif name in RUNNERS and "input" in options and node.args and program(node.args[0]) in LISTENERS:
             typed = self.value(options["input"], env)
             if typed.level == INPUT:

@@ -12,6 +12,7 @@ from lab.code_go import drop_calls
 from lab.code_other import MAX_ARGS, split_args
 from lab.code_owner import SHARP_LOOKUP, find_unowned_sharp
 from lab.code_python import SQL
+from lab.code_ssh import is_ssh, remote_calls, remote_words
 from lab.pcap_base import SESSION_COOKIE
 
 STRING = re.compile(r'"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'')
@@ -52,6 +53,7 @@ SHELL = re.compile(r'"(?:[^"\n]{0,60}[/\\])?(?:cmd|powershell|pwsh|bash|sh|zsh)(
 RUN = re.compile(r"\bProcess\.Start\s*\(|\bnew\s+ProcessStartInfo\s*\(")
 ARGUMENTS = re.compile(r"\bArguments\s*=(?!=)\s*")
 SHELL_FLAG = re.compile(r"\bArgumentList\s*\.\s*Add\s*\(\s*\"(?:-(?:c|lc|command)|/[ck])\"", re.I)
+SSH_START = re.compile(r'\bProcessStartInfo\s*\(\s*"(?:[^"\n]{0,60}[/\\])?ssh(?:\.exe)?"', re.I)
 ADDED = re.compile(r"\bArgumentList\s*\.\s*Add\s*\(")
 FILE_NAME = re.compile(r"\bFileName\s*=(?!=)\s*")
 MARKUP = re.compile(r"\b(Html\.Raw|new\s+(?:Mvc)?HtmlString|MvcHtmlString\.Create|Response\.Write|(?:\w+\.)?Content|(?:Response|response|context\.Response)\.WriteAsync)\s*\(|\(MarkupString\)\s*")
@@ -426,6 +428,13 @@ class SharpChecker:
                 for m in self.find(ADDED):
                     if m.start() > flag.start():
                         self.report("cmdi", m.start(), self.level(drop_calls(self.values(m.end())[0], CALL, self.keep), "cmd"), False)
+
+        added = [(m.start(), self.values(m.end())[0]) for m in self.find(ADDED)] if SSH_START.search(self.part) else []
+        tell = [(at, value) for at, value in added if value in remote_words([v for _at, v in added])]
+        tell += [(m.start(), (self.values(m.end())[at:at + 1] or [""])[0]) for call, at in remote_calls("cs", self.text) for m in self.find(call)]
+        for at, value in tell:
+            if self.level(drop_calls(value, CALL, self.keep), "cmd") == 2:
+                self.report("sshcmd", at, 2)
 
     # ---- 모양만으로 알 수 있는 것 ----
 

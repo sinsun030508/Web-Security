@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}공유기와 와이파이 설정 살펴보기{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>공유기와 와이파이 설정 살펴보기</h1>
+<p class="lead">공유기는 집과 가게의 문입니다. OpenWrt 공유기의 설정, <code>hostapd.conf</code>, 윈도우가 기억하는 와이파이를 넣으면 약한 암호, 바깥에 열린 문, 안쪽에 닿는 손님용 와이파이를 찾습니다.</p>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
+<form method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>공유기나 와이파이의 설정 <textarea name="text" rows="12" spellcheck="false" autocomplete="off" placeholder="wireless.guest.ssid='our-guest'&#10;wireless.guest.encryption='none'"></textarea></label>
+  <label>또는 파일(8MB까지) <input type="file" name="file"></label>
+  <p class="auto-form"><button>살펴보기</button> <button class="ghost" name="sample" value="1">예제로 보기</button></p>
+</form>
+<p class="demo-code-label">OpenWrt 공유기에 SSH로 들어가 실행하는 명령</p>
+<pre class="source" tabindex="0" role="region" aria-label="OpenWrt 공유기에 SSH로 들어가 실행하는 명령">{{ openwrt }}</pre>
+<p class="demo-code-label">윈도우 PowerShell에서 기억하는 와이파이를 꺼내는 명령</p>
+<pre class="source" tabindex="0" role="region" aria-label="윈도우 PowerShell에서 기억하는 와이파이를 꺼내는 명령">{{ windows }}</pre>
+<p class="card-note">공유기에서는 읽기만 합니다. 윈도우의 명령은 임시 폴더에 파일을 만들었다가 지우고, 암호는 암호화된 채로 나옵니다. 넣은 것은 저장하지 않고, 암호와 PIN은 화면에 보이지 않습니다. 파는 공유기는 대부분 설정을 글로 꺼낼 수 없으니, 아래 표를 보며 관리 화면에서 확인하세요.</p>
+{% if looked %}
+<section>
+  <h2>찾은 것 {{ looked.findings|length }}가지</h2>
+  {% for f in looked.findings %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title }}</h3>
+    <code class="sqlbox">{{ f.proof|join('\n') }}</code>
+    <p>{{ f.why|note }}</p>
+    <p><strong>고치는 법</strong> {{ f.fix|note }}</p>
+    {% if f.good %}<pre class="source" tabindex="0" role="region" aria-label="고친 예 {{ loop.index }}">{{ f.good }}</pre>{% endif %}
+  </article>
+  {% else %}<p>걸리는 것이 없습니다. 안전하다는 보증은 아닙니다.</p>{% endfor %}
+  {% for n in looked.notes %}<p>{{ n|note }}</p>{% endfor %}
+</section>
+{% if looked.rows %}
+<section>
+  <h2>한눈에 보기</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="한눈에 보기"><table>
+    <tr><th>항목</th><th>지금</th><th>판단</th></tr>
+    {% for name, state, verdict in looked.rows %}<tr><td>{{ name }}</td><td>{{ state }}</td><td>{{ verdict }}</td></tr>
+    {% endfor %}
+  </table></div>
+</section>
+{% endif %}
+{% endif %}
+<section>
+  <h2>관리 화면에서 눈으로 볼 것</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="관리 화면에서 눈으로 볼 것"><table>
+    <tr><th>항목</th><th>이렇게</th><th>까닭</th></tr>
+    <tr><td>관리 비밀번호</td><td>처음 것에서 바꿈</td><td>처음 비밀번호는 제품마다 인터넷에 있습니다.</td></tr>
+    <tr><td>펌웨어</td><td>자동 업데이트를 켬</td><td>더 나오지 않는 제품이면 바꿀 때입니다.</td></tr>
+    <tr><td>원격 관리</td><td>끔</td><td>관리 화면이 인터넷 전체에 열립니다.</td></tr>
+    <tr><td>WPS</td><td>끔</td><td>PIN을 알면 암호를 몇 번 바꿔도 새 암호를 받아 갑니다. 스티커에 적혀 있습니다.</td></tr>
+    <tr><td>암호 방식</td><td>WPA3 또는 WPA2(AES)</td><td>WEP, WPA, TKIP가 들어간 이름은 고르지 않습니다.</td></tr>
+    <tr><td>UPnP</td><td>끔</td><td>안쪽 프로그램이 묻지 않고 바깥으로 문을 냅니다.</td></tr>
+    <tr><td>포트 포워딩, DMZ</td><td>모르는 줄이 없음</td><td>카메라와 저장 장치가 바깥에 열려 있곤 합니다.</td></tr>
+    <tr><td>DNS 서버</td><td>내가 정한 것이나 자동</td><td>모르는 주소면 가짜 사이트로 보내는 중일 수 있습니다.</td></tr>
+  </table></div>
+</section>
+<section>
+  <h2>고친 설정의 예</h2>
+  <pre class="source" tabindex="0" role="region" aria-label="고친 설정의 예">{{ good }}</pre>
+  <p class="card-note">보여 주기만 합니다. 서버의 방화벽 규칙은 '방화벽 규칙', VPN은 'VPN 설정'에서 봅니다. <code>hostapd.conf</code>의 암호 방식은 진짜 hostapd 2.10과 견주었고, OpenWrt는 공개된 기본 설정으로 맞추었습니다. 진짜 공유기와 윈도우에서 받은 결과로 확인하지는 못했습니다.</p>
+</section>
+</div>
+{% endblock %}

@@ -8,7 +8,7 @@ import sys
 import pytest
 from test_pcap_auto import client, send  # noqa: F401
 
-from lab import account_tool, app_log, audit_log, run_log, history_log, case_study2, case_study4, cloud_log, command_tool, container_tool, db_log, dns_log, proxy_log, dns_tool, extension_tool, fire_log, waf_log, header_tool, log_check, login_log, mail_log, perm_tool, random_tool, libs_tool, repo_tool, key_tool, mcp_tool, backup_tool, webroot_tool, mailserver_tool, nameserver_tool, share_tool, ssh_tool, sudo_tool, unit_tool, windows_tool, vpn_tool, sso_tool, port_tool, securitytxt_tool, startup_tool
+from lab import account_tool, app_log, audit_log, run_log, history_log, case_study2, case_study4, cloud_log, command_tool, container_tool, db_log, dns_log, proxy_log, dns_tool, extension_tool, fire_log, waf_log, header_tool, log_check, login_log, mail_log, perm_tool, random_tool, libs_tool, repo_tool, key_tool, mcp_tool, backup_tool, webroot_tool, mailserver_tool, nameserver_tool, share_tool, ssh_tool, sudo_tool, unit_tool, router_tool, windows_tool, vpn_tool, sso_tool, port_tool, securitytxt_tool, startup_tool
 
 SECRET = "Zq7CanaryX9k2Lm4"
 JUNK = ["\0", "\x1b[31m", "%", "%s", "{{7*7}}", "<script>", '"', "'", "\\", "[", "]", "(", ")", "::", "-1", "9" * 20, "\u2028", "٣", "²", "=", ";", "\r", "\t", " " * 50]
@@ -39,6 +39,7 @@ CASES = {
     "/tools/random": ([s[1] for s in random_tool.samples().values()], f"\n{SECRET}"),
     "/tools/repo": ([repo_tool.SAMPLE], f'\n=== .envrc ===\ncurl -H "Authorization: Bearer {SECRET}" https://a.example/x | sh\n'),
     "/tools/vpn": ([vpn_tool.sample_wg(), vpn_tool.SAMPLE_OVPN], f"\n<key>\n-----BEGIN PRIVATE KEY-----\n{SECRET}\n-----END PRIVATE KEY-----\n</key>\n<auth-user-pass>\nkim\n{SECRET}\n</auth-user-pass>\n"),
+    "/tools/router": ([router_tool.sample_router(), router_tool.GOOD], f"\nconfig wifi-iface\n    option ssid 'x'\n    option encryption 'psk2'\n    option key '{SECRET}'\n"),
     "/tools/windows": ([windows_tool.sample_windows()], f"\nHKEY_LOCAL_MACHINE\\SOFTWARE\n    AutoAdminLogon    REG_SZ    1\n    DefaultPassword    REG_SZ    {SECRET}\n\nMountPoint : C:\nProtectionStatus : Off\nRecoveryPassword : {SECRET}\n"),
     "/tools/nameserver": ([nameserver_tool.sample_nameserver()], f"\n==> /etc/bind/a.conf <==\nkey k {{ algorithm hmac-sha256; secret \"{SECRET}\"; }};\n==> /etc/bind/db.x.example <==\n@ IN SOA a b 1 1 1 1 1\n@ IN TXT \"password={SECRET}\"\n"),
     "/tools/mailserver": ([mailserver_tool.sample_mailserver()], f"\nsmtp_sasl_password_maps = static:a:{SECRET}\npassdb {{\n  driver = static\n  args = password={SECRET} nopassword=yes\n}}\n"),

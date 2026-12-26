@@ -94,6 +94,7 @@ from lab.sudo_tool import register as register_sudo_tool
 from lab.share_tool import register as register_share_tool
 from lab.mailserver_tool import register as register_mailserver_tool
 from lab.nameserver_tool import register as register_nameserver_tool
+from lab.router_tool import register as register_router_tool
 from lab.windows_tool import register as register_windows_tool
 from lab.vpn_tool import register as register_vpn_tool
 from lab.sso_tool import register as register_sso_tool
@@ -421,6 +422,7 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
     register_mailserver_tool(app)
     register_nameserver_tool(app)
     register_windows_tool(app)
+    register_router_tool(app)
     register_vpn_tool(app)
     register_libs_tool(app)
     register_mail_check(app)
