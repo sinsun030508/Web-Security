@@ -1,4 +1,4 @@
-"""여러 기록 함께 보기: 웹 접속 기록, 서버 로그인 기록, 클라우드 활동 기록, 패킷 캡처에서 같은 주소가 한 일을 한 시간표로 합친다.
+"""여러 기록 함께 보기: 웹 접속 기록, 서버 로그인 기록, 방화벽 기록, DNS 질의 기록, 클라우드 활동 기록, 패킷 캡처에서 같은 주소가 한 일을 한 시간표로 합친다.
 
 기록 하나만 보면 별일 아닌 것도, 웹에서 파일을 가져간 주소가 몇 분 뒤 SSH로 들어왔다면 이야기가 달라진다.
 """
@@ -13,13 +13,15 @@ from flask import Response, render_template, request
 from lab.any_tool import tool_for_file
 from lab.case_study4 import CLUES
 from lab.cloud_log import look_cloud
+from lab.dns_log import look_dns
+from lab.fire_log import is_reply, look_fire, name_of, risky, within
 from lab.log_check import analyze_log, unpack
 from lab.login_log import look_logins
 from lab.pcap_auto import analyze
 from lab.pcap_base import clean, duration
 
 MAX_FILES, MAX_STEPS, MAX_PEOPLE = 6, 60, 20
-KINDS = {"log_checker": "웹", "login_log": "SSH", "packets_auto": "패킷", "cloud_log": "AWS"}
+KINDS = {"log_checker": "웹", "login_log": "SSH", "packets_auto": "패킷", "cloud_log": "AWS", "fire_log": "방화벽", "dns_log": "DNS"}
 ZONES = {"9": "한국(UTC+9)", "0": "UTC"}
 YEAR = 365.25 * 86400
 AT = re.compile(r"^(?:[A-Z][a-z]{2} [ \d]\d|\d{4}-\d\d-\d\d) \d\d:\d\d:\d\d ")  # 시각은 옆 칸에 있다
@@ -98,6 +100,29 @@ def from_logins(looked, shift):
         yield ip, Step(rows[0].ts + shift, looked.place, f"로그인 {sum(e.count for e in rows)}번 틀림", "", "", rows[-1].ts - rows[0].ts)
 
 
+def from_wall(looked, shift):
+    for ip, step in from_findings(looked.findings, {e.no: e.ts for e in looked.events}, "방화벽", shift):
+        step.detail = AT.sub("", step.detail.split("\n")[0]) if step.text != "막히던 접속이 통과함" else ""
+        yield ip, step
+    seen = defaultdict(list)
+    for e in looked.events:
+        if not within(e.src) and not is_reply(e):
+            seen[e.src, e.allowed].append(e)
+    for (ip, allowed), rows in seen.items():
+        ports = list(dict.fromkeys(name_of(e.dport) for e in rows))
+        yield ip, Step(rows[0].ts + shift, "방화벽", f"접속 {len(rows)}번 {'통과' if allowed else '막힘'}", ", ".join(ports[:4]) + (f" 외 {len(ports) - 4}개" if len(ports) > 4 else ""), "높음" if any(map(risky, rows)) else "", rows[-1].ts - rows[0].ts)
+
+
+def from_names(looked, shift):
+    for ip, step in from_findings(looked.findings, {e.no: e.ts for e in looked.events}, "DNS", shift):
+        step.detail = AT.sub("", step.detail)
+        yield ip, step
+
+
+# 해나 시간대가 없을 수 있는 기록: 종류 → (읽기, 시간표로 옮기기)
+UNDATED = {"login_log": (look_logins, from_logins), "fire_log": (look_fire, from_wall), "dns_log": (look_dns, from_names)}
+
+
 def year_shift(looked, zone_hours, others):
     """해와 시간대가 적히지 않은 기록을 실제 시각으로 옮길 초. 다른 기록과 가장 가까운 해를 고른다."""
     if looked.dated:
@@ -123,9 +148,10 @@ def look_together(files, zone_hours=9) -> Together:
         name, kind = clean(name, 80), tool_for_file(name, data)
         try:
             if kind not in KINDS:
-                raise ValueError("접속 기록, 로그인 기록, 클라우드 활동 기록, 패킷 캡처가 아닙니다.")
-            if kind == "login_log":
-                logins.append((name, look_logins(unpack(data), name)))
+                raise ValueError("접속 기록, 로그인 기록, 방화벽 기록, DNS 질의 기록, 클라우드 활동 기록, 패킷 캡처가 아닙니다.")
+            if kind in UNDATED:
+                read, steps = UNDATED[kind]
+                logins.append((name, read(unpack(data), name), "" if kind == "login_log" else KINDS[kind], steps))
                 continue
             if kind == "log_checker":
                 report = analyze_log(unpack(data), name)
@@ -143,12 +169,14 @@ def look_together(files, zone_hours=9) -> Together:
         listed.append((name, KINDS[kind], began, ended))
         for ip, step in found:
             rows[ip].append(step)
-    for name, looked in logins:
+    for name, looked, place, steps in sorted(logins, key=lambda row: not row[1].dated):  # 시각이 확실한 것부터
         shift = year_shift(looked, zone_hours, starts)
-        listed.append((name, looked.place, looked.events[0].ts + shift, looked.events[-1].ts + shift))
+        if looked.dated:
+            starts.append(looked.events[0].ts)
+        listed.append((name, place or looked.place, looked.events[0].ts + shift, looked.events[-1].ts + shift))
         if not looked.dated:
             notes.append(f"{name}에는 해와 시간대가 적혀 있지 않아 {datetime.fromtimestamp(looked.events[0].ts + shift, timezone(timedelta(hours=zone_hours))).year}년, UTC{zone_hours:+d}로 보고 맞췄습니다. 순서가 이상하면 서버의 시간대를 바꿔 보세요.")
-        for ip, step in from_logins(looked, shift):
+        for ip, step in steps(looked, shift):
             rows[ip].append(step)
     if len(files) > MAX_FILES:
         notes.append(f"파일은 {MAX_FILES}개까지만 봅니다.")

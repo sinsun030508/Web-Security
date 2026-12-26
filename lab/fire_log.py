@@ -12,7 +12,7 @@ from functools import lru_cache
 from flask import Response, render_template, request
 
 from lab.log_check import MAX_LINES, MAX_LOG, line_list, unpack
-from lab.login_log import inside
+from lab.login_log import Reader, inside
 from lab.pcap_base import Findings, clean
 from lab.pcap_block import nftables, windows
 from lab.port_tool import PORTS
@@ -22,7 +22,6 @@ FIELD = re.compile(r"\b(IN|OUT|SRC|DST|PROTO|SPT|DPT|LEN)=(\S{0,60})")
 BLOCKED, PASSED = re.compile(r"BLOCK|DROP|DENY|DENIED|REJECT", re.I), re.compile(r"ALLOW|ACCEPT|PASS", re.I)
 FLOW = "version account-id interface-id srcaddr dstaddr srcport dstport protocol packets bytes start end action log-status".split()
 PROTO = {"6": "tcp", "17": "udp", "1": "icmp", "TCP": "tcp", "UDP": "udp", "ICMP": "icmp", "58": "icmp", "ICMPv6": "icmp"}
-MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
 MINING = {3333, 4444, 5555, 7777, 9999, 14433, 14444, 45700}
 SWEEP, BIG = 10, 500_000_000
 KST = timezone(timedelta(hours=9))
@@ -55,6 +54,8 @@ class Looked:
     skipped: int = 0
     truncated: bool = False
     notes: list = field(default_factory=list)
+    events: list = field(default_factory=list, repr=False)
+    dated: bool = False  # 시간대까지 적힌 기록인지
 
 
 @lru_cache(maxsize=50_000)
@@ -69,19 +70,15 @@ def number(text):
     return int(text) if text.isascii() and text.isdigit() and len(text) < 16 else 0
 
 
-def stamp(text):
-    """-> (초, 보여 줄 시각). 해가 없으면 1년의 처음부터 센다."""
+def stamp(reader, text):
+    """(초, 보여 줄 시각). 해가 없는 기록도 순서는 맞는다."""
     try:
-        if text[:1].isalpha():
-            hour, minute, second = map(int, text[-8:].split(":"))
-            return (MONTHS.index(text[:3]) * 31 + int(text[4:6])) * 86400 + hour * 3600 + minute * 60 + second, text
-        made = datetime.fromisoformat(re.sub(r"Z$", "+00:00", re.sub(r"([.,]\d{3})\d*", r"\1", text.replace(",", "."))))
-        return made.replace(tzinfo=made.tzinfo or timezone.utc).timestamp(), text[:19].replace("T", " ")
-    except (ValueError, OverflowError):
+        return reader.time(text), text[:19].replace("T", " ")
+    except (ValueError, IndexError, OverflowError):
         return 0.0, clean(text, 25)
 
 
-def read_kernel(no, row):
+def read_kernel(reader, no, row):
     m = KERNEL.match(row)
     if not m:
         return None
@@ -90,11 +87,11 @@ def read_kernel(no, row):
     verdict = False if BLOCKED.search(head) else True if PASSED.search(head) else None
     if verdict is None or not f.get("SRC") or within(f["SRC"]) is None or within(f.get("DST", "")) is None:
         return None
-    ts, at = stamp(m["at"] or "")
+    ts, at = stamp(reader, m["at"] or "")
     return Event(no, ts, at, verdict, PROTO.get(f.get("PROTO", ""), "기타"), f["SRC"], f["DST"], number(f.get("SPT", "")), number(f.get("DPT", "")), number(f.get("LEN", "")))
 
 
-def read_table(no, row, names):
+def read_table(reader, no, row, names):
     """AWS 흐름 기록과 윈도우 방화벽 기록. 첫 줄이나 #Fields가 칸의 이름이다."""
     f = dict(zip(names, row.split()))
     action = f.get("action", "").upper()
@@ -105,13 +102,13 @@ def read_table(no, row, names):
         ts = float(number(f["start"]))
         at = datetime.fromtimestamp(ts, KST).strftime("%Y-%m-%d %H:%M:%S") if 0 < ts < 1e11 else ""
     else:
-        ts, at = stamp(f"{f.get('date', '')} {f.get('time', '')}")
+        ts, at = stamp(reader, f"{f.get('date', '')} {f.get('time', '')}")
     return Event(no, ts, at, action in ("ACCEPT", "ALLOW"), PROTO.get(f.get("protocol", ""), "기타"), src, dst, number(f.get("srcport") or f.get("src-port", "")), number(f.get("dstport") or f.get("dst-port", "")), number(f.get("bytes") or f.get("size", "")))
 
 
 def read_log(text):
     """-> (종류, 사건들, 건너뛴 줄 수)"""
-    names, kind, events, skipped = None, "", [], 0
+    names, kind, events, skipped, reader = None, "", [], 0, Reader()
     for no, row in enumerate(text[:MAX_LOG].splitlines()[:MAX_LINES], 1):
         row = row.strip()[:3000]
         if not row:
@@ -126,12 +123,12 @@ def read_log(text):
             continue
         event = None
         if "SRC=" in row:
-            event = read_kernel(no, row)
+            event = read_kernel(reader, no, row)
             kind = kind or "리눅스 방화벽 기록"
         elif names:
-            event = read_table(no, row, names)
+            event = read_table(reader, no, row, names)
         elif len(words) == 14 and words[0].isdigit() and words[13] in ("OK", "NODATA", "SKIPDATA"):
-            event = read_table(no, row, FLOW)
+            event = read_table(reader, no, row, FLOW)
             kind = kind or "AWS VPC 흐름 기록"
         if event:
             events.append(event)
@@ -178,6 +175,7 @@ def look_fire(text, name="붙여 넣은 기록"):
                     [(name_of(port, proto), proto, len(who)) for (port, proto), who in sorted(spots.items(), key=lambda s: -len(s[1]))[:15] if port], [], skipped, len(text) > MAX_LOG or text.count("\n") >= MAX_LINES)
     if actors:
         looked.rules = [("윈도우 방화벽 (관리자 PowerShell)", "\n".join(windows(actors)))] if kind.startswith("윈도우") else [("리눅스 nftables", "\n".join(nftables(actors)))]
+    looked.events, looked.dated = events, kind.startswith("AWS") or events[0].ts > 0 and bool(re.search(r"\d\dT\S{8,18}(?:Z|[+-]\d\d:?\d\d)", text[:5000]))
     if not any(e.allowed for e in events):
         looked.notes.append("막은 것만 적힌 기록입니다. 통과한 접속은 남지 않으므로, 뚫렸는지는 이 기록만으로는 알 수 없음. 통과한 것도 보려면 `sudo ufw logging medium`으로 바꿉니다.")
     if kind.startswith("AWS"):
@@ -211,6 +209,12 @@ def find_sweeps(asked, out):
             out.items["hosts", src, port].evidence.append("통과한 곳: " + (", ".join(passed[:10]) + (f" 외 {len(passed) - 10}곳" if len(passed) > 10 else "") if passed else "없음"))
 
 
+def risky(e):
+    """바깥에서 닿으면 안 되는 포트에 접속이 통과한 것."""
+    known = PORTS.get(e.dport)
+    return e.allowed and e.proto in ("tcp", "udp") and not within(e.src) and not is_reply(e) and (e.dport == 445 or bool(known and known.severity == "높음"))
+
+
 def find_entries(asked, out):
     """바깥에서 안으로 들어온 것 가운데 막히다가 통과했거나, 바깥에 열려 있으면 안 되는 포트."""
     refused, told = {}, set()
@@ -226,7 +230,7 @@ def find_entries(asked, out):
             told.add(spot)
             out.add(("opened", *spot), e.no, f"{refused[spot].at} 막음\n{e.at} 통과", severity="높음" if known and known.severity == "높음" else "중간", title="막히던 접속이 통과함", where=f"{e.src} → {e.dst} {name_of(e.dport)}", actor=e.src,
                     why="같은 접속이 처음에는 막혔는데 나중에는 통과했습니다. 그 사이에 방화벽 규칙이 바뀌었다는 뜻입니다.", fix="누가 언제 규칙을 바꿨는지 찾습니다. 모르는 일이면 규칙을 되돌리고, 통과한 뒤에 한 일을 조사합니다.", filter="")
-        if known and known.severity == "높음" or e.dport == 445:
+        if risky(e):
             out.add(("exposed", e.dst, e.dport), e.no, f"{e.at} {e.src}", severity="높음", title="인터넷에서 열면 안 되는 포트에 접속함", where=f"{e.dst} {name_of(e.dport)}",
                     why=f"{known.why} 접속이 통과했다는 것까지만 알 수 있고, 로그인했는지는 이 기록만으로는 알 수 없음.", fix="방화벽에서 이 포트를 회사나 VPN의 주소에만 엽니다. 그 프로그램의 로그인 기록에서 이 주소들을 찾습니다.", filter="")
 
@@ -256,6 +260,13 @@ def find_leaving(asked, events, out):
                     why="한 곳으로 나간 양이 평소보다 큰지 보세요. 백업이나 영상 올리기도 이렇게 보이므로, 받는 곳이 아는 곳인지가 중요합니다.", fix="받는 주소의 주인을 확인합니다. 모르는 곳이면 그 접속을 끊고, 어떤 자료가 나갔는지 찾습니다.", filter="")
 
 
+def steady(times):
+    """간격이 일정하면 그 간격(초), 아니면 0."""
+    gaps = [b - a for a, b in zip(times, times[1:])]
+    middle = sum(gaps) / max(len(gaps), 1)
+    return middle if gaps and min(gaps) >= 20 and all(abs(g - middle) <= middle * 0.1 for g in gaps) else 0
+
+
 def find_rhythm(asked, out):
     """같은 곳으로 일정한 간격을 두고 나가는 접속."""
     groups = defaultdict(list)
@@ -263,11 +274,7 @@ def find_rhythm(asked, out):
         if e.allowed and e.ts and within(e.src) and not within(e.dst) and e.dport not in (53, 123):
             groups[e.src, e.dst, e.dport].append(e)
     for (src, dst, port), rows in groups.items():
-        gaps = [b.ts - a.ts for a, b in zip(rows, rows[1:])]
-        if len(rows) < 10 or not gaps or min(gaps) < 20:
-            continue
-        middle = sum(gaps) / len(gaps)
-        if all(abs(g - middle) <= middle * 0.1 for g in gaps):
+        if len(rows) >= 10 and (middle := steady([e.ts for e in rows])):
             out.add(("rhythm", src, dst, port), rows[0].no, f"{len(rows)}번, 약 {middle:,.0f}초마다", severity="낮음", title="일정한 간격으로 바깥에 접속함", where=f"{src} → {dst} {name_of(port)}",
                     why="악성코드가 명령을 받으러 가는 모습과 같지만, 업데이트 확인이나 감시 프로그램도 똑같이 보입니다.", fix="받는 주소가 아는 서비스인지 확인하고, 모르는 곳이면 어떤 프로그램이 접속하는지 봅니다.", filter="")
 

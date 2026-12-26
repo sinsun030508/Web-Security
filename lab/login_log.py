@@ -137,7 +137,8 @@ class Reader:
 
     def time(self, text):
         if text[0].isdigit():
-            when = datetime.fromisoformat(re.sub(r"(\.\d{6})\d+", r"\1", text))
+            text = re.sub(r"[.,]\d+", "", text).replace("Z", "+00:00")  # 파이썬 3.10은 Z와 +0900을 읽지 못한다
+            when = datetime.fromisoformat(re.sub(r"([+-]\d\d)(\d\d)$", r"\1:\2", text))
             return (when if when.tzinfo else when.replace(tzinfo=timezone.utc)).timestamp()
         ts = datetime.strptime(f"{self.year} {text}", "%Y %b %d %H:%M:%S").replace(tzinfo=timezone.utc).timestamp()
         if ts < self.last - 180 * 86400:  # 해가 적혀 있지 않아, 12월 다음에 1월이 오면 새해로 본다

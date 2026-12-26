@@ -1608,6 +1608,51 @@ final class MemoController: UIViewController {
     }
 }
 '''),
+    Task("메모 앱의 데이터베이스", "sql", "Supabase에 만드는 표와 함수입니다. 회원은 자기 메모만 읽고 고칠 수 있고, 꼬리표로 메모를 찾습니다. 직원의 비밀번호는 해시해서 담습니다. 표와 함수는 모두 남아야 합니다.", r'''create extension if not exists pgcrypto;
+
+create table public.members (id uuid primary key references auth.users, name text, phone text);
+create table public.notes (id bigint primary key, owner uuid references auth.users, tag text, body text);
+alter table public.notes enable row level security;
+
+create policy "메모를 읽는다" on public.notes for select to authenticated using (owner = auth.uid());
+create policy "메모를 고친다" on public.notes for update to authenticated using (true);
+
+create function public.find_notes(word text) returns setof public.notes
+language plpgsql security definer as $$
+begin
+  return query execute 'select * from public.notes where tag = ' || word;
+end $$;
+
+create table private.staff (id bigint primary key, name text, password text);
+create function private.add_staff(given_name text, given text) returns void
+language sql as $$
+  insert into private.staff (name, password) values (given_name, md5(given));
+$$;
+''', ((r"(?i)table\s+public\.members", "회원 표가 없습니다."), (r"(?i)policy[^;]+on\s+public\.notes\s+for\s+(?:update|all)", "메모를 고칠 수 없습니다."), (r"(?i)function\s+public\.find_notes", "메모를 찾는 함수가 없습니다."), (r"(?i)insert\s+into\s+private\.staff", "직원을 넣지 않습니다.")),
+         "표를 만들 때마다 행 보안을 켭니다. 고치는 정책에는 `using`과 `with check`가 모두 필요합니다. 찾는 함수는 문장을 이어 붙여 실행하지 말고 값을 그대로 쓰며, 만든 사람의 권한(`security definer`)이 필요한지 다시 생각합니다.", r'''create extension if not exists pgcrypto;
+
+create table public.members (id uuid primary key references auth.users, name text, phone text);
+alter table public.members enable row level security;
+create policy "내 정보만 본다" on public.members for select to authenticated using (id = (select auth.uid()));
+
+create table public.notes (id bigint primary key, owner uuid references auth.users, tag text, body text);
+alter table public.notes enable row level security;
+
+create policy "메모를 읽는다" on public.notes for select to authenticated using (owner = auth.uid());
+create policy "메모를 고친다" on public.notes for update to authenticated
+  using (owner = auth.uid()) with check (owner = auth.uid());
+
+create function public.find_notes(word text) returns setof public.notes
+language sql stable set search_path = '' as $$
+  select * from public.notes where tag = word;
+$$;
+
+create table private.staff (id bigint primary key, name text, password text);
+create function private.add_staff(given_name text, given text) returns void
+language sql as $$
+  insert into private.staff (name, password) values (given_name, extensions.crypt(given, extensions.gen_salt('bf', 12)));
+$$;
+'''),
 ]
 
 

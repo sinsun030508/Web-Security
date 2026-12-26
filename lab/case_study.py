@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 from flask import Response, abort, render_template, request
 
-from lab import case_study10, case_study11, case_study12, case_study13, case_study14, case_study15, case_study16, case_study17, case_study18, case_study19, case_study2, case_study20, case_study21, case_study22, case_study23, case_study24, case_study25, case_study26, case_study27, case_study28, case_study29, case_study3, case_study30, case_study31, case_study32, case_study33, case_study34, case_study35, case_study4, case_study5, case_study6, case_study7, case_study8, case_study9
+from lab import case_study10, case_study11, case_study12, case_study13, case_study14, case_study15, case_study16, case_study17, case_study18, case_study19, case_study2, case_study20, case_study21, case_study22, case_study23, case_study24, case_study25, case_study26, case_study27, case_study28, case_study29, case_study3, case_study30, case_study31, case_study32, case_study33, case_study34, case_study35, case_study36, case_study4, case_study5, case_study6, case_study7, case_study8, case_study9
 from lab.pcap_challenge import mark
 
 MAIL = """\
@@ -164,6 +164,8 @@ CASES = [
          case_study34.CLUES, case_study34.QUESTIONS, case_study34.STORY, case_study34.TODO),
     Case("어제 단 카메라", "10월 18일 월요일, 주말 내내 가게의 인터넷이 느렸습니다. 컴퓨터는 모두 꺼져 있었는데 공유기의 기록은 새벽까지 이어집니다. 금요일에 감시 카메라를 새로 달았습니다. 네 가지 단서를 보고 밝혀 보세요.",
          case_study35.CLUES, case_study35.QUESTIONS, case_study35.STORY, case_study35.TODO),
+    Case("막았는데 나간 비밀번호", "10월 25일 월요일, 디자인 팀이 쓰는 관리 계정에 다른 나라에서 로그인하려 했다는 알림이 왔습니다. 방화벽은 수상한 접속을 모두 막았다고 적고 있습니다. 네 가지 단서를 보고 밝혀 보세요.",
+         case_study36.CLUES, case_study36.QUESTIONS, case_study36.STORY, case_study36.TODO),
 ]
 
 

@@ -732,6 +732,33 @@ find "$keep" -name 'shop-*.sql.gz' -mtime +14 -delete
 end
 ''', "모든 기능이 로그인을 확인합니다. 그다음에 주문을 어디에서 찾는지 견주어 보세요.",
            "`Order.find`는 모든 사람의 주문에서 찾습니다. 로그인만 했다면 주소의 번호를 바꾸어 남의 영수증을 볼 수 있습니다. 다른 기능처럼 `current_user.orders.find`로 찾으면 남의 번호는 없는 것으로 나옵니다."),
+    Puzzle("로그인 뒤에 돌아갈 곳", "cs", r'''[ApiController]
+public class AccountController : Controller
+{
+    [HttpPost("/login")]
+    public async Task<IActionResult> Login(LoginForm form, string returnUrl)
+    {
+        if (!await _accounts.SignIn(form.Name, form.Password)) return Unauthorized();
+        if (Url.IsLocalUrl(returnUrl)) return Redirect(returnUrl);
+        return RedirectToAction("Index", "Home");
+    }
+
+    [HttpPost("/logout")]
+    public async Task<IActionResult> Logout(string returnUrl)
+    {
+        await HttpContext.SignOutAsync();
+        if (string.IsNullOrEmpty(returnUrl)) return Redirect("/");
+        return Redirect(returnUrl);
+    }
+
+    [HttpGet("/help")]
+    public IActionResult Help(string topic)
+    {
+        return RedirectToAction("Show", "Help", new { topic });
+    }
+}
+''', "주소를 받는 기능이 셋입니다. 받은 값을 확인하는지, 확인한다면 무엇을 확인하는지 보세요.",
+           "로그아웃은 값이 비었는지만 봅니다. `https://shop-login.example` 같은 바깥 주소도 그대로 따라가, 진짜 사이트의 링크를 눌렀는데 가짜 로그인 화면이 나옵니다. 로그인처럼 `Url.IsLocalUrl`로 우리 사이트 안의 주소인지 확인합니다. `RedirectToAction`은 정해 둔 화면으로만 갑니다."),
 ]
 
 

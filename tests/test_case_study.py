@@ -238,7 +238,7 @@ def test_marking(client):  # noqa: F811
     assert "/tools/case" in client.get("/").text and "/tools/case" in client.get("/tools").text
     page = client.get("/tools/case/2", query_string={f"a{i}": q[1][-1] for i, q in enumerate(second.QUESTIONS)}).text
     assert "7개</strong> 맞혔습니다" in page and "사건의 흐름" in page and "정답:" not in page
-    assert client.get("/tools/case/36").status_code == client.get("/tools/case/0").status_code == 404
+    assert client.get("/tools/case/37").status_code == client.get("/tools/case/0").status_code == 404
 
 
 def test_example_addresses_are_not_called_internal():
@@ -500,3 +500,17 @@ def test_thirty_fifth_case_agrees_with_the_tools():
     swept = looked["안쪽 컴퓨터가 여러 곳을 두드림"]
     assert f"{answers[4]}대" in swept.why and swept.evidence == [f"통과한 곳: {answers[5]}"]
     assert answers[6] in looked["일정한 간격으로 바깥에 접속함"].where and answers[6] in case.CRON
+
+
+def test_thirty_sixth_case_agrees_with_the_tools():
+    from lab import case_study36 as case
+    from lab.dns_log import look_dns
+    from lab.fire_log import look_fire
+    from lab.tools import transform
+    answers = [q[1][0] for q in case.QUESTIONS]
+    assert answers[0] in look_fire(case.WALL).findings[0].where and not any(e.allowed for e in look_fire(case.WALL).events if e.dst == answers[0])
+    carried, = look_dns(case.NAMES).findings
+    assert carried.where.endswith(answers[2]) and f"이름 {answers[4]}개" in carried.why
+    first = next(e.name for e in look_dns(case.NAMES).events if e.name.endswith(answers[2]))
+    assert dict(transform(first.split(".")[0][2:]))["16진수(hex) 디코딩"] == answers[3]
+    assert int(answers[5]) == int(answers[4]) * 16 and answers[6] in case.STARTUP

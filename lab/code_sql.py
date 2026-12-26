@@ -34,7 +34,8 @@ GRANT = re.compile(r"\s*grant\s+(\S.{0,500}?)\son\s+(\S.{0,300}?)\sto\s+(\S.{0,3
 ACCOUNT = re.compile(r"\s*(?:create|alter)\s+(?:user|role|login)\b|\s*grant\b|\s*set\s+password\b", re.I)
 WORD = re.compile(r"\b(?:identified\s+(?:with\s+\w+\s+)?by|(?:encrypted\s+)?password)\s*(?:=\s*)?(?:N?)'((?:''|[^'\n]){1,200})'", re.I)
 SHELL = re.compile(r"\bsp_configure\s+N?'xp_cmdshell'\s*,\s*1|\bcopy\b[^;]{1,300}\b(?:from|to)\s+program\b|\bsys_exec\b|\binto\s+(?:outfile|dumpfile)\b", re.I)
-WEAK_HASH = re.compile(r"\b(?:md5|sha1|sha|sha2|digest|hashbytes)\s*\([^()]{0,100}\b\w*(?:password|passwd|pwd)\b", re.I)
+WEAK_HASH = re.compile(r"\b(?:md5|sha1|sha|sha2|digest|hashbytes)\s*\([^()]{0,100}\b\w*(?:password|passwd|pwd)\b"
+                       r"|\binsert\s+into\s+[\w.\"`]{1,80}\s*\([^()]{0,300}\b(?:password|passwd|pwd)\w{0,10}\b[^()]{0,300}\)\s*(?:values\s*\(|select\b)[^;]{0,300}?\b(?:md5|sha1|hashbytes)\s*\(", re.I)
 PRIVATE = re.compile(r"(?i)\w*(?:users?|members?|accounts?|customers?|profiles?|orders?|payments?|invoices?|messages?|chats?|tokens?|secrets?|keys?|address(?:es)?|contacts?|inquir\w+|subscriptions?)")
 TEXT_TYPE = re.compile(r"(?:text|(?:n?var)?char\w*|character varying|name|citext|json\w*)\b", re.I)
 DDL = re.compile(r"[^']{0,60}'\s*(?:create|alter|drop|grant|revoke|refresh|truncate|comment|vacuum|analyze|set)\b", re.I)
