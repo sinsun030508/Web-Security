@@ -103,3 +103,12 @@ def test_page(client):  # noqa: F811
 def test_someone_steps_into_the_talk(sender, quoted, body, found):
     mail = read_mail(f"From: x <x@{sender}>\nTo: y@shop.example\nSubject: a\nContent-Type: text/plain; charset=utf-8\n\n{body}\n> 정다온 <x@{quoted}> 님이 씀:\n".encode())
     assert [i.title for i in mail.issues if i.title in ("이야기하던 상대와 비슷하지만 다른 주소", "입금할 계좌가 바뀌었다는 말")] == ([found] if found else [])
+
+
+@pytest.mark.parametrize("html,found", [
+    ('<img src="file://files.example/a.png">', True), ('<img src="\\\\files.example\\a\\b.png">', True), ('<table background="file:////203.0.113.9/a">', True), ('<link href="file://files.example/a.css">', True),
+    ('<img src="https://files.example/a.png">', False), ('<img src="file:///C:/a.png">', False), ('<img src="cid:a">', False), ('<img src="//cdn.example/a.png">', False), ('<a href="file://files.example/a">a</a>', False),
+])
+def test_picture_on_a_file_server(html, found):
+    mail = read_mail(f"From: x <x@a.example>\nTo: y@b.example\nSubject: a\nContent-Type: text/html; charset=utf-8\n\n{html}".encode())
+    assert ("열기만 해도 윈도우 로그인이 나가는 그림" in [i.title for i in mail.issues]) == found

@@ -19,7 +19,7 @@ def test_solution_passes_and_start_does_not(client, number):  # noqa: F811
 
 @pytest.mark.parametrize("task", TASKS, ids=lambda t: t.title)
 def test_deleting_the_feature_is_not_a_fix(task):
-    mark = "#" if task.lang in ("python", "deploy", "conf", "ruby", "shell", "api", "graphql") else "//"
+    mark = "#" if task.lang in ("python", "deploy", "conf", "ruby", "shell", "api", "graphql", "ps") else "//"
     hidden = "\n".join(f"{mark} {row}" for row in task.solution.split("\n"))
     if task.lang == "deps":
         hidden = f"<project><modelVersion>4.0.0</modelVersion>\n<!--\n{task.solution}\n-->\n</project>"

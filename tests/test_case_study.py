@@ -238,7 +238,7 @@ def test_marking(client):  # noqa: F811
     assert "/tools/case" in client.get("/").text and "/tools/case" in client.get("/tools").text
     page = client.get("/tools/case/2", query_string={f"a{i}": q[1][-1] for i, q in enumerate(second.QUESTIONS)}).text
     assert "7개</strong> 맞혔습니다" in page and "사건의 흐름" in page and "정답:" not in page
-    assert client.get("/tools/case/33").status_code == client.get("/tools/case/0").status_code == 404
+    assert client.get("/tools/case/34").status_code == client.get("/tools/case/0").status_code == 404
 
 
 def test_example_addresses_are_not_called_internal():
@@ -468,3 +468,14 @@ def test_old_domain_case_fits_the_tools():
     assert [row[0] for row in old] == [case.QUESTIONS[0][1][0]] and case.OLD in old[0][2]
     assert case.QUESTIONS[3][1][0] in case.DNS.partition("옛 기록")[0] and case.QUESTIONS[2][1][0] in case.WHOIS
     assert case.LOG.count("POST /password/forgot") == 2
+
+
+def test_picture_mail_case_fits_the_tools():
+    from lab import case_study33 as case
+    from lab.account_tool import look_accounts
+    from lab.mail_check import read_mail
+    assert ("높음", "열기만 해도 윈도우 로그인이 나가는 그림") in [(i.severity, i.title) for i in read_mail(case.MAIL.encode()).issues]
+    issue, = look_accounts(case.ACCOUNTS).issues
+    assert issue.title == "2단계 인증을 쓰지 않음" and [w[0] for w in issue.who] == [3]
+    assert f"192.168.0.34:51040   {case.SERVER}:445" in case.FIREWALL and case.QUESTIONS[1][1] == [case.SERVER]
+    assert not [row for row in case.VPN.splitlines() if "bora" in row and "실패" in row]

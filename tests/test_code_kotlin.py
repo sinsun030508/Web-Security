@@ -178,3 +178,12 @@ def test_broken_and_large_files():
             start = time.time()
             check_code(head + piece * (200_000 // len(piece)), "A.kt")
             assert time.time() - start < 6, piece
+
+
+def test_xml_reader_is_judged_one_by_one():
+    from lab.code_check import check_code
+    shut = 'val a = DocumentBuilderFactory.newInstance()\na.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)\na.newDocumentBuilder().parse(x)\n'
+    code = "@RestController\nclass A {\nfun one(x: InputStream) {\n" + shut + "}\nfun two(x: InputStream) {\nval b = DocumentBuilderFactory.newInstance()\nb.newDocumentBuilder().parse(x)\n}\n}\n"
+    assert [p.line for p in check_code(code, "A.kt").issues if p.key == "xxe"] == [9]
+    helped = "@RestController\nclass A {\nfun one(x: InputStream) {\nval b = DocumentBuilderFactory.newInstance()\nharden(b)\nb.newDocumentBuilder().parse(x)\n}\nfun harden(f: DocumentBuilderFactory) {\nf.setFeature(\"http://apache.org/xml/features/disallow-doctype-decl\", true)\n}\n}\n"
+    assert not [p for p in check_code(helped, "A.kt").issues if p.key == "xxe"]

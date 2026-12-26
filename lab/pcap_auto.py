@@ -23,7 +23,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from lab import access_log, har, http2, pcap_db, pcap_files, pcap_leak, pcap_login, pcap_more, pcap_rules, pcap_web, pcap_ws, tls_decrypt
+from lab import access_log, har, http2, pcap_db, pcap_files, pcap_leak, pcap_login, pcap_more, pcap_remote, pcap_rules, pcap_web, pcap_ws, tls_decrypt
 from lab.detect import RULES
 from lab.pcap_base import (
     HTTPS_FIX, PASSWORD_FIELD, SESSION_COOKIE, SEVERITY_ORDER, TOKEN_FIELD, VERDICTS, WINDOW, Finding, Findings,
@@ -970,6 +970,7 @@ def analyze(data: bytes, name: str = "캡처", keylog: str = "") -> Report:
         find_old_protocols(stream, chunks, out)
         pcap_db.find_databases(stream, chunks, out)
         pcap_login.find_logins(stream, chunks, out)
+        pcap_remote.find_remote(stream, chunks, out)
         pcap_rules.find_weak_tls(stream, chunks, out)
     messages.sort(key=lambda m: m.no)
     files = check_messages(messages, packets, out)

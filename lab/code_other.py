@@ -436,15 +436,8 @@ class Checker:
                     if len(args) == 2 or args[2].lstrip().startswith("{"):
                         self.out.add("cookie", self.line(match.start()), "중간")
         if self.lang == "java":
-            shut = re.compile(r"disallow-doctype-decl|ACCESS_EXTERNAL_DTD|SUPPORT_DTD|external-general-entities")
-            guarded = shut.search(self.text)
-            for match in re.finditer(r"(?:\b(\w{1,60})\s{0,3}=\s{0,3})?\b(?:DocumentBuilderFactory|SAXParserFactory|XMLInputFactory)\.newInstance\s*\(", self.text):
-                # 같은 파일의 다른 곳을 막았다고 이곳까지 막힌 것은 아니다. 다만 다른 함수에 넘겨 막는 모양은 믿어 준다
-                after = self.text[match.end():match.end() + 1500]
-                used = re.search(rf"\b{match[1]}\.(?:newDocumentBuilder|newSAXParser|createXML\w{{0,20}})\(", after) if match[1] else None
-                if guarded and (not used or shut.search(after[:used.start()]) or re.search(rf"\(\s*{match[1]}\s*[,)]", after[:used.start()])):
-                    continue
-                self.out.add("xxe", self.line(match.start()), "중간")
+            for at in open_xml(self.text):
+                self.out.add("xxe", self.line(at), "중간")
         for match in SECRET_LINE.finditer(self.text):
             name, value = match.group(1) or match.group(3), match.group(2) or match.group(4)
             if is_secret(name.lstrip("$"), value) and not (self.lang == "php" and RULE_WORD.match(value)) and not NAME_OF.match(name):
@@ -453,3 +446,18 @@ class Checker:
 
 def check(text: str, lang: str) -> Problems:
     return Checker(text, lang).out
+
+
+XML_MADE = re.compile(r"(?:\b(\w{1,60})\s{0,3}=\s{0,3})?\b(?:DocumentBuilderFactory|SAXParserFactory|XMLInputFactory)\.newInstance\s*\(")
+XML_SHUT = re.compile(r"disallow-doctype-decl|ACCESS_EXTERNAL_DTD|SUPPORT_DTD|external-general-entities")
+
+
+def open_xml(text):
+    """바깥 개체를 막지 않은 채 XML을 읽는 자리들. 자바와 코틀린이 함께 쓴다."""
+    guarded = XML_SHUT.search(text)
+    for match in XML_MADE.finditer(text):
+        # 같은 파일의 다른 곳을 막았다고 이곳까지 막힌 것은 아니다. 다만 다른 함수에 넘겨 막는 모양은 믿어 준다
+        after = text[match.end():match.end() + 1500]
+        used = re.search(rf"\b{match[1]}\.(?:newDocumentBuilder|newSAXParser|createXML\w{{0,20}})\(", after) if match[1] else None
+        if not guarded or used and not XML_SHUT.search(after[:used.start()]) and not re.search(rf"\(\s*{match[1]}\s*[,)]", after[:used.start()]):
+            yield match.start()

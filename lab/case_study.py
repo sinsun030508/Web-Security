@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 from flask import Response, abort, render_template, request
 
-from lab import case_study10, case_study11, case_study12, case_study13, case_study14, case_study15, case_study16, case_study17, case_study18, case_study19, case_study2, case_study20, case_study21, case_study22, case_study23, case_study24, case_study25, case_study26, case_study27, case_study28, case_study29, case_study3, case_study30, case_study31, case_study32, case_study4, case_study5, case_study6, case_study7, case_study8, case_study9
+from lab import case_study10, case_study11, case_study12, case_study13, case_study14, case_study15, case_study16, case_study17, case_study18, case_study19, case_study2, case_study20, case_study21, case_study22, case_study23, case_study24, case_study25, case_study26, case_study27, case_study28, case_study29, case_study3, case_study30, case_study31, case_study32, case_study33, case_study4, case_study5, case_study6, case_study7, case_study8, case_study9
 from lab.pcap_challenge import mark
 
 MAIL = """\
@@ -158,6 +158,8 @@ CASES = [
          case_study31.CLUES, case_study31.QUESTIONS, case_study31.STORY, case_study31.TODO),
     Case("버린 이름으로 온 편지", "9월 6일 아침, 관리자가 9월 4일 새벽에 회원 목록을 내려받은 기록이 있습니다. 그 시간에 일한 사람은 없고, 비밀번호가 틀렸다는 기록도 없습니다. 네 가지 단서를 보고 밝혀 보세요.",
          case_study32.CLUES, case_study32.QUESTIONS, case_study32.STORY, case_study32.TODO),
+    Case("그림 한 장이 든 메일", "9월 20일 월요일, 토요일 새벽에 파일 서버에서 2.1GB가 나간 것을 발견했습니다. 직원의 계정으로 VPN에 들어온 사람이 한 일인데, 그 직원은 아무것도 누르지 않았다고 합니다. 네 가지 단서를 보고 밝혀 보세요.",
+         case_study33.CLUES, case_study33.QUESTIONS, case_study33.STORY, case_study33.TODO),
 ]
 
 

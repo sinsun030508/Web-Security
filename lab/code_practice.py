@@ -1466,6 +1466,30 @@ router.post("/admin/notice", async (req, res) => {
     ports:
       - "127.0.0.1:9000:9000"
 '''),
+    Task("새 컴퓨터를 준비하는 스크립트", "ps", "사무실의 새 윈도우 컴퓨터를 준비합니다. 백업 프로그램을 깔고, 스캔한 문서를 모을 공유 폴더를 만들고, 주문 데이터베이스에서 오늘의 주문 수를 확인합니다. 다섯 곳을 고칩니다.", '''#Requires -RunAsAdministrator
+Set-MpPreference -DisableRealtimeMonitoring $true
+Invoke-WebRequest http://files.example/backup.msi -OutFile backup.msi
+Start-Process msiexec.exe -ArgumentList '/i', 'backup.msi', '/qn' -Wait
+
+New-Item -ItemType Directory C:\\scan
+icacls C:\\scan /grant 'Everyone:(OI)(CI)F'
+Enable-WindowsOptionalFeature -Online -FeatureName SMB1Protocol
+
+$password = ConvertTo-SecureString 'Orders-4417-kq' -AsPlainText -Force
+$login = New-Object PSCredential('report', $password)
+Invoke-Sqlcmd -ServerInstance db1 -Credential $login -Query 'SELECT COUNT(*) FROM orders'
+''', ((r"backup\.msi", "백업 프로그램을 받지 않습니다."), (r"msiexec", "백업 프로그램을 깔지 않습니다."), (r"C:\\scan", "스캔한 문서를 모을 폴더가 없습니다."), (r"icacls|Grant-SmbShareAccess|New-SmbShare", "폴더를 쓸 사람을 정하지 않습니다."), (r"Invoke-Sqlcmd", "주문 수를 확인하지 않습니다.")),
+         "백신은 끄지 않고, 설치 파일은 `https://`로 받아 지문을 견줍니다. 폴더는 `Everyone` 대신 정한 그룹에만 열고, SMB 1판은 켜지 않습니다. 비밀번호는 `Get-Secret`으로 꺼냅니다.", '''#Requires -RunAsAdministrator
+Invoke-WebRequest https://files.example/backup.msi -OutFile backup.msi
+if ((Get-FileHash backup.msi).Hash -ne $env:BACKUP_SHA256) { throw '내용이 다릅니다' }
+Start-Process msiexec.exe -ArgumentList '/i', 'backup.msi', '/qn' -Wait
+
+New-Item -ItemType Directory C:\\scan
+icacls C:\\scan /grant 'SHOP\\scan-users:(OI)(CI)M'
+
+$login = Get-Secret -Name orders-report
+Invoke-Sqlcmd -ServerInstance db1 -Credential $login -Query 'SELECT COUNT(*) FROM orders'
+'''),
 ]
 
 

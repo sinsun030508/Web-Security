@@ -10,6 +10,7 @@ import zipfile
 from flask import redirect, render_template, request, url_for
 
 from lab.access_log import is_row
+from lab.account_tool import is_account_list
 from lab.cert_tool import BLOCK
 from lab.code_policy import is_policy
 from lab.command_tool import is_command
@@ -50,6 +51,7 @@ TOOLS = [
     ("log_checker", "접속 기록", "서버 기록에서 공격한 주소를 찾습니다."),
     ("port_tool", "열린 포트", "ss, netstat, docker ps의 결과에서 바깥에 열린 위험한 포트를 찾습니다."),
     ("perm_tool", "서버 권한", "ls -l, SUID 목록, sudo 규칙, 계정 목록에서 너무 넓게 열린 권한을 찾습니다."),
+    ("account_tool", "계정 목록", "관리자 화면이나 클라우드에서 받은 목록에서 오래 쓰지 않은 관리자, 옛 도메인의 메일, 2단계 인증이 꺼진 계정을 찾습니다."),
     ("changes_tool", "달라진 것", "멀쩡할 때의 포트, 자동 실행, 권한 목록과 지금 것을 비교해 새로 생긴 것을 찾습니다."),
     ("login_log", "서버 로그인 기록", "SSH나 윈도우의 기록에서 비밀번호를 맞히고 들어온 사람과 그 뒤에 한 일을 찾습니다."),
     ("cloud_log", "클라우드 활동 기록", "AWS CloudTrail 기록에서 뺏긴 계정과 그 계정이 한 일을 찾습니다."),
@@ -60,7 +62,7 @@ TOOLS = [
 GROUPS = [
     ("received", "받은 것이 수상할 때", ["url_tool", "mail_check", "command_tool", "file_tool", "extension_tool"]),
     ("build", "내 사이트를 만들 때", ["code_checker", "page_analyzer", "header_tool", "token_tool", "request_tool", "password_tool", "regex_tool", "integrity_tool", "report_tool"]),
-    ("server", "내 서버와 도메인을 지킬 때", ["port_tool", "perm_tool", "startup_tool", "changes_tool", "cert_tool", "dns_tool", "securitytxt_tool"]),
+    ("server", "내 서버와 도메인을 지킬 때", ["port_tool", "perm_tool", "account_tool", "startup_tool", "changes_tool", "cert_tool", "dns_tool", "securitytxt_tool"]),
     ("incident", "공격받았는지 조사할 때", ["log_checker", "login_log", "cloud_log", "together", "packets_auto"]),
 ]
 CAPTURE = (b"\xd4\xc3\xb2\xa1", b"\xa1\xb2\xc3\xd4", b"\x4d\x3c\xb2\xa1", b"\xa1\xb2\x3c\x4d", b"\x0a\x0d\x0d\x0a")
@@ -105,6 +107,8 @@ def tool_for_text(text: str) -> str:
         return "login_log"
     if is_log(text):
         return "log_checker"
+    if is_account_list(text):
+        return "account_tool"
     if is_port_list(text):
         return "port_tool"
     if DNS_RECORD.search(text[:20_000]):
@@ -163,6 +167,8 @@ def tool_for_file(name: str, data: bytes) -> str:
         return "login_log"
     if is_log(head):
         return "log_checker"
+    if end in ("csv", "tsv", "txt") and is_account_list(head):
+        return "account_tool"
     if end == "eml" or len(MAIL_HEAD.findall(head)) >= 3 and MAIL_HEAD.match(head):
         return "mail_check"
     return "file_tool"

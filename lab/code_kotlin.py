@@ -9,7 +9,7 @@ from bisect import bisect_right
 
 from lab.code_base import PASSWORD_WORD, Problems, is_secret
 from lab.code_laravel import pairs
-from lab.code_other import FAST_HASH, FIXED_START, NAME_OF, blank
+from lab.code_other import FAST_HASH, FIXED_START, NAME_OF, blank, open_xml
 from lab.code_owner import find_unowned_spring
 from lab.code_python import SQL
 from lab.code_spring import CLEANERS, DTO, FROM_SERVER, GIVEN, KEEPS, MAPPING, NOT_TEXT, NUMBERS, OURS_NAME, SHAPES, SQL_RECEIVER, TEXTS, split_params
@@ -537,9 +537,9 @@ class Kotlin:
             line = self.whole[m.start():m.start() + 300].split("\n", 1)[0]
             if FAST_HASH.search(line) and PASSWORD_WORD.search(line):
                 self.add("storage", m.start(), "중간")
-        if "disallow-doctype-decl" not in self.whole and "ACCESS_EXTERNAL_DTD" not in self.whole and not self.app:
-            for m in re.finditer(r"\b(?:DocumentBuilderFactory|SAXParserFactory|XMLInputFactory)\.newInstance\s*\(", self.whole):
-                self.add("xxe", m.start(), "중간")
+        if not self.app:
+            for at in open_xml(self.whole):
+                self.add("xxe", at, "중간")
         for m in SECRET_LINE.finditer(self.whole):
             if is_secret(m[1], m[2]) and not NAME_OF.match(m[1]) and not WORDS.fullmatch(m[2]):
                 self.add("secret", m.start(), "높음")

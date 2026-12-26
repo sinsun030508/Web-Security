@@ -67,13 +67,18 @@ class Mail:
     issues: list[Issue] = field(default_factory=list)
 
 
+SHARE = re.compile(r"\s{0,20}(?:file:[\\/]{2,5}(?!localhost|127\.|[A-Za-z]:|[\\/])[\w.-]|\\\\[\w.-]{1,250}(?:@[\w@]{1,20})?\\)", re.I)  # 남의 파일 서버를 가리키는 주소
+
+
 class Body(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
-        self.links, self.open, self.text, self.forms, self.pixels, self.skip = [], None, [], [], 0, False
+        self.links, self.open, self.text, self.forms, self.pixels, self.skip, self.shares = [], None, [], [], 0, False, []
 
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
+        if tag != "a":  # 열기만 해도 가져오는 것. a의 주소는 눌러야 열린다
+            self.shares += [v.strip() for name in ("src", "background", "href", "data") if (v := attrs.get(name) or "") and SHARE.match(v)]
         if tag == "a" and attrs.get("href"):
             self.close_link()
             self.open = [attrs["href"].strip(), []]
@@ -265,6 +270,9 @@ def check_parts(message, mail, add) -> str:
     if body.forms:
         add("높음", "메일 안에 입력 폼이 있음", f"보내는 곳: {safe_link(body.forms[0]) or '(적혀 있지 않음)'}",
             "제대로 된 서비스는 메일 안에서 비밀번호나 카드 번호를 받지 않습니다.", "아무것도 입력하지 마세요.")
+    if body.shares:
+        add("높음", "열기만 해도 윈도우 로그인이 나가는 그림", safe_link(body.shares[0]), "그림을 웹이 아니라 남의 파일 서버에서 가져옵니다. 윈도우는 그 서버에 접속하면서 지금 로그인한 사람의 정보를 저절로 보내고, 받은 쪽은 그것으로 비밀번호를 맞혀 볼 수 있습니다.",
+            "열지 말고 지웁니다. 이미 열었다면 비밀번호를 바꾸고, 방화벽에서 인터넷으로 나가는 445번을 막습니다.")
     if body.pixels:
         add("낮음", "읽었는지 알아내는 그림이 있음", f"크기가 1인 바깥 그림 {body.pixels}개",
             "메일을 열면 그림을 불러오면서 열어 본 때와 IP 주소가 보낸 쪽에 전달됩니다. 광고 메일에도 흔합니다.",

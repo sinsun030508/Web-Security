@@ -652,6 +652,45 @@ def admin_login():
 }
 ''', "두 함수 모두 XML을 읽습니다. 어느 쪽이 `<!DOCTYPE>`을 받아들이는지, 그 파일은 누가 만든 것인지 보세요.",
            "`setNamespaceAware`는 보안과 상관없는 설정입니다. 자바의 XML 읽기는 처음 상태에서 바깥 파일을 끌어다 넣는 선언을 받아들이므로, 거래처가 보낸 파일이 서버의 파일을 읽게 만들 수 있습니다."),
+    Puzzle("테마를 푸는 서버", "go", '''package backup
+
+// 우리 서버가 만든 백업을 되살린다
+func restoreOwn(file string, folder string) error {
+	box, err := zip.OpenReader(file)
+	if err != nil {
+		return err
+	}
+	defer box.Close()
+	for _, item := range box.File {
+		if !filepath.IsLocal(item.Name) {
+			return errors.New("폴더 밖을 가리키는 이름")
+		}
+		if err := write(filepath.Join(folder, item.Name), item); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// 회원이 올린 테마를 푼다
+func installTheme(file string, folder string) error {
+	box, err := zip.OpenReader(file)
+	if err != nil {
+		return err
+	}
+	defer box.Close()
+	for _, item := range box.File {
+		if strings.HasSuffix(item.Name, ".php") {
+			continue
+		}
+		if err := write(filepath.Join(folder, item.Name), item); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+''', "압축 안에 적힌 파일의 이름은 압축을 만든 사람이 마음대로 정합니다. 두 함수가 이름에서 무엇을 확인하는지 견주어 보세요.",
+           "`.php`로 끝나는지만 볼 뿐, `../../.ssh/authorized_keys` 같은 이름은 막지 않습니다. `filepath.Join`은 `..`을 풀어 줄 뿐이라 폴더 밖의 파일을 덮어씁니다."),
 ]
 
 
