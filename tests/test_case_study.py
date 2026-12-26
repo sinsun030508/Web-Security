@@ -238,7 +238,7 @@ def test_marking(client):  # noqa: F811
     assert "/tools/case" in client.get("/").text and "/tools/case" in client.get("/tools").text
     page = client.get("/tools/case/2", query_string={f"a{i}": q[1][-1] for i, q in enumerate(second.QUESTIONS)}).text
     assert "7개</strong> 맞혔습니다" in page and "사건의 흐름" in page and "정답:" not in page
-    assert client.get("/tools/case/34").status_code == client.get("/tools/case/0").status_code == 404
+    assert client.get("/tools/case/35").status_code == client.get("/tools/case/0").status_code == 404
 
 
 def test_example_addresses_are_not_called_internal():
@@ -479,3 +479,13 @@ def test_picture_mail_case_fits_the_tools():
     assert issue.title == "2단계 인증을 쓰지 않음" and [w[0] for w in issue.who] == [3]
     assert f"192.168.0.34:51040   {case.SERVER}:445" in case.FIREWALL and case.QUESTIONS[1][1] == [case.SERVER]
     assert not [row for row in case.VPN.splitlines() if "bora" in row and "실패" in row]
+
+
+def test_twelve_pushes_case_fits_the_tools():
+    from lab import case_study34 as case
+    pushes = [row for row in case.SIGNINS.splitlines() if case.THIEF in row]
+    assert len(pushes) == 12 == int(case.QUESTIONS[2][1][0]) and [("승인" in row) for row in pushes] == [False] * 11 + [True] and "00:31" in pushes[-1]
+    made, = look_changes(*case.ACCOUNTS).new
+    assert (made.severity, made.issues[0][1]) == ("높음", "관리자가 새로 생김")
+    opened = look_changes(*case.WALLS).new
+    assert ("높음", "인터넷에서 닿는 곳: 5432/tcp PostgreSQL") in [(c.severity, c.title) for c in opened]

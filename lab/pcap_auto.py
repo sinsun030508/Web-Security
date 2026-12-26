@@ -948,7 +948,7 @@ def analyze(data: bytes, name: str = "캡처", keylog: str = "") -> Report:
         raise CaptureError("패킷이 하나도 없는 캡처 파일입니다.")
     out, messages, tls_hosts, tls_frames = Findings(), [], Counter(), set()
     keys = tls_decrypt.parse_keylog(keylog + "\n" + read_tls_keys(data))
-    opened_count, slow = 0, []
+    opened_count, slow, tries = 0, [], []
     for stream in build_streams(packets):
         chunks = {side: reassemble(segments) for side, segments in stream.sides.items()}
         found = read_http(stream, chunks)
@@ -970,7 +970,7 @@ def analyze(data: bytes, name: str = "캡처", keylog: str = "") -> Report:
         find_old_protocols(stream, chunks, out)
         pcap_db.find_databases(stream, chunks, out)
         pcap_login.find_logins(stream, chunks, out)
-        pcap_remote.find_remote(stream, chunks, out)
+        pcap_remote.find_remote(stream, chunks, out, tries)
         pcap_rules.find_weak_tls(stream, chunks, out)
     messages.sort(key=lambda m: m.no)
     files = check_messages(messages, packets, out)
@@ -981,6 +981,7 @@ def analyze(data: bytes, name: str = "캡처", keylog: str = "") -> Report:
     find_syn_flood(packets, out)
     find_arp_spoof(packets, out)
     pcap_login.find_snmp(packets, out)
+    pcap_remote.find_guesses(tries, out)
     queries = [(p.no, q) for p in packets if p.proto == "UDP" and p.dport == 53
                and (q := dns_query_name(p.payload))]
     find_dns_tunnel(queries, out)

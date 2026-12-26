@@ -48,6 +48,7 @@ TOOLS = [
     ("열린 포트 살펴보기", "port_tool", "바깥에 열린 위험한 포트를 찾습니다.", "nmap netstat ss 방화벽"),
     ("수상한 명령 살펴보기", "command_tool", "붙여 넣으라는 명령이 하는 일을 읽습니다.", "powershell 파워셸 셸 악성"),
     ("저절로 실행되는 것 살펴보기", "startup_tool", "자동 실행과 예약 작업에서 낯선 것을 찾습니다.", "시작 프로그램 cron 서비스 악성 뒷문"),
+    ("방화벽 규칙 살펴보기", "firewall_tool", "인터넷에서 닿는 포트와 쓰이지 않는 규칙을 찾습니다.", "iptables ufw nftables nft 보안 그룹 security group aws 윈도우 방화벽 netsh"),
     ("서버 권한 살펴보기", "perm_tool", "누구나 고치는 파일과 넓은 권한을 찾습니다.", "리눅스 suid sudo chmod"),
     ("달라진 것 살펴보기", "changes_tool", "멀쩡할 때와 지금을 견줍니다.", "비교 변경"),
     ("취약점 보고서 쓰기", "report_tool", "찾은 문제를 신고할 글로 정리합니다.", "신고 버그바운티 제보 마크다운"),

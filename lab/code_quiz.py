@@ -691,6 +691,23 @@ func installTheme(file string, folder string) error {
 }
 ''', "압축 안에 적힌 파일의 이름은 압축을 만든 사람이 마음대로 정합니다. 두 함수가 이름에서 무엇을 확인하는지 견주어 보세요.",
            "`.php`로 끝나는지만 볼 뿐, `../../.ssh/authorized_keys` 같은 이름은 막지 않습니다. `filepath.Join`은 `..`을 풀어 줄 뿐이라 폴더 밖의 파일을 덮어씁니다."),
+    Puzzle("백업을 두 곳에 보내는 스크립트", "shell", r'''#!/bin/bash
+set -euo pipefail
+day=$(date +%F)
+keep=/srv/backup
+
+pg_dump --no-password shop > "$keep/shop-$day.sql"
+gzip "$keep/shop-$day.sql"
+
+# 우리 창고 서버로 하나 보낸다
+scp -o UserKnownHostsFile=/etc/shop/known_hosts "$keep/shop-$day.sql.gz" backup@store1.example:/data/
+
+# 다른 지역의 서버로도 하나 보낸다
+scp -o StrictHostKeyChecking=no "$keep/shop-$day.sql.gz" backup@store2.example:/data/
+
+find "$keep" -name 'shop-*.sql.gz' -mtime +14 -delete
+''', "두 번의 `scp`가 상대 서버를 어떻게 확인하는지 견주어 보세요.",
+           "`StrictHostKeyChecking=no`는 처음 보는 서버라도 묻지 않고 믿습니다. 중간에서 다른 서버로 이어 주면 회원 자료가 든 백업이 통째로 남에게 갑니다. 서버의 열쇠를 미리 받아 `known_hosts`에 적어 둡니다."),
 ]
 
 

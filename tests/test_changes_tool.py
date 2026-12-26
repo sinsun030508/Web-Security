@@ -94,3 +94,13 @@ def test_two_versions_of_an_extension():
     assert [c.title for c in looked.changed] == ["이름과 판"] and "조용히" in looked.notes[-1]
     same = look_changes(SAMPLES["extension"][1], SAMPLES["extension"][1])
     assert not same.new and not same.notes
+
+
+def test_accounts_and_firewall():
+    looked = look_changes(*SAMPLES["accounts"][1:])
+    assert [c.issues[0][1] for c in [*looked.new, *looked.changed]] == ["관리자가 새로 생김", "2단계 인증이 꺼짐", "관리자로 바뀜"] and looked.same == 1
+    assert "minsu" not in str(looked) and "help-desk" not in str(looked)
+    again = look_changes("메일,권한,상태\nminsu@a.example,관리자,퇴사\nx@a.example,상담,사용 중", "메일,권한,상태\nminsu@a.example,관리자,사용 중\nx@a.example,상담,사용 중")
+    assert "멈춘 계정이 다시 켜짐" in [i[1] for i in again.changed[0].issues]
+    walls = look_changes(*SAMPLES["firewall"][1:])
+    assert walls.new[0].title == "인터넷에서 닿는 곳: 9200/tcp Elasticsearch" and walls.new[0].severity == "높음" and not walls.gone

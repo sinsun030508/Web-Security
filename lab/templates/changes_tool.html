@@ -39,7 +39,7 @@
   <p>사이트 폴더에서 파일마다 지문(해시)을 뽑아 두고, 나중에 다시 뽑아 비교합니다. 한 글자만 바뀌어도 지문이 달라집니다.</p>
   <pre tabindex="0" role="region" aria-label="파일 지문을 뽑는 명령">cd /srv/shop && find . -type f -not -path './node_modules/*' -not -path './.venv/*' -exec sha256sum {} + | sort -k 2</pre>
 </details>
-<p class="card-note"><a href="{{ url_for('port_tool') }}">열린 포트</a>, <a href="{{ url_for('startup_tool') }}">저절로 실행되는 것</a>, <a href="{{ url_for('perm_tool') }}">서버 권한</a>, <a href="{{ url_for('extension_tool') }}">브라우저 확장 프로그램</a>에 넣는 것과 같은 목록을 읽습니다. 뽑는 명령은 각 도구에 있습니다. 이 사이트는 목록을 저장하지 않으니, 멀쩡할 때 뽑은 것은 서버가 아닌 다른 곳에 파일로 남겨 두세요. 서버에 두면 침입한 사람이 고칠 수 있습니다.</p>
+<p class="card-note"><a href="{{ url_for('port_tool') }}">열린 포트</a>, <a href="{{ url_for('firewall_tool') }}">방화벽 규칙</a>, <a href="{{ url_for('account_tool') }}">계정 목록</a>, <a href="{{ url_for('startup_tool') }}">저절로 실행되는 것</a>, <a href="{{ url_for('perm_tool') }}">서버 권한</a>, <a href="{{ url_for('extension_tool') }}">브라우저 확장 프로그램</a>에 넣는 것과 같은 목록을 읽습니다. 뽑는 명령은 각 도구에 있습니다. 이 사이트는 목록을 저장하지 않으니, 멀쩡할 때 뽑은 것은 서버가 아닌 다른 곳에 파일로 남겨 두세요. 서버에 두면 침입한 사람이 고칠 수 있습니다.</p>
 {% if looked %}
 <p class="result" role="status">{{ looked.kind }}: 새로 생긴 것 {{ looked.new|length }}개, 바뀐 것 {{ looked.changed|length }}개, 사라진 것 {{ looked.gone|length }}개, 그대로인 것 {{ looked.same }}개</p>
 {% for text in looked.notes %}<p class="card-note">{{ text|note }}</p>{% endfor %}

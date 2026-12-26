@@ -205,3 +205,12 @@ def test_many_blank_lines_are_fast():
     for part in ("\n", " \n", "\t", "a\n\n\n"):
         guess_lang(part * (300_000 // len(part)))
     assert time.perf_counter() - began < 5
+
+
+@pytest.mark.parametrize("name,value,found", [("JWT_KEY", "b00kshop-7f2e91c4", True), ("TOKEN_KEY", "auth_token_2024", False), ("TOKEN_KEY", "access_token", False), ("signingKey", "9f8e7d6c5b4a39281706", True), ("SESSION_KEY", "app.session.2024", False), ("COOKIE_KEY", "sid", False)])
+def test_signing_keys(name, value, found):
+    from lab.code_base import is_secret
+    assert is_secret(name, value) == found
+    for code, lang in ((f'{name} = "{value}"\n', "python"), (f'const {name} = "{value}";\n', "js")):
+        checked = check_code(code, lang=lang)
+        assert bool(checked.issues) == found and (not found or value not in str([i.source for i in checked.issues]))

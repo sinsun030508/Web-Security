@@ -9,18 +9,21 @@ from lab.pcap_db import far
 
 NTLM = b"NTLMSSP\0\3\0\0\0"  # 로그인의 마지막 단계. 비밀번호로 만든 답이 들어 있다
 LOOKED = 200_000
+WRONG = {0xC000006D, 0xC000006A, 0xC0000064, 0xC0000234, 0xC0000072}  # 로그인이 틀렸거나 잠겼다는 답
+MANY = 8
 
 
-def find_remote(stream, chunks, out):
+def find_remote(stream, chunks, out, tries):
+    """tries: 로그인을 거듭한 것을 세려고 모은다. [(때, 번호, 종류, 보낸 곳, 받는 곳, 결과, 아이디)]"""
     if not chunks[True] or not chunks[False]:
         return
     (asked, sent), (told, got) = chunks[True][0], chunks[False][0]
     if told.startswith(b"RFB 0"):
         read_vnc(stream, asked, told, got, out)
     elif asked[:2] == b"\3\0" and asked[5:6] == b"\xe0" and told[:2] == b"\3\0" and told[5:6] == b"\xd0":
-        read_rdp(stream, told, got, out)
+        read_rdp(stream, told, got, out, tries)
     elif asked[4:8] in (b"\xffSMB", b"\xfeSMB"):
-        read_smb(stream, asked[:LOOKED], sent, told[:LOOKED], got, out)
+        read_smb(stream, asked[:LOOKED], sent, told[:LOOKED], got, out, tries)
 
 
 def packet(ends, at):
@@ -56,7 +59,7 @@ def read_vnc(stream, asked, told, got, out):
             "SSH 터널이나 VPN 안에서만 쓰거나, TLS를 쓰는 방식(VeNCrypt)을 고릅니다.")
 
 
-def read_rdp(stream, told, got, out):
+def read_rdp(stream, told, got, out, tries):
     chosen, told = None, told[:int.from_bytes(told[2:4], "big")]  # 뒤에 이어지는 다른 응답은 뺀다
     if told[11:12] == b"\3":
         return  # 서버가 거절했다
@@ -65,6 +68,7 @@ def read_rdp(stream, told, got, out):
     if chosen is None and len(told) != 11:
         return
     no = packet(got, 0)
+    tries.append((got[0][1].ts, no, "RDP", stream.client[0], "%s:%d" % stream.server, "", b""))
     if far(stream.client[0]):
         add(stream, out, no, "인터넷에서 원격 데스크톱(RDP)에 연결됨", "높음", "서버가 연결을 받아 줌", "비밀번호를 맞히는 프로그램이 온종일 두드리는 문입니다. 랜섬웨어가 들어오는 가장 흔한 길 가운데 하나입니다.",
             "VPN이나 원격 데스크톱 게이트웨이를 거치게 하고, 인터넷에서는 3389번에 닿지 못하게 합니다. 2단계 인증을 켭니다.", stream.client[0])
@@ -96,15 +100,19 @@ def number(data, at, size=2):
     return int.from_bytes(data[at:at + size], "little")
 
 
-def read_smb(stream, asked, sent, told, got, out):
+def read_smb(stream, asked, sent, told, got, out, tries):
     outside = far(stream.client[0])
     shares, guest = {}, False
     for _at, m in messages(asked):
         if m[:4] == b"\xfeSMB" and number(m, 12) == 3:  # 공유 폴더에 붙기
             start, size = number(m, 68), number(m, 70)
             shares[m[24:32]] = m[start:start + size].decode("utf-16-le", "replace").rpartition("\\")[2].upper()
+    names = [who for who in (login_name(asked, at) for at in places(asked, NTLM)) if who]
     for at, m in messages(told):
         no = packet(got, at)
+        if m[:4] == b"\xfeSMB" and number(m, 12) == 1 and number(m, 16, 4) & 1 and (status := number(m, 8, 4)) in WRONG | {0} and names:
+            when = next(p.ts for end, p in got if end > at)
+            tries.append((when, no, "SMB", stream.client[0], "%s:%d" % stream.server, "틀림" if status else "성공", names.pop(0)))
         if m[:4] == b"\xffSMB" and m[4] == 0x72 and m[9] & 0x80 and m[32] == 17 and number(m, 33) != 0xFFFF:
             add(stream, out, no, "옛 파일 공유(SMB 1판)를 씀", "높음", "서버가 SMB 1판으로 답함", "2017년에 랜섬웨어 워너크라이가 퍼진 길입니다. 암호화가 없고, 마이크로소프트가 끄라고 권하는 판입니다.",
                 "`Set-SmbServerConfiguration -EnableSMB1Protocol $false`로 끕니다. 이 판만 아는 옛 복합기나 저장 장치는 바꾸거나 따로 떼어 놓습니다.")
@@ -120,6 +128,42 @@ def read_smb(stream, asked, sent, told, got, out):
             add(stream, out, no, "비밀번호 없이 열린 공유 폴더", "높음" if outside or name.endswith("$") else "중간", "손님이나 이름 없는 계정으로 공유 폴더에 붙음", "같은 네트워크에 있는 사람은 누구나 이 폴더를 볼 수 있습니다. 쓸 수도 있다면 랜섬웨어가 파일을 잠그기 쉽습니다.",
                 "손님 계정을 끄고(삼바는 `map to guest = never`), 폴더마다 읽을 사람과 쓸 사람을 정합니다.", stream.client[0] if outside else "")
     find_ntlm(stream, asked, sent, out)
+
+
+def places(data, piece):
+    at = data.find(piece)
+    while at >= 0:
+        yield at
+        at = data.find(piece, at + 1)
+
+
+def login_name(data, at):
+    size, start = number(data, at + 36), at + number(data, at + 40, 4)
+    return data[start:start + size][:200].upper()
+
+
+def find_guesses(tries, out):
+    """한 곳에서 거듭 로그인한 것. 아이디는 몇 가지인지만 센다."""
+    groups = {}
+    for row in sorted(tries):
+        groups.setdefault(row[2:5], []).append(row)
+    for (kind, client, server), rows in groups.items():
+        times, no = [r[0] for r in rows], rows[0][1]
+        given = {"where": f"{client} → {server}", "actor": client, "filter": f"ip.addr == {client} && tcp.port == {server.rpartition(':')[2]}"}
+        if kind == "RDP":
+            most = max((sum(1 for t in times[n:n + 200] if t - at <= 60) for n, at in enumerate(times[:5000])), default=0)
+            if most >= MANY:
+                out.add(("rdp-many", client, server), no, f"1분 안에 {most}번 연결함", severity="중간", title="원격 데스크톱(RDP)에 거듭 연결함", **given,
+                        why="비밀번호를 하나씩 넣어 보는 프로그램이 이렇게 보입니다. 로그인은 암호화되어 있어, 틀렸는지 맞았는지는 응답만으로는 알 수 없음.", fix="서버의 이벤트 기록에서 4625(실패)와 4624(성공)를 확인합니다. 인터넷에서 3389번에 닿지 못하게 하고, 몇 번 틀리면 잠기게 합니다.")
+            continue
+        wrong = [r for r in rows if r[5] == "틀림"]
+        if len(wrong) < MANY:
+            continue
+        people, after = len({r[6] for r in wrong}), next((r for r in rows if r[5] == "성공" and r[0] >= wrong[MANY - 1][0]), None)
+        out.add(("smb-guess", client, server), (after or wrong[0])[1], f"{len(wrong)}번 틀림, 아이디 {people}가지" + (", 그 뒤에 로그인 성공" if after else ""), severity="높음",
+                title="윈도우 로그인을 맞히고 들어옴" if after else "윈도우 로그인을 거듭 틀림", **given,
+                why=("아이디 하나마다 흔한 비밀번호 몇 개만 넣어 보는 방법(스프레이)으로 보입니다. 계정마다 틀린 횟수가 적어 잠기지 않습니다. " if people * 3 >= len(wrong) else "한 계정에 비밀번호를 하나씩 넣어 보는 모습입니다. ") + "저장된 옛 비밀번호로 프로그램이 되풀이해 접속할 때도 이렇게 보일 수 있습니다.",
+                fix="그 주소를 막고, 성공한 계정이 있으면 비밀번호를 바꾸고 그 뒤에 한 일을 찾습니다. 여러 번 틀리면 잠기게 하고, 파일 공유는 필요한 컴퓨터끼리만 닿게 합니다.")
 
 
 def find_ntlm(stream, asked, sent, out):

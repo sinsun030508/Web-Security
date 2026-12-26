@@ -7,6 +7,9 @@ from lab.pcap_base import clean
 
 SECRET_NAME = re.compile(
     r"(?:^|_)(?:password|passwd|pwd|secret|secret_?key|api_?key|access_?token|auth_?token|private_?key|jwt_?secret)$", re.I)
+# 서명이나 암호에 쓰는 키. 저장하는 자리의 이름(TOKEN_KEY = "auth_token")일 때가 많아 값까지 본다
+KEY_NAME = re.compile(r"(?:^|_)(?:jwt|token|sign(?:ing|ature)?|session|cookie|hmac|encrypt(?:ion)?|crypto|cipher|aes)_?key$", re.I)
+KEY_VALUE = re.compile(r"(?=(?:[^0-9]*[0-9]){3})(?=.*[A-Za-z])(?!.*(?:token|key|session|auth|user|v\d))\S{10,300}", re.I)
 RANDOM_NAME = re.compile(r"token|secret|session|otp|password|passwd|nonce|csrf|api_?key|reset|verif|인증", re.I)
 PASSWORD_WORD = re.compile(r"pass(?:word|wd)?\b|\bpwd|_pw\b|\bpw\b|비밀번호", re.I)
 # 실제 비밀이 아니라 자리만 표시한 값
@@ -15,7 +18,7 @@ PLACEHOLDER = re.compile(r"^(?:<.*>|\$\{.*\}|%\(?.*|x+|\*+|\.+|your[-_ ].*|examp
 NOT_VALUE = re.compile(r"[A-Z]+(?:_[A-Z]+)+|[a-z]+(?:Password|_pass)|/[a-z_]+(?:/[a-z_]+)+/?|\.[a-z]+(?:-[a-z]+)*|\w{1,12}[_:]")
 URL_PASSWORD = re.compile(r"(\b[a-z][a-z0-9+]{1,20}://[^:/\s\"'@{}$\[<]{0,60}:)([^@/\s\"'{}$]{3,100})(@)", re.I)
 QUOTED_SECRET = re.compile(
-    r"""((?:password|passwd|pwd|secret|secret_?key|api[_-]?key|(?:access|auth)_?token|private_?key)["'\]]{0,3}\s{0,9}(?::|=>|=|,)\s{0,9})"""
+    r"""((?:password|passwd|pwd|secret|secret_?key|api[_-]?key|(?:access|auth)_?token|private_?key|(?:jwt|token|signing|session|cookie|hmac|encryption|aes)_?key)["'\]]{0,3}\s{0,9}(?::|=>|=|,)\s{0,9})"""
     r"""(["'`])([^"'`\n]{3,300})\2""", re.I)
 KNOWN_KEY = re.compile(r"\bAKIA[0-9A-Z]{16}\b|\bgh[pousr]_[A-Za-z0-9]{30,}\b|\bxox[abprs]-[A-Za-z0-9-]{10,}|"
                        r"\bsk_live_[A-Za-z0-9]{16,}|\bAIza[\w-]{35}\b")
@@ -390,7 +393,8 @@ def cover(text: str) -> str:
 
 
 def is_secret(name: str, value: str) -> bool:
-    return bool(SECRET_NAME.search(re.sub(r"(?<=[a-z])(?=[A-Z])", "_", name))
+    name = re.sub(r"(?<=[a-z])(?=[A-Z])", "_", name)
+    return bool((SECRET_NAME.search(name) or KEY_NAME.search(name) and KEY_VALUE.fullmatch(value))
                 and len(value) >= 6 and not PLACEHOLDER.match(value) and not NOT_VALUE.fullmatch(value) and value.isascii() and value.lower() != name.lower())
 
 

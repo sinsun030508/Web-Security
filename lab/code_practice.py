@@ -1490,6 +1490,61 @@ icacls C:\\scan /grant 'SHOP\\scan-users:(OI)(CI)M'
 $login = Get-Secret -Name orders-report
 Invoke-Sqlcmd -ServerInstance db1 -Credential $login -Query 'SELECT COUNT(*) FROM orders'
 '''),
+    Task("동네 책방의 러스트 서버", "rust", "책방의 axum 서버입니다. 책을 이름으로 찾고, 표지를 보내고, 로그인 뒤에 원래 보던 화면으로 보냅니다. 토큰에 서명하는 키는 환경 변수 `TOKEN_KEY`에도 있습니다. 네 곳을 고칩니다.", '''use axum::{extract::{Path, Query, State}, response::Redirect, Json};
+
+const TOKEN_KEY: &str = "b00kshop-7f2e91c4";
+
+#[derive(Deserialize)]
+struct Search { title: String }
+
+#[derive(Deserialize)]
+struct After { next: String }
+
+async fn books(State(db): State<PgPool>, Query(q): Query<Search>) -> Result<Json<Vec<Book>>, AppError> {
+    let sql = format!("SELECT id, title FROM books WHERE title = '{}'", q.title);
+    let found = sqlx::query_as(&sql).fetch_all(&db).await?;
+    Ok(Json(found))
+}
+
+async fn cover(Path(name): Path<String>) -> Result<Vec<u8>, AppError> {
+    Ok(tokio::fs::read(format!("covers/{name}")).await?)
+}
+
+async fn after_login(Query(q): Query<After>) -> Redirect {
+    Redirect::to(&q.next)
+}
+
+fn make_token(user: &str) -> Result<String, AppError> {
+    Ok(encode(&Header::default(), &Claims::new(user), &EncodingKey::from_secret(TOKEN_KEY.as_bytes()))?)
+}
+''', ((r"sqlx::query", "책을 찾지 않습니다."), (r"fs::read", "표지를 보내지 않습니다."), (r"Redirect::", "로그인 뒤에 다른 화면으로 보내지 않습니다."), (r"encode\(", "토큰을 만들지 않습니다."), (r"TOKEN_KEY", "토큰의 키를 가져오지 않습니다.")),
+         "SQL에는 `$1`을 적고 `bind`로 값을 넘깁니다. 표지의 번호는 `i64`로 받으면 글자가 들어올 수 없습니다. 이동할 곳은 `match`로 정해 둔 것 가운데서 고릅니다.", '''use axum::{extract::{Path, Query, State}, response::Redirect, Json};
+
+#[derive(Deserialize)]
+struct Search { title: String }
+
+#[derive(Deserialize)]
+struct After { next: String }
+
+async fn books(State(db): State<PgPool>, Query(q): Query<Search>) -> Result<Json<Vec<Book>>, AppError> {
+    let found = sqlx::query_as("SELECT id, title FROM books WHERE title = $1").bind(&q.title).fetch_all(&db).await?;
+    Ok(Json(found))
+}
+
+async fn cover(Path(id): Path<i64>) -> Result<Vec<u8>, AppError> {
+    Ok(tokio::fs::read(format!("covers/{id}.png")).await?)
+}
+
+async fn after_login(Query(q): Query<After>) -> Redirect {
+    let page = match q.next.as_str() { "orders" => "/orders", "cart" => "/cart", _ => "/" };
+    Redirect::to(page)
+}
+
+fn make_token(user: &str) -> Result<String, AppError> {
+    let key = std::env::var("TOKEN_KEY")?;
+    Ok(encode(&Header::default(), &Claims::new(user), &EncodingKey::from_secret(key.as_bytes()))?)
+}
+'''),
 ]
 
 
@@ -1506,7 +1561,7 @@ def without_comments(code, lang):
         return read_shell(code)[0]
     if lang == "sql":
         return split(code)[0]
-    return PIECES.get("java" if lang in ("kotlin", "rules", "c") else lang, HASH_NOTE).sub(lambda m: m.group() if m.group()[0] in "\"'`" else " ", code)
+    return PIECES.get("java" if lang in ("kotlin", "rules", "c", "rust", "swift", "cs") else lang, HASH_NOTE).sub(lambda m: m.group() if m.group()[0] in "\"'`" else " ", code)
 
 
 def grade(task, code):

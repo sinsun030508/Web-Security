@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 from flask import Response, abort, render_template, request
 
-from lab import case_study10, case_study11, case_study12, case_study13, case_study14, case_study15, case_study16, case_study17, case_study18, case_study19, case_study2, case_study20, case_study21, case_study22, case_study23, case_study24, case_study25, case_study26, case_study27, case_study28, case_study29, case_study3, case_study30, case_study31, case_study32, case_study33, case_study4, case_study5, case_study6, case_study7, case_study8, case_study9
+from lab import case_study10, case_study11, case_study12, case_study13, case_study14, case_study15, case_study16, case_study17, case_study18, case_study19, case_study2, case_study20, case_study21, case_study22, case_study23, case_study24, case_study25, case_study26, case_study27, case_study28, case_study29, case_study3, case_study30, case_study31, case_study32, case_study33, case_study34, case_study4, case_study5, case_study6, case_study7, case_study8, case_study9
 from lab.pcap_challenge import mark
 
 MAIL = """\
@@ -160,6 +160,8 @@ CASES = [
          case_study32.CLUES, case_study32.QUESTIONS, case_study32.STORY, case_study32.TODO),
     Case("그림 한 장이 든 메일", "9월 20일 월요일, 토요일 새벽에 파일 서버에서 2.1GB가 나간 것을 발견했습니다. 직원의 계정으로 VPN에 들어온 사람이 한 일인데, 그 직원은 아무것도 누르지 않았다고 합니다. 네 가지 단서를 보고 밝혀 보세요.",
          case_study33.CLUES, case_study33.QUESTIONS, case_study33.STORY, case_study33.TODO),
+    Case("열두 번의 알림", "10월 4일 월요일, 데이터베이스가 인터넷에 열려 있는 것을 발견했습니다. 규칙을 바꾼 것은 관리자 계정이고 2단계 인증도 통과했습니다. 네 가지 단서를 보고 밝혀 보세요.",
+         case_study34.CLUES, case_study34.QUESTIONS, case_study34.STORY, case_study34.TODO),
 ]
 
 

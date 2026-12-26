@@ -9,12 +9,13 @@ from dataclasses import dataclass, field
 
 from flask import render_template, request
 
-from lab import extension_tool, perm_tool, port_tool, startup_tool
+from lab import account_tool, extension_tool, firewall_tool, perm_tool, port_tool, startup_tool
 from lab.command_tool import shown
 from lab.pcap_base import SEVERITY_ORDER, clean
 
 PORTS, STARTUP, PERM, HASH, EXTENSION = "열린 포트", "저절로 실행되는 것", "서버 권한과 계정", "파일 지문", "브라우저 확장 프로그램"
-TOOL = {PORTS: "port_tool", STARTUP: "startup_tool", PERM: "perm_tool", HASH: "", EXTENSION: "extension_tool"}
+ACCOUNTS, FIREWALL = "계정 목록", "방화벽 규칙"
+TOOL = {PORTS: "port_tool", STARTUP: "startup_tool", PERM: "perm_tool", HASH: "", EXTENSION: "extension_tool", ACCOUNTS: "account_tool", FIREWALL: "firewall_tool"}
 GUARD = re.compile(r"defend|firewall|ufw\b|fail2ban|auditd|syslog|journald|clamav|apparmor|crowdsec|wazuh|backup|백업|windefend|mpssvc|eventlog|sysmon", re.I)
 MAX_SHOWN = 200
 MAX_HASHES = 10_000
@@ -147,7 +148,48 @@ def is_hash_list(text):
     return bool(rows) and sum(bool(DIGEST.fullmatch(row)) for row in rows) * 2 >= len(rows)
 
 
-READ = [(EXTENSION, extension_tool.is_manifest, extension_entries), (HASH, is_hash_list, hash_entries), (STARTUP, startup_tool.is_startup_list, startup_entries), (PERM, perm_tool.is_perm_list, perm_entries), (PORTS, port_tool.is_port_list, port_entries)]
+def account_entries(text):
+    """열쇠는 가리지 않은 메일이지만, 화면에는 가린 이름만 나간다."""
+    entries, looked = {}, account_tool.look_accounts(text)
+    if not looked:
+        return entries
+    found_at = {}
+    for issue in looked.issues:
+        for line, _who, _note in issue.who:
+            found_at.setdefault(line, []).append(issue)
+    for a in looked.accounts:
+        key = a.cells.get("mail") or a.cells.get("id") or a.cells.get("name") or str(a.line)
+        words = ["관리자" if a.admin else "보통 권한", *([] if a.mfa is None else ["2단계 인증 켬" if a.mfa else "2단계 인증 끔"]), *(["멈춤"] if a.closed else [])]
+        issues = found(found_at.get(a.line, []))
+        entries["account", key.lower()] = Entry(f"계정 {a.who} ({a.line}번째 줄)", ", ".join(words), issues)
+    return entries
+
+
+def judge_account(before, after):
+    """달라진 것 자체가 문제인 것. before가 없으면 새 계정."""
+    issues = []
+    if "관리자" in after and "관리자" not in (before or ""):
+        issues.append(("높음", "관리자가 새로 생김" if before is None else "관리자로 바뀜", "공격자는 다시 들어오려고 관리자를 하나 더 만들거나, 눈에 띄지 않는 계정의 권한을 올립니다. 누가 왜 했는지 확인하세요."))
+    if before and "2단계 인증 켬" in before and "2단계 인증 끔" in after:
+        issues.append(("높음", "2단계 인증이 꺼짐", "주인이 휴대전화를 바꾸다 끈 것일 수도 있지만, 계정을 빼앗은 사람이 가장 먼저 하는 일이기도 합니다. 주인에게 다른 방법으로 물어보세요."))
+    if before and "멈춤" in before and "멈춤" not in after:
+        issues.append(("중간", "멈춘 계정이 다시 켜짐", "퇴사한 사람의 계정을 되살려 쓰는 일이 있습니다. 필요한 일이었는지 확인하세요."))
+    return issues
+
+
+def firewall_entries(text):
+    entries, looked = {}, firewall_tool.look_firewall(text)
+    if not looked:
+        return entries
+    for port, name in looked.open:
+        issues = [i for i in looked.issues if i.severity in ("높음", "중간") and ("모든 포트" in i.title if not port else i.title.startswith(name.partition(" ")[2]))]
+        entries["open", name] = Entry(f"인터넷에서 닿는 곳: {name}", "열림", found(issues))
+    for way, action, _ports, who, _sure, rule in looked.rules:
+        entries["rule", way, " ".join(rule.split())] = Entry(f"규칙: {rule}", f"{way}, {action}, {who}")
+    return entries
+
+
+READ = [(FIREWALL, firewall_tool.is_firewall, firewall_entries), (EXTENSION, extension_tool.is_manifest, extension_entries), (HASH, is_hash_list, hash_entries), (STARTUP, startup_tool.is_startup_list, startup_entries), (PERM, perm_tool.is_perm_list, perm_entries), (PORTS, port_tool.is_port_list, port_entries), (ACCOUNTS, account_tool.is_account_list, account_entries)]
 
 
 def kind_of(text):
@@ -174,6 +216,9 @@ def look_changes(before: str, now: str):
         for key, e in new.items():
             if key not in old or old[key].detail != e.detail:
                 e.issues = judge_hash(key, key not in old)
+    if kinds[0] == ACCOUNTS:
+        for key, e in new.items():
+            e.issues = judge_account(old[key].detail if key in old else None, e.detail) + e.issues
     added = [Change(worst(e.issues), e.name, "", e.detail, e.issues) for key, e in new.items() if key not in old]
     changed = []
     for key, e in new.items():
@@ -189,8 +234,8 @@ def look_changes(before: str, now: str):
     for changes in (added, changed, gone):
         changes.sort(key=lambda c: order.index(c.severity))
     notes = []
-    limit = {HASH: MAX_HASHES, STARTUP: startup_tool.MAX_ITEMS, PERM: perm_tool.MAX_ROWS, PORTS: port_tool.MAX_ROWS, EXTENSION: 10**9}[kinds[0]]
-    longest = {STARTUP: startup_tool.MAX_TEXT, PERM: perm_tool.MAX_TEXT, PORTS: port_tool.MAX_TEXT, EXTENSION: extension_tool.MAX_TEXT}.get(kinds[0], 10**9)
+    limit = {HASH: MAX_HASHES, STARTUP: startup_tool.MAX_ITEMS, PERM: perm_tool.MAX_ROWS, PORTS: port_tool.MAX_ROWS, EXTENSION: 10**9, ACCOUNTS: account_tool.MAX_ROWS, FIREWALL: 300}[kinds[0]]
+    longest = {STARTUP: startup_tool.MAX_TEXT, PERM: perm_tool.MAX_TEXT, PORTS: port_tool.MAX_TEXT, EXTENSION: extension_tool.MAX_TEXT, ACCOUNTS: account_tool.MAX_TEXT}.get(kinds[0], 10**9)
     if any(text.count("\n") >= limit or len(text) > longest for text in (before, now)):
         notes.append(f"목록이 길어 앞부분만 비교했습니다(많아야 {limit:,}줄). 뒤의 것은 빠졌으니 폴더별로 나눠 넣으세요.")
     if max(map(len, (added, changed, gone))) > MAX_SHOWN:
@@ -225,6 +270,9 @@ sudo:x:27:deploy
 -rwxrwxrwx 1 root     root      530 Dec 28 09:05 /srv/shop/backup.sh
 """),
     "extension": ("확장 프로그램", '{\n  "manifest_version": 3,\n  "name": "쿠폰 찾기 도우미",\n  "version": "2.3.1",\n  "permissions": ["alarms", "storage"],\n  "host_permissions": ["https://*.coupon-helper.example/*"]\n}\n', extension_tool.SAMPLES["coupon"][1]),
+    "accounts": ("계정 목록", "메일,권한,2단계 인증,상태\nminsu@shop.example,관리자,켬,사용 중\nbora@shop.example,상담,켬,사용 중\nsky@shop.example,상담,켬,퇴사\n",
+                 "메일,권한,2단계 인증,상태\nminsu@shop.example,관리자,끔,사용 중\nbora@shop.example,관리자,켬,사용 중\nsky@shop.example,상담,켬,퇴사\nhelp-desk@shop.example,관리자,끔,사용 중\n"),
+    "firewall": ("방화벽 규칙", "\n".join(row for row in firewall_tool.SAMPLES["ufw"][1].splitlines() if "9200" not in row), firewall_tool.SAMPLES["ufw"][1]),
     "hash": ("파일 지문", "".join(f"{hashlib.sha256(body).hexdigest()}  {path}\n" for path, body in (("./index.php", b"1"), ("./config.php", b"2"), ("./uploads/cat.jpg", b"3"))),
              "".join(f"{hashlib.sha256(body).hexdigest()}  {path}\n" for path, body in (("./index.php", b"1 changed"), ("./config.php", b"2"), ("./uploads/cat.jpg", b"3"), ("./uploads/dog.jpg", b"4"), ("./uploads/thumb.php", b"5")))),
 }

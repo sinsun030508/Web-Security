@@ -22,7 +22,7 @@ def hello(mode, dialect=0x311):
 
 def login(size, user="kim"):
     name = user.encode("utf-16-le")
-    head = b"NTLMSSP\0\3\0\0\0" + bytes(8) + size.to_bytes(2, "little") * 2 + bytes(4) + bytes(8) + len(name).to_bytes(2, "little") * 2 + bytes(4)
+    head = b"NTLMSSP\0\3\0\0\0" + bytes(8) + size.to_bytes(2, "little") * 2 + bytes(4) + bytes(8) + len(name).to_bytes(2, "little") * 2 + (88).to_bytes(4, "little")
     return smb2(1, bytes(24) + head.ljust(88, b"\0") + name + b"\x5a" * size)
 
 
@@ -89,3 +89,28 @@ def test_broken_and_hidden():
                 for _n in range(dice.randint(0, 3)):
                     side[dice.randrange(len(side))] = dice.randrange(256)
         analyze(talk([(bytes(a), bytes(b)) for a, b in rounds], 445))
+
+
+def tried(users, last=None):
+    from test_pcap_auto import B, pcap, tcp
+    packets = []
+    for n, (user, status) in enumerate([*[(u, 0xC000006D) for u in users], *([(last, 0)] if last else [])]):
+        asked, told = login(300, user), smb2(1, (9).to_bytes(2, "little") + bytes(6), True, status)
+        packets += [tcp(FAR, 50000 + n, B, 445, 2, 99), tcp(B, 445, FAR, 50000 + n, 18, 899), tcp(FAR, 50000 + n, B, 445, 24, 100, asked), tcp(B, 445, FAR, 50000 + n, 24, 900, told)]
+    return {f.title: f for f in analyze(pcap(packets)).findings}
+
+
+def test_guessing_windows_passwords():
+    many, inside = "윈도우 로그인을 거듭 틀림", "윈도우 로그인을 맞히고 들어옴"
+    assert not tried(["kim"] * 7) and "한 계정에" in tried(["kim"] * 9)[many].why
+    spray = tried([f"user{n}" for n in range(9)])[many]
+    assert "스프레이" in spray.why and "아이디 9가지" in spray.evidence[0]
+    won = tried(["kim"] * 9, "kim")
+    assert many not in won and "로그인 성공" in won[inside].evidence[0] and "kim" not in won[inside].evidence[0].lower()
+
+
+def test_many_remote_desktops():
+    from test_pcap_auto import B, pcap, tcp
+    ask, answer = rdp(b"\3\0\0\x13\x0e\xd0\0\0\x12\x34\0\2\1\x08\0\2\0\0\0")
+    packets = [p for n in range(9) for p in (tcp(INSIDE, 50000 + n, B, 3389, 2, 99), tcp(B, 3389, INSIDE, 50000 + n, 18, 899), tcp(INSIDE, 50000 + n, B, 3389, 24, 100, ask), tcp(B, 3389, INSIDE, 50000 + n, 24, 900, answer))]
+    assert "원격 데스크톱(RDP)에 거듭 연결함" in {f.title for f in analyze(pcap(packets)).findings} and "원격 데스크톱(RDP)에 거듭 연결함" not in {f.title for f in analyze(pcap(packets[:28])).findings}
