@@ -357,6 +357,25 @@ enum Vault {
 ''', "토큰은 키체인에 넣었습니다. 언제 꺼낼 수 있게 했는지 보세요.",
            "10행은 휴대전화가 잠겨 있어도 토큰을 읽게 합니다. `kSecAttrAccessibleWhenUnlockedThisDeviceOnly`로 바꾸면 잠금을 푼 동안에만, 이 기기에서만 읽힙니다. "
            "13행은 토큰이 있는지만, 14행은 길이만 남깁니다. 18행은 `?`로 값을 따로 넘깁니다."),
+    Puzzle("동네 장터의 행 보안", "sql", r'''create table public.items (id bigint primary key, seller uuid references auth.users, title text, price int);
+alter table public.items enable row level security;
+
+create policy "누구나 구경한다" on public.items
+  for select using (true);
+create policy "내 이름으로 올린다" on public.items
+  for insert to authenticated with check ((select auth.uid()) = seller);
+create policy "판매자가 고친다" on public.items
+  for update to authenticated
+  using ((select auth.uid()) is not null);
+create policy "내 물건만 내린다" on public.items
+  for delete to authenticated using ((select auth.uid()) = seller);
+
+create function public.search_items(word text) returns setof public.items
+language sql stable
+as $$ select * from public.items where title ilike '%' || word || '%' $$;
+''', "정책의 이름이 아니라 괄호 안의 조건을 읽어 보세요.",
+           "10행은 로그인했는지만 봅니다. 이름은 '판매자가 고친다'이지만 회원이면 누구나 남의 물건 값을 1원으로 바꿀 수 있습니다. `(select auth.uid()) = seller`로 비교합니다. "
+           "5행은 모두에게 보여 주려는 목록이라 괜찮습니다. 16행의 `||`는 글자를 이어 찾을 말을 만들 뿐, SQL 문장을 만들어 실행하지 않습니다."),
 ]
 
 

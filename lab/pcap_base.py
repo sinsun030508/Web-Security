@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 
 SEVERITY_ORDER = ("높음", "중간", "낮음")
 PASSWORD_FIELD = re.compile(r"pass|pwd|^pw$|passcode|secret", re.I)
-TOKEN_FIELD = re.compile(r"token|api[_-]?key|^sess|session|^sid$|auth", re.I)
+TOKEN_FIELD = re.compile(r"(?<!page)(?<!page[_-])(?<!continuation[_-])token|api[_-]?key|^sess|session|^sid$|auth", re.I)
 SESSION_COOKIE = re.compile(r"sess|sid|auth|token|jwt", re.I)
 VERDICTS = ("통했을 가능성 큼", "응답만으로는 알 수 없음", "막힌 것으로 보임")  # 앞쪽이 더 급하다
 WINDOW = 60  # 초. 이 시간 안에 몰린 시도를 한 묶음으로 본다

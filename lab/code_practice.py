@@ -14,6 +14,7 @@ from lab.code_check import LANGS, check_code
 from lab.code_deps_java import blank
 from lab.code_other import PIECES
 from lab.code_shell import read as read_shell
+from lab.code_sql import split
 from lab.deep import TOPICS
 
 MAX_ANSWER = 5000
@@ -943,6 +944,74 @@ curl -fsSLo check.sh https://tools.example/check.sh
 sha256sum -c check.sh.sha256
 bash check.sh
 '''),
+    Task("동호회 앱의 데이터베이스 규칙", "rules", "앱이 Firestore를 바로 부르고, 이 규칙이 권한을 정합니다. 고칠 곳이 세 군데입니다. 글(`posts`)에는 쓴 사람이 `author`로, 쪽지(`messages`)에는 보낸 사람과 받는 사람이 `from`과 `to`로 들어 있습니다.", '''rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAdmin() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+
+    match /users/{userId} {
+      allow read: if request.auth.uid == userId;
+      allow write: if request.auth.uid == userId;
+    }
+
+    match /posts/{postId} {
+      allow read: if true;
+      allow create: if request.auth.uid == request.resource.data.author;
+      allow update, delete: if request.auth != null;
+    }
+
+    match /messages/{messageId} {
+      allow read: if true;
+      allow create: if request.auth.uid == request.resource.data.from;
+    }
+
+    match /notices/{noticeId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+  }
+}
+''',
+         ((r"match\s+/users/\{\w+\}\s*\{(?:(?!match\s)[\s\S]){0,2000}?allow[^:;]{0,60}\b(?:write|update)\b[^:;]{0,60}:\s*if(?!\s+false\b)", "회원이 자기 이름과 사진을 고치는 기능이 없어졌습니다."),
+          (r"match\s+/posts/\{\w+\}\s*\{(?:(?!match\s)[\s\S]){0,2000}?allow[^:;]{0,60}\b(?:write|update)\b[^:;]{0,60}:\s*if(?!\s+false\b)[^;]{0,1000}\bauthor\b", "쓴 사람이 자기 글을 고치는 기능이 없어졌습니다."),
+          (r"match\s+/messages/\{\w+\}\s*\{(?:(?!match\s)[\s\S]){0,2000}?allow[^:;]{0,60}\b(?:read|get|list)\b[^:;]{0,60}:\s*if(?!\s+false\b)[^;]{0,1000}\bto\b", "쪽지를 받는 사람이 읽는 기능이 없어졌습니다."),
+          (r"allow\s+write:\s*if\s+isAdmin\(\)", "관리자가 공지를 쓰는 기능이 없어졌습니다.")),
+         "회원 문서에는 `role`도 들어 있습니다. 고친 항목은 `request.resource.data.diff(resource.data).affectedKeys()`로 알 수 있고, `hasOnly([...])`로 허락할 항목만 둡니다. 이미 있는 문서의 주인은 `resource.data`에서 봅니다.",
+         '''rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAdmin() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+
+    match /users/{userId} {
+      allow read: if request.auth.uid == userId;
+      allow create: if request.auth.uid == userId
+        && request.resource.data.keys().hasOnly(['name', 'photo']);
+      allow update: if request.auth.uid == userId
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'photo']);
+    }
+
+    match /posts/{postId} {
+      allow read: if true;
+      allow create: if request.auth.uid == request.resource.data.author;
+      allow update, delete: if request.auth.uid == resource.data.author;
+    }
+
+    match /messages/{messageId} {
+      allow read: if request.auth.uid in [resource.data.from, resource.data.to];
+      allow create: if request.auth.uid == request.resource.data.from;
+    }
+
+    match /notices/{noticeId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+  }
+}
+'''),
 ]
 
 
@@ -957,7 +1026,9 @@ def without_comments(code, lang):
         return blank(code, "<!--", "-->")
     if lang == "shell":
         return read_shell(code)[0]
-    return PIECES.get("java" if lang == "kotlin" else lang, HASH_NOTE).sub(lambda m: m.group() if m.group()[0] in "\"'`" else " ", code)
+    if lang == "sql":
+        return split(code)[0]
+    return PIECES.get("java" if lang in ("kotlin", "rules") else lang, HASH_NOTE).sub(lambda m: m.group() if m.group()[0] in "\"'`" else " ", code)
 
 
 def grade(task, code):

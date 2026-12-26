@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 from flask import Response, abort, render_template, request
 
-from lab import case_study10, case_study11, case_study12, case_study2, case_study3, case_study4, case_study5, case_study6, case_study7, case_study8, case_study9
+from lab import case_study10, case_study11, case_study12, case_study13, case_study2, case_study3, case_study4, case_study5, case_study6, case_study7, case_study8, case_study9
 from lab.pcap_challenge import mark
 
 MAIL = """\
@@ -118,6 +118,8 @@ CASES = [
          case_study11.CLUES, case_study11.QUESTIONS, case_study11.STORY, case_study11.TODO),
     Case("사라진 적립금", "1월 26일 저녁, 회원 세 명이 적립금이 사라졌다고 알려 왔습니다. 비밀번호는 모두 다르고, 가짜 사이트에 적은 사람도 없습니다. 모두 휴대전화 앱으로 로그인했습니다. 네 가지 단서를 보고 밝혀 보세요.",
          case_study12.CLUES, case_study12.QUESTIONS, case_study12.STORY, case_study12.TODO),
+    Case("스스로 관리자가 된 회원", "1월 29일 오후, 새해 이벤트의 응모자들에게 광고 전화가 걸려 오기 시작했습니다. 관리자의 계정은 새지 않았고, 데이터베이스는 관리자만 목록을 보게 막아 두었습니다. 세 가지 단서를 보고 밝혀 보세요.",
+         case_study13.CLUES, case_study13.QUESTIONS, case_study13.STORY, case_study13.TODO),
 ]
 
 

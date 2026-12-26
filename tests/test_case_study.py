@@ -9,6 +9,7 @@ from lab.any_tool import tool_for_text
 from lab import case_study10 as tenth
 from lab import case_study11 as eleventh
 from lab import case_study12 as twelfth
+from lab import case_study13 as thirteenth
 from lab import case_study2 as second
 from lab import case_study3 as third
 from lab import case_study4 as fourth
@@ -228,8 +229,22 @@ def test_marking(client):  # noqa: F811
     assert "/tools/case" in client.get("/").text and "/tools/case" in client.get("/tools").text
     page = client.get("/tools/case/2", query_string={f"a{i}": q[1][-1] for i, q in enumerate(second.QUESTIONS)}).text
     assert "7개</strong> 맞혔습니다" in page and "사건의 흐름" in page and "정답:" not in page
-    assert client.get("/tools/case/13").status_code == client.get("/tools/case/0").status_code == 404
+    assert client.get("/tools/case/14").status_code == client.get("/tools/case/0").status_code == 404
 
 
 def test_example_addresses_are_not_called_internal():
     assert place("203.0.113.9") == place("2001:db8::1") == "예제용 주소" and place("10.0.0.20") == "안쪽 네트워크" and place("8.8.8.8") == "인터넷"
+
+
+def test_thirteenth_case_agrees_with_the_tools():
+    role, opened, uid, raised, count, lowered, line = [answers[0] for _q, answers, _h, _e in thirteenth.QUESTIONS]
+    wrong, = check_code(thirteenth.RULES).issues
+    assert (wrong.key, str(wrong.line)) == ("rulesrole", opened) and f".data.{role} ==" in thirteenth.RULES
+    drawn, = check_code(thirteenth.SCREEN).issues
+    assert (drawn.key, str(drawn.line)) == ("xss", line)
+    rows = [r for r in thirteenth.ACCESS.split("\n") if r]
+    assert [r.split("2027:")[1][:8] for r in rows] == sorted(r.split("2027:")[1][:8] for r in rows)
+    changed = [r for r in rows if "fieldPaths=role" in r]
+    assert len(changed) == 2 and raised in changed[0] and lowered in changed[1] and all(f"/users/{uid}?" in r for r in changed)
+    assert len([r for r in rows if r.startswith(thirteenth.THIEF) and "/entries?" in r and '" 200 ' in r]) == int(count)
+    assert "비밀 값" not in " ".join(f.title for f in analyze_log(thirteenth.ACCESS, "a").findings)

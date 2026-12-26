@@ -22,7 +22,7 @@ from pathlib import Path, PurePosixPath
 
 from flask import Response, render_template, request
 
-from lab import code_app, code_conf, code_csharp, code_deploy, code_deps, code_front, code_go, code_kotlin, code_laravel, code_other, code_python, code_ruby, code_shell, code_spring, code_swift, code_template
+from lab import code_app, code_conf, code_csharp, code_deploy, code_deps, code_front, code_go, code_kotlin, code_laravel, code_other, code_python, code_ruby, code_rules, code_shell, code_spring, code_sql, code_swift, code_template
 from lab.code_base import KNOWN_KEY, Problem
 from lab.deep import TOPICS
 from lab.page_analyze import marked_source
@@ -30,9 +30,9 @@ from lab.pcap_base import SEVERITY_ORDER, clean
 
 LANGS = {"python": "파이썬", "js": "자바스크립트(Node, React, Vue)", "php": "PHP(라라벨)", "java": "자바(스프링, 안드로이드)", "kotlin": "코틀린(안드로이드, 스프링, Ktor)", "swift": "스위프트(iOS, Vapor)", "go": "Go", "cs": "C#", "ruby": "루비(Rails)", "shell": "셸 스크립트", "html": "HTML 템플릿", "conf": "서버 설정(nginx, Apache)",
          "deploy": "배포 파일(Docker, GitHub Actions, 쿠버네티스, Terraform, AWS 정책)",
-         "deps": "라이브러리 목록(requirements.txt, package.json, Gemfile 등)", "app": "모바일 앱 설정(안드로이드, iOS)"}
+         "deps": "라이브러리 목록(requirements.txt, package.json, Gemfile 등)", "app": "모바일 앱 설정(안드로이드, iOS)", "rules": "Firebase 규칙", "sql": "SQL(Supabase, PostgreSQL, MySQL)"}
 SUFFIXES = {"AndroidManifest.xml": "app", "network_security_config.xml": "app", ".plist": "app", ".py": "python", ".js": "js", ".mjs": "js", ".cjs": "js", ".ts": "js", ".jsx": "js", ".tsx": "js", ".vue": "js", ".svelte": "js", ".mts": "js", ".cts": "js",
-            ".php": "php", ".java": "java", ".kt": "kotlin", ".kts": "kotlin", ".swift": "swift", ".sh": "shell", ".bash": "shell", ".mapper.xml": "java", ".properties": "java", ".application.yml": "java", ".go": "go", ".cs": "cs", ".cshtml": "cs", ".razor": "cs", ".rb": "ruby", ".erb": "ruby", ".rake": "ruby", ".ru": "ruby",
+            ".php": "php", ".java": "java", ".kt": "kotlin", ".kts": "kotlin", ".swift": "swift", ".sh": "shell", ".rules": "rules", ".sql": "sql", ".bash": "shell", ".mapper.xml": "java", ".properties": "java", ".application.yml": "java", ".go": "go", ".cs": "cs", ".cshtml": "cs", ".razor": "cs", ".rb": "ruby", ".erb": "ruby", ".rake": "ruby", ".ru": "ruby",
             ".requirements": "deps", ".npmrc": "deps", "package.json": "deps", "go.mod": "deps", "composer.json": "deps", "Gemfile": "deps", "Gemfile.lock": "deps", "pom.xml": "deps", "settings.xml": "deps", ".gradle": "deps", ".versions.toml": "deps",
             ".html": "html", ".htm": "html", ".jinja": "html", ".jinja2": "html", ".j2": "html", ".conf": "conf", ".htaccess": "conf", ".yml": "deploy", ".yaml": "deploy", ".dockerfile": "deploy", ".tf": "deploy", ".tfvars": "deploy", ".policy.json": "deploy"}
 TEST_FILE = re.compile(r"(?:^|[/\\])(?:tests?|__tests__|spec|testdata|fixtures)[/\\]|(?:^|[/\\])(?:test_[^/\\]*|conftest)\.py$|(?:_test\.(?:go|py)|_spec\.rb|\.(?:test|spec)\.[jt]sx?|Tests?\.(?:java|kt|swift|php|cs))$")
@@ -261,6 +261,50 @@ final class EventController: UIViewController, URLSessionDelegate {
     }
 }
 ''',
+    "rules": '''rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isAdmin() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+    match /users/{userId} {
+      allow read: if signedIn();
+      allow write: if signedIn() && request.auth.uid == userId;
+    }
+    match /products/{productId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+    match /messages/{messageId} {
+      allow read, write: if true;
+    }
+    match /drafts/{draftId} {
+      allow read, write: if request.time < timestamp.date(2027, 3, 1);
+    }
+  }
+}
+''',
+    "sql": '''-- Supabase에서 쓰는 쇼핑몰 데이터베이스
+create table public.orders (id bigint primary key, user_id uuid references auth.users, title text);
+create table public.reviews (id bigint primary key, user_id uuid references auth.users, body text);
+alter table public.reviews enable row level security;
+
+create policy "후기는 누구나 읽는다" on public.reviews for select using (true);
+create policy "후기를 고친다" on public.reviews for update to authenticated using (true);
+create policy "관리자는 지운다" on public.reviews for delete to authenticated
+  using ((select auth.jwt()) -> 'user_metadata' ->> 'role' = 'admin');
+
+create function public.find_reviews(word text) returns setof public.reviews
+language plpgsql security definer as $$
+begin
+  return query execute 'select * from public.reviews where rating > 3 and body = ' || word;
+end $$;
+
+create view public.review_list as select id, body from public.reviews;
+grant all on all tables in schema public to anon;
+create user report with password 'shop-3f9c1e77';
+''',
     "shell": '''#!/bin/bash
 # 쇼핑몰 서버에 새 버전을 올린다
 DB_PASSWORD="shop-3f9c1e77"
@@ -473,6 +517,8 @@ def suffix(name: str) -> str:
         return ".requirements"
     if re.search(r"(?:^|[/\\])(?:network[_-]?security[_-]?config\w*|\w*(?:file|provider)_?(?:provider_?)?paths)\.xml$", name, re.I):
         return "network_security_config.xml"
+    if re.search(r"(?:database|rtdb)[\w.-]{0,40}rules[\w.-]{0,40}\.json$|(?:^|[/\\])[\w-]{0,60}\.rules\.json$", name, re.I):
+        return ".rules"
     if re.search(r"(?:mapper|dao)\.xml$", name, re.I):
         return ".mapper.xml"
     if m := re.match(r"(?:application|bootstrap)(?:-[\w-]+)?\.(?:properties|(ya?ml))$", Path(name).name):
@@ -487,6 +533,10 @@ def suffix(name: str) -> str:
 def guess_lang(text: str) -> str:
     if code_app.looks_like_app(text):
         return "app"
+    if code_rules.looks_like_rules(text):
+        return "rules"
+    if code_sql.looks_like_sql(text):
+        return "sql"
     if code_deps.looks_like_deps(text):
         return "deps"
     if code_spring.looks_like_settings(text) or re.search(r"<mapper\s+namespace=", text):
@@ -548,6 +598,10 @@ def check_code(text: str, name: str = "붙여 넣은 코드", lang: str = "") ->
             found = code_deps.check(text)
         elif lang == "kotlin":
             found = code_kotlin.check(text)
+        elif lang == "rules":
+            found = code_rules.check(text)
+        elif lang == "sql":
+            found = code_sql.check(text)
         elif lang == "swift":
             found = code_swift.check(text)
         elif lang == "shell":
@@ -722,7 +776,7 @@ def register(app):
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="python -m lab.code_check", description="서버 코드 검사")
-    parser.add_argument("path", help="검사할 코드 파일이나 폴더(.py .js .ts .tsx .vue .php .java .kt .swift .sh .go .rb .erb .html .conf .yml, Dockerfile)")
+    parser.add_argument("path", help="검사할 코드 파일이나 폴더(.py .js .ts .tsx .vue .php .java .kt .swift .sh .sql .rules .go .rb .erb .html .conf .yml, Dockerfile)")
     parser.add_argument("--out", help="보고서를 저장할 텍스트 파일")
     args = parser.parse_args(argv)
     root = Path(args.path)
@@ -742,7 +796,7 @@ def main(argv=None) -> int:
             continue
         results.append(check_code(text, str(path if root.is_file() else path.relative_to(root))))
     if not results:
-        print("검사할 코드 파일이 없습니다(.py .js .ts .tsx .vue .php .java .kt .swift .sh .go .rb .erb .html .conf .yml, Dockerfile).", file=sys.stderr)
+        print("검사할 코드 파일이 없습니다(.py .js .ts .tsx .vue .php .java .kt .swift .sh .sql .rules .go .rb .erb .html .conf .yml, Dockerfile).", file=sys.stderr)
         return 1
     if args.out:
         Path(args.out).write_text(as_text(results), encoding="utf-8")
