@@ -44,7 +44,7 @@ def products():
 
 
 def test_edges(client):  # noqa: F811
-    assert client.get("/code/practice/0").status_code == client.get("/code/practice/99").status_code == 404
+    assert client.get("/code/practice/0").status_code == client.get("/code/practice/999").status_code == 404
     page = send(client, "/code/practice/1", code="def (").text
     assert "파이썬 문법으로 읽지 못했습니다" in page
     assert "</textarea><script>" not in send(client, "/code/practice/1", code="</textarea><script>alert(1)</script>").text

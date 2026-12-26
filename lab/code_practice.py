@@ -4374,6 +4374,56 @@ class TicketsController < ApplicationController
   end
 end
 '''),
+    Task("네 장까지만 파는 표", "php", "한 사람이 네 장까지만 살 수 있는 매표소입니다. 그런데 장수에 `4.9`를 적어 보내면 확인할 때는 4였다가, MySQL의 정수 칸에는 반올림되어 5로 들어갑니다. 확인한 수와 저장하는 수가 같아지게 고쳐 보세요. 네 장까지라는 한도와 주문을 적는 일은 그대로여야 합니다.", r'''<?php
+session_start();
+require __DIR__ . '/db.php';
+
+if (!isset($_SESSION['member'])) {
+    http_response_code(401);
+    exit;
+}
+if (!hash_equals($_SESSION['csrf'] ?? '', $_POST['csrf'] ?? '')) {
+    http_response_code(403);
+    exit;
+}
+
+// 한 사람이 네 장까지만 살 수 있다
+$count = (int) $_POST['count'];
+if ($count < 1 || $count > 4) {
+    http_response_code(400);
+    exit('한 장부터 네 장까지 살 수 있습니다.');
+}
+
+$order = $db->prepare('INSERT INTO orders (member, show_id, seats) VALUES (?, ?, ?)');
+$order->execute([$_SESSION['member'], (int) $_POST['show'], $_POST['count']]);
+
+header('Location: /orders');
+''', ((r"INSERT INTO orders", "주문을 적지 않습니다."), (r">\s*4\b|\b4\s*<|max_range['\"]?\s*=>\s*4\b", "네 장까지라는 한도가 사라졌습니다."), (r"<\s*1\b|<=\s*0\b|min_range['\"]?\s*=>\s*1\b", "한 장보다 적은 주문을 막지 않습니다."), (r"execute\([^;]*\$count\b", "확인을 마친 `$count`를 저장해 보세요."), (r"hash_equals", "내 화면에서 보낸 주문인지 보는 확인이 사라졌습니다.")),
+         "PHP의 `(int)`는 `4.9`의 소수를 버리고, `4abc`에서는 앞의 4만 읽습니다. 그 수로 한도를 확인하고는 받은 글자를 그대로 저장하면, 데이터베이스가 그 글자를 다른 수로 읽을 수 있습니다. 확인한 `$count`를 저장하면 둘은 언제나 같습니다. `filter_var($_POST['count'], FILTER_VALIDATE_INT)`를 쓰면 글자가 섞인 값을 처음부터 물리칠 수도 있습니다.", r'''<?php
+session_start();
+require __DIR__ . '/db.php';
+
+if (!isset($_SESSION['member'])) {
+    http_response_code(401);
+    exit;
+}
+if (!hash_equals($_SESSION['csrf'] ?? '', $_POST['csrf'] ?? '')) {
+    http_response_code(403);
+    exit;
+}
+
+// 한 사람이 네 장까지만 살 수 있다
+$count = (int) $_POST['count'];
+if ($count < 1 || $count > 4) {
+    http_response_code(400);
+    exit('한 장부터 네 장까지 살 수 있습니다.');
+}
+
+$order = $db->prepare('INSERT INTO orders (member, show_id, seats) VALUES (?, ?, ?)');
+$order->execute([$_SESSION['member'], (int) $_POST['show'], $count]);
+
+header('Location: /orders');
+'''),
 ]
 
 

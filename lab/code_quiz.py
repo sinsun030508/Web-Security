@@ -2341,6 +2341,35 @@ def book():
     return render_template("booked.html", room=room, hours=hours)
 ''', "남은 시간만큼만 연습실을 빌릴 수 있는 화면입니다. 확인한 값과 예약 서버로 보내는 값이 같은지 따라가 보세요.",
            "32행입니다. 24행과 25행은 `room`과 `hours`를 하나씩 골라 확인합니다. 그런데 예약 서버로는 받은 글을 통째로 보냅니다. `hours=1&hours=100`을 보내면 여기서는 첫 번째인 1을 확인하고, 예약 서버가 PHP라면 마지막인 100을 씁니다. `params={'room': room, 'hours': hours}`처럼 확인한 값으로 새로 만들어야 합니다. 25행의 `type=int`는 고른 값 하나만 수로 바꿉니다."),
+    Puzzle("친구에게 보내는 지갑", "kotlin", r'''@RestController
+class GiftController(private val wallets: WalletRepository, private val gifts: GiftRepository) {
+
+    private val limit = 100_000.0
+
+    @GetMapping("/gifts")
+    fun list(principal: Principal): List<Gift> =
+        gifts.findByOwner(principal.name)
+
+    @PostMapping("/gifts")
+    @Transactional
+    fun send(request: HttpServletRequest, principal: Principal): Gift {
+        val wallet = wallets.lockByOwner(principal.name)
+        val friend = wallets.findByOwner(request.getParameter("to"))
+            ?: throw ResponseStatusException(HttpStatus.NOT_FOUND)
+        val amount = request.getParameter("amount").toDoubleOrNull()
+            ?: throw ResponseStatusException(HttpStatus.BAD_REQUEST)
+
+        if (amount <= 0 || amount > limit || amount > wallet.balance) {
+            throw ResponseStatusException(HttpStatus.BAD_REQUEST)
+        }
+
+        wallet.balance -= amount
+        friend.balance += amount
+        return gifts.save(Gift(principal.name, friend.owner, amount))
+    }
+}
+''', "0원이나 음수도 막고, 한도와 잔액도 봅니다. 수로 읽히지만 수가 아닌 것이 하나 있습니다.",
+           "19행입니다. `toDoubleOrNull()`은 `NaN`이라는 글자를 오류 없이 받아 `NaN`을 줍니다. `NaN`은 무엇과 견주어도 거짓이라 19행의 세 조건을 모두 지나가고, 23행과 24행에서 두 사람의 잔액이 `NaN`이 됩니다. 그 뒤로는 잔액이 모자란지 보는 조건도 언제나 지나갑니다. 돈은 `toLongOrNull()`로 읽고 `amount !in 1..limit`이면 물리칩니다."),
 ]
 
 
