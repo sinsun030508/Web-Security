@@ -92,3 +92,8 @@ def test_page_and_routing(client):  # noqa: F811
     windows = send(client, "/tools/container", file=(io.BytesIO(SAMPLES["box"][1].encode("utf-16")), "containers.json")).text  # 파워셸 5의 >
     assert "shop-cache" in windows
     assert "찾지 못했습니다" in send(client, "/tools/container", text="hello").text
+
+
+def test_fix_is_shown_whole():
+    issue = next(i for i in look_containers(layer("ARG NPM_TOKEN=Hunter2Secret9")).issues if "층에 남음" in i.title)
+    assert "RUN --mount=type=secret,id=npm_token sh -c 'TOKEN=$(cat /run/secrets/npm_token) npm ci'" in issue.good

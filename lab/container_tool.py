@@ -129,10 +129,11 @@ class Look:
     def add(self, severity, title, where, source, why, good=""):
         self.issues.append(Issue(severity, title, where, source, why, good))
 
-    def hide(self, text, size=300):
+    def hide(self, text, size=300, guess=True):
+        """guess: 비밀 값처럼 생긴 것도 가린다. 우리가 적은 고치는 방법에서는 아는 값만 가린다."""
         for secret in sorted(self.secrets, key=len, reverse=True):
             text = text.replace(secret, "****")
-        return clean(covered(text[:5000]), size)
+        return clean(covered(text[:5000]) if guess else text[:5000], size)
 
     def secret(self, name, value):
         """비밀 값이면 기억해 두었다가 화면에서 모두 가린다."""
@@ -330,7 +331,7 @@ def finish(look, rows, read):
     """화면에 옮기기 전에 비밀 값을 모두 가리고, 급한 것부터 놓는다."""
     kept = {}
     for i in look.issues:
-        i.source, i.where, i.good = look.hide(i.source), look.hide(i.where, 160), "\n".join(look.hide(line, 200) for line in i.good.split("\n"))
+        i.source, i.where, i.good = look.hide(i.source), look.hide(i.where, 160), "\n".join(look.hide(line, 200, False) for line in i.good.split("\n"))
         kept.setdefault((i.title, i.where, i.source), i)
     issues = sorted(kept.values(), key=lambda i: SEVERITY_ORDER.index(i.severity))
     if len(issues) > 200:
