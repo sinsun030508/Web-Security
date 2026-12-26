@@ -1309,6 +1309,34 @@ public class VpnController(StaffDb db, PeerStore peers) : ControllerBase
 }
 ''', "기기를 더하는 일과 목록을 보는 일은 관리자만 합니다. 네 주소의 위에 적힌 것을 하나씩 견주어 보세요.",
            "21행의 지우는 주소에만 `[Authorize(Roles = \"admin\")]`이 없습니다. 로그인하지 않은 사람도 `DELETE /api/vpn/devices/3`을 보내 남의 VPN을 끊습니다. 번호를 1부터 차례로 넣으면 회사 전체가 끊깁니다. 같은 것을 붙이면 되고, 클래스에 `[Authorize]`를 붙여 두면 빠뜨려도 로그인은 확인합니다. 10행은 로그인한 사람의 번호로만 찾아 안전합니다."),
+    Puzzle("적립금과 전화번호 뒷자리", "sql", r'''create role shop_app login;
+create role shop_owner nologin;
+create schema shop authorization shop_owner;
+
+create table shop.members (id bigint primary key, name text not null, phone text not null, points int not null default 0);
+create table shop.point_log (member_id bigint not null, amount int not null, at timestamptz not null default now());
+
+grant usage on schema shop to shop_app;
+grant select (id, name, points) on shop.members to shop_app;
+
+create function shop.add_points(who bigint, amount int) returns void
+language plpgsql security definer
+set search_path = shop, pg_temp
+as $$
+begin
+  if amount not between 1 and 1000 then raise exception 'amount'; end if;
+  update members set points = points + amount where id = who;
+  insert into point_log (member_id, amount) values (who, amount);
+end $$;
+
+create function shop.phone_tail(who bigint) returns text
+language sql security definer
+as $$ select right(phone, 4) from members where id = who $$;
+
+revoke all on function shop.add_points(bigint, int), shop.phone_tail(bigint) from public;
+grant execute on function shop.add_points(bigint, int), shop.phone_tail(bigint) to shop_app;
+''', "두 함수는 모두 표의 주인 권한으로 돕니다. 함수 안의 `members`가 어느 스키마의 표인지는 누가 정하나요?",
+           "22행은 함수에 표의 주인 권한을 주면서 `set search_path`를 적지 않았습니다. 부른 사람이 `search_path`를 바꾸고 임시 표 `members`나 가짜 함수를 만들어 두면, 주인의 권한으로 도는 함수가 그것을 찾아 씁니다. 13행처럼 `set search_path = shop, pg_temp`를 붙입니다. 11행의 함수는 그렇게 묶었고, 16행에서 값의 범위도 확인합니다. 9행은 전화번호 칸을 빼고 읽게 해서 안전합니다."),
 ]
 
 

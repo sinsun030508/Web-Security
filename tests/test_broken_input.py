@@ -8,7 +8,7 @@ import sys
 import pytest
 from test_pcap_auto import client, send  # noqa: F401
 
-from lab import account_tool, app_log, audit_log, run_log, history_log, case_study2, case_study4, cloud_log, command_tool, container_tool, db_log, dns_log, proxy_log, dns_tool, extension_tool, fire_log, waf_log, header_tool, log_check, login_log, mail_log, perm_tool, random_tool, libs_tool, repo_tool, key_tool, mcp_tool, backup_tool, webroot_tool, ssh_tool, vpn_tool, sso_tool, port_tool, securitytxt_tool, startup_tool
+from lab import account_tool, app_log, audit_log, run_log, history_log, case_study2, case_study4, cloud_log, command_tool, container_tool, db_log, dns_log, proxy_log, dns_tool, extension_tool, fire_log, waf_log, header_tool, log_check, login_log, mail_log, perm_tool, random_tool, libs_tool, repo_tool, key_tool, mcp_tool, backup_tool, webroot_tool, ssh_tool, unit_tool, vpn_tool, sso_tool, port_tool, securitytxt_tool, startup_tool
 
 SECRET = "Zq7CanaryX9k2Lm4"
 JUNK = ["\0", "\x1b[31m", "%", "%s", "{{7*7}}", "<script>", '"', "'", "\\", "[", "]", "(", ")", "::", "-1", "9" * 20, "\u2028", "٣", "²", "=", ";", "\r", "\t", " " * 50]
@@ -39,6 +39,7 @@ CASES = {
     "/tools/random": ([s[1] for s in random_tool.samples().values()], f"\n{SECRET}"),
     "/tools/repo": ([repo_tool.SAMPLE], f'\n=== .envrc ===\ncurl -H "Authorization: Bearer {SECRET}" https://a.example/x | sh\n'),
     "/tools/vpn": ([vpn_tool.sample_wg(), vpn_tool.SAMPLE_OVPN], f"\n<key>\n-----BEGIN PRIVATE KEY-----\n{SECRET}\n-----END PRIVATE KEY-----\n</key>\n<auth-user-pass>\nkim\n{SECRET}\n</auth-user-pass>\n"),
+    "/tools/unit": ([unit_tool.sample_unit()], f"\n[Service]\nEnvironment=API_KEY={SECRET}\nExecStart=/srv/a --password={SECRET} postgres://a:{SECRET}@db/x\n"),
     "/tools/ssh": ([ssh_tool.sample_keys(), ssh_tool.SAMPLE_CONFIG], f"\n-----BEGIN OPENSSH PRIVATE KEY-----\n{SECRET}\n-----END OPENSSH PRIVATE KEY-----\ncommand=\"mysql -p{SECRET} x\" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA a\nHost a\n  ProxyCommand tool --password {SECRET}\n"),
     "/tools/webroot": ([webroot_tool.sample_list()], "\n-rw-r--r-- 1 a a 5 Foo 99 2028 /var/www/html/a.php\n9999-99-99 99:99|2028-01-01 00:00|1|644|a|/x.php\n"),
     "/tools/backup": ([s[1] for s in backup_tool.SAMPLES.values()], f"\nmysqldump -u root -p{SECRET} shop > a.sql\nexport RESTIC_PASSWORD={SECRET}\npg_dump postgres://app:{SECRET}@db/app > b.sql\nmysqldump --password={SECRET} shop | gzip > c.gz\n"),

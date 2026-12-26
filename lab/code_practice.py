@@ -2782,6 +2782,53 @@ app.get("/vpn/guide", login, (req, res) => {
 
 app.listen(3000, "127.0.0.1");
 '''),
+    Task("서비스가 켜져 있는지 적는 프로그램", "c", "이름을 받아 서비스가 켜져 있는지 확인하고 파일로 남깁니다. 제목을 보여 주는 것과 파일로 남기는 것은 그대로여야 합니다. 문제는 두 가지입니다.", r'''#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+/* 서비스의 이름을 받아 상태를 파일로 남긴다: watch shop */
+int main(int argc, char **argv) {
+    char command[128];
+    char title[32];
+    if (argc != 2) return 1;
+
+    sprintf(title, "[%s] 상태", argv[1]);
+    puts(title);
+
+    snprintf(command, sizeof command, "systemctl is-active %s > /var/lib/watch/last.txt", argv[1]);
+    return system(command) == 0 ? 0 : 2;
+}
+''',
+         ((r"argv\s*\[\s*1\s*\]", "이름을 받지 않습니다."), (r"is-active", "서비스가 켜져 있는지 확인하지 않습니다."), (r"last\.txt", "파일로 남기지 않습니다."), (r"상태", "제목을 보여 주지 않습니다.")),
+         "`snprintf`로 자리를 지켜도 셸은 `;`를 명령의 끝으로 봅니다. `fork`와 `execl`은 셸을 거치지 않고 인자를 따로따로 넘깁니다. 파일로 남기는 것은 `>` 대신 `open`과 `dup2`로 합니다.", r'''#include <fcntl.h>
+#include <stdio.h>
+#include <string.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+/* 서비스의 이름을 받아 상태를 파일로 남긴다: watch shop */
+int main(int argc, char **argv) {
+    char title[64];
+    if (argc != 2 || argv[1][0] == '-') return 1;
+
+    int size = snprintf(title, sizeof title, "[%s] 상태", argv[1]);
+    if (size < 0 || (size_t)size >= sizeof title) return 1;
+    puts(title);
+    fflush(stdout);
+
+    pid_t child = fork();
+    if (child < 0) return 1;
+    if (child == 0) {
+        int out = open("/var/lib/watch/last.txt", O_WRONLY | O_CREAT | O_TRUNC, 0640);
+        if (out < 0 || dup2(out, STDOUT_FILENO) < 0) _exit(1);
+        execl("/usr/bin/systemctl", "systemctl", "is-active", "--", argv[1], (char *)NULL);
+        _exit(1);
+    }
+    int status;
+    if (waitpid(child, &status, 0) < 0) return 1;
+    return WIFEXITED(status) && WEXITSTATUS(status) == 0 ? 0 : 2;
+}
+'''),
 ]
 
 

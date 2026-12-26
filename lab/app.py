@@ -89,6 +89,7 @@ from lab.mcp_tool import register as register_mcp_tool
 from lab.backup_tool import register as register_backup_tool
 from lab.webroot_tool import register as register_webroot_tool
 from lab.ssh_tool import register as register_ssh_tool
+from lab.unit_tool import register as register_unit_tool
 from lab.vpn_tool import register as register_vpn_tool
 from lab.sso_tool import register as register_sso_tool
 from lab.mail_log import register as register_mail_log
@@ -409,6 +410,7 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
     register_backup_tool(app)
     register_webroot_tool(app)
     register_ssh_tool(app)
+    register_unit_tool(app)
     register_vpn_tool(app)
     register_libs_tool(app)
     register_mail_check(app)
