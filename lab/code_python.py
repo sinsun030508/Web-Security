@@ -140,6 +140,7 @@ REMOTE = re.compile(r"^[ \t]*(?:import|from)[ \t]+(?:asyncssh|fabric)\b", re.M)
 class Checker:
     def __init__(self, tree, text):
         self.out, self.text = Problems(text, "python"), text
+        self.has_remote = bool(REMOTE.search(text))  # 파일 전체에서 찾으므로 한 번만
         self.alias = {}
         self.parsed = {}  # 주소를 나눠 담은 변수: {"host": "url"}, 통째로 담았으면 {"parts.": "url"}
         for node in ast.walk(tree):
@@ -602,7 +603,7 @@ class Checker:
             parts = node.args[0].elts[1:]
             said = remote_words([f'"{p.value}"' if isinstance(p, ast.Constant) else "?" for p in parts])
             self.remote(node, [self.value(p, env) for p in parts[len(parts) - len(said):]])
-        elif last == "exec_command" and node.args or last in ("run", "sudo", "create_process") and node.args and REMOTE.search(self.text) and re.search(r"(?i)^(?:self\.)?\w*(?:conn|ssh|remote|host|server|^c)\w*\.\w+$", name):
+        elif last == "exec_command" and node.args or last in ("run", "sudo", "create_process") and node.args and self.has_remote and re.search(r"(?i)^(?:self\.)?\w*(?:conn|ssh|remote|host|server|^c)\w*\.\w+$", name):
             self.remote(node, [first])
         elif name in RUNNERS and "input" in options and node.args and program(node.args[0]) in LISTENERS:
             typed = self.value(options["input"], env)

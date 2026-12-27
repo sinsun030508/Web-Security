@@ -139,6 +139,7 @@ class GoChecker:
         self.out = Problems(text, "go")
         # 주석은 같은 길이의 빈칸으로 바꿔 줄 번호를 지킨다. bare에서는 글자 안쪽도 지운다.
         self.text = PIECES["go"].sub(lambda m: m.group() if m.group()[0] in "\"'`" else re.sub(r"[^\n]", " ", m.group()), text)
+        self.far = remote_calls("go", self.text)  # 파일 전체에서 찾으므로 한 번만
         self.bare = PIECES["go"].sub(lambda m: m.group()[0] + re.sub(r"[^\n]", "x", m.group()[1:-1]) + m.group()[-1] if len(m.group()) > 1 else "x", self.text)
         self.starts = [0] + [m.end() for m in re.finditer("\n", self.text)]
         heads = [(m.start(), m.group(1)) for m in FUNC.finditer(self.bare)]
@@ -287,7 +288,7 @@ class GoChecker:
                 self.remote(match.start(), remote_words(args[1:]))
             elif args:
                 self.report("cmdi", match.start(), self.level(args[0], "cmd"))
-        for call, at in remote_calls("go", self.text):
+        for call, at in self.far:
             for match in self.find(call):
                 self.remote(match.start(), split_args(self.text, match.end())[at:at + 1])
         for match in self.find(PRINTS):

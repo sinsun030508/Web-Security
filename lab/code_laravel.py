@@ -10,7 +10,7 @@ from bisect import bisect_right
 from lab import code_template
 from lab.code_base import Problems
 from lab.code_other import FIXED_START, PICK, Checker, clean_php, split_args
-from lab.code_owner import find_unowned_laravel
+from lab.code_owner import LARAVEL_GUARD, find_unowned_laravel
 from lab.code_python import SQL
 
 WEB = re.compile(r"\bIlluminate\\|\bHttpFoundation\\|\bextends\s+\w*Controller\b|\bRoute::|(?<![\w>:$])request\(|@(?:csrf|php|extends)\b")
@@ -113,6 +113,7 @@ class Laravel(Checker):
         self.web = bool(WEB.search(self.whole)) or not re.search(r"^\s*(?:namespace|class|trait)\s", self.whole, re.M)
         self.controller = bool(re.search(r"\bclass\s+\w*Controller\b", self.bare))
         self.shift, rest, at = 0, [], 0
+        staff = bool(LARAVEL_GUARD.search(self.bare))  # 파일 전체에서 찾으므로 한 번만
         for begin, body, end, name, inputs in self.functions():
             rest.append(self.whole[at:begin] + re.sub(r"[^\n]", " ", self.whole[begin:end]))
             at = end
@@ -124,7 +125,7 @@ class Laravel(Checker):
                 before = before[max(bare.rfind("}"), bare.rfind(";")) + 1:]
                 if name.startswith("__") and name != "__invoke" or re.search(r"\b(?:private|protected)\b", before) or not name and "Route::" not in before:
                     continue
-                for place in find_unowned_laravel(before + self.whole[end:end + 200].split(";")[0] if not name else before, self.bare, inputs, self.whole[body:end], self.from_url):
+                for place in find_unowned_laravel(before + self.whole[end:end + 200].split(";")[0] if not name else before, staff, inputs, self.whole[body:end], self.from_url):
                     self.add("owner", place + body if place >= 0 else begin, "중간")
         self.look("".join([*rest, self.whole[at:]]), 0, [])
         self.shift, self.text = 0, self.whole

@@ -309,6 +309,7 @@ class RubyChecker:
         self.out, self.page, self.source = Problems(text, "ruby"), page, text
         code = page_code(text) if page else normal(text)
         self.text = PARAM.sub(lambda m: "params__" + "_".join(re.findall(r"[:\"](\w+)", m[1])) + "\n" * m[0].count("\n"), code)
+        self.far = remote_calls("ruby", self.text)  # 파일 전체에서 찾으므로 한 번만
         self.bare = STRING.sub(lambda m: '"' + "x" * (len(m[0]) - 2) + '"', self.text)
         self.left = 600_000  # 짝이 맞지 않는 글에서 같은 곳을 끝없이 다시 읽지 않게, 모두 합쳐 이만큼만 읽는다
         self.starts = [0] + [m.end() for m in re.finditer("\n", self.text)]
@@ -585,7 +586,7 @@ class RubyChecker:
             elif args:  # 글 하나로 넘기면 셸을 거친다
                 self.report("cmdi", m.start(), max(self.level(self.kept(" ".join(p), "cmd"), "cmd") for p in ([args[-1]], *([right] for name, right in self.rows if name == args[-1]))), True)
 
-        for call, at in remote_calls("ruby", self.text):
+        for call, at in self.far:
             for m in self.find(call):
                 self.remote(m.start(), self.pieces(m.end())[at:at + 1])
 
