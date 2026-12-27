@@ -2944,6 +2944,39 @@ foreach ($server in $Servers) {
 }
 ''', "사내망에서만 쓰는 서버들입니다. 그런데 관리자가 이름을 잘못 친 날, 관리하는 계정의 로그인 값이 모르는 컴퓨터로 갔습니다.",
            "12행입니다. 원격 관리는 Kerberos로 할 때 상대가 진짜 그 서버인지도 확인합니다. 확인할 수 없는 상대는 `TrustedHosts`에 적힌 것만 허락하는데, `*`로 두면 어떤 컴퓨터든 확인 없이 로그인을 시도합니다. 가짜 서버는 받은 답을 다른 서버에 넘기거나 비밀번호를 맞혀 보는 데 씁니다. 11행의 방화벽은 들어오는 연결만 좁힙니다. 도메인 안에서는 이 줄이 없어도 되고, 도메인 밖의 서버라면 `-UseSSL`로 인증서를 확인합니다."),
+    Puzzle("공방의 앞문", "js", r'''// front.js  동네 공방 예약 사이트의 앞문. 뒤의 앱으로 요청을 넘긴다.
+import http from "node:http";
+
+const BACK = { host: "127.0.0.1", port: 8080 };
+const CLOSED = /^\/(?:admin|internal)(?:[/?]|$)/i;
+
+const agent = new http.Agent({ keepAlive: true, maxSockets: 50 });
+
+const options = {
+  requestTimeout: 30_000,
+  headersTimeout: 10_000,
+  maxHeaderSize: 16 * 1024,
+  insecureHTTPParser: true,
+};
+
+const front = http.createServer(options, (req, res) => {
+  if (CLOSED.test(new URL(req.url, "http://front.example").pathname)) {
+    res.writeHead(404).end();
+    return;
+  }
+  const headers = { ...req.headers, "x-forwarded-for": req.socket.remoteAddress };
+  const back = http.request({ ...BACK, agent, method: req.method, path: req.url, headers });
+  back.on("response", (answer) => {
+    res.writeHead(answer.statusCode, answer.headers);
+    answer.pipe(res);
+  });
+  back.on("error", () => res.writeHead(502).end());
+  req.pipe(back);
+});
+
+front.listen(3000, "127.0.0.1");
+''', "관리 화면은 앞문에서 404로 막아 두었습니다. 그런데 뒤의 앱에는 앞문이 본 적 없는 `/admin` 요청이 들어와 있었습니다.",
+           "13행입니다. Node는 길이를 두 가지로 적은 요청(`Content-Length`와 `Transfer-Encoding`이 함께 있는 것)을 400으로 거절합니다. `insecureHTTPParser`를 켜면 이 확인이 꺼집니다. 앞문과 뒤의 앱이 요청의 끝을 서로 다르게 보면, 앞문이 본문이라고 넘긴 글을 뒤의 앱은 다음 요청으로 읽습니다. 앞문은 그 요청의 주소를 본 적이 없으니 막지 못합니다. 이 줄을 지우고, 규격에 어긋난 요청을 보내는 옛 기기가 있으면 그 기기를 고칩니다."),
 ]
 
 

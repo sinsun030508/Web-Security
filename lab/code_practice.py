@@ -5180,6 +5180,54 @@ public class RosterController(UserManager<Member> users, IInvites invites) : Con
     }
 }
 '''),
+    Task("로그인의 두 번째 확인", "python", "비밀번호가 맞은 사람에게 인증 앱의 여섯 자리 코드를 묻는 Flask 코드입니다. 가짜 로그인 화면에 코드를 넣은 회원이 바로 알아차리고 신고했는데도, 8분 뒤에 그 코드로 다른 사람이 들어왔습니다. 코드를 확인하고 몇 번 틀리면 막는 기능은 살려서 고쳐 보세요.", r'''import pyotp
+from flask import Flask, abort, redirect, request, session
+
+from shop.accounts import count_tries, forget_tries, user_by_id
+
+app = Flask(__name__)
+app.config.from_pyfile("/etc/shop/settings.py")
+
+
+@app.post("/login/code")
+def check_code():
+    user = user_by_id(session.get("waiting_id"))
+    if user is None:
+        abort(401)
+    if count_tries(user.id) > 5:
+        abort(429)
+    # 시계가 틀린 휴대전화가 있어서 넉넉히 받는다.
+    if not pyotp.TOTP(user.otp_key).verify(request.form["code"], valid_window=20):
+        abort(401)
+    forget_tries(user.id)
+    session.clear()
+    session["user_id"] = user.id
+    return redirect("/")
+''', ((r"\.verify\(", "코드를 확인하지 않습니다."), (r"count_tries\(", "틀린 횟수를 세지 않습니다."), (r"forget_tries\(", "맞힌 뒤에 횟수를 되돌리지 않습니다."), (r"session\.clear\(\)", "로그인한 뒤에 세션을 새로 시작하지 않습니다."), (r"session\[[\"']user_id[\"']\]\s*=", "로그인한 회원을 적지 않습니다.")),
+         "`valid_window`는 앞뒤로 더 받는 칸의 수입니다. 20이면 10분 전의 코드도 통합니다. 1로 줄이고, 시계가 틀린 서버라면 시계를 맞춥니다. 더 단단히 하려면 마지막으로 통한 칸을 저장해, 한 번 쓴 코드를 다시 받지 않습니다.", r'''import pyotp
+from flask import Flask, abort, redirect, request, session
+
+from shop.accounts import count_tries, forget_tries, user_by_id
+
+app = Flask(__name__)
+app.config.from_pyfile("/etc/shop/settings.py")
+
+
+@app.post("/login/code")
+def check_code():
+    user = user_by_id(session.get("waiting_id"))
+    if user is None:
+        abort(401)
+    if count_tries(user.id) > 5:
+        abort(429)
+    # 앞뒤로 한 칸(30초)만 받는다. 서버의 시계는 chrony가 맞춘다.
+    if not pyotp.TOTP(user.otp_key).verify(request.form["code"], valid_window=1):
+        abort(401)
+    forget_tries(user.id)
+    session.clear()
+    session["user_id"] = user.id
+    return redirect("/")
+'''),
 ]
 
 

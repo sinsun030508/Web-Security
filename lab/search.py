@@ -29,6 +29,7 @@ TOOLS = [
     ("GitHub와 쿠버네티스 감사 기록", "audit_log", "공개로 바뀐 저장소, 꺼진 보호 규칙, 읽힌 비밀, 파드 안에서 실행한 명령을 찾습니다.", "로그 깃허브 github audit 쿠버네티스 kubernetes k8s eks 배포 키"),
     ("명령 기록 살펴보기", "history_log", "bash, zsh, PowerShell의 명령 기록에서 침입한 사람이 한 일과 명령에 적어 남은 비밀번호를 찾습니다.", "bash_history zsh_history consolehost_history psreadline fish histfile 히스토리 셸 터미널 포렌식"),
     ("실행한 프로그램의 기록", "run_log", "웹 서버가 띄운 셸과 그 뒤에 실행한 명령을 찾습니다.", "로그 auditd execve 4688 4104 powershell sysmon 셸 명령"),
+    ("회사 계정의 로그인 기록", "signin_log", "Microsoft Entra, Okta, 구글 워크스페이스의 기록에서 뺏긴 계정의 흔적을 찾습니다.", "로그 azure ad entra okta google workspace sso mfa 2단계 인증 피로 기기 코드 동의 consent 위치 impossible travel"),
     ("내 앱의 기록", "app_log", "앱이 남긴 줄에서 비밀번호 대입, 번호를 올려 가며 본 정보, 가짜 줄을 찾습니다.", "로그 logging json 감사 로그인 내보내기"),
     ("기록 준비 안내", "log_ready", "사고가 나기 전에 켜 둘 기록과 설정, 보관 기간을 보여 줍니다.", "로그 보관 설정 logrotate auditd journald 접속기록 1년"),
     ("데이터베이스 기록", "db_log", "인젝션이 닿은 흔적과 통째로 읽거나 지운 표를 찾습니다.", "로그 postgresql mysql mariadb general log 랜섬"),

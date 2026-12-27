@@ -82,6 +82,7 @@ from lab.cookieread_tool import is_cookieread
 from lab.html_tool import is_piece
 from lab.frame_tool import is_frame
 from lab.sbom_tool import is_sbom
+from lab.signin_log import is_signin_log
 from lab.sigma_tool import is_sigma
 from lab.router_tool import is_router
 from lab.windows_tool import is_windows
@@ -181,6 +182,7 @@ TOOLS = [
     ("db_log", "데이터베이스 기록", "PostgreSQL과 MySQL의 기록에서 인젝션이 닿은 흔적과 통째로 읽거나 지운 표를 찾습니다."),
     ("run_log", "실행한 프로그램의 기록", "리눅스 auditd와 윈도우 이벤트에서 웹 서버가 띄운 셸과 그 뒤에 실행한 명령을 찾습니다."),
     ("history_log", "명령 기록", "bash, zsh, fish, PowerShell의 명령 기록에서 침입한 사람이 한 일과 남은 비밀번호를 찾습니다."),
+    ("signin_log", "회사 계정의 로그인 기록", "Microsoft Entra, Okta, 구글 워크스페이스의 기록에서 뺏긴 계정의 흔적을 찾습니다."),
     ("app_log", "내 앱의 기록", "내가 만든 앱이 남긴 줄에서 비밀번호 대입, 번호를 올려 가며 본 정보, 가짜 줄을 찾습니다."),
     ("audit_log", "GitHub와 쿠버네티스 감사 기록", "공개로 바뀐 저장소, 꺼진 보호 규칙, 읽힌 비밀, 컨테이너 안에서 실행한 명령을 찾습니다."),
     ("log_ready", "기록 준비 안내", "사고가 나기 전에 켜 둘 기록과 설정, 보관 기간을 고른 것에 맞춰 보여 줍니다."),
@@ -193,7 +195,7 @@ GROUPS = [
     ("received", "받은 것이 수상할 때", ["url_tool", "mail_check", "command_tool", "file_tool", "repo_tool", "sbom_tool", "libs_tool", "extension_tool", "mcp_tool"]),
     ("build", "내 사이트를 만들 때", ["code_checker", "ghrepo_tool", "page_analyzer", "header_tool", "cookie_tool", "cors_tool", "cache_tool", "https_tool", "mime_tool", "referrer_tool", "frame_tool", "filename_tool", "hashes_tool", "pair_tool", "route_tool", "param_tool", "number_tool", "anchor_tool", "when_tool", "same_tool", "join_tool", "yaml_tool", "json_tool", "csv_tool", "address_tool", "zip_tool", "length_tool", "framing_tool", "html_tool", "cookieread_tool", "token_tool", "passkey_tool", "sso_tool", "random_tool", "request_tool", "password_tool", "regex_tool", "integrity_tool", "report_tool"]),
     ("server", "내 서버와 도메인을 지킬 때", ["port_tool", "firewall_tool", "share_tool", "mailserver_tool", "process_tool", "nameserver_tool", "ctlog_tool", "dbgrant_tool", "router_tool", "windows_tool", "perm_tool", "sudo_tool", "unit_tool", "ssh_tool", "vpn_tool", "webroot_tool", "container_tool", "account_tool", "startup_tool", "backup_tool", "changes_tool", "cert_tool", "dns_tool", "securitytxt_tool", "log_ready"]),
-    ("incident", "공격받았는지 조사할 때", ["log_checker", "login_log", "waf_log", "sigma_tool", "csp_log", "fire_log", "dns_log", "proxy_log", "mail_log", "db_log", "cloud_log", "audit_log", "run_log", "history_log", "app_log", "together", "packets_auto", "key_tool"]),
+    ("incident", "공격받았는지 조사할 때", ["log_checker", "login_log", "signin_log", "waf_log", "sigma_tool", "csp_log", "fire_log", "dns_log", "proxy_log", "mail_log", "db_log", "cloud_log", "audit_log", "run_log", "history_log", "app_log", "together", "packets_auto", "key_tool"]),
 ]
 CAPTURE = (b"\xd4\xc3\xb2\xa1", b"\xa1\xb2\xc3\xd4", b"\x4d\x3c\xb2\xa1", b"\xa1\xb2\x3c\x4d", b"\x0a\x0d\x0d\x0a")
 MAIL_HEAD = re.compile(r"^(?:from|to|subject|date|received|return-path|message-id|mime-version|dkim-signature|authentication-results|delivered-to|reply-to)[ \t]*:", re.I | re.M)
@@ -217,7 +219,7 @@ def is_log(text: str) -> bool:
 
 def tool_for_log(text):
     """줄마다 시각이 있는 기록을 읽는 도구. 모르면 빈 글."""
-    for tool, fits in (("csp_log", is_csp_log), ("proxy_log", is_proxy_log), ("waf_log", is_waf_log), ("run_log", is_run_log), ("app_log", is_app_log), ("mail_log", is_mail_log), ("db_log", is_db_log), ("dns_log", is_dns_log), ("fire_log", is_fire_log), ("login_log", is_login_log), ("log_checker", is_log)):
+    for tool, fits in (("signin_log", is_signin_log), ("csp_log", is_csp_log), ("proxy_log", is_proxy_log), ("waf_log", is_waf_log), ("run_log", is_run_log), ("app_log", is_app_log), ("mail_log", is_mail_log), ("db_log", is_db_log), ("dns_log", is_dns_log), ("fire_log", is_fire_log), ("login_log", is_login_log), ("log_checker", is_log)):
         if fits(text):
             return tool
     return ""

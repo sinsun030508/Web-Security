@@ -125,6 +125,7 @@ SECRET_LINE = re.compile(r"""([\w$-]{1,60})["']?\]?\s{0,9}(?::|=>|=)\s{0,9}["'](
 RULE_WORD = re.compile(r"(?:required\w*|nullable|sometimes|filled|present|bail|confirmed|string|current_password|hashed|encrypted|min|max|same|different|exclude\w*)(?:[|:,]|$)")
 # 비밀 값이 아니라 그 값을 담는 곳의 이름을 적은 상수: ENV_API_KEY = "SHOP_API_KEY"
 NAME_OF = re.compile(r"(?:ENV|KEY|ACTION|HEADER|PARAM|FIELD|PROP|PROPERTY|CLAIM|COLUMN|EXTRA|ARG|PREF|METHOD|GET|REQUEST|BUNDLE)_")
+FIXED_HOST = re.compile(r"\s*\{(?=[^{}]{0,400}?(?:\bhost(?:name)?\s*:\s*(?:[\"'][\w.-]+[\"']|process\.env\.\w+|[A-Z][A-Z_\d]+\b)|\.\.\.[A-Z][A-Z_\d]+\b))(?![^{}]{0,400}?\b(?:(?:url|baseURL)\s*:|host(?:name)?\s*:\s*(?:req|request|ctx)\b))")  # http.request에서 접속할 곳은 host가 정하고 path는 바꾸지 못한다
 FIXED_START = re.compile(r"""^\s*["'`](?:/[^/\\"'`$]|https?://[^/"'`$]+/|Location:\s*(?:/[^/\\"'$]|https?://[^/"'$]+/))""", re.I)
 
 
@@ -405,6 +406,8 @@ class Checker:
                     continue  # Express는 객체를 JSON으로 보낸다
                 if key == "mailhead" and re.match(r"\s*(?:\[|array\s*\()", value):
                     continue  # 배열로 넘기면 PHP가 줄바꿈이 든 값을 거절한다
+                if key == "ssrf" and self.lang == "js" and FIXED_HOST.match(value):
+                    continue
                 if key in ("redirect", "ssrf") and (FIXED_START.match(value) or self.lang == "js" and re.match(r"\s*`(?:\.?/[^/$]|\./|\$\{[A-Z][A-Z_\d]+\})", value)):
                     continue
                 if key == "deserialize" and len(args) > 1 and re.search(r"allowed_classes[\"']\s*=>\s*false\b", args[1]):
