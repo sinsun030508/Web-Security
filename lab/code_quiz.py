@@ -80,7 +80,7 @@ def files():
            "7행은 `/home`으로 시작이 고정되어 있어 사이트 밖으로 나가지 못합니다. 3행은 `String()`으로 객체를 막습니다."),
     Puzzle("검색 결과 보여 주기", "js", '''app.get("/search", async (req, res) => {
   const q = req.query.q || "";
-  const limit = parseInt(req.query.limit, 10) || 20;
+  const limit = Math.min(parseInt(req.query.limit, 10) || 20, 100);
   const rows = await db.query("SELECT name FROM products WHERE name LIKE ? LIMIT ?", [`%${q}%`, limit]);
   if (!rows.length) return res.send(`<p>'${q}' 결과가 없습니다.</p>`);
   res.render("search", { q, rows });
@@ -201,7 +201,7 @@ end
 {
     public function index(Request $request)
     {
-        $request->validate(['size' => 'required|integer', 'word' => 'required|string', 'sort' => 'required|in:price,created_at']);
+        $request->validate(['size' => 'required|integer|max:50', 'word' => 'required|string', 'sort' => 'required|in:price,created_at']);
         return $request->user()->orders()
             ->whereRaw('memo LIKE ?', ['%' . $request->word . '%'])
             ->orderByRaw($request->sort . ' desc')
@@ -3117,6 +3117,34 @@ object Tokens {
 }
 ''', "서버를 새 컴퓨터로 옮긴 뒤에도 앱은 아무 오류 없이 켜졌습니다. 며칠 뒤, 만든 적 없는 회원 번호의 토큰이 확인을 통과했습니다.",
            "15행입니다. 새 컴퓨터에 `JWT_SECRET`을 빠뜨리자 `?:` 뒤에 적힌 값으로 서명했습니다. 저장소를 본 사람은 모두 아는 값이라 누구나 토큰을 만듭니다. `?: error(\"JWT_SECRET이 없습니다\")`로 바꾸면 켜질 때 멈춰 바로 알게 됩니다. 20행의 기록에는 토큰이 아니라 회원 번호만 남깁니다."),
+    Puzzle("모종 나눔 게시판", "php", r'''<?php
+// swaps.php  모종 나눔 게시판의 목록
+session_start();
+require 'db.php';
+
+$word = trim($_GET['q'] ?? '');
+$page = max(1, (int) ($_GET['page'] ?? 1));
+$size = max(1, (int) ($_GET['size'] ?? 20));
+$from = ($page - 1) * $size;
+
+if (mb_strlen($word) > 40) {
+    http_response_code(400);
+    exit('찾을 말은 40자까지입니다.');
+}
+
+$find = $pdo->prepare(
+    "SELECT id, plant, town FROM swaps
+      WHERE plant LIKE ? AND open = 1
+      ORDER BY id DESC LIMIT $size OFFSET $from"
+);
+$find->execute(['%' . addcslashes($word, '%_\\') . '%']);
+
+foreach ($find as $swap) {
+    echo '<li>', htmlspecialchars($swap['plant'], ENT_QUOTES),
+         ' · ', htmlspecialchars($swap['town'], ENT_QUOTES), '</li>';
+}
+''', "봄이 되자 모종 나눔 게시판이 하루에 몇 번씩 멈췄습니다. 접속 기록에는 같은 곳에서 온 요청이 1분에 한 번뿐이고, 답 하나의 크기가 40MB였습니다.",
+           "19행입니다. `size`에 아주 큰 수를 적으면 `LIMIT`이 있으나 마나 해서 표 전체를 돌려줍니다. 8행의 `(int)`는 글자를 숫자로 바꿔 SQL 인젝션은 막지만, 큰 숫자는 그대로 지나갑니다. `$size = min(max(1, (int) ($_GET['size'] ?? 20)), 100);`처럼 가장 큰 값을 서버가 정합니다."),
 ]
 
 

@@ -5601,6 +5601,63 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/ledger", http.StatusSeeOther)
 }
 '''),
+    Task("자전거 대여소의 세션 열쇠", "rust", "대여소 회원이 로그인하면 서명한 쿠키를 줍니다. 서버를 새 컴퓨터로 옮긴 뒤에도 아무 오류 없이 켜졌는데, 며칠 뒤 누군가 다른 회원의 번호가 적힌 쿠키를 스스로 만들어 보냈고 서버가 받아 주었습니다. 로그인 기능은 살려서 고쳐 보세요.", r'''// 자전거 대여소의 세션 쿠키 (axum)
+use axum::{extract::State, http::StatusCode, Json};
+use axum_extra::extract::cookie::{Cookie, Key, SameSite, SignedCookieJar};
+use std::env;
+
+pub fn cookie_key() -> Key {
+    let secret = env::var("SESSION_SECRET")
+        .unwrap_or_else(|_| "bike-station-dev-session-key".to_string());
+    Key::derive_from(secret.as_bytes())
+}
+
+pub async fn login(
+    State(app): State<App>,
+    jar: SignedCookieJar,
+    Json(form): Json<Login>,
+) -> Result<SignedCookieJar, StatusCode> {
+    let member = app.members.find(&form.name).await.ok_or(StatusCode::UNAUTHORIZED)?;
+    if !app.limiter.allow(&form.name) || !verify(&form.password, &member.hash) {
+        return Err(StatusCode::UNAUTHORIZED);
+    }
+    let cookie = Cookie::build(("member", member.id.to_string()))
+        .http_only(true)
+        .secure(true)
+        .same_site(SameSite::Lax)
+        .path("/");
+    Ok(jar.add(cookie))
+}
+''', ((r"env::var\(\s*\"SESSION_SECRET\"", "서명 열쇠를 환경 변수에서 읽지 않습니다."), (r"Key::derive_from\(", "쿠키를 서명할 열쇠를 만들지 않습니다."), (r"verify\(&form\.password", "비밀번호를 확인하지 않습니다."), (r"limiter\.allow\(", "로그인 횟수를 묶지 않습니다."), (r"jar\.add\(cookie\)", "쿠키를 주지 않아 로그인이 되지 않습니다.")),
+         "환경 변수를 빠뜨렸을 때 대신 쓰는 글이 저장소에 있으면 누구나 같은 열쇠를 만듭니다. `unwrap_or_else`로 넘어가지 말고 `expect`로 멈추세요.", r'''// 자전거 대여소의 세션 쿠키 (axum)
+use axum::{extract::State, http::StatusCode, Json};
+use axum_extra::extract::cookie::{Cookie, Key, SameSite, SignedCookieJar};
+use std::env;
+
+pub fn cookie_key() -> Key {
+    let secret = env::var("SESSION_SECRET")
+        .expect("SESSION_SECRET이 없습니다. 서버를 켜지 않습니다.");
+    assert!(secret.len() >= 32, "SESSION_SECRET은 32바이트보다 길어야 합니다.");
+    Key::derive_from(secret.as_bytes())
+}
+
+pub async fn login(
+    State(app): State<App>,
+    jar: SignedCookieJar,
+    Json(form): Json<Login>,
+) -> Result<SignedCookieJar, StatusCode> {
+    let member = app.members.find(&form.name).await.ok_or(StatusCode::UNAUTHORIZED)?;
+    if !app.limiter.allow(&form.name) || !verify(&form.password, &member.hash) {
+        return Err(StatusCode::UNAUTHORIZED);
+    }
+    let cookie = Cookie::build(("member", member.id.to_string()))
+        .http_only(true)
+        .secure(true)
+        .same_site(SameSite::Lax)
+        .path("/");
+    Ok(jar.add(cookie))
+}
+'''),
 ]
 
 

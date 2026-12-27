@@ -39,7 +39,8 @@ MCP_TOOL = re.compile(r"\.(?:registerTool|tool)\s*\((?=\s*['\"`])")
 MCP_TAKER = re.compile(r"(?:async\s*)?(?:\(\s*(?:\{([^{}]{1,500})\}|([\w$]{1,60}))[^()]{0,200}\)(?:\s*:[^={]{1,100})?\s*=>)")
 # 이 함수를 거치면 그 쓰임새에서는 안전하다. 숫자로 바꾸면 어디서나 안전하다.
 NUMBER = re.compile(r"^\s*(?:parseInt|parseFloat|Number|intval|floatval|Integer\.parseInt|Long\.parseLong|UUID\.fromString|"
-                    r"absint|count|strlen|substr_count)\s*\([^;]*\)\s*$|^\s*\((?:int|integer|float|bool)\)|^\s*\+\s*req\b|\.length\s*$")
+                    r"absint|count|strlen|substr_count)\s*\([^;]*\)\s*$|^\s*(?:(?:Math\.)?(?:max|min)\s*\(\s*(?:-?\d{1,9}\s*,\s*)?){1,3}(?:\((?:int|integer|float)\)|(?:intval|parseInt|parseFloat|Number)\s*\()(?!.{0,300},\s*[$a-zA-Z])"
+                    r"|^(?=[^*%-]{1,80}[*%-])[\s()$\w*%-]{3,120}$|^\s*\((?:int|integer|float|bool)\)|^\s*\+\s*req\b|\.length\s*$")
 FROM_TABLE = re.compile(r"\s*(?:await\s+)?(?:[\w$]{1,60}\.){1,4}(?:(?:get|all|query|execute|one|oneOrNone|first)\s*\(\s*[\"'`]\s*(?:SELECT|WITH)\b|(?:findOne|findUnique|findFirst|findById|findByPk)\s*\()", re.I)
 CLEAN = {
     "html": re.compile(r"\b(?:base64_encode|htmlspecialchars|htmlentities|escapeHtml|escapeHTML|sanitizeHtml|DOMPurify\.sanitize|forHtml|escapeHtml4|"
