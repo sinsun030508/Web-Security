@@ -3706,6 +3706,46 @@ class KakaoLoginController(
 }
 ''', "휴대폰 앱이 카카오로 로그인한 뒤, 받은 액세스 토큰을 서버로 보내는 주소입니다. 토큰이 가짜면 카카오가 거절하므로 안전해 보입니다. 그런데 전혀 다른 '운세 앱'을 만든 사람이 우리 회원의 계정으로 들어왔습니다. 그 회원은 운세 앱에 카카오로 로그인했을 뿐입니다. 몇 번째 줄 때문일까요?",
            "18행입니다. `/v2/user/me`는 토큰의 **주인**이 누구인지만 알려 줍니다. 그 토큰이 **어느 앱에 발급된 것인지**는 묻지 않았으므로, 운세 앱이 받은 토큰을 여기에 넣어도 같은 사람으로 로그인됩니다. 먼저 `/v1/user/access_token_info`를 불러 `app_id`가 우리 앱의 번호인지 봅니다. 더 나은 방법은 앱이 인가 코드를 보내고 서버가 직접 토큰으로 바꾸거나, ID 토큰의 서명과 `aud`를 확인하는 것입니다."),
+    Puzzle("언제나 통하는 서명", "js", r'''const express = require("express");
+const session = require("express-session");
+const { verifyMessage, isAddress } = require("ethers");
+const members = require("./members");
+
+const app = express();
+app.use(express.json({ limit: "10kb" }));
+app.use(session({
+  secret: process.env.SESSION_SECRET,
+  resave: false,
+  saveUninitialized: false,
+  cookie: { httpOnly: true, secure: true, sameSite: "lax", maxAge: 60 * 60 * 1000 },
+}));
+
+app.post("/login/wallet", async (req, res) => {
+  const { address, signature } = req.body;
+  if (!isAddress(address) || typeof signature !== "string") {
+    return res.status(400).json({ message: "지갑을 다시 연결해 주세요." });
+  }
+  let signer;
+  try {
+    signer = verifyMessage(`market.example에 로그인합니다: ${address}`, signature);
+  } catch {
+    return res.status(400).json({ message: "서명을 읽지 못했습니다." });
+  }
+  if (signer.toLowerCase() !== address.toLowerCase()) {
+    return res.status(401).json({ message: "지갑의 주인이 아닙니다." });
+  }
+  const member = await members.findByWallet(signer);
+  if (!member) return res.status(404).json({ message: "가입한 지갑이 아닙니다." });
+  req.session.regenerate((error) => {
+    if (error) return res.status(500).json({ message: "잠시 뒤에 다시 해 주세요." });
+    req.session.memberId = member.id;
+    res.json({ name: member.name });
+  });
+});
+
+module.exports = app;
+''', "지갑으로 로그인하는 서버입니다. 비밀번호가 없으니 샐 것도 없고, 서명은 지갑의 주인만 만들 수 있습니다. 그런데 한 회원이 지난봄 가짜 장터에서 같은 문장에 서명한 뒤로, 누군가 그 회원으로 계속 들어옵니다. 세션을 모두 끊어도 다시 들어옵니다. 몇 번째 줄 때문일까요?",
+           "22행입니다. 서명할 글이 **언제나 똑같아서**, 한 번 만들어진 서명이 영원히 통하는 비밀번호가 됩니다. 가짜 사이트가 같은 글에 서명을 받거나 요청 기록에서 서명이 새면 그대로 다시 쓸 수 있습니다. 로그인마다 서버가 무작위 값을 만들어 세션에 두고, 서명할 글에 넣고, 한 번 쓰면 지웁니다. 표준 문장(EIP-4361)을 쓰면 지갑이 글 속의 주소와 지금 열린 사이트를 견주어 경고해 줍니다."),
 ]
 
 

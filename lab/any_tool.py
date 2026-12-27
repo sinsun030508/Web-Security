@@ -93,6 +93,7 @@ from lab.profile_tool import is_profile, is_profile_text
 from lab.har_tool import is_har
 from lab.note_tool import is_note, is_note_file
 from lab.scope_tool import is_scope
+from lab.wallet_tool import is_wallet
 from lab.signed_tool import is_signed
 from lab.sms_tool import is_marked, is_sms
 from lab.source_read import is_sources
@@ -139,6 +140,7 @@ TOOLS = [
     ("pdf_tool", "PDF", "PDF가 열릴 때 저절로 하는 일, 링크의 진짜 주소, 붙인 파일, 검게 가렸지만 남은 글, 지웠지만 옛 판에 남은 글을 찾습니다."),
     ("left_tool", "보낼 문서에 남은 것", "워드, 엑셀, 파워포인트에서 지운 글의 기록, 메모, 숨긴 시트와 줄, 잘라 낸 그림의 나머지, 표 뒤에 붙은 원본처럼 화면에 안 보이는데 함께 나가는 것을 찾습니다."),
     ("source_tool", "설치 저장소 설정", "리눅스 서버가 프로그램을 받아 오는 곳(apt, dnf, pacman, 알파인)의 설정에서 서명을 확인하지 않는 저장소와 열쇠를 아무 데나 믿는 저장소를 찾습니다."),
+    ("wallet_tool", "지갑 서명 요청", "가상자산 지갑이 서명하겠냐고 물을 때, 서명하면 무엇이 누구에게 얼마나 넘어가는지와 되돌리는 법을 알려 줍니다."),
     ("scope_tool", "연결된 앱의 권한", "'구글로 로그인'이나 앱 연결 화면에서 허락하면 그 앱이 내 메일과 파일로 무엇을 할 수 있는지, 허락을 어떻게 거두는지 알려 줍니다."),
     ("note_tool", "보낼 노트북과 Postman 모음", "주피터 노트북과 Postman 파일을 나누기 전에 봅니다. 저장된 출력, 오류 메시지, 예제 응답에 남은 비밀 값을 찾아 가립니다."),
     ("sms_tool", "수상한 문자", "받은 문자가 어떤 속임수의 말투인지, 누르면 무엇을 노리는지, 이미 눌렀다면 무엇을 할지 알려 줍니다."),
@@ -238,7 +240,7 @@ TOOLS = [
 ]
 # (주소에 쓰는 이름, 언제 쓰는지, 그때 쓰는 도구). 모든 도구가 꼭 한 묶음에 들어간다.
 GROUPS = [
-    ("mine", "내 계정을 지킬 때", ["vault_tool", "scope_tool", "har_tool"]),
+    ("mine", "내 계정을 지킬 때", ["vault_tool", "scope_tool", "wallet_tool", "har_tool"]),
     ("received", "받은 것이 수상할 때", ["sms_tool", "url_tool", "qr_tool", "mail_check", "ics_tool", "macro_tool", "lnk_tool", "pdf_tool", "apk_tool", "profile_tool", "hwp_tool", "left_tool", "note_tool", "command_tool", "file_tool", "repo_tool", "sbom_tool", "libs_tool", "release_tool", "extension_tool", "mcp_tool"]),
     ("build", "내 사이트를 만들 때", ["code_checker", "ghrepo_tool", "page_analyzer", "header_tool", "cookie_tool", "cors_tool", "cache_tool", "https_tool", "mime_tool", "referrer_tool", "frame_tool", "filename_tool", "hashes_tool", "sealed_tool", "reply_tool", "ignore_tool", "env_tool", "pair_tool", "route_tool", "param_tool", "number_tool", "anchor_tool", "when_tool", "same_tool", "join_tool", "yaml_tool", "json_tool", "csv_tool", "address_tool", "zip_tool", "length_tool", "framing_tool", "html_tool", "cookieread_tool", "token_tool", "passkey_tool", "sso_tool", "random_tool", "request_tool", "password_tool", "regex_tool", "integrity_tool", "report_tool"]),
     ("server", "내 서버와 도메인을 지킬 때", ["port_tool", "signed_tool", "source_tool", "firewall_tool", "share_tool", "mailserver_tool", "process_tool", "nameserver_tool", "ctlog_tool", "dbgrant_tool", "router_tool", "windows_tool", "perm_tool", "sudo_tool", "unit_tool", "ssh_tool", "vpn_tool", "webroot_tool", "container_tool", "account_tool", "startup_tool", "backup_tool", "changes_tool", "cert_tool", "dns_tool", "securitytxt_tool", "log_ready"]),
@@ -291,6 +293,8 @@ def tool_for_text(text: str) -> str:
         return "har_tool"
     if is_note(text):
         return "note_tool"
+    if is_wallet(text):
+        return "wallet_tool"
     if is_signed(text):
         return "signed_tool"
     if is_marked(text):

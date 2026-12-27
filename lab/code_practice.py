@@ -6687,6 +6687,77 @@ app.post("/login/google", async (req, res) => {
 
 module.exports = app;
 '''),
+    Task("한 번만 통하는 서명", "python", "지갑의 서명으로 로그인하는 서버입니다. 서명할 글이 늘 같아서, 새어 나간 서명 하나로 언제든 다시 들어올 수 있습니다. 로그인마다 다른 값을 서버가 만들어 글에 넣고, 한 번 쓴 값은 다시 받지 않게 고쳐 보세요. 값을 적어 두는 `save_nonce`와, 있으면 지우고 참을 돌려주는 `take_nonce`가 `nonces.py`에 있습니다.", r'''import os
+
+from eth_account import Account
+from eth_account.messages import encode_defunct
+from flask import Flask, jsonify, request, session
+
+from members import find_by_wallet
+
+app = Flask(__name__)
+app.secret_key = os.environ["SECRET_KEY"]
+app.config.update(SESSION_COOKIE_SECURE=True, SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax")
+
+
+@app.post("/login/wallet")
+def login():
+    message = "market.example에 로그인합니다"
+    signature = str(request.json.get("signature", ""))
+    try:
+        signer = Account.recover_message(encode_defunct(text=message), signature=signature)
+    except ValueError:
+        return jsonify(message="서명을 읽지 못했습니다."), 400
+    member = find_by_wallet(signer)
+    if member is None:
+        return jsonify(message="가입한 지갑이 아닙니다."), 404
+    session.clear()
+    session["member_id"] = member.id
+    return jsonify(name=member.name)
+''', (
+        (r"app\.post\(\s*[\"']/login/wallet[\"']", "로그인하는 주소가 없어졌습니다."), (r"recover_message\(", "서명에서 지갑 주소를 되찾는 부분이 없어졌습니다."), (r"find_by_wallet\(\s*signer", "회원은 서명에서 되찾은 주소로 찾아야 합니다."), (r"secrets\.token_(?:urlsafe|hex)\(|generate_nonce\(", "짐작할 수 없는 값을 `secrets`로 만들어 주세요."), (r"session\.pop\(|take_nonce\(", "쓴 값을 지우는 부분이 있어야 합니다."), (r"session\.clear\(\)", "로그인할 때 세션을 비우는 부분이 없어졌습니다.")),
+         "시작하는 주소에서 `secrets.token_urlsafe(24)`로 값을 만들어 세션과 저장소에 적고, 그 값이 든 글을 돌려줍니다. 로그인할 때는 **브라우저가 보낸 글이 아니라 서버가 적어 둔 값**으로 글을 다시 만들어 확인합니다. 이 서버의 세션은 쿠키에 담겨 있어 옛 쿠키를 다시 보낼 수 있으므로, `session.pop`만으로는 모자라고 서버 쪽에서도 `take_nonce`로 지워야 합니다.", r'''import os
+import secrets
+import time
+
+from eth_account import Account
+from eth_account.messages import encode_defunct
+from flask import Flask, jsonify, request, session
+
+from members import find_by_wallet
+from nonces import save_nonce, take_nonce
+
+app = Flask(__name__)
+app.secret_key = os.environ["SECRET_KEY"]
+app.config.update(SESSION_COOKIE_SECURE=True, SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax")
+
+
+@app.post("/login/wallet/start")
+def start():
+    nonce = secrets.token_urlsafe(24)
+    save_nonce(nonce, expires=time.time() + 300)
+    session["nonce"] = nonce
+    return jsonify(message=f"market.example에 로그인합니다\n한 번만 쓰는 값: {nonce}")
+
+
+@app.post("/login/wallet")
+def login():
+    nonce = session.pop("nonce", None)
+    if nonce is None or not take_nonce(nonce):
+        return jsonify(message="처음부터 다시 해 주세요."), 400
+    message = f"market.example에 로그인합니다\n한 번만 쓰는 값: {nonce}"
+    signature = str(request.json.get("signature", ""))
+    try:
+        signer = Account.recover_message(encode_defunct(text=message), signature=signature)
+    except ValueError:
+        return jsonify(message="서명을 읽지 못했습니다."), 400
+    member = find_by_wallet(signer)
+    if member is None:
+        return jsonify(message="가입한 지갑이 아닙니다."), 404
+    session.clear()
+    session["member_id"] = member.id
+    return jsonify(name=member.name)
+'''),
 ]
 
 
