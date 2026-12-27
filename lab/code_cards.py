@@ -2,7 +2,7 @@
 
 from flask import render_template, request
 
-from lab import code_passkey, code_ai, code_api, code_app, code_c, code_graphql, code_getchange, code_kotlin, code_ps, code_rules, code_rust, code_shell, code_sql, code_swift
+from lab import code_passkey, code_ai, code_api, code_app, code_c, code_graphql, code_getchange, code_kotlin, code_ps, code_rules, code_rust, code_shell, code_sql, code_swift, code_vba
 from lab.code_base import HELP
 from lab.code_check import LANGS
 from lab.code_tests import NODE_SETUP, NODE_TESTS, SETUP, TESTS
@@ -17,7 +17,7 @@ GROUPS = [
     ("모바일 앱", ["appdebug", "cleartext", "usercert", "exported", "backup", "deeplink", "apppath", "webview", "relay", "applog", "prefs", "worldread", "keychain", "webfile", "webbridge"]),
     ("스크립트와 서버 관리", ["pipeshell", "plainget", "openmode", "pubcopy", "sshhost", "sudoall", "tmpname", "argpass", "execpolicy", "defense", "looser", "remoting"]),
 ]
-MORE = [("kotlin", code_kotlin.GOOD), ("swift", code_swift.GOOD), ("rust", code_rust.GOOD), ("c", code_c.GOOD), ("shell", code_shell.GOOD), ("ps", code_ps.GOOD), ("sql", code_sql.GOOD), ("rules", code_rules.GOOD),
+MORE = [("kotlin", code_kotlin.GOOD), ("swift", code_swift.GOOD), ("rust", code_rust.GOOD), ("c", code_c.GOOD), ("shell", code_shell.GOOD), ("ps", code_ps.GOOD), ("vba", code_vba.GOOD), ("sql", code_sql.GOOD), ("rules", code_rules.GOOD),
         ("api", code_api.GOOD), ("graphql", code_graphql.GOOD), ("app", code_app.GOOD)]
 AI = {"prompt": "prompt", "aioutput": "code", "aihtml": "html"}
 

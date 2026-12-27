@@ -5752,6 +5752,68 @@ def pay(lesson_id):
     )
     return jsonify(secret=intent.client_secret)
 '''),
+    Task("수영장 회원의 비밀번호", "cs", "동네 수영장의 회원 가입과 로그인입니다. 서버를 옮기다 백업 파일이 새어 나갔는데, 이틀 만에 회원 절반의 비밀번호가 풀렸습니다. 회원마다 다른 소금도 쳤는데 말입니다. 소금과 비교하는 방법은 그대로 두고 고쳐 보세요.", r'''// 동네 수영장의 회원 가입과 로그인 (ASP.NET Core)
+using System.Security.Cryptography;
+using System.Text;
+
+public class MemberService(PoolDb db)
+{
+    public async Task<bool> JoinAsync(string phone, string password)
+    {
+        if (password.Length < 10 || await db.Members.AnyAsync(m => m.Phone == phone))
+            return false;
+        var salt = RandomNumberGenerator.GetBytes(16);
+        db.Members.Add(new Member { Phone = phone, Salt = salt, PasswordHash = HashPassword(password, salt) });
+        await db.SaveChangesAsync();
+        return true;
+    }
+
+    public async Task<Member?> LoginAsync(string phone, string password)
+    {
+        var member = await db.Members.SingleOrDefaultAsync(m => m.Phone == phone);
+        if (member is null)
+            return null;
+        var hash = HashPassword(password, member.Salt);
+        return CryptographicOperations.FixedTimeEquals(hash, member.PasswordHash) ? member : null;
+    }
+
+    private static byte[] HashPassword(string password, byte[] salt)
+    {
+        return SHA256.HashData([.. salt, .. Encoding.UTF8.GetBytes(password)]);
+    }
+}
+''', ((r"RandomNumberGenerator\.GetBytes\(16\)", "회원마다 다른 소금을 만들지 않습니다."), (r"FixedTimeEquals|\.Verify", "해시를 걸리는 시간이 같게 비교하지 않습니다."), (r"password\.Length < 1[0-9]", "비밀번호의 길이를 확인하지 않습니다."), (r"Pbkdf2|Argon2|BCrypt|Scrypt|PasswordHasher", "비밀번호를 위한 느린 해시를 쓰지 않습니다.")),
+         "SHA-256은 빠르게 셈하려고 만든 것이라 그래픽 카드 한 장이 1초에 수십억 번을 해 봅니다. .NET에 들어 있는 `Rfc2898DeriveBytes.Pbkdf2`로 수십만 번 되풀이하게 하세요.", r'''// 동네 수영장의 회원 가입과 로그인 (ASP.NET Core)
+using System.Security.Cryptography;
+using System.Text;
+
+public class MemberService(PoolDb db)
+{
+    public async Task<bool> JoinAsync(string phone, string password)
+    {
+        if (password.Length < 10 || await db.Members.AnyAsync(m => m.Phone == phone))
+            return false;
+        var salt = RandomNumberGenerator.GetBytes(16);
+        db.Members.Add(new Member { Phone = phone, Salt = salt, PasswordHash = HashPassword(password, salt) });
+        await db.SaveChangesAsync();
+        return true;
+    }
+
+    public async Task<Member?> LoginAsync(string phone, string password)
+    {
+        var member = await db.Members.SingleOrDefaultAsync(m => m.Phone == phone);
+        if (member is null)
+            return null;
+        var hash = HashPassword(password, member.Salt);
+        return CryptographicOperations.FixedTimeEquals(hash, member.PasswordHash) ? member : null;
+    }
+
+    private static byte[] HashPassword(string password, byte[] salt)
+    {
+        return Rfc2898DeriveBytes.Pbkdf2(password, salt, 600_000, HashAlgorithmName.SHA256, 32);
+    }
+}
+'''),
 ]
 
 

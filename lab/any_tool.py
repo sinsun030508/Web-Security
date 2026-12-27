@@ -87,6 +87,7 @@ from lab.sigma_tool import is_sigma
 from lab.router_tool import is_router
 from lab.windows_tool import is_windows
 from lab.vpn_tool import is_vpn
+from lab.macro_tool import has_macro, starts_itself
 from lab.qr_tool import is_qr_text
 from lab.release_tool import is_release
 from lab.git_log import is_git_log
@@ -119,6 +120,7 @@ TOOLS = [
     ("git_log", "git 커밋 기록", "커밋 기록과 git fetch의 결과에서 남의 이름을 쓴 커밋, 옮겨진 태그, 조용히 바뀐 자동 실행 파일을 찾습니다."),
     ("release_tool", "라이브러리가 나온 기록", "npm과 PyPI의 발행 기록에서 갑자기 바뀐 올린 사람, 새로 생긴 설치 스크립트, 사라진 출처 증명을 찾습니다."),
     ("qr_tool", "QR 코드", "QR 그림에 담긴 글을 풀어, 찍으면 어디로 가고 무엇을 허락하게 되는지 보여 줍니다."),
+    ("macro_tool", "문서 속 매크로", "문서를 열지 않고 매크로의 글을 꺼내, 저절로 시작하는 것과 숨긴 글을 보여 줍니다."),
     ("vpn_tool", "VPN 설정", "WireGuard와 OpenVPN의 설정에서 겹치는 주소, 확인하지 않는 상대, 몰래 실행되는 명령을 찾습니다."),
     ("dbgrant_tool", "데이터베이스 계정과 권한", "앱이 쓰는 계정이 너무 많은 것을 할 수 있는지, 모든 계정에 열린 표와 비밀번호 없는 계정이 있는지 찾습니다."),
     ("ghrepo_tool", "GitHub 저장소 설정", "검토 없이 합쳐지는 가지, 쓰기 되는 자동 토큰과 배포 열쇠, 서명하지 않는 웹훅을 찾습니다."),
@@ -208,7 +210,7 @@ TOOLS = [
 ]
 # (주소에 쓰는 이름, 언제 쓰는지, 그때 쓰는 도구). 모든 도구가 꼭 한 묶음에 들어간다.
 GROUPS = [
-    ("received", "받은 것이 수상할 때", ["url_tool", "qr_tool", "mail_check", "command_tool", "file_tool", "repo_tool", "sbom_tool", "libs_tool", "release_tool", "extension_tool", "mcp_tool"]),
+    ("received", "받은 것이 수상할 때", ["url_tool", "qr_tool", "mail_check", "macro_tool", "command_tool", "file_tool", "repo_tool", "sbom_tool", "libs_tool", "release_tool", "extension_tool", "mcp_tool"]),
     ("build", "내 사이트를 만들 때", ["code_checker", "ghrepo_tool", "page_analyzer", "header_tool", "cookie_tool", "cors_tool", "cache_tool", "https_tool", "mime_tool", "referrer_tool", "frame_tool", "filename_tool", "hashes_tool", "sealed_tool", "reply_tool", "ignore_tool", "env_tool", "pair_tool", "route_tool", "param_tool", "number_tool", "anchor_tool", "when_tool", "same_tool", "join_tool", "yaml_tool", "json_tool", "csv_tool", "address_tool", "zip_tool", "length_tool", "framing_tool", "html_tool", "cookieread_tool", "token_tool", "passkey_tool", "sso_tool", "random_tool", "request_tool", "password_tool", "regex_tool", "integrity_tool", "report_tool"]),
     ("server", "내 서버와 도메인을 지킬 때", ["port_tool", "firewall_tool", "share_tool", "mailserver_tool", "process_tool", "nameserver_tool", "ctlog_tool", "dbgrant_tool", "router_tool", "windows_tool", "perm_tool", "sudo_tool", "unit_tool", "ssh_tool", "vpn_tool", "webroot_tool", "container_tool", "account_tool", "startup_tool", "backup_tool", "changes_tool", "cert_tool", "dns_tool", "securitytxt_tool", "log_ready"]),
     ("incident", "공격받았는지 조사할 때", ["log_checker", "login_log", "signin_log", "git_log", "mailrules_tool", "waf_log", "sigma_tool", "csp_log", "fire_log", "dns_log", "proxy_log", "mail_log", "db_log", "cloud_log", "audit_log", "run_log", "history_log", "app_log", "together", "packets_auto", "key_tool"]),
@@ -252,6 +254,8 @@ def tool_for_text(text: str) -> str:
     """붙여 넣은 글에 맞는 도구. 모르면 빈 글."""
     text = text.strip()
     single = "\n" not in text
+    if starts_itself(text):
+        return "macro_tool"
     if is_qr_text(text):
         return "qr_tool"
     if is_git_log(text):
@@ -432,6 +436,8 @@ def tool_for_file(name: str, data: bytes) -> str:
     end = name.lower().rpartition(".")[2]
     if data.startswith(CAPTURE) or end == "har" or re.match(rb'\s*\{\s*"log"\s*:\s*\{', data):
         return "packets_auto"
+    if has_macro(name, data):
+        return "macro_tool"
     if (re.fullmatch(r"\.env(?:\.[\w.-]{1,40})?", name.lower()) or end == "env") and b"\0" not in data[:5000]:
         return "env_tool"
     if data[:3000].lstrip(b"\xef\xbb\xbf \r\n\t").startswith(b"{") and is_release(data[:20_000_000].decode("utf-8-sig", "replace")):

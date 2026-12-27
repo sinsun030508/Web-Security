@@ -3199,6 +3199,35 @@ public class TwoFactorController {
 }
 ''', "등산 모임 사이트가 2단계 인증을 켠 지 한 달, 한 회원이 비밀번호를 다른 곳에서 새어 나간 것과 같게 썼다가 계정을 빼앗겼습니다. 인증 숫자까지 한 번에 맞았습니다. 회원의 휴대전화는 멀쩡했습니다.",
            "19행입니다. QR 그림을 바깥 서비스가 그려 주도록 `otpauth://` 주소를 통째로 보냅니다. 거기에는 14행에서 만든 열쇠가 들어 있어, 그 서비스의 접속 기록을 본 사람은 회원과 같은 숫자를 만듭니다. 화면에 그림 태그 하나로 나가기 때문에 서버의 기록에는 남지 않습니다. ZXing의 `QRCodeWriter`로 서버 안에서 그리면 됩니다."),
+    Puzzle("마을 도서관의 대출 장부", "vba", r'''Option Explicit
+' 마을 도서관의 대출 장부 (액세스와 연결한 엑셀)
+
+Private Function OpenBook() As ADODB.Connection
+    Set OpenBook = New ADODB.Connection
+    OpenBook.Open "Provider=Microsoft.ACE.OLEDB.16.0;Data Source=" & ThisWorkbook.Path & "\library.accdb"
+End Function
+
+Sub ReturnBook()
+    Dim db As ADODB.Connection, loan As Long
+    loan = CLng(Range("B2").Value)
+    Set db = OpenBook()
+    db.Execute "UPDATE loans SET returned = Date() WHERE id = " & loan
+    db.Close
+End Sub
+
+Sub FindReader()
+    Dim db As ADODB.Connection, who As String, sql As String
+    who = Trim(Range("B4").Value)
+    If Len(who) < 2 Then MsgBox "두 글자 이상 적어 주세요": Exit Sub
+    sql = "SELECT name, title, due FROM loans WHERE returned IS NULL"
+    sql = sql & " AND name LIKE '" & who & "%'"
+    Set db = OpenBook()
+    Range("A7:C200").ClearContents
+    Range("A7").CopyFromRecordset db.Execute(sql)
+    db.Close
+End Sub
+''', "자원봉사자가 쓰는 엑셀 장부입니다. 어느 날 이름 칸에 `오'`까지만 적고 단추를 눌렀더니 오류가 났습니다. 며칠 뒤에는 누군가 이름 칸에 이상한 글을 적어 모든 사람의 대출 기록을 보고 갔습니다.",
+           "22행입니다. 칸에 적은 이름을 SQL 문장에 그대로 잇습니다. `' OR '1'='1`처럼 적으면 따옴표가 닫히고 조건이 바뀝니다. 두 글자 이상인지 보는 20행은 이것을 막지 못합니다. 13행도 값을 잇지만 `CLng`를 지나 숫자만 들어가므로 괜찮습니다. `ADODB.Command`에 `?`를 적고 이름은 `Parameters`로 따로 보내면 됩니다."),
 ]
 
 

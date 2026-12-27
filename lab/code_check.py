@@ -23,7 +23,7 @@ from pathlib import Path, PurePosixPath
 
 from flask import Response, render_template, request
 
-from lab import code_passkey, code_api, code_anyhost, code_app, code_args, code_bcrypt, code_c, code_ci, code_clock, code_conf, code_cookietext, code_csharp, code_csv, code_deploy, code_deps, code_firstpw, code_otp, code_cipher, code_failopen, code_wholerow, code_sessfix, code_fallback, code_nolimit, code_price, code_qr, code_merge, code_domain, code_electron, code_ext, code_frame, code_front, code_gate, code_getchange, code_glue, code_go, code_graphql, code_guard, code_half, code_hook, code_host, code_kotlin, code_laravel, code_logs, code_mime, code_number, code_origin, code_shared, code_urltoken, code_other, code_prefix, code_ps, code_python, code_query, code_race, code_rawhttp, code_ruby, code_rules, code_rust, code_same, code_server, code_shell, code_spring, code_sshhost, code_sql, code_swift, code_template, code_tagstrip, code_slowhash, code_tmpname, code_unpack, code_unzip, code_values, code_when, code_word, code_ws
+from lab import code_passkey, code_api, code_anyhost, code_app, code_args, code_bcrypt, code_c, code_ci, code_clock, code_conf, code_cookietext, code_csharp, code_csv, code_deploy, code_deps, code_firstpw, code_otp, code_cipher, code_failopen, code_wholerow, code_sessfix, code_fallback, code_nolimit, code_price, code_qr, code_merge, code_domain, code_electron, code_ext, code_frame, code_front, code_gate, code_getchange, code_glue, code_go, code_graphql, code_guard, code_half, code_hook, code_host, code_kotlin, code_laravel, code_logs, code_mime, code_number, code_origin, code_shared, code_urltoken, code_other, code_prefix, code_ps, code_python, code_query, code_race, code_rawhttp, code_ruby, code_rules, code_rust, code_same, code_server, code_shell, code_spring, code_sshhost, code_sql, code_swift, code_template, code_tagstrip, code_slowhash, code_tmpname, code_unpack, code_unzip, code_values, code_vba, code_when, code_word, code_ws
 from lab.code_base import HELP, KNOWN_KEY, Problem
 from lab.code_python import only_command
 from lab.code_tests import NODE_TESTS, TESTS
@@ -34,12 +34,12 @@ from lab.report_tool import KINDS as REPORTABLE
 
 LANGS = {"python": "파이썬", "js": "자바스크립트(Node, React, Vue)", "php": "PHP(라라벨)", "java": "자바(스프링, 안드로이드)", "kotlin": "코틀린(안드로이드, 스프링, Ktor)", "swift": "스위프트(iOS, Vapor)", "go": "Go", "cs": "C#", "ruby": "루비(Rails)", "shell": "셸 스크립트", "html": "HTML 템플릿", "conf": "서버 설정(nginx, Apache, SSH, PHP, Redis, PostgreSQL, MySQL)",
          "deploy": "배포 파일(Docker, GitHub Actions, GitLab CI, Jenkins, Ansible, 쿠버네티스, Terraform, AWS 정책)",
-         "deps": "라이브러리 목록(requirements.txt, package.json, Gemfile 등)", "app": "모바일 앱 설정(안드로이드, iOS)", "rules": "Firebase 규칙", "ps": "PowerShell", "api": "API 설명서(OpenAPI, Swagger)", "graphql": "GraphQL 스키마", "rust": "러스트(Axum, Actix, Rocket)", "c": "C와 C++", "sql": "SQL(Supabase, PostgreSQL, MySQL)"}
+         "deps": "라이브러리 목록(requirements.txt, package.json, Gemfile 등)", "app": "모바일 앱 설정(안드로이드, iOS)", "rules": "Firebase 규칙", "ps": "PowerShell", "api": "API 설명서(OpenAPI, Swagger)", "graphql": "GraphQL 스키마", "rust": "러스트(Axum, Actix, Rocket)", "c": "C와 C++", "sql": "SQL(Supabase, PostgreSQL, MySQL)", "vba": "VBA와 VBScript(엑셀, 액세스, 옛 ASP)"}
 # 예제와 연습 문제를 고를 때 쓰는 묶음
 GROUPS = [("서버 언어", ["python", "js", "php", "java", "go", "cs", "ruby", "rust", "c"]), ("화면과 앱", ["html", "kotlin", "swift", "app"]),
-          ("데이터베이스와 API", ["sql", "rules", "graphql", "api"]), ("설정과 배포", ["conf", "deploy", "deps", "shell", "ps"])]
+          ("데이터베이스와 API", ["sql", "rules", "graphql", "api"]), ("설정과 배포", ["conf", "deploy", "deps", "shell", "ps", "vba"])]
 SUFFIXES = {"AndroidManifest.xml": "app", "network_security_config.xml": "app", ".plist": "app", ".py": "python", ".js": "js", ".mjs": "js", ".cjs": "js", ".ts": "js", ".jsx": "js", ".tsx": "js", ".vue": "js", ".svelte": "js", ".mts": "js", ".cts": "js",
-            ".php": "php", ".java": "java", ".kt": "kotlin", ".kts": "kotlin", ".swift": "swift", ".sh": "shell", ".rules": "rules", ".sql": "sql", ".rs": "rust", ".c": "c", ".h": "c", ".cc": "c", ".cpp": "c", ".cxx": "c", ".hpp": "c", ".graphql": "graphql", ".graphqls": "graphql", ".gql": "graphql", ".ps1": "ps", ".psm1": "ps", ".openapi.json": "api", ".bash": "shell", ".mapper.xml": "java", ".properties": "java", ".application.yml": "java", ".go": "go", ".cs": "cs", ".cshtml": "cs", ".razor": "cs", ".rb": "ruby", ".erb": "ruby", ".rake": "ruby", ".ru": "ruby",
+            ".php": "php", ".java": "java", ".kt": "kotlin", ".kts": "kotlin", ".swift": "swift", ".sh": "shell", ".rules": "rules", ".sql": "sql", ".rs": "rust", ".c": "c", ".h": "c", ".cc": "c", ".cpp": "c", ".cxx": "c", ".hpp": "c", ".graphql": "graphql", ".graphqls": "graphql", ".gql": "graphql", ".ps1": "ps", ".psm1": "ps", ".bas": "vba", ".vba": "vba", ".vbs": "vba", ".frm": "vba", ".asp": "vba", ".openapi.json": "api", ".bash": "shell", ".mapper.xml": "java", ".properties": "java", ".application.yml": "java", ".go": "go", ".cs": "cs", ".cshtml": "cs", ".razor": "cs", ".rb": "ruby", ".erb": "ruby", ".rake": "ruby", ".ru": "ruby",
             ".requirements": "deps", ".npmrc": "deps", "package.json": "deps", "go.mod": "deps", "composer.json": "deps", "Gemfile": "deps", "Gemfile.lock": "deps", "pom.xml": "deps", "settings.xml": "deps", ".gradle": "deps", ".versions.toml": "deps",
             ".html": "html", ".htm": "html", ".jinja": "html", ".jinja2": "html", ".j2": "html", ".conf": "conf", ".htaccess": "conf", ".yml": "deploy", ".yaml": "deploy", ".dockerfile": "deploy", ".tf": "deploy", ".tfvars": "deploy", ".policy.json": "deploy", ".jenkinsfile": "deploy", ".ansible": "deploy"}
 # 화면에 보일 글을 언어마다 옮겨 적은 파일. "password"의 값은 비밀번호가 아니라 번역이다.
@@ -358,6 +358,33 @@ Set-Item WSMan:\\localhost\\Client\\TrustedHosts -Value "*"
 $query = "SELECT * FROM users WHERE name = '$Name'"
 Invoke-Sqlcmd -ServerInstance db1 -Credential $credential -Query $query
 Invoke-Expression "Restart-Service $Command"
+''',
+    "vba": '''Option Explicit
+' 쇼핑몰의 회원을 엑셀에서 찾는다
+Private Const DB_PASSWORD As String = "shop-3f9c1e77"
+
+Sub FindMember()
+    Dim name As String, sql As String, db As New ADODB.Connection
+    name = InputBox("회원 이름")
+    db.Open "Provider=MSOLEDBSQL;Server=db1;Database=shop;UID=shop;PWD=" & DB_PASSWORD
+
+    sql = "SELECT id, phone FROM members " & _
+          "WHERE name = '" & name & "'"
+    ActiveSheet.Range("A2").CopyFromRecordset db.Execute(sql)
+End Sub
+
+Sub PingServer()
+    Shell "cmd /c ping " & ActiveSheet.Range("B1").Value, vbNormalFocus
+End Sub
+
+Function GetRate() As String
+    Dim web As Object
+    Set web = CreateObject("WinHttp.WinHttpRequest.5.1")
+    web.Open "GET", "https://intra.example/rate"
+    web.Option(4) = 13056
+    web.Send
+    GetRate = web.ResponseText
+End Function
 ''',
     "api": '''openapi: 3.1.0
 info: { title: 쇼핑몰 API, version: "2.0" }
@@ -699,6 +726,8 @@ def suffix(name: str) -> str:
 def guess_lang(text: str) -> str:
     if code_server.kind_of(text):
         return "conf"
+    if code_vba.looks_like_vba(text):
+        return "vba"
     if code_c.looks_like_c(text):
         return "c"
     if code_app.looks_like_app(text):
@@ -797,6 +826,8 @@ def check_code(text: str, name: str = "붙여 넣은 코드", lang: str = "") ->
             found = code_graphql.check(text)
         elif lang == "ps":
             found = code_ps.check(text)
+        elif lang == "vba":
+            found = code_vba.check(text)
         elif lang == "api":
             found = code_api.check(text)
         elif lang == "sql":
