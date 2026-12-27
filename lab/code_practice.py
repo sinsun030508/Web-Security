@@ -6361,6 +6361,65 @@ echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/library-maps.gpg] $repo resolu
 apt-get update
 apt-get install -y library-maps
 '''),
+    Task("구청 민원의 오류 수집", "python", "민원을 접수하다 오류가 나면 오류 수집 서비스(sentry-sdk 2)로 보냅니다. 그런데 보낸 오류에 접수한 사람의 쿠키와 IP 주소, 민원 글과 전화번호까지 들어 있습니다. 오류는 그대로 받으면서 사람의 정보는 보내지 않게 고쳐 보세요. 본문은 폼의 칸으로도, 함수의 변수로도 나갑니다.", r'''"""구청 민원 접수: 오류가 나면 오류 수집 서비스(sentry-sdk 2)로 보낸다."""
+import os
+
+import sentry_sdk
+from flask import Flask, render_template, request
+from sentry_sdk.integrations.flask import FlaskIntegration
+
+from civic.db import save_request
+from civic.guard import check_csrf
+
+sentry_sdk.init(
+    dsn=os.environ["SENTRY_DSN"],
+    environment="production",
+    integrations=[FlaskIntegration()],
+    traces_sample_rate=0.05,
+    send_default_pii=True,
+)
+
+app = Flask(__name__)
+
+
+@app.post("/requests")
+def receive():
+    check_csrf(request.form)
+    number = save_request(request.form["title"], request.form["body"], request.form["phone"])
+    return render_template("received.html", number=number)
+''', (
+        (r"sentry_sdk\.init\(", "오류를 보내는 설정이 없어졌습니다."), (r"send_default_pii\s*=\s*False|data_collection\s*=\s*\{", "`send_default_pii`를 끄거나 `data_collection`으로 보낼 것을 정하세요."),
+        (r"max_request_body_size\s*=\s*[\"']never|http_bodies[\"']\s*:\s*\[\s*\]", "보낸 폼의 내용이 아직 함께 나갑니다. `max_request_body_size`를 보세요."), (r"include_local_variables\s*=\s*False|stack_frame_variables[\"']\s*:\s*False", "오류가 난 함수의 변수에도 전화번호가 들어 있습니다. `include_local_variables`를 보세요."),
+        (r"save_request\(", "민원을 저장하지 않습니다."), (r"check_csrf\(", "CSRF 확인이 없어졌습니다.")),
+         "`send_default_pii`를 끄면 쿠키와 IP 주소가 빠집니다. 폼의 내용은 `max_request_body_size=\"never\"`, 함수의 변수는 `include_local_variables=False`로 따로 끕니다. 진짜 sentry-sdk 2.78로 전화번호를 넣어 보내 보고, 셋을 모두 꺼야 사라지는 것을 확인했습니다. **3판부터는 `send_default_pii`가 없어지고**, 아무것도 적지 않으면 본문과 쿠키를 보냅니다. 그때는 `data_collection`에 `user_info`, `cookies`, `http_bodies`, `stack_frame_variables`를 끄세요.", r'''"""구청 민원 접수: 오류가 나면 오류 수집 서비스(sentry-sdk 2)로 보낸다."""
+import os
+
+import sentry_sdk
+from flask import Flask, render_template, request
+from sentry_sdk.integrations.flask import FlaskIntegration
+
+from civic.db import save_request
+from civic.guard import check_csrf
+
+sentry_sdk.init(
+    dsn=os.environ["SENTRY_DSN"],
+    environment="production",
+    integrations=[FlaskIntegration()],
+    traces_sample_rate=0.05,
+    send_default_pii=False,
+    max_request_body_size="never",
+    include_local_variables=False,
+)
+
+app = Flask(__name__)
+
+
+@app.post("/requests")
+def receive():
+    check_csrf(request.form)
+    number = save_request(request.form["title"], request.form["body"], request.form["phone"])
+    return render_template("received.html", number=number)
+'''),
 ]
 
 

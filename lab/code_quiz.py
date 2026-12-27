@@ -3548,6 +3548,33 @@ USER 10001
 CMD ["/opt/venv/bin/python", "resize.py"]
 ''', "바탕 이미지는 지문으로 못 박았고, 파이썬 라이브러리도 해시를 확인합니다. 저장소 주소도 모두 HTTPS입니다. 그래도 이미지에 남이 만든 프로그램이 들어올 길이 하나 있습니다.",
            "12행입니다. `trusted=yes`는 그 저장소의 서명을 확인하지 말라는 뜻입니다. HTTPS는 서버만 확인하므로, 저장소의 서버가 뚫리거나 주소가 남에게 넘어가면 바뀐 꾸러미가 관리자 권한으로 설치됩니다. 10행처럼 열쇠를 함께 넣고 `signed-by`로 정하세요."),
+    Puzzle("마음 상담 센터의 오류 화면 되돌려 보기", "js", r'''// 마음 상담 센터: 오류가 나면 그 앞의 화면을 되돌려 볼 수 있게 한다.
+import * as Sentry from '@sentry/react';
+import { createRoot } from 'react-dom/client';
+import { App } from './App.jsx';
+
+Sentry.init({
+  dsn: import.meta.env.VITE_SENTRY_DSN,
+  environment: import.meta.env.MODE,
+  tracesSampleRate: 0.05,
+  replaysSessionSampleRate: 0,
+  replaysOnErrorSampleRate: 1.0,
+  integrations: [
+    Sentry.replayIntegration({
+      blockAllMedia: true,
+      maskAllText: true,
+      maskAllInputs: false,
+    }),
+  ],
+  beforeSend(event) {
+    if (event.request) delete event.request.cookies;
+    return event;
+  },
+});
+
+createRoot(document.getElementById('root')).render(<App />);
+''', "오류가 났을 때 그 앞의 화면을 녹화해 개발자가 봅니다. 사진은 막았고, 화면의 글은 별표로 바꾸고, 쿠키도 지웁니다. 그래도 상담을 신청한 사람이 적은 글이 바깥 회사로 넘어갑니다. 몇 번째 줄 때문일까요?",
+           "16행입니다. `maskAllText`는 화면에 **보이는 글**을 가리고, 입력 칸에 **적는 글**은 `maskAllInputs`가 가립니다. 처음 값은 둘 다 `true`인데 여기서 껐습니다. 비밀번호 칸은 도구가 따로 가리지만, 상담 글과 전화번호는 한 글자씩 적는 모습까지 녹화됩니다. 이 줄을 지우거나 `true`로 두세요. 꼭 보아야 하는 칸은 그 칸만 따로 정합니다."),
 ]
 
 
