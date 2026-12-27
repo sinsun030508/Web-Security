@@ -3646,6 +3646,38 @@ public class PhoneController {
 }
 ''', "휴대전화 번호가 내 것인지 문자로 확인합니다. 번호는 안전한 난수로 만들고, 3분 뒤에 사라지고, 다섯 번만 받아 주고, 한 번 쓰면 없어집니다. 그런데 남의 번호로도 확인을 통과한 사람이 있습니다. 문자를 훔쳐보지는 않았습니다. 몇 번째 줄 때문일까요?",
            "25행입니다. 문자로 보낸 인증번호를 **요청한 사람의 브라우저에도** 돌려줍니다. 화면에 보이지 않아도 개발자 도구의 네트워크 탭에 그대로 나옵니다. 남의 번호를 넣고 응답에서 여섯 자리를 읽으면 통과합니다. 개발할 때 문자 요금을 아끼려고 넣은 줄이 남는 일이 많습니다. 응답에는 보냈다는 것과 남은 시간만 담습니다."),
+    Puzzle("화면 묶음에 들어간 것", "js", r'''import { defineConfig, loadEnv } from "vite";
+import react from "@vitejs/plugin-react";
+
+// 배포 서버의 환경 변수: DATABASE_URL, MAIL_PASSWORD, VITE_API_BASE
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, process.cwd(), "");
+  const isTest = mode === "test";
+
+  return {
+    plugins: [react()],
+    base: "/",
+    server: {
+      host: "127.0.0.1",
+      port: 5173,
+      proxy: {
+        "/api": { target: env.VITE_API_BASE, changeOrigin: true },
+      },
+    },
+    build: {
+      outDir: "dist",
+      sourcemap: false,
+      emptyOutDir: true,
+    },
+    define: {
+      __BUILD_TIME__: JSON.stringify(new Date().toISOString()),
+      "process.env": env,
+    },
+    test: isTest ? { environment: "jsdom", globals: true } : undefined,
+  };
+});
+''', "화면을 묶는 Vite의 설정입니다. 소스맵은 끄고, 개발 서버도 내 컴퓨터에서만 열립니다. 배포한 뒤 누군가 데이터베이스의 비밀번호를 알고 있었습니다. 서버는 뚫리지 않았고, 브라우저가 받은 파일에서 읽었다고 합니다. 몇 번째 줄 때문일까요?",
+           "26행입니다. `define`에 적은 값은 **글자 그대로 자바스크립트 파일에 박힙니다.** 6행의 `loadEnv(…, \"\")`는 `VITE_`로 시작하지 않는 변수까지 모두 읽으므로, 묶은 컴퓨터의 `DATABASE_URL`과 `MAIL_PASSWORD`가 방문자 모두에게 갑니다. 화면에 필요한 것은 `import.meta.env.VITE_…`로 읽고, 꼭 넣어야 하면 이름 하나씩 적습니다. 이미 배포했다면 그 값들을 모두 새로 만들어야 합니다."),
 ]
 
 

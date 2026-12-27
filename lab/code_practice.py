@@ -6555,6 +6555,67 @@ class PhoneController extends Controller
     }
 }
 '''),
+    Task("살아 있는지 알려 주는 주소", "python", "감시 프로그램이 1분마다 `/health`를 불러 게시판이 살아 있는지 봅니다. 로그인 없이 열리는 주소입니다. 고장 났을 때 보려고 환경 변수를 함께 담았는데, 세션에 서명하는 열쇠까지 나가고 있었습니다. 감시에 필요한 것만 남겨 보세요. 배포한 판의 번호는 `APP_VERSION`에 있습니다.", r'''import os
+import time
+
+from flask import Flask, jsonify
+
+app = Flask(__name__)
+app.config["SECRET_KEY"] = os.environ["SECRET_KEY"]
+STARTED = time.time()
+
+
+def database_ok():
+    try:
+        with connect(os.environ["DATABASE_URL"]) as db:
+            db.execute("SELECT 1")
+        return True
+    except OSError:
+        app.logger.exception("데이터베이스에 닿지 못함")
+        return False
+
+
+@app.get("/health")
+def health():
+    ok = database_ok()
+    return jsonify(ok=ok, seconds=int(time.time() - STARTED), env=dict(os.environ)), 200 if ok else 503
+
+
+@app.get("/")
+def home():
+    return "마을 게시판"
+''', (
+        (r"jsonify\([^\n]*\bok\s*=\s*ok", "감시 프로그램이 보는 `ok`가 없어졌습니다."), (r"200\s+if\s+ok\s+else\s+503", "고장이면 503을 돌려주어야 합니다."), (r"os\.environ\[[\"']SECRET_KEY", "서명 열쇠는 환경 변수에서 읽어야 합니다."), (r"os\.environ\[[\"']DATABASE_URL", "데이터베이스를 확인하는 부분이 없어졌습니다.")),
+         "`env=dict(os.environ)`을 지우고, 필요하면 `version=os.environ.get(\"APP_VERSION\")`처럼 **이름을 정해** 하나만 담습니다. 비밀 값만 골라 빼는 목록은 새 변수를 넣을 때 빠뜨립니다. 이미 열려 있었다면 거기 있던 값을 모두 새로 만듭니다. `SECRET_KEY`가 새면 아무 회원의 세션이나 지어낼 수 있습니다.", r'''import os
+import time
+
+from flask import Flask, jsonify
+
+app = Flask(__name__)
+app.config["SECRET_KEY"] = os.environ["SECRET_KEY"]
+STARTED = time.time()
+
+
+def database_ok():
+    try:
+        with connect(os.environ["DATABASE_URL"]) as db:
+            db.execute("SELECT 1")
+        return True
+    except OSError:
+        app.logger.exception("데이터베이스에 닿지 못함")
+        return False
+
+
+@app.get("/health")
+def health():
+    ok = database_ok()
+    return jsonify(ok=ok, seconds=int(time.time() - STARTED), version=os.environ.get("APP_VERSION", "모름")), 200 if ok else 503
+
+
+@app.get("/")
+def home():
+    return "마을 게시판"
+'''),
 ]
 
 
