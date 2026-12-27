@@ -6816,6 +6816,50 @@ class BackupCodeActivity : AppCompatActivity() {
     }
 }
 '''),
+    Task("아무 데나 가는 알림", "js", "동호회 사이트에서 웹 알림을 켜는 서버입니다. 브라우저가 보낸 구독 정보의 `endpoint`로 서버가 바로 접속하므로, 요청을 직접 만들면 서버를 시켜 사내 주소에 접속하게 할 수 있습니다. 알려진 푸시 서비스의 주소만 받도록 고쳐 보세요.", r'''import express from "express";
+import webpush from "web-push";
+import { requireLogin } from "./auth.js";
+import { subscriptions } from "./store.js";
+
+webpush.setVapidDetails("mailto:admin@club.example", process.env.VAPID_PUBLIC, process.env.VAPID_PRIVATE);
+const router = express.Router();
+
+router.post("/push/subscribe", requireLogin, express.json({ limit: "4kb" }), async (req, res) => {
+  const subscription = req.body.subscription;
+  await subscriptions.save(req.user.id, subscription);
+  await webpush.sendNotification(subscription, "알림을 켰습니다", { timeout: 5000 });
+  res.sendStatus(201);
+});
+
+export default router;
+''', (
+        (r"router\.post\(\s*[\"']/push/subscribe[\"']\s*,\s*requireLogin", "로그인한 회원이 알림을 켜는 주소가 없어졌습니다."), (r"sendNotification\(", "알림을 보내는 부분이 없어졌습니다."), (r"new URL\(", "`new URL()`로 주소를 나누어 호스트를 꺼내 주세요. 글자로 견주면 `https://fcm.googleapis.com.evil.example`에 속습니다."), (r"\.?hostname\b", "`hostname`을 견주어야 합니다."), (r"fcm\.googleapis\.com[\"']", "허락할 푸시 서비스의 이름이 있어야 합니다."), (r"https:", "`https:`인지도 확인해 주세요."), (r"\b40[03]\b", "맞지 않는 주소는 400으로 돌려보내 주세요.")),
+         "`endpoint`를 `new URL()`로 나누어 **호스트 전체**를 견줍니다. 애플과 윈도우의 푸시는 앞부분이 바뀌므로 `.push.apple.com`처럼 점까지 넣어 끝을 견줍니다. 그 이름이 글 안에 들어 있는지만 보면 `https://fcm.googleapis.com.evil.example`이 지나갑니다. 확인은 저장하기 **전에** 해야, 나중에 한꺼번에 보내는 일에서도 안전합니다.", r'''import express from "express";
+import webpush from "web-push";
+import { requireLogin } from "./auth.js";
+import { subscriptions } from "./store.js";
+
+webpush.setVapidDetails("mailto:admin@club.example", process.env.VAPID_PUBLIC, process.env.VAPID_PRIVATE);
+const router = express.Router();
+const PUSH_HOSTS = ["fcm.googleapis.com", "updates.push.services.mozilla.com"];
+const PUSH_ENDS = [".push.apple.com", ".notify.windows.com"];
+
+function isPushAddress(endpoint) {
+  if (typeof endpoint !== "string" || !URL.canParse(endpoint)) return false;
+  const { protocol, hostname, port } = new URL(endpoint);
+  return protocol === "https:" && port === "" && (PUSH_HOSTS.includes(hostname) || PUSH_ENDS.some((end) => hostname.endsWith(end)));
+}
+
+router.post("/push/subscribe", requireLogin, express.json({ limit: "4kb" }), async (req, res) => {
+  const subscription = req.body.subscription;
+  if (!isPushAddress(subscription?.endpoint)) return res.sendStatus(400);
+  await subscriptions.save(req.user.id, subscription);
+  await webpush.sendNotification(subscription, "알림을 켰습니다", { timeout: 5000 });
+  res.sendStatus(201);
+});
+
+export default router;
+'''),
 ]
 
 

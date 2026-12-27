@@ -23,7 +23,7 @@ from pathlib import Path, PurePosixPath
 
 from flask import Response, render_template, request
 
-from lab import code_passkey, code_api, code_anyhost, code_app, code_args, code_bcrypt, code_c, code_ci, code_clock, code_conf, code_cookietext, code_csharp, code_csv, code_deploy, code_deps, code_firstpw, code_otp, code_cipher, code_failopen, code_wholerow, code_sessfix, code_fallback, code_nolimit, code_price, code_docfill, code_fetchrun, code_hidecol, code_icsline, code_pdfhtml, code_qr, code_openany, code_merge, code_domain, code_electron, code_ext, code_frame, code_front, code_gate, code_getchange, code_glue, code_go, code_graphql, code_guard, code_half, code_hook, code_host, code_kotlin, code_laravel, code_logs, code_mime, code_number, code_origin, code_shared, code_urltoken, code_other, code_prefix, code_ps, code_python, code_query, code_race, code_rawhttp, code_ruby, code_rules, code_rust, code_same, code_server, code_shell, code_codeback, code_envdump, code_tokenaud, code_walletnonce, code_clipsecret, code_signed, code_record, code_pkgsign, code_tellwho, code_pwlimit, code_spring, code_sshhost, code_sql, code_swift, code_template, code_tagstrip, code_slowhash, code_tmpname, code_unpack, code_unzip, code_values, code_vba, code_when, code_word, code_ws
+from lab import code_passkey, code_api, code_anyhost, code_app, code_args, code_bcrypt, code_c, code_ci, code_clock, code_conf, code_cookietext, code_csharp, code_csv, code_deploy, code_deps, code_firstpw, code_otp, code_cipher, code_failopen, code_wholerow, code_sessfix, code_fallback, code_nolimit, code_price, code_docfill, code_fetchrun, code_hidecol, code_icsline, code_pdfhtml, code_qr, code_openany, code_merge, code_domain, code_electron, code_ext, code_frame, code_front, code_gate, code_getchange, code_glue, code_go, code_graphql, code_guard, code_half, code_hook, code_host, code_kotlin, code_laravel, code_logs, code_mime, code_number, code_origin, code_shared, code_urltoken, code_other, code_prefix, code_ps, code_python, code_query, code_race, code_rawhttp, code_ruby, code_rules, code_rust, code_same, code_server, code_shell, code_codeback, code_envdump, code_tokenaud, code_walletnonce, code_clipsecret, code_pushssrf, code_signed, code_record, code_pkgsign, code_tellwho, code_pwlimit, code_spring, code_sshhost, code_sql, code_swift, code_template, code_tagstrip, code_slowhash, code_tmpname, code_unpack, code_unzip, code_values, code_vba, code_when, code_word, code_ws
 from lab.code_base import HELP, KNOWN_KEY, Problem
 from lab.code_python import only_command
 from lab.code_tests import NODE_TESTS, TESTS
@@ -926,6 +926,8 @@ def check_code(text: str, name: str = "붙여 넣은 코드", lang: str = "") ->
         code_nolimit.add_limits(text, found)
     if lang in code_price.LANGS:
         code_price.add_prices(text, found)
+    if lang in code_pushssrf.LANGS:
+        code_pushssrf.add_pushssrf(text, found)
     if lang in code_clipsecret.LANGS:
         code_clipsecret.add_clipsecret(text, found)
     if lang in code_walletnonce.LANGS:

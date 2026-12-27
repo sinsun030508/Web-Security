@@ -3780,6 +3780,42 @@ final class AccountDetailViewController: UIViewController {
 }
 ''', "비밀번호를 금고에 담아 두는 아이폰 앱입니다. 얼굴을 확인해야 금고가 열리고, 복사 단추를 누르면 2초 뒤 글자가 원래대로 돌아옵니다. 그런데 한 시간 뒤 옆자리의 맥에서 붙여 넣기를 했더니 그 비밀번호가 나왔습니다. 몇 번째 줄 때문일까요?",
            "26행입니다. `UIPasteboard.general.string`에 넣은 글은 **다른 것을 복사할 때까지** 남고, 같은 계정의 맥과 아이패드로도 넘어갑니다. 2초 뒤에 바뀌는 것은 단추의 글자뿐입니다. `setItems(_:options:)`로 `.localOnly`와 `.expirationDate`를 함께 정하면, 다른 기기로 가지 않고 정한 시각에 사라집니다. 금고를 여는 확인은 잘 되어 있지만, 꺼낸 다음의 값은 지켜 주지 못합니다."),
+    Puzzle("알림을 켜는 버튼", "python", r'''import json
+import os
+
+from flask import Blueprint, abort, current_app, g, jsonify, request
+from pywebpush import WebPushException, webpush
+
+from .auth import login_required
+from .store import subscriptions
+
+bp = Blueprint("notify", __name__, url_prefix="/notify")
+CLAIMS = {"sub": "mailto:admin@shop.example"}
+
+
+@bp.post("/subscribe")
+@login_required
+def subscribe():
+    info = request.get_json(silent=True) or {}
+    if len(json.dumps(info)) > 2000:
+        abort(413)
+    subscriptions.save(owner=g.user.id, info=info.get("subscription"))
+    return jsonify(ok=True)
+
+
+@bp.post("/test")
+@login_required
+def send_test():
+    row = subscriptions.latest(owner=g.user.id) or abort(404)
+    try:
+        webpush(row.info, json.dumps({"title": "알림이 켜졌습니다"}),
+                vapid_private_key=os.environ["VAPID_KEY"], vapid_claims=dict(CLAIMS), timeout=5)
+    except WebPushException as error:
+        current_app.logger.warning("push failed: %s", error.__class__.__name__)
+        return jsonify(ok=False), 502
+    return jsonify(ok=True)
+''', "쇼핑몰의 웹 알림을 켜고 시험 알림을 보내는 서버입니다. 로그인한 회원만 쓰고, 크기도 제한하고, 오류 내용도 보여 주지 않습니다. 그런데 서버의 기록에 이 프로그램이 사내 관리 서버로 접속을 시도한 자국이 남았습니다. 몇 번째 줄 때문일까요?",
+           "20행입니다. 웹 푸시의 구독 정보에는 `endpoint`라는 **주소**가 들어 있고, 알림을 보낼 때 서버가 그 주소로 접속합니다. 원래는 브라우저가 구글이나 모질라의 주소를 적지만, 요청을 직접 만들면 `https://10.0.0.5/`처럼 아무 주소나 적을 수 있습니다. 게다가 `/test`의 200과 502가 접속이 되었는지까지 알려 줍니다. 저장하기 전에 `https`인지, 호스트가 `fcm.googleapis.com`, `updates.push.services.mozilla.com`, `*.push.apple.com`, `*.notify.windows.com` 가운데 하나인지 확인합니다."),
 ]
 
 

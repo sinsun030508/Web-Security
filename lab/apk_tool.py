@@ -25,6 +25,7 @@ from lab.axml_read import write_axml
 from lab.left_tool import from_base64
 from lab.pcap_base import SEVERITY_ORDER, clean
 from lab.pdf_tool import safe
+from lab.phone_tool import STALKERS
 from lab.ssh_tool import Finding
 
 HIGH, MIDDLE, LOW = "높음", "중간", "낮음"
@@ -99,6 +100,9 @@ class Look:
 
     def look_powers(self):
         app, sms = self.app, self.sms
+        if app.package in STALKERS:
+            self.add(HIGH, "몰래 지켜보는 앱의 목록에 있는 이름", [f"{app.package} ({STALKERS[app.package]})"], "위치, 문자, 통화를 다른 사람에게 보내는 앱으로 알려진 이름입니다. 이름만 같은 다른 앱일 수도 있습니다.",
+                     "설치하지 않습니다. 누군가 내 전화기에 이미 깔았다면 **바로 지우지 말고**, 다른 전화로 여성긴급전화 1366이나 112와 먼저 상의합니다. 깔린 앱은 `/tools/phone`의 '내 휴대전화의 앱 살펴보기'에서 찾습니다.")
         reads = [p for p in sms if p != A + "SEND_SMS"]
         main_sms = any("android.provider.Telephony.SMS_DELIVER" in p.actions for p in self.runs)  # 문자 앱이 되려는 앱
         lure = LURE.search(" ".join((app.label, app.label_ko, self.name)))
