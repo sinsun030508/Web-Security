@@ -3350,6 +3350,45 @@ router.get("/quotes/:id/excel", requireStaff, async (req, res) => {
 export default router;
 ''', "직원이 견적을 엑셀로 뽑아 거래처에 보냅니다. 거래처가 어느 날 우리가 얼마에 들여오는지 알고 있었습니다.",
            "28행입니다. 원가 칸을 빼지 않고 `hidden: true`로 숨기기만 했습니다. 받은 사람이 열을 골라 '숨기기 취소'를 누르면 원가가 나옵니다. 다른 팀의 견적을 막은 16행과 만든 사람을 비운 22행은 잘한 것입니다. 28행을 지우고, `addRows`에도 `quote.items.map(({ name, count, price }) => ({ name, count, price }))`처럼 보낼 칸만 넣으세요."),
+    Puzzle("달력에 넣는 수업", "java", r'''// 동네 배움터: 수업을 달력에 넣는 .ics 파일을 만든다. 제목과 곳은 강사가 적는다.
+@RestController
+class LessonCalendar {
+    private static final DateTimeFormatter UTC = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'").withZone(ZoneOffset.UTC);
+    private final Lessons lessons;
+
+    LessonCalendar(Lessons lessons) {
+        this.lessons = lessons;
+    }
+
+    @GetMapping("/lessons/{id}.ics")
+    ResponseEntity<String> download(@PathVariable long id, @AuthenticationPrincipal Member me) {
+        Lesson lesson = lessons.findByIdAndMember(id, me.id()).orElseThrow(NotFound::new);
+        return ResponseEntity.ok()
+            .contentType(MediaType.parseMediaType("text/calendar;charset=utf-8"))
+            .header("Content-Disposition", "attachment; filename=\"lesson-" + lesson.id() + ".ics\"")
+            .body(write(lesson));
+    }
+
+    private static String write(Lesson lesson) {
+        StringBuilder out = new StringBuilder();
+        out.append("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//baeumteo//ko\r\nMETHOD:PUBLISH\r\nBEGIN:VEVENT\r\n");
+        out.append("UID:lesson-").append(lesson.id()).append("@baeumteo.example\r\n");
+        out.append("DTSTAMP:").append(UTC.format(Instant.now())).append("\r\n");
+        out.append("DTSTART:").append(UTC.format(lesson.startsAt())).append("\r\n");
+        out.append("ORGANIZER;CN=\"배움터\":mailto:hello@baeumteo.example\r\n");
+        out.append("SUMMARY:" + lesson.title() + "\r\n");
+        out.append("LOCATION:").append(escape(lesson.place())).append("\r\n");
+        out.append("END:VEVENT\r\nEND:VCALENDAR\r\n");
+        return out.toString();
+    }
+
+    private static String escape(String text) {
+        return text.replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,")
+            .replace("\r\n", "\\n").replace("\r", "\\n").replace("\n", "\\n");
+    }
+}
+''', "수업을 휴대전화 달력에 넣는 파일을 만듭니다. 어느 강사의 수업을 받으면, 배움터가 만들지 않은 일정이 하나 더 생깁니다.",
+           "27행입니다. 제목에 줄바꿈이 있으면 그 뒤가 새 칸이 됩니다. 제목을 `요가`, 줄바꿈, `END:VEVENT`, `BEGIN:VEVENT`…로 적으면 배움터의 이름으로 다른 일정과 링크가 들어갑니다. 28행처럼 `escape(lesson.title())`로 바꿔 적으세요. 내 수업인지 본 13행과, 번호만 넣은 16행은 괜찮습니다."),
 ]
 
 

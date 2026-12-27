@@ -251,6 +251,9 @@ def check_parts(message, mail, add) -> str:
         except (ValueError, LookupError, AttributeError, TypeError):
             continue
         kind = part.get_content_type()
+        if kind == "text/calendar" or name.lower().endswith(".ics"):
+            add("낮음", "달력 초대가 들어 있음", clean(name) or kind, "초대는 수락하지 않아도 달력에 올라가고, 메일을 지워도 일정은 남을 수 있습니다. 초대 안의 '부른 사람'은 메일의 보낸 사람과 따로 적습니다.",
+                "이 메일 원본을 그대로 '달력 초대 살펴보기'에 넣어 부른 사람과 링크를 확인하세요.")
         if name or part.get_content_disposition() == "attachment":
             check_file(name, kind, content, mail, add)
         elif kind in ("text/html", "text/plain"):

@@ -87,6 +87,7 @@ from lab.sigma_tool import is_sigma
 from lab.router_tool import is_router
 from lab.windows_tool import is_windows
 from lab.vpn_tool import is_vpn
+from lab.ics_tool import is_ics
 from lab.left_tool import is_office, is_office_text
 from lab.pdf_tool import is_pdf_text
 from lab.lnk_tool import is_shortcut_text
@@ -127,6 +128,7 @@ TOOLS = [
     ("lnk_tool", "바로가기", "바로가기(.lnk, .url)를 열면 실제로 무엇이 실행되는지, 문서인 척하는지 보여 줍니다."),
     ("pdf_tool", "PDF", "PDF가 열릴 때 저절로 하는 일, 링크의 진짜 주소, 붙인 파일, 검게 가렸지만 남은 글, 지웠지만 옛 판에 남은 글을 찾습니다."),
     ("left_tool", "보낼 문서에 남은 것", "워드, 엑셀, 파워포인트에서 지운 글의 기록, 메모, 숨긴 시트와 줄, 잘라 낸 그림의 나머지, 표 뒤에 붙은 원본처럼 화면에 안 보이는데 함께 나가는 것을 찾습니다."),
+    ("ics_tool", "달력 초대", "회의 초대(.ics)를 부른 사람이 진짜인지, 회의 링크가 어디로 가는지, 결제 안내인 척하는 일정인지, 우리 시각으로 언제인지 등록하기 전에 봅니다."),
     ("vpn_tool", "VPN 설정", "WireGuard와 OpenVPN의 설정에서 겹치는 주소, 확인하지 않는 상대, 몰래 실행되는 명령을 찾습니다."),
     ("dbgrant_tool", "데이터베이스 계정과 권한", "앱이 쓰는 계정이 너무 많은 것을 할 수 있는지, 모든 계정에 열린 표와 비밀번호 없는 계정이 있는지 찾습니다."),
     ("ghrepo_tool", "GitHub 저장소 설정", "검토 없이 합쳐지는 가지, 쓰기 되는 자동 토큰과 배포 열쇠, 서명하지 않는 웹훅을 찾습니다."),
@@ -216,7 +218,7 @@ TOOLS = [
 ]
 # (주소에 쓰는 이름, 언제 쓰는지, 그때 쓰는 도구). 모든 도구가 꼭 한 묶음에 들어간다.
 GROUPS = [
-    ("received", "받은 것이 수상할 때", ["url_tool", "qr_tool", "mail_check", "macro_tool", "lnk_tool", "pdf_tool", "left_tool", "command_tool", "file_tool", "repo_tool", "sbom_tool", "libs_tool", "release_tool", "extension_tool", "mcp_tool"]),
+    ("received", "받은 것이 수상할 때", ["url_tool", "qr_tool", "mail_check", "ics_tool", "macro_tool", "lnk_tool", "pdf_tool", "left_tool", "command_tool", "file_tool", "repo_tool", "sbom_tool", "libs_tool", "release_tool", "extension_tool", "mcp_tool"]),
     ("build", "내 사이트를 만들 때", ["code_checker", "ghrepo_tool", "page_analyzer", "header_tool", "cookie_tool", "cors_tool", "cache_tool", "https_tool", "mime_tool", "referrer_tool", "frame_tool", "filename_tool", "hashes_tool", "sealed_tool", "reply_tool", "ignore_tool", "env_tool", "pair_tool", "route_tool", "param_tool", "number_tool", "anchor_tool", "when_tool", "same_tool", "join_tool", "yaml_tool", "json_tool", "csv_tool", "address_tool", "zip_tool", "length_tool", "framing_tool", "html_tool", "cookieread_tool", "token_tool", "passkey_tool", "sso_tool", "random_tool", "request_tool", "password_tool", "regex_tool", "integrity_tool", "report_tool"]),
     ("server", "내 서버와 도메인을 지킬 때", ["port_tool", "firewall_tool", "share_tool", "mailserver_tool", "process_tool", "nameserver_tool", "ctlog_tool", "dbgrant_tool", "router_tool", "windows_tool", "perm_tool", "sudo_tool", "unit_tool", "ssh_tool", "vpn_tool", "webroot_tool", "container_tool", "account_tool", "startup_tool", "backup_tool", "changes_tool", "cert_tool", "dns_tool", "securitytxt_tool", "log_ready"]),
     ("incident", "공격받았는지 조사할 때", ["log_checker", "login_log", "signin_log", "git_log", "mailrules_tool", "waf_log", "sigma_tool", "csp_log", "fire_log", "dns_log", "proxy_log", "mail_log", "db_log", "cloud_log", "audit_log", "run_log", "history_log", "app_log", "together", "packets_auto", "key_tool"]),
@@ -260,6 +262,8 @@ def tool_for_text(text: str) -> str:
     """붙여 넣은 글에 맞는 도구. 모르면 빈 글."""
     text = text.strip()
     single = "\n" not in text
+    if is_ics(text):
+        return "ics_tool"
     if is_office_text(text):
         return "left_tool"
     if is_pdf_text(text):
@@ -578,6 +582,8 @@ def tool_for_file(name: str, data: bytes) -> str:
         return found
     if (end in ("csv", "tsv", "txt", "htpasswd", "bak", "") or name.endswith(("shadow", "htpasswd"))) and b"\0" not in data[:5000] and is_hashes(head):
         return "hashes_tool"
+    if end == "ics" or is_ics(head):
+        return "ics_tool"
     if end == "csv" and is_csv(data[:8001].decode("utf-8", "replace")) and not is_account_list(head):
         return "csv_tool"
     if end == "json" and is_reply(data[:400_000].decode("utf-8-sig", "replace")):

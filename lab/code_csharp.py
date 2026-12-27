@@ -449,6 +449,10 @@ class SharpChecker:
             row = self.text[self.text.rfind("\n", 0, m.start()) + 1:m.start()]
             if TOKEN_NAME.search(row) or TOKEN_NAME.search(self.function):
                 self.add("token", m.start(), "중간")
+            elif made := re.search(r"\b(\w{1,60})\s*=\s*\Z", row):  # var random = new Random();을 뒤에서 쓰는 곳
+                for use in self.find(re.compile(r"[^\n]{0,200}\b" + made[1] + r"\.Next\w{0,10}\(")):
+                    if TOKEN_NAME.search(use[0]):
+                        self.add("token", use.end() - 1, "중간")
         for m in self.find(re.compile(r"\bCookies\.Append\s*\(")):
             args = self.values(m.end())
             if len(args) < 2 or not SESSION_COOKIE.search(args[0]):

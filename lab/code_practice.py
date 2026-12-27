@@ -5984,6 +5984,52 @@ class LoginController(private val members: MemberService, private val sessions: 
     }
 }
 '''),
+    Task("합창단의 연습 달력", "cs", "연습 일정을 휴대전화 달력이 저절로 받아 가게 하는 주소입니다. 달력 프로그램은 로그인을 못 해서, 주소를 아는 사람은 누구나 볼 수 있습니다. 그래서 아무도 모를 주소여야 하는데, 단원이 아닌 사람이 연습하는 곳과 시각을 알고 찾아왔습니다. 달력이 받아 가는 기능은 남기고 고쳐 보세요.", r'''// 합창단: 연습 일정을 휴대전화 달력이 받아 가는 주소를 회원마다 하나씩 만든다.
+var app = WebApplication.CreateBuilder(args).Build();
+
+app.MapPost("/calendar/link", async (ClaimsPrincipal user, ChoirDb db) =>
+{
+    var member = await db.Members.SingleAsync(m => m.Email == user.Identity!.Name);
+    var token = new Random().Next(100000, 999999).ToString();
+    member.CalendarToken = token;
+    await db.SaveChangesAsync();
+    return Results.Ok(new { url = $"https://choir.example/calendar/{token}.ics" });
+}).RequireAuthorization();
+
+app.MapGet("/calendar/{token}.ics", async (string token, ChoirDb db) =>
+{
+    var member = await db.Members.SingleOrDefaultAsync(m => m.CalendarToken == token);
+    if (member is null) return Results.NotFound();
+    var practices = await db.Practices.Where(p => p.TeamId == member.TeamId).ToListAsync();
+    return Results.Text(CalendarFile.Write(practices), "text/calendar");
+});
+
+app.Run();
+''', ((r"MapGet\(\"/calendar/\{\w+\}\.ics\"", "달력이 받아 가는 주소가 없어졌습니다."), (r"CalendarToken == \w+", "받은 값으로 회원을 찾지 않습니다."), (r"member\.CalendarToken = ", "만든 값을 저장하지 않습니다."), (r"RequireAuthorization\(\)", "로그인하지 않은 사람도 주소를 만들 수 있습니다."), (r"Results\.NotFound\(\)", "모르는 값일 때 할 일이 없습니다.")),
+         "여섯 자리 숫자는 90만 가지뿐이라 차례로 넣어 보면 금방 맞습니다. 게다가 `Random`은 맞힐 수 있는 값을 만듭니다. `RandomNumberGenerator.GetBytes(32)`를 글자로 바꿔 쓰세요.", r'''// 합창단: 연습 일정을 휴대전화 달력이 받아 가는 주소를 회원마다 하나씩 만든다.
+using System.Security.Cryptography;
+
+var app = WebApplication.CreateBuilder(args).Build();
+
+app.MapPost("/calendar/link", async (ClaimsPrincipal user, ChoirDb db) =>
+{
+    var member = await db.Members.SingleAsync(m => m.Email == user.Identity!.Name);
+    var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+    member.CalendarToken = token;
+    await db.SaveChangesAsync();
+    return Results.Ok(new { url = $"https://choir.example/calendar/{token}.ics" });
+}).RequireAuthorization();
+
+app.MapGet("/calendar/{token}.ics", async (string token, ChoirDb db) =>
+{
+    var member = await db.Members.SingleOrDefaultAsync(m => m.CalendarToken == token);
+    if (member is null) return Results.NotFound();
+    var practices = await db.Practices.Where(p => p.TeamId == member.TeamId).ToListAsync();
+    return Results.Text(CalendarFile.Write(practices), "text/calendar");
+});
+
+app.Run();
+'''),
 ]
 
 
