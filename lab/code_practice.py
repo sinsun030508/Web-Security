@@ -6030,6 +6030,120 @@ app.MapGet("/calendar/{token}.ics", async (string token, ChoirDb db) =>
 
 app.Run();
 '''),
+    Task("한글 문서의 첫 쪽", "go", "올린 한글 문서에서 첫 쪽의 글을 뽑아 보여 주는 서버입니다. 올리는 크기는 5MB로 막아 두었습니다. 그런데 40KB짜리 문서 하나를 받고 메모리가 바닥나 서버가 꺼졌습니다. 첫 쪽을 보여 주는 기능은 남기고 고쳐 보세요.", r'''// 마을 소식지: 올린 한글 문서(.hwpx)에서 첫 쪽의 글을 뽑아 미리 보여 준다.
+package main
+
+import (
+	"archive/zip"
+	"bytes"
+	"io"
+	"log"
+	"net/http"
+)
+
+func preview(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 5<<20)
+	file, _, err := r.FormFile("doc")
+	if err != nil {
+		http.Error(w, "5MB까지 올릴 수 있습니다.", http.StatusBadRequest)
+		return
+	}
+	defer file.Close()
+	data, err := io.ReadAll(file)
+	if err != nil {
+		http.Error(w, "읽지 못했습니다.", http.StatusBadRequest)
+		return
+	}
+	text, err := firstPage(data)
+	if err != nil {
+		http.Error(w, "한글 문서가 아닙니다.", http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Write(text)
+}
+
+func firstPage(data []byte) ([]byte, error) {
+	box, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		return nil, err
+	}
+	part, err := box.Open("Preview/PrvText.txt")
+	if err != nil {
+		return nil, err
+	}
+	defer part.Close()
+	return io.ReadAll(part)
+}
+
+func main() {
+	http.HandleFunc("POST /preview", preview)
+	log.Fatal(http.ListenAndServe("127.0.0.1:8080", nil))
+}
+''', ((r"MaxBytesReader\(", "올리는 크기를 막던 줄이 없어졌습니다."), (r"zip\.NewReader\(", "올린 문서를 풀지 않습니다."), (r"Preview/PrvText\.txt", "첫 쪽의 글을 읽지 않습니다."), (r"w\.Write\(\w+\)", "읽은 글을 보여 주지 않습니다.")),
+         ".hwpx는 ZIP이라 40KB가 풀면 몇십 GB가 될 수 있습니다. `io.LimitReader(part, 한도+1)`로 읽고, 한도를 넘었으면 오류를 돌려주세요. 파일에 적힌 크기(`UncompressedSize64`)는 올린 사람이 적은 값이라 그것만 믿지 않습니다.", r'''// 마을 소식지: 올린 한글 문서(.hwpx)에서 첫 쪽의 글을 뽑아 미리 보여 준다.
+package main
+
+import (
+	"archive/zip"
+	"bytes"
+	"errors"
+	"io"
+	"log"
+	"net/http"
+)
+
+const maxText = 64 << 10
+
+func preview(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 5<<20)
+	file, _, err := r.FormFile("doc")
+	if err != nil {
+		http.Error(w, "5MB까지 올릴 수 있습니다.", http.StatusBadRequest)
+		return
+	}
+	defer file.Close()
+	data, err := io.ReadAll(file)
+	if err != nil {
+		http.Error(w, "읽지 못했습니다.", http.StatusBadRequest)
+		return
+	}
+	text, err := firstPage(data)
+	if err != nil {
+		http.Error(w, "한글 문서가 아닙니다.", http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Write(text)
+}
+
+func firstPage(data []byte) ([]byte, error) {
+	box, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		return nil, err
+	}
+	part, err := box.Open("Preview/PrvText.txt")
+	if err != nil {
+		return nil, err
+	}
+	defer part.Close()
+	text, err := io.ReadAll(io.LimitReader(part, maxText+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(text) > maxText {
+		return nil, errors.New("미리 보기가 너무 큽니다")
+	}
+	return text, nil
+}
+
+func main() {
+	http.HandleFunc("POST /preview", preview)
+	log.Fatal(http.ListenAndServe("127.0.0.1:8080", nil))
+}
+'''),
 ]
 
 

@@ -18,6 +18,7 @@
   <div class="pkt-table" tabindex="0" role="region" aria-label="파일의 정보"><table>
     <tr><th>진짜 종류</th><td>{{ looked.kind }}</td></tr>
     <tr><th>크기</th><td>{{ '{:,}'.format(looked.size) }}바이트</td></tr>
+    {% if looked.name.lower().endswith(('.hwp', '.hwpx')) %}<tr><th>더 보기</th><td class="page-why"><a href="{{ url_for('hwp_tool') }}">한글 문서 살펴보기</a>에서 스크립트와 링크, 남은 메모까지 봅니다.</td></tr>{% endif %}
     <tr><th>지문(SHA-256)</th><td class="pkt-info"><code>{{ looked.sha256 }}</code></td></tr>
     {% for name, value in looked.facts %}<tr><th>{{ name }}</th><td class="pkt-info">{{ value }}</td></tr>{% endfor %}
   </table></div>

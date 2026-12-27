@@ -3389,6 +3389,42 @@ class LessonCalendar {
 }
 ''', "수업을 휴대전화 달력에 넣는 파일을 만듭니다. 어느 강사의 수업을 받으면, 배움터가 만들지 않은 일정이 하나 더 생깁니다.",
            "27행입니다. 제목에 줄바꿈이 있으면 그 뒤가 새 칸이 됩니다. 제목을 `요가`, 줄바꿈, `END:VEVENT`, `BEGIN:VEVENT`…로 적으면 배움터의 이름으로 다른 일정과 링크가 들어갑니다. 28행처럼 `escape(lesson.title())`로 바꿔 적으세요. 내 수업인지 본 13행과, 번호만 넣은 16행은 괜찮습니다."),
+    Puzzle("마을 학교의 확인서", "php", r'''<?php
+// 마을 학교: 신청서에 적은 내용으로 확인서(.docx)를 만들어 내려받게 한다.
+require 'app.php';
+
+$me = require_login();
+$stmt = $db->prepare('SELECT name, course, hours, memo FROM applies WHERE id = ? AND member_id = ?');
+$stmt->execute([(int) ($_GET['id'] ?? 0), $me['id']]);
+$apply = $stmt->fetch();
+if (!$apply) {
+    http_response_code(404);
+    exit('없는 신청서입니다.');
+}
+
+function xml_text(string $text): string
+{
+    return htmlspecialchars($text, ENT_XML1 | ENT_QUOTES, 'UTF-8');
+}
+
+$path = tempnam(sys_get_temp_dir(), 'doc');
+copy(__DIR__ . '/forms/confirm.docx', $path);
+$zip = new ZipArchive();
+$zip->open($path);
+$xml = $zip->getFromName('word/document.xml');
+$xml = str_replace('{{이름}}', xml_text($apply['name']), $xml);
+$xml = str_replace('{{수업}}', xml_text($apply['course']), $xml);
+$xml = str_replace('{{시간}}', (string) (int) $apply['hours'], $xml);
+$xml = str_replace('{{남길 말}}', $apply['memo'], $xml);
+$zip->addFromString('word/document.xml', $xml);
+$zip->close();
+
+header('Content-Type: application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+header('Content-Disposition: attachment; filename="confirm.docx"');
+readfile($path);
+unlink($path);
+''', "신청서에 적은 내용으로 워드 확인서를 만들어 내려받게 합니다. 어떤 신청자가 받은 확인서에는 학교가 적지 않은 문단이 하나 더 있었습니다.",
+           "27행입니다. 확인서의 본문은 XML이라, 남길 말에 `</w:t></w:r></w:p><w:p>…`를 적으면 문서의 구조가 바뀌어 이수 시간이나 도장 같은 문단을 지어 넣을 수 있습니다. `&` 하나만 있어도 문서가 열리지 않습니다. 24행처럼 `xml_text($apply['memo'])`로 바꿔 넣으세요. 숫자로 바꾼 26행은 괜찮습니다."),
 ]
 
 
