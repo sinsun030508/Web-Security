@@ -132,6 +132,7 @@ from lab.sigma_tool import register as register_sigma_tool
 from lab.router_tool import register as register_router_tool
 from lab.windows_tool import register as register_windows_tool
 from lab.vpn_tool import register as register_vpn_tool
+from lab.ignore_tool import register as register_ignore_tool
 from lab.reply_tool import register as register_reply_tool
 from lab.sealed_tool import register as register_sealed_tool
 from lab.mailrules_tool import register as register_mailrules_tool
@@ -197,7 +198,7 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
         # 본문을 읽기 전(CSRF 확인보다 먼저)에 정해야 적용된다.
         if request.path.endswith("/upload") or request.path in ("/code", "/code/routes"):
             request.max_content_length = MAX_UPLOAD
-        elif request.path in ("/packets/auto", "/logs/signin", "/tools/mailrules", "/tools/sealed", "/tools/reply", "/tools/mail", "/tools/file", "/tools/extension", "/tools/integrity", "/tools/accounts", "/tools/firewall", "/tools/container", "/tools/repo", "/tools/libs", "/tools/sso", "/tools/keys", "/tools/mcp", "/tools/backup", "/tools/webroot", "/tools/ssh", "/tools/vpn", "/tools/mailserver", "/tools/nameserver", "/tools/share", "/tools/sudo", "/tools/unit", "/tools/windows", "/tools/any", "/tools/zip", "/tools/sigma", "/tools/sbom", "/tools/passkey", "/logs/csp", "/logs/file", "/logs/login", "/logs/firewall", "/logs/waf", "/logs/dns", "/logs/proxy", "/logs/mail", "/logs/database", "/logs/audit", "/logs/run", "/logs/history", "/logs/app", "/logs/cloud", "/logs/together"):
+        elif request.path in ("/packets/auto", "/logs/signin", "/tools/mailrules", "/tools/sealed", "/tools/reply", "/tools/ignore", "/tools/mail", "/tools/file", "/tools/extension", "/tools/integrity", "/tools/accounts", "/tools/firewall", "/tools/container", "/tools/repo", "/tools/libs", "/tools/sso", "/tools/keys", "/tools/mcp", "/tools/backup", "/tools/webroot", "/tools/ssh", "/tools/vpn", "/tools/mailserver", "/tools/nameserver", "/tools/share", "/tools/sudo", "/tools/unit", "/tools/windows", "/tools/any", "/tools/zip", "/tools/sigma", "/tools/sbom", "/tools/passkey", "/logs/csp", "/logs/file", "/logs/login", "/logs/firewall", "/logs/waf", "/logs/dns", "/logs/proxy", "/logs/mail", "/logs/database", "/logs/audit", "/logs/run", "/logs/history", "/logs/app", "/logs/cloud", "/logs/together"):
             request.max_content_length = MAX_CAPTURE
     app.add_template_filter(format_note, "note")
     app.add_template_global(csrf_token)
@@ -500,6 +501,7 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
     register_ghrepo_tool(app)
     register_dbgrant_tool(app)
     register_vpn_tool(app)
+    register_ignore_tool(app)
     register_reply_tool(app)
     register_sealed_tool(app)
     register_mailrules_tool(app)

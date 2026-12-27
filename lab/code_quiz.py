@@ -3066,6 +3066,29 @@ class MembersController < ApplicationController
 end
 ''', "화면에는 이름과 작물만 나옵니다. 그런데 같은 텃밭의 이웃이 다른 이웃의 전화번호와 비밀번호 해시를 가지고 있었습니다.",
            "10행입니다. `render json: @member`는 표의 줄을 통째로 JSON으로 바꿉니다. `password_digest`와 `phone`도 함께 나갑니다. 화면이 그리지 않아도 개발자 도구로 응답을 열면 보입니다. 8행의 확인은 다른 텃밭의 사람을 막을 뿐입니다. `render json: @member.as_json(only: [:id, :name, :crops])`처럼 보낼 칸의 이름을 적습니다."),
+    Puzzle("산책 모임장의 소개", "python", r'''"""반려견 산책 모임: 함께 걸을 이웃의 소개를 보여 준다."""
+from flask import Blueprint, abort, jsonify
+from sqlalchemy import select
+
+from app.auth import current_user, login_required
+from app.db import db
+from app.models import User, Walk
+
+walks = Blueprint("walks", __name__)
+
+
+@walks.get("/api/walks/<int:walk_id>/leader")
+@login_required
+def leader(walk_id):
+    walk = db.session.scalar(select(Walk).where(Walk.id == walk_id))
+    if walk is None or walk.town != current_user.town:
+        abort(404)
+    # 화면에는 별명과 반려견 이름만 나온다.
+    user = db.session.get(User, walk.leader_id)
+    fields = {"id": walk.id, "starts_at": walk.starts_at.isoformat()}
+    return jsonify(user.__dict__ | fields)
+''', "화면에는 별명과 반려견 이름만 나옵니다. 그런데 한 이웃이 모임장의 비밀번호 해시와 집 주소를 가지고 있었습니다.",
+           "21행입니다. `user.__dict__`에는 표의 모든 칸이 들어 있습니다. 비밀번호 해시와 주소도 함께 나갑니다. 20행에서 보낼 칸을 골라 놓고, 다음 줄에서 회원의 줄을 통째로 합쳤습니다. 15행의 동네 확인은 다른 동네 사람을 막을 뿐입니다. `jsonify({**fields, \"nickname\": user.nickname, \"dog\": user.dog_name})`처럼 보낼 칸의 이름을 적습니다."),
 ]
 
 

@@ -5454,6 +5454,87 @@ router.post("/seats/:seat/hold", rateLimit({ windowMs: 60_000, limit: 10 }), asy
 
 export default router;
 '''),
+    Task("도서관 로그인", "java", "마을 도서관의 로그인입니다. 누군가 도서관의 공용 컴퓨터에서 세션 쿠키를 적어 두었다가, 다음 사람이 로그인하자 같은 쿠키로 그 사람의 대출 목록을 보았습니다. 비밀번호를 확인하고 로그인시키는 기능은 살려서 고쳐 보세요.", r'''// LoginController.java  마을 도서관: 회원 로그인
+package kr.village.library;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+class LoginController {
+    private static final String NOBODY = "$2a$12$" + "x".repeat(53);
+    private final MemberRepository members;
+    private final PasswordEncoder encoder;
+    private final LoginLimit limit;
+
+    LoginController(MemberRepository members, PasswordEncoder encoder, LoginLimit limit) {
+        this.members = members;
+        this.encoder = encoder;
+        this.limit = limit;
+    }
+
+    record LoginForm(String email, String password) {}
+
+    @PostMapping("/api/login")
+    ResponseEntity<Void> login(@RequestBody LoginForm form, HttpServletRequest request) {
+        if (!limit.allow(request.getRemoteAddr(), form.email())) {
+            return ResponseEntity.status(429).build();
+        }
+        Member member = members.findByEmail(form.email()).orElse(null);
+        String hash = member == null ? NOBODY : member.getPasswordHash();
+        if (!encoder.matches(form.password(), hash) || member == null) {
+            return ResponseEntity.status(401).build();
+        }
+        HttpSession session = request.getSession();
+        session.setAttribute("memberId", member.getId());
+        return ResponseEntity.noContent().build();
+    }
+}
+''', ((r"encoder\.matches\(", "비밀번호를 확인하지 않습니다."), (r"\|\|\s*member\s*==\s*null", "없는 회원을 거르지 않습니다."), (r"setAttribute\(\s*\"memberId\"", "세션에 회원을 적지 않아 로그인이 되지 않습니다."), (r"limit\.allow\(", "로그인 횟수를 묶지 않습니다."), (r"status\(401\)", "틀렸을 때 알리지 않습니다.")),
+         "로그인하기 전의 세션 번호는 남이 알고 있을 수 있습니다. 비밀번호를 확인한 바로 뒤에 `request.changeSessionId()`로 번호를 새로 만듭니다. 스프링 시큐리티의 로그인 필터는 스스로 하지만, 이렇게 직접 만든 로그인은 스스로 불러야 합니다.", r'''// LoginController.java  마을 도서관: 회원 로그인
+package kr.village.library;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+class LoginController {
+    private static final String NOBODY = "$2a$12$" + "x".repeat(53);
+    private final MemberRepository members;
+    private final PasswordEncoder encoder;
+    private final LoginLimit limit;
+
+    LoginController(MemberRepository members, PasswordEncoder encoder, LoginLimit limit) {
+        this.members = members;
+        this.encoder = encoder;
+        this.limit = limit;
+    }
+
+    record LoginForm(String email, String password) {}
+
+    @PostMapping("/api/login")
+    ResponseEntity<Void> login(@RequestBody LoginForm form, HttpServletRequest request) {
+        if (!limit.allow(request.getRemoteAddr(), form.email())) {
+            return ResponseEntity.status(429).build();
+        }
+        Member member = members.findByEmail(form.email()).orElse(null);
+        String hash = member == null ? NOBODY : member.getPasswordHash();
+        if (!encoder.matches(form.password(), hash) || member == null) {
+            return ResponseEntity.status(401).build();
+        }
+        HttpSession session = request.getSession();
+        request.changeSessionId();
+        session.setAttribute("memberId", member.getId());
+        return ResponseEntity.noContent().build();
+    }
+}
+'''),
 ]
 
 
