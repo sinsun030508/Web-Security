@@ -6860,6 +6860,65 @@ router.post("/push/subscribe", requireLogin, express.json({ limit: "4kb" }), asy
 
 export default router;
 '''),
+    Task("옆 사람의 상담", "python", "고객 상담 화면에 새 글을 바로 띄우는 서버입니다. 글을 쓸 때는 자기 상담인지 확인하는데, 상담을 **여는** 쪽은 받은 번호의 방에 그대로 넣어 줍니다. 번호만 바꾸면 남의 상담이 실시간으로 옵니다. 자기 상담일 때만 들어가게 고쳐 보세요.", r'''from flask import session
+from flask_socketio import SocketIO, disconnect, emit, join_room
+
+from .store import tickets
+
+socketio = SocketIO()
+
+
+@socketio.on("connect")
+def connected():
+    if "user_id" not in session:
+        disconnect()
+
+
+@socketio.on("open_ticket")
+def open_ticket(data):
+    ticket_id = int(data["ticket_id"])
+    join_room(f"ticket-{data['ticket_id']}")
+    emit("opened", {"ticket_id": ticket_id})
+
+
+@socketio.on("say")
+def say(data):
+    ticket = tickets.get(id=int(data["ticket_id"]), owner=session["user_id"])
+    if ticket is None:
+        return
+    emit("said", {"text": str(data["text"])[:500]}, to=f"ticket-{ticket.id}")
+''', (
+        (r"@socketio\.on\(\s*[\"']open_ticket[\"']", "상담을 여는 부분이 없어졌습니다."), (r"join_room\(", "방에 들어가는 부분이 없어졌습니다."), (r"def open_ticket(?:(?!@socketio)[\s\S]){0,400}?session\[[\"']user_id[\"']\](?:(?!@socketio)[\s\S]){0,400}?join_room\(", "`join_room()`보다 **먼저** `session[\"user_id\"]`로 그 상담의 주인인지 확인해 주세요."), (r"def say\((?:.|\n){0,120}?session\[[\"']user_id[\"']\]", "글을 쓸 때 하던 확인은 남겨 두세요."), (r"[\"']user_id[\"'] not in session", "연결할 때의 로그인 확인도 남겨 두세요.")),
+         "연결할 때의 로그인 확인은 **누구인지**만 봅니다. 어느 방에 들어가도 되는지는 들어갈 때마다 따로 보아야 합니다. `tickets.get(id=…, owner=session[\"user_id\"])`처럼 번호와 주인을 함께 찾으면 남의 상담은 아예 나오지 않습니다. 방 이름도 받은 글이 아니라 찾은 줄의 번호로 만듭니다.", r'''from flask import session
+from flask_socketio import SocketIO, disconnect, emit, join_room
+
+from .store import tickets
+
+socketio = SocketIO()
+
+
+@socketio.on("connect")
+def connected():
+    if "user_id" not in session:
+        disconnect()
+
+
+@socketio.on("open_ticket")
+def open_ticket(data):
+    ticket = tickets.get(id=int(data["ticket_id"]), owner=session["user_id"])
+    if ticket is None:
+        return
+    join_room(f"ticket-{ticket.id}")
+    emit("opened", {"ticket_id": ticket.id})
+
+
+@socketio.on("say")
+def say(data):
+    ticket = tickets.get(id=int(data["ticket_id"]), owner=session["user_id"])
+    if ticket is None:
+        return
+    emit("said", {"text": str(data["text"])[:500]}, to=f"ticket-{ticket.id}")
+'''),
 ]
 
 

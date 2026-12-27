@@ -3816,6 +3816,39 @@ def send_test():
     return jsonify(ok=True)
 ''', "쇼핑몰의 웹 알림을 켜고 시험 알림을 보내는 서버입니다. 로그인한 회원만 쓰고, 크기도 제한하고, 오류 내용도 보여 주지 않습니다. 그런데 서버의 기록에 이 프로그램이 사내 관리 서버로 접속을 시도한 자국이 남았습니다. 몇 번째 줄 때문일까요?",
            "20행입니다. 웹 푸시의 구독 정보에는 `endpoint`라는 **주소**가 들어 있고, 알림을 보낼 때 서버가 그 주소로 접속합니다. 원래는 브라우저가 구글이나 모질라의 주소를 적지만, 요청을 직접 만들면 `https://10.0.0.5/`처럼 아무 주소나 적을 수 있습니다. 게다가 `/test`의 200과 502가 접속이 되었는지까지 알려 줍니다. 저장하기 전에 `https`인지, 호스트가 `fcm.googleapis.com`, `updates.push.services.mozilla.com`, `*.push.apple.com`, `*.notify.windows.com` 가운데 하나인지 확인합니다."),
+    Puzzle("지도 위의 배달", "cs", r'''using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.SignalR;
+
+namespace Shop.Realtime;
+
+[Authorize]
+public class OrderHub : Hub
+{
+    private readonly OrderStore _orders;
+
+    public OrderHub(OrderStore orders) => _orders = orders;
+
+    public override async Task OnConnectedAsync()
+    {
+        await Groups.AddToGroupAsync(Context.ConnectionId, "notice");
+        await base.OnConnectedAsync();
+    }
+
+    public async Task FollowOrder(int orderId)
+    {
+        await Groups.AddToGroupAsync(Context.ConnectionId, $"order-{orderId}");
+        await Clients.Caller.SendAsync("following", orderId);
+    }
+
+    public async Task MoveRider(int orderId, double lat, double lng)
+    {
+        if (!await _orders.IsRiderAsync(orderId, Context.UserIdentifier))
+            throw new HubException("맡은 주문이 아닙니다.");
+        await Clients.Group($"order-{orderId}").SendAsync("rider", lat, lng);
+    }
+}
+''', "배달이 어디쯤 왔는지 지도에 바로 보여 주는 실시간 연결입니다. 로그인해야 연결되고, 위치를 보내는 사람이 그 주문을 맡았는지도 확인합니다. 그런데 어느 손님이 남의 집으로 가는 배달을 처음부터 끝까지 지켜보았습니다. 몇 번째 줄 때문일까요?",
+           "21행입니다. 손님이 보낸 주문 번호로 **그 주문의 그룹에 바로 넣어** 줍니다. `[Authorize]`는 로그인했는지만 보므로, 번호를 하나씩 바꾸면 남의 배달 위치가 모두 옵니다. 보내는 쪽(`MoveRider`)은 확인하는데 듣는 쪽은 빠졌습니다. 들어가기 전에 `if (!await _orders.IsOwnerAsync(orderId, Context.UserIdentifier)) throw new HubException(...)`처럼 그 주문의 손님인지 봅니다."),
 ]
 
 
