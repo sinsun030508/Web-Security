@@ -153,7 +153,7 @@ def test_time_going_back():
 def test_json_rows():
     rows = [json.dumps({"timestamp": f"2027-01-12T09:00:{n:02d}Z", "event": "login", "user": f"u{n}", "success": n == 25, "client_ip": "203.0.113.9", "extra": {"a": 1}}) for n in range(26)]
     looked = look_app("\n".join(rows))
-    assert looked.dated and {"비밀번호 대입", "비밀번호를 맞힌 것으로 보임"} == set(names(looked)) and tool_for_text("\n".join(rows)) == "app_log"
+    assert looked.dated and {"비밀번호 하나를 여러 계정에 넣어 봄", "여러 계정에 넣어 본 비밀번호가 맞은 것으로 보임"} == set(names(looked)) and tool_for_text("\n".join(rows)) == "app_log"
 
 
 @pytest.mark.parametrize("text", ["", "hello", "{}", "[1]", "2027-01-12 09:00:00 what=", "{" * 5000])

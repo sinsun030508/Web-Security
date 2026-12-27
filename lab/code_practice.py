@@ -5121,6 +5121,65 @@ post "/login" do
   redirect "/", 303
 end
 '''),
+    Task("명단으로 만드는 학원 계정", "cs", "강사가 올린 명단으로 회원의 계정을 한꺼번에 만드는 ASP.NET Core 코드입니다. 한 회원이 자기가 받은 비밀번호로 다른 회원의 계정에 들어갔습니다. 명단으로 만들고 본인에게 안내를 보내는 기능은 살려서 고쳐 보세요.", r'''// 강사가 올린 명단으로 학원 회원의 계정을 한꺼번에 만든다 (ASP.NET Core Identity)
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc;
+
+public record Row(string Name, string Email);
+
+[ApiController]
+[Route("api/roster")]
+[Authorize(Roles = "Staff")]
+public class RosterController(UserManager<Member> users, IInvites invites) : ControllerBase
+{
+    [HttpPost]
+    public async Task<IActionResult> Import([FromBody] List<Row> rows)
+    {
+        if (rows.Count > 500) return BadRequest("한 번에 500명까지 올립니다.");
+        var made = 0;
+        foreach (var row in rows)
+        {
+            var member = new Member { UserName = row.Email, Email = row.Email, Name = row.Name };
+            var result = await users.CreateAsync(member, "Academy2029!");
+            if (!result.Succeeded) continue;
+            await invites.SendAsync(member);
+            made++;
+        }
+        return Ok(new { made });
+    }
+}
+''', ((r"\bCreateAsync\(", "계정을 만들지 않습니다."), (r"\bSendAsync\(", "본인에게 안내를 보내지 않습니다."), (r"rows\.Count\s*>\s*500", "한 번에 올리는 수의 한계가 없어졌습니다."), (r"Authorize\(Roles", "직원만 올리게 하는 확인이 없어졌습니다."), (r"\.Succeeded\b", "만들지 못한 계정을 가려내지 않습니다.")),
+         "모두의 처음 비밀번호가 같으면, 한 사람이 받은 것이 모두의 것입니다. 설정 파일로 옮겨도 같은 값인 것은 그대로입니다. 비밀번호 없이 계정을 만들고 `GeneratePasswordResetTokenAsync`로 만든, 한 번만 쓰는 링크를 본인의 메일로 보내 스스로 정하게 합니다.", r'''// 강사가 올린 명단으로 학원 회원의 계정을 한꺼번에 만든다 (ASP.NET Core Identity)
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc;
+
+public record Row(string Name, string Email);
+
+[ApiController]
+[Route("api/roster")]
+[Authorize(Roles = "Staff")]
+public class RosterController(UserManager<Member> users, IInvites invites) : ControllerBase
+{
+    [HttpPost]
+    public async Task<IActionResult> Import([FromBody] List<Row> rows)
+    {
+        if (rows.Count > 500) return BadRequest("한 번에 500명까지 올립니다.");
+        var made = 0;
+        foreach (var row in rows)
+        {
+            var member = new Member { UserName = row.Email, Email = row.Email, Name = row.Name };
+            var result = await users.CreateAsync(member);  // 비밀번호 없이 만들면 아직 로그인할 수 없다
+            if (!result.Succeeded) continue;
+            var ticket = await users.GeneratePasswordResetTokenAsync(member);
+            await invites.SendAsync(member, ticket);  // 본인이 링크를 열어 스스로 정한다
+            made++;
+        }
+        return Ok(new { made });
+    }
+}
+'''),
 ]
 
 

@@ -21,6 +21,7 @@ from lab.pcap_base import Findings, burst, clean, mask
 from lab.pcap_block import nftables, windows
 
 TRIES, SOON, MANY = 10, 600, 30  # 10분 안에 10번, 또는 모두 30번 넘게 틀리면 대입으로 본다
+PEOPLE, EACH = 8, 3  # 한 주소가 들어가지 못한 계정이 이만큼이고, 계정마다 하루에 이만큼까지만 틀렸으면 비밀번호 하나를 여러 계정에 넣어 본 것으로 본다
 GUESSED = 5  # 이만큼 틀린 뒤 성공하면 맞힌 것으로 의심한다
 AFTER = 86400  # 뚫린 뒤 하루 동안 한 일을 이어서 본다
 ROW = re.compile(r"(?P<at>[A-Z][a-z]{2} [ \d]\d \d\d:\d\d:\d\d|\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\S{0,20}) (?P<host>\S{1,255}) "
@@ -69,17 +70,18 @@ Set-ItemProperty 'HKLM:\\System\\CurrentControlSet\\Control\\Terminal Server' fD
 """
 # 이벤트의 글은 윈도우의 언어마다 달라서, 이름이 정해진 칸만 뽑는다.
 COMMAND = """\
-Get-WinEvent -MaxEvents 20000 -FilterHashtable @{LogName='Security'; Id=4624,4625,4720,4724,4732,1102} | ForEach-Object {
+Get-WinEvent -MaxEvents 20000 -FilterHashtable @{LogName='Security'; Id=4624,4625,4768,4771,4720,4724,4732,1102} | ForEach-Object {
   $e = $_; $x = [xml]$e.ToXml(); $d = @{}
   foreach ($v in $x.Event.EventData.Data) { if ($v.Name) { $d[$v.Name] = $v.'#text' } }
   $by = if ($e.Id -eq 1102) { $x.Event.UserData.LogFileCleared.SubjectUserName } else { $d['SubjectUserName'] }
   [pscustomobject]@{ Time = $e.TimeCreated.ToString('o'); Id = $e.Id; User = $d['TargetUserName']; By = $by; Ip = $d['IpAddress']
-    Type = $d['LogonType']; Status = $d['SubStatus']; Member = $d['MemberSid']; Sid = $d['TargetSid'] }
+    Type = $d['LogonType']; Status = if ($d['SubStatus']) { $d['SubStatus'] } else { $d['Status'] }; Member = $d['MemberSid']; Sid = $d['TargetSid'] }
 } | Export-Csv (Join-Path ([Environment]::GetFolderPath('Desktop')) login.csv) -NoTypeInformation -Encoding UTF8
 """
 COLUMNS = ["Time", "Id", "User", "By", "Ip", "Type", "Status", "Member", "Sid"]
 HEAD = re.compile(r'\ufeff?"?Time"?,"?Id"?,"?User"?,"?By"?,"?Ip"?,')
 TYPES = {"2": "화면 앞", "3": "네트워크", "7": "잠금 풀기", "8": "네트워크(암호화 없음)", "10": "원격 데스크톱", "11": "화면 앞"}
+KERBEROS = {"0x0", "0x6", "0x12", "0x17", "0x18"}  # 맞음, 없는 아이디, 막히거나 잠긴 계정, 기간이 지난 비밀번호, 틀린 비밀번호
 BUILT_IN = re.compile(r".*\$|SYSTEM|ANONYMOUS LOGON|LOCAL SERVICE|NETWORK SERVICE|(?:DWM|UMFD)-\d+|-?", re.I)
 INSIDE = [ipaddress.ip_network(net) for net in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "169.254.0.0/16", "fc00::/7", "fe80::/10")]
 ADMINS = "S-1-5-32-544"  # Administrators 그룹의 번호는 어느 윈도우에서나 같다
@@ -234,6 +236,14 @@ def windows_event(no, cell, names):
         if ipaddress.ip_address(e.ip).is_loopback:
             return None
         e.kind, e.known = "ok" if code == "4624" else "fail", cell["Status"].lower() != "0xc0000064"
+    elif code in ("4768", "4771"):  # 도메인 컨트롤러가 비밀번호를 확인한 기록(Kerberos). 로그인 종류는 없다
+        if BUILT_IN.fullmatch(e.who) or cell["Ip"] in ("", "-"):
+            return None
+        address, status = ipaddress.ip_address(cell["Ip"].partition("%")[0]), cell["Status"].lower()
+        address = getattr(address, "ipv4_mapped", None) or address
+        if address.is_loopback or status not in KERBEROS:
+            return None
+        e.ip, e.by, e.text, e.kind, e.known = str(address), "", "Kerberos", "ok" if status == "0x0" else "fail", status != "0x6"
     elif code == "4720":
         e.kind, names[cell["Sid"]] = "user", e.who
     elif code == "4732":
@@ -252,15 +262,68 @@ def inside(ip) -> bool:
     return any(address.version == net.version and address in net for net in INSIDE)
 
 
+def find_spray(events, out, place, advice):
+    """비밀번호 한두 개를 여러 계정에 넣어 본 주소 → 그렇게 들어온 로그인의 번호. 계정마다 세는 잠금에는 걸리지 않는다.
+
+    사무실이나 앞단 서버처럼 여러 사람이 한 주소를 쓰면, 틀린 사람도 대부분 그 주소에서 들어온 적이 있다. 그래서 끝내 들어오지 못한 계정을 센다.
+    """
+    homes, found = defaultdict(list), {}
+    for e in events:
+        if e.kind in ("fail", "ok") and e.known and e.ip and e.text != "publickey":
+            homes[e.ip].append(e)
+    for ip, rows in homes.items():
+        days, opened = Counter(), {e.who for e in rows if e.kind == "ok"}
+        for e in rows:
+            if e.kind == "fail":
+                days[e.who, e.ts // 86400] += e.count
+        heavy = {who for (who, _day), n in days.items() if n > EACH}
+        missed = {who for who, _day in days} - heavy
+        stray = missed - opened
+        if len(stray) < PEOPLE or len(stray) < 2 * len(opened) or len(heavy) * 4 > len(stray):
+            continue
+        tries = [e for e in rows if e.kind == "fail" and e.who in missed]
+        begin, seen, hits = next(e.ts for e in tries if e.who in stray), set(), []
+        for e in rows:
+            if e.kind == "ok" and e.who not in seen:
+                seen.add(e.who)
+                if e.ts >= begin and e.who not in heavy:
+                    hits.append(e)
+        own = [e for e in rows if e.kind == "ok" and e.ts < begin]
+        for e in tries:
+            out.add(("spray", ip), e.no, None, severity="중간", title="비밀번호 하나를 여러 계정에 넣어 봄", where=place, actor=ip,
+                    why=f"한 주소가 계정 {len(missed)}개에 {sum(t.count for t in tries)}번만 틀렸습니다. 한 계정에 여러 번 넣지 않아, 계정마다 틀린 횟수를 세어 잠그는 규칙에는 걸리지 않습니다. 흔한 비밀번호나 모두에게 똑같이 준 처음 비밀번호를 노립니다.",
+                    fix="한 주소가 짧은 동안 두드린 서로 다른 계정의 수도 세어 막습니다. 흔한 비밀번호는 정하지 못하게 하고 2단계 인증을 켭니다. " + advice, filter="", deep="brute")
+        item = out.items["spray", ip]
+        item.evidence.append(f"{tries[0].at} ~ {tries[-1].at}, 끝내 들어오지 못한 계정 {len(stray)}개")
+        if own:
+            item.evidence.append(f"그 전에 이 주소에서 들어온 계정: {', '.join(dict.fromkeys(name_of(e) for e in own[:50]))[:200]}")
+        found[ip] = {e.no: len(missed) for e in hits}
+    return found
+
+
+def is_shared(rows) -> bool:
+    """여러 사람이 함께 쓰는 주소: 들어온 계정이 많고, 틀린 사람도 대부분 그 주소에서 들어왔으며, 한 계정에 매달린 적이 없다."""
+    opened, missed = {e.who for e in rows if e.kind == "ok"}, Counter()
+    for e in rows:
+        if e.kind == "fail":
+            missed[e.who] += e.count
+    return len(opened) >= PEOPLE and len(opened) >= 3 * len(missed.keys() - opened) and max(missed.values(), default=0) < TRIES
+
+
 def find_guessing(events, out, place, advice):
     """비밀번호 대입과, 그 끝에 들어온 로그인. 뚫린 것으로 보이는 로그인들을 돌려준다."""
-    fails, broken = defaultdict(list), []
+    fails, broken, sprayed = defaultdict(list), [], find_spray(events, out, place, advice)
     for e in events:
         if e.kind == "fail":
             fails[e.ip].append(e)
     loud = {ip for ip, rows in fails.items() if sum(e.count for e in rows) >= MANY or burst(
         [(e.ts, (e.no, i)) for e in rows for i in range(min(e.count, TRIES))], TRIES, SOON)}
-    for ip in loud:
+    homes = defaultdict(list)
+    for e in events:
+        if e.ip in loud and e.kind in ("fail", "ok"):
+            homes[e.ip].append(e)
+    loud -= {ip for ip, rows in homes.items() if is_shared(rows)}
+    for ip in loud - sprayed.keys():
         rows = fails[ip]
         names = Counter(name_of(e) for e in rows)
         top = ", ".join(name for name, _n in names.most_common(5))
@@ -270,7 +333,7 @@ def find_guessing(events, out, place, advice):
                     why=why,
                     fix=advice, filter="", deep="brute")
         out.items["guess", ip].evidence.append(f"많이 쓴 아이디: {top}")
-    quiet = [e for ip, rows in fails.items() if ip not in loud for e in rows]
+    quiet = [e for ip, rows in fails.items() if ip not in loud and ip not in sprayed for e in rows]
     sources = len({e.ip for e in quiet})
     if sources >= 10 and len(quiet) >= MANY and burst([(e.ts, e.no) for e in quiet], MANY, 3600):
         for e in quiet:
@@ -285,6 +348,12 @@ def find_guessing(events, out, place, advice):
             soon[e.ip, e.who] += e.count
             recent[e.ip].append(e)
         if e.kind != "ok":
+            continue
+        if e.no in sprayed.get(e.ip, ()):
+            broken.append(e)
+            out.add(("broken", e.ip, e.who), e.no, f"{e.at} {name_of(e)} 로그인 성공", severity="높음", title="여러 계정에 넣어 본 비밀번호가 맞은 것으로 보임",
+                    where=f"{place}, 아이디 {name_of(e)}", actor=e.ip, why=f"같은 주소가 다른 계정 {sprayed[e.ip][e.no]}개에서 틀리는 동안 이 계정에는 들어왔습니다. 거의 틀리지 않아 이 계정의 기록만 보면 평범한 로그인입니다.",
+                    fix="그 계정의 접속을 끊고 비밀번호를 바꿉니다. 같은 비밀번호를 쓰는 계정이 더 있는지 보고, 들어온 뒤에 한 일을 확인합니다.", filter="", deep="brute")
             continue
         if e.text == "publickey":
             if len(keyed[e.who]) >= 3 and not inside(e.ip) and all(inside(ip) for ip in keyed[e.who]):

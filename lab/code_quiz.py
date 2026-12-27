@@ -2922,6 +2922,28 @@ $add->execute([$email, bin2hex($salt), $sealed]);
 header('Location: /welcome', true, 303);
 ''', "사람마다 다른 소금을 섞어 저장했습니다. 그런데 회원 표가 새자 며칠 만에 많은 비밀번호가 풀렸습니다.",
            "16행입니다. 소금은 같은 비밀번호가 같은 값이 되는 것을 막을 뿐, 하나를 맞혀 보는 데 걸리는 시간은 늘리지 않습니다. 그 시간은 반복 횟수가 정하는데 1,000번뿐입니다. OWASP가 권하는 것은 60만 번이라, 권하는 것보다 600배 빨리 맞혀 볼 수 있습니다. `password_hash($password, PASSWORD_ARGON2ID)`를 쓰면 소금과 세기를 함께 챙겨 한 글자열로 돌려줍니다."),
+    Puzzle("새 서버의 원격 관리", "ps", r'''# 새 서버를 원격으로 관리할 수 있게 준비하는 스크립트
+param(
+    [Parameter(Mandatory)] [string[]] $Servers,
+    [string] $LogPath = "$env:ProgramData\setup\remote.log"
+)
+$ErrorActionPreference = 'Stop'
+New-Item -ItemType Directory -Force (Split-Path $LogPath) | Out-Null
+
+Enable-PSRemoting -Force
+Set-Service WinRM -StartupType Automatic
+Set-NetFirewallRule -Name 'WINRM-HTTP-In-TCP' -RemoteAddress '10.20.0.0/16'
+Set-Item WSMan:\localhost\Client\TrustedHosts -Value '*' -Force
+
+$who = Get-Credential -Message '서버를 관리하는 계정'
+foreach ($server in $Servers) {
+    $made = Invoke-Command -ComputerName $server -Credential $who -ScriptBlock {
+        (Get-CimInstance Win32_OperatingSystem).Caption
+    }
+    Add-Content $LogPath "$(Get-Date -Format s) $server $made"
+}
+''', "사내망에서만 쓰는 서버들입니다. 그런데 관리자가 이름을 잘못 친 날, 관리하는 계정의 로그인 값이 모르는 컴퓨터로 갔습니다.",
+           "12행입니다. 원격 관리는 Kerberos로 할 때 상대가 진짜 그 서버인지도 확인합니다. 확인할 수 없는 상대는 `TrustedHosts`에 적힌 것만 허락하는데, `*`로 두면 어떤 컴퓨터든 확인 없이 로그인을 시도합니다. 가짜 서버는 받은 답을 다른 서버에 넘기거나 비밀번호를 맞혀 보는 데 씁니다. 11행의 방화벽은 들어오는 연결만 좁힙니다. 도메인 안에서는 이 줄이 없어도 되고, 도메인 밖의 서버라면 `-UseSSL`로 인증서를 확인합니다."),
 ]
 
 
