@@ -7000,6 +7000,57 @@ export default defineConfig({
   ],
 });
 '''),
+    Task("누르면 사라지는 팀원", "swift", "팀 관리 앱이 `https://team.example/member/remove?id=…` 링크를 받아 팀원을 뺍니다. 관리자가 메신저에서 남이 보낸 링크를 눌렀더니 팀원이 바로 사라졌습니다. 링크는 계속 받되, **누구를 빼는지 보여 주고 물어본 다음** 빼게 고쳐 보세요.", r'''import SwiftUI
+
+@main
+struct TeamApp: App {
+    @StateObject private var team = TeamStore()
+
+    var body: some Scene {
+        WindowGroup {
+            MemberListView()
+                .environmentObject(team)
+                .onOpenURL { url in
+                    let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems
+                    guard url.path == "/member/remove",
+                          let memberID = items?.first(where: { $0.name == "id" })?.value else { return }
+                    Task { try await team.removeMember(id: memberID) }
+                }
+        }
+    }
+}
+''', (
+        (r"\.onOpenURL", "링크를 받는 부분은 남겨 두세요."), (r"removeMember\(", "팀원을 빼는 기능은 남겨 두세요."), (r"\.(?:alert|confirmationDialog|sheet)\(", "링크를 받으면 `@State` 변수에 담아 두기만 하고, `.alert`나 `.confirmationDialog`로 물어보세요."), (r"\.onOpenURL(?:(?!removeMember)[\s\S]){0,900}\.(?:alert|confirmationDialog|sheet)\(", "`onOpenURL` 안에서는 아직 빼면 안 됩니다. 물어보는 창의 단추 안으로 옮기세요."), (r"role\s*:\s*\.cancel|\"취소\"", "그만둘 수 있는 단추도 넣어 주세요.")),
+         "링크는 화면을 **여는 데까지만** 씁니다. 링크를 만든 사람이 누구인지는 알 수 없으므로, 되돌리기 어려운 일은 앱의 화면에서 사람이 누르게 합니다. 이름을 함께 보여 주어야 엉뚱한 사람을 빼지 않습니다. 관리자인지는 서버가 따로 확인합니다.", r'''import SwiftUI
+
+@main
+struct TeamApp: App {
+    @StateObject private var team = TeamStore()
+    @State private var leaving: Member?
+
+    var body: some Scene {
+        WindowGroup {
+            MemberListView()
+                .environmentObject(team)
+                .onOpenURL { url in
+                    let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems
+                    guard url.path == "/member/remove",
+                          let memberID = items?.first(where: { $0.name == "id" })?.value else { return }
+                    leaving = team.members.first { $0.id == memberID }
+                }
+                .alert("이 사람을 팀에서 뺄까요?", isPresented: .constant(leaving != nil), presenting: leaving) { member in
+                    Button("빼기", role: .destructive) {
+                        leaving = nil
+                        Task { try await team.removeMember(id: member.id) }
+                    }
+                    Button("취소", role: .cancel) { leaving = nil }
+                } message: { member in
+                    Text(member.name)
+                }
+        }
+    }
+}
+'''),
 ]
 
 

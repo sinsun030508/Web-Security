@@ -142,6 +142,7 @@ from lab.note_tool import register as register_note_tool
 from lab.browser_tool import register as register_browser_tool
 from lab.remote_tool import register as register_remote_tool
 from lab.setfile_tool import register as register_setfile_tool
+from lab.applink_tool import register as register_applink_tool
 from lab.sourcemap_tool import register as register_sourcemap_tool
 from lab.phone_tool import register as register_phone_tool
 from lab.wallet_tool import register as register_wallet_tool
@@ -540,6 +541,7 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
     register_remote_tool(app)
     register_setfile_tool(app)
     register_sourcemap_tool(app)
+    register_applink_tool(app)
     register_sms_tool(app)
     register_hwp_tool(app)
     register_ics_tool(app)

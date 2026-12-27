@@ -3915,6 +3915,39 @@ module.exports = {
 };
 ''', "쇼핑몰의 화면을 묶어 배포하는 webpack 설정입니다. `dist` 폴더를 그대로 웹 서버에 올립니다. 스크립트는 한 줄로 줄여 나가는데, 어느 날 누군가 회사만 아는 주석과 변수 이름까지 적어 가며 문의를 보냈습니다. 몇 번째 줄 때문일까요?",
            "13행입니다. `devtool: \"source-map\"`은 스크립트마다 `.map` 파일을 만들고, 스크립트 끝에 그 이름을 적습니다. 개발자 도구를 열면 **원래 소스가 주석까지** 나옵니다. 배포할 때는 `devtool: false`로 끄거나, `hidden-source-map`으로 만들어 오류 수집 도구에만 올리고 폴더에서 지웁니다. 다만 소스가 가려진다고 안전해지는 것은 아니니, 확인은 서버에서 해야 합니다."),
+    Puzzle("저절로 보내진 선물", "kotlin", r'''class LinkActivity : AppCompatActivity() {
+    private val wallet by lazy { Wallet(this) }
+    private val api by lazy { ShopApi.create(this) }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val link = intent.data ?: return finish()
+        when (link.path) {
+            "/product" -> openProduct(link.getQueryParameter("id"))
+            "/gift" -> openGift(link)
+            else -> finish()
+        }
+    }
+
+    private fun openProduct(id: String?) {
+        val number = id?.toLongOrNull() ?: return finish()
+        startActivity(ProductActivity.intentFor(this, number))
+        finish()
+    }
+
+    private fun openGift(link: Uri) {
+        val to = link.getQueryParameter("to") ?: return finish()
+        val amount = link.getQueryParameter("amount")?.toIntOrNull() ?: return finish()
+        if (amount !in 1..50_000) return finish()
+        lifecycleScope.launch {
+            wallet.sendGift(to, amount)
+            Toast.makeText(this@LinkActivity, R.string.gift_sent, Toast.LENGTH_SHORT).show()
+            finish()
+        }
+    }
+}
+''', "쇼핑몰 앱에서 `https://shop.example/`로 시작하는 링크를 받는 화면입니다. 연결 확인도 되어 있어 다른 앱은 끼어들지 못하고, 금액도 5만 원까지만 받습니다. 그런데 게시판의 '이벤트 보기'를 눌렀을 뿐인데 적립금이 모르는 사람에게 갔다는 신고가 들어왔습니다. 몇 번째 줄 때문일까요?",
+           "26행입니다. 링크에 적힌 `to`와 `amount`로 **묻지 않고 바로** 보냅니다. 링크는 누구나 만들어 어디에나 붙일 수 있고, 앱에는 이미 로그인되어 있습니다. 연결 확인은 링크를 받는 앱이 맞는지만 볼 뿐, 링크를 만든 사람이 누구인지는 알려 주지 않습니다. 금액의 한도는 한 번의 피해를 줄일 뿐입니다. 받는 사람과 금액을 보여 주는 화면을 열고, 사람이 단추를 눌렀을 때 보냅니다."),
 ]
 
 

@@ -684,6 +684,11 @@ HELP |= {
     "srcmap": ("원래 소스를 담은 소스맵까지 함께 배포함", "스크립트를 줄여서 내보내도, 소스맵이 함께 있으면 개발자 도구에서 **주석과 변수 이름까지 원래대로** 보입니다. 아직 알리지 않은 기능, 시험 서버의 주소, '나중에 확인'이라고 적은 곳이 드러납니다. 소스를 공개하는 프로젝트라면 그대로 두어도 됩니다.",
                "배포용 빌드에서는 소스맵을 끕니다. 오류 수집 도구에 필요하면 `hidden`으로 만들어 그곳에만 올리고, 배포할 폴더에서는 지웁니다. 이미 올렸다면 CDN 캐시에서도 지웁니다. 소스맵을 지우는 것은 시간을 벌 뿐이니, 비밀 값은 처음부터 넣지 않고 확인은 서버에서 합니다.", "",
                {"js": "import { defineConfig } from \"vite\";\n\nexport default defineConfig({\n  build: { outDir: \"dist\", sourcemap: false },\n});"}),
+    "linkact": ("링크로 받은 값으로 묻지 않고 바로 실행함", "앱을 여는 링크는 누구나 만들어 게시판이나 메신저에 붙일 수 있습니다. 앱에는 이미 로그인되어 있으므로, 누르는 순간 **그 사람의 권한으로** 송금이나 삭제가 일어납니다. 웹의 CSRF와 같은 일입니다. 앱 링크의 주인을 확인해 두어도(`autoVerify`) 링크를 만든 사람은 확인되지 않습니다.",
+                "링크로는 화면만 엽니다. 누구에게 무엇을 하는지 보여 주고, 사람이 단추를 눌렀을 때 실행합니다. 돈이 나가는 일이면 지문이나 비밀번호를 한 번 더 묻습니다.", "", {
+        "kotlin": "private fun openGift(link: Uri) {\n    val to = link.getQueryParameter(\"to\") ?: return\n    val amount = link.getQueryParameter(\"amount\")?.toIntOrNull() ?: return\n    startActivity(GiftConfirmActivity.intentFor(this, to, amount))\n}",
+        "java": "private void openGift(Uri link) {\n    String to = link.getQueryParameter(\"to\");\n    new AlertDialog.Builder(this)\n        .setMessage(getString(R.string.gift_ask, to))\n        .setPositiveButton(R.string.send, (d, w) -> wallet.sendGift(to))\n        .setNegativeButton(R.string.cancel, null)\n        .show();\n}",
+        "swift": ".onOpenURL { url in\n    let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems\n    leavingID = items?.first(where: { $0.name == \"id\" })?.value\n}\n.alert(\"이 사람을 팀에서 뺄까요?\", isPresented: $asking) {\n    Button(\"빼기\", role: .destructive) { remove(leavingID) }\n    Button(\"취소\", role: .cancel) { }\n}"}),
     "wsorigin": ("어느 사이트가 연 웹소켓인지 보지 않음", "웹소켓에는 CORS가 걸리지 않습니다. 로그인한 사용자가 공격자의 사이트를 열면 그 사이트가 내 서버로 연결을 열고, 브라우저가 쿠키를 붙여 줍니다. 공격자는 사용자의 이름으로 대화를 읽고 보냅니다.",
                  "연결을 받기 전에 `Origin`이 내 사이트의 주소와 똑같은지 봅니다. 앱처럼 브라우저가 아닌 곳에서도 접속한다면 쿠키 대신 짧게 사는 접속표를 첫 글로 받습니다.", "cswsh",
                  {"python": 'if websocket.headers.get("origin") != "https://my.site":\n    await websocket.close(code=1008)\n    return\nawait websocket.accept()',
