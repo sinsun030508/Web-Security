@@ -226,11 +226,11 @@ LARAVEL_LOOKUP = re.compile(r"(?<![\w$>])\\?([A-Z]\w*)::(?:(?:with|query|withTra
                             r"(?:(?:find|findOrFail|destroy)\(\s*([^,()\n]{1,80}(?:\([^()\n]{0,60}\))?)\s*\)|where\(\s*[\"'](?:id|number|uuid)[\"']\s*,\s*([^,()\n]{1,80}(?:\([^()\n]{0,60}\))?)\s*\)\s*->\s*(?:first|firstOrFail|get|delete|update|sole)\()")
 
 
-def find_unowned_laravel(before, whole, inputs, body, from_url):
-    """라라벨 컨트롤러의 함수 하나에서 찾아 그 위치를 돌려준다. 주소의 번호로 모델을 바로 받는 함수는 -1. whole은 글자를 지운 파일 전체."""
+def find_unowned_laravel(before, staff, inputs, body, from_url):
+    """라라벨 컨트롤러의 함수 하나에서 찾아 그 위치를 돌려준다. 주소의 번호로 모델을 바로 받는 함수는 -1. staff는 파일이 관리자용인지(LARAVEL_GUARD)."""
     if any(kind.rsplit("\\", 1)[-1] not in ("Request",) and kind.endswith("Request") for kind, _ in inputs):
         return  # FormRequest의 authorize()에서 확인할 수 있다
-    if LARAVEL_GUARD.search(whole) or LARAVEL_MIDDLEWARE.search(before):
+    if staff or LARAVEL_MIDDLEWARE.search(before):
         return
     given = {name for kind, name in inputs if kind.lstrip("?") in ("", "int", "string")}
     text = re.sub(r"\"[^\"\n]*\"|'[^'\n]*'", " ", body)
