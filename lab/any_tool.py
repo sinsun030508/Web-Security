@@ -88,6 +88,7 @@ from lab.router_tool import is_router
 from lab.windows_tool import is_windows
 from lab.vpn_tool import is_vpn
 from lab.hwp_tool import is_paper, is_paper_text
+from lab.apk_tool import is_apk, is_apk_text
 from lab.ics_tool import is_ics
 from lab.left_tool import is_office, is_office_text
 from lab.pdf_tool import is_pdf_text
@@ -129,6 +130,7 @@ TOOLS = [
     ("lnk_tool", "바로가기", "바로가기(.lnk, .url)를 열면 실제로 무엇이 실행되는지, 문서인 척하는지 보여 줍니다."),
     ("pdf_tool", "PDF", "PDF가 열릴 때 저절로 하는 일, 링크의 진짜 주소, 붙인 파일, 검게 가렸지만 남은 글, 지웠지만 옛 판에 남은 글을 찾습니다."),
     ("left_tool", "보낼 문서에 남은 것", "워드, 엑셀, 파워포인트에서 지운 글의 기록, 메모, 숨긴 시트와 줄, 잘라 낸 그림의 나머지, 표 뒤에 붙은 원본처럼 화면에 안 보이는데 함께 나가는 것을 찾습니다."),
+    ("apk_tool", "받은 앱", "문자나 메신저로 받은 안드로이드 앱(.apk)이 문자를 읽는지, 전화를 가로채는지, 안에 다른 앱을 숨겼는지, 누가 서명했는지 설치하기 전에 봅니다."),
     ("hwp_tool", "한글 문서", "한글 문서(.hwpx, .hwp)에 스크립트나 위험한 링크, 숨은 파일이 있는지와 메모, 지운 글, 앞사람의 미리 보기가 남았는지 열기 전에 봅니다."),
     ("ics_tool", "달력 초대", "회의 초대(.ics)를 부른 사람이 진짜인지, 회의 링크가 어디로 가는지, 결제 안내인 척하는 일정인지, 우리 시각으로 언제인지 등록하기 전에 봅니다."),
     ("vpn_tool", "VPN 설정", "WireGuard와 OpenVPN의 설정에서 겹치는 주소, 확인하지 않는 상대, 몰래 실행되는 명령을 찾습니다."),
@@ -220,7 +222,7 @@ TOOLS = [
 ]
 # (주소에 쓰는 이름, 언제 쓰는지, 그때 쓰는 도구). 모든 도구가 꼭 한 묶음에 들어간다.
 GROUPS = [
-    ("received", "받은 것이 수상할 때", ["url_tool", "qr_tool", "mail_check", "ics_tool", "macro_tool", "lnk_tool", "pdf_tool", "hwp_tool", "left_tool", "command_tool", "file_tool", "repo_tool", "sbom_tool", "libs_tool", "release_tool", "extension_tool", "mcp_tool"]),
+    ("received", "받은 것이 수상할 때", ["url_tool", "qr_tool", "mail_check", "ics_tool", "macro_tool", "lnk_tool", "pdf_tool", "apk_tool", "hwp_tool", "left_tool", "command_tool", "file_tool", "repo_tool", "sbom_tool", "libs_tool", "release_tool", "extension_tool", "mcp_tool"]),
     ("build", "내 사이트를 만들 때", ["code_checker", "ghrepo_tool", "page_analyzer", "header_tool", "cookie_tool", "cors_tool", "cache_tool", "https_tool", "mime_tool", "referrer_tool", "frame_tool", "filename_tool", "hashes_tool", "sealed_tool", "reply_tool", "ignore_tool", "env_tool", "pair_tool", "route_tool", "param_tool", "number_tool", "anchor_tool", "when_tool", "same_tool", "join_tool", "yaml_tool", "json_tool", "csv_tool", "address_tool", "zip_tool", "length_tool", "framing_tool", "html_tool", "cookieread_tool", "token_tool", "passkey_tool", "sso_tool", "random_tool", "request_tool", "password_tool", "regex_tool", "integrity_tool", "report_tool"]),
     ("server", "내 서버와 도메인을 지킬 때", ["port_tool", "firewall_tool", "share_tool", "mailserver_tool", "process_tool", "nameserver_tool", "ctlog_tool", "dbgrant_tool", "router_tool", "windows_tool", "perm_tool", "sudo_tool", "unit_tool", "ssh_tool", "vpn_tool", "webroot_tool", "container_tool", "account_tool", "startup_tool", "backup_tool", "changes_tool", "cert_tool", "dns_tool", "securitytxt_tool", "log_ready"]),
     ("incident", "공격받았는지 조사할 때", ["log_checker", "login_log", "signin_log", "git_log", "mailrules_tool", "waf_log", "sigma_tool", "csp_log", "fire_log", "dns_log", "proxy_log", "mail_log", "db_log", "cloud_log", "audit_log", "run_log", "history_log", "app_log", "together", "packets_auto", "key_tool"]),
@@ -266,6 +268,8 @@ def tool_for_text(text: str) -> str:
     single = "\n" not in text
     if is_ics(text):
         return "ics_tool"
+    if is_apk_text(text):
+        return "apk_tool"
     if is_paper_text(text):
         return "hwp_tool"
     if is_office_text(text):
@@ -453,6 +457,8 @@ def tool_for_text(text: str) -> str:
 
 def tool_for_file(name: str, data: bytes) -> str:
     """올린 파일에 맞는 도구. 어느 것에도 맞지 않으면 파일 살펴보기가 받는다."""
+    if is_apk(data):
+        return "apk_tool"
     if is_paper(data):
         return "hwp_tool"
     end = name.lower().rpartition(".")[2]

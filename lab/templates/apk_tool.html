@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}받은 앱 살펴보기{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>받은 앱 살펴보기</h1>
+<p class="lead">문자나 메신저로 받은 안드로이드 앱(.apk)이 무엇을 할 수 있는지 설치하기 전에 봅니다. 문자를 읽는지, 전화를 가로채는지, 안에 다른 앱을 숨겼는지, 누가 서명했는지를 알려 줍니다.</p>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
+<form method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>앱 파일(.apk, .apks, .xapk) <input type="file" name="file"></label>
+  <label>또는 base64로 바꾼 앱 <textarea name="text" rows="4" spellcheck="false" autocomplete="off" placeholder="UEsDBBQ..."></textarea></label>
+  <p class="auto-form"><button>살펴보기</button> <button class="ghost" name="sample" value="bad">예제: 문자로 받은 청첩장</button> <button class="ghost" name="sample" value="good">예제: 도서관의 앱</button></p>
+</form>
+<p class="card-note">넣은 파일은 저장하지도 실행하지도 않습니다. 20MB가 넘는 앱은 명령창에서 <code>python -m lab.apk_tool 앱.apk</code>로 봅니다. 의심스러운 파일은 휴대전화가 아니라 컴퓨터에 받아 넣으세요.</p>
+{% if looked %}
+<section>
+  <h2>찾은 것</h2>
+  {% for f in looked.findings %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title }}</h3>
+    {% if f.proof %}<code class="sqlbox">{{ f.proof|join('\n') }}</code>{% endif %}
+    <p>{{ f.why|note }}</p>
+    <p><strong>할 일:</strong> {{ f.fix|note }}</p>
+  </article>
+  {% else %}<p>적힌 것만으로는 위험한 점이 보이지 않습니다. <strong>안전하다는 뜻은 아닙니다.</strong> 이 도구는 앱의 코드를 읽지 않아서, 가짜 로그인 화면으로 비밀번호를 받는 앱은 알아보지 못합니다.</p>{% endfor %}
+  {% for n in looked.notes %}<p class="card-note">{{ n }}</p>{% endfor %}
+</section>
+<section>
+  <h2>앱</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="앱의 정보"><table>
+    <tr><th>칸</th><th>내용</th></tr>
+    {% for name, value in looked.facts %}<tr><td>{{ name }}</td><td class="page-why">{{ value }}</td></tr>
+    {% endfor %}
+  </table></div>
+</section>
+{% if looked.signers %}
+<section>
+  <h2>서명한 열쇠</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="서명한 열쇠"><table>
+    <tr><th>방식</th><th>적힌 이름</th><th>기한</th><th>인증서의 지문(SHA-256)</th></tr>
+    {% for how, who, days, mark in looked.signers %}<tr><td>{{ how }}</td><td class="page-why">{{ who }}</td><td>{{ days }}</td><td class="pkt-info"><code>{{ mark }}</code></td></tr>
+    {% endfor %}
+  </table></div>
+</section>
+{% endif %}
+{% if looked.permissions %}
+<section>
+  <h2>부탁하는 권한 {{ looked.permissions|length }}가지</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="부탁하는 권한"><table>
+    <tr><th>권한</th><th>할 수 있는 일</th></tr>
+    {% for name, what, upto in looked.permissions %}<tr><td class="page-why">{{ name }}</td><td class="page-why">{{ what }}{% if upto %} ({{ upto }}){% endif %}</td></tr>
+    {% endfor %}
+  </table></div>
+</section>
+{% endif %}
+{% endif %}
+<section>
+  <h2>문자로 앱을 받았을 때</h2>
+  <ul>
+    <li>설치하지 않습니다. 청첩장, 부고, 택배 조회, 과태료 확인에는 앱이 필요하지 않습니다.</li>
+    <li>보낸 사람이 아는 번호여도 믿지 않습니다. 먼저 감염된 전화기가 연락처의 모두에게 같은 문자를 보냅니다.</li>
+    <li>이미 설치했다면 비행기 모드를 켜고, <strong>다른 전화기로</strong> 은행과 118에 알립니다. 감염된 전화기로 건 확인 전화는 가로채일 수 있습니다.</li>
+  </ul>
+  <h2>내가 만든 앱을 나눠 줄 때</h2>
+  <ul>
+    <li>배포용 열쇠로 서명하고, 인증서의 지문을 누리집에 적어 둡니다. 받은 사람이 견줄 수 있는 것은 지문뿐입니다.</li>
+    <li>쓰지 않는 권한을 지웁니다. 라이브러리가 넣은 권한도 이 표에 함께 나옵니다.</li>
+    <li><code>AndroidManifest.xml</code>의 원본은 <a href="{{ url_for('code_checker') }}">서버 코드 검사</a>에서 줄마다 볼 수 있습니다.</li>
+  </ul>
+  <p class="card-note">공개 앱 433개로 안드로이드의 도구(aapt, apksigner)와 견줬습니다. 이름, 버전, 권한은 423개가 같았고, 다른 것은 대부분 일부러 이상하게 만든 시험용 앱이었습니다. 서명한 인증서는 258개 가운데 256개가 같았습니다. 실제 악성 앱은 받아 보지 않아서, 숨기는 방법을 찾는 부분은 만든 예제와 공개된 시험용 앱으로만 확인했습니다. 백신이 아닙니다. 코드가 하는 일과 접속하는 서버는 보지 않습니다. 안드로이드 14와 15의 설치 제한은 2026년 12월에 확인했습니다.</p>
+</section>
+</div>
+{% endblock %}

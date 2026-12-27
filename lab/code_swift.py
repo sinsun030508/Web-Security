@@ -110,7 +110,8 @@ SHAPES = [(key, severity, re.compile(pattern, re.S)) for key, severity, pattern 
     ("deserialize", "중간", r"\bNSKeyedUnarchiver\s*\.\s*(?:unarchiveObject|unarchiveTopLevelObjectWithData)\s*\(|\brequiresSecureCoding\s*=\s*false"),
 ]]
 TRUST = re.compile(r"\bURLCredential\s*\(\s*trust\s*:")
-TRUST_CHECK = re.compile(r"\bSecTrustEvaluate\w*|\bSecTrustCopy\w*|\bpin\w*|\bfingerprint|\bcertificate\w*\s*==|\bevaluate\w*\s*\(|\bisTrusted|\bcheck\w*\s*\(|\bhost\s*==|\bcontains\s*\(", re.I)
+TRUST_CHECK = re.compile(r"\bSecTrustEvaluate\w*|\bSecTrustCopy\w*|\bpin\w*|\bfingerprint|\bcertificate\w*\s*==|\bevaluate\w*\s*\(|\bisTrusted|\bcheck\w*\s*\(|\bcontains\s*\(", re.I)
+OWN_HOST = re.compile(r"\bhost\s*==\s*\"(?:localhost|127\.0\.0\.1|10\.[\d.]+|192\.168\.[\d.]+|[^\"\n]{1,100}\.(?:local|test|localhost))\"", re.I)  # 개발용 서버. 진짜 서버의 이름은 누구나 내세울 수 있어 확인이 아니다
 SECRET_LINE = re.compile(r"\b(?:let|var)\s+(\w{1,60})\s*(?::\s*String\??\s*)?=\s*\"([^\"\n\\]{6,300})\"")
 DEFAULTS = re.compile(r"\b(?:\w*[dD]efaults|standard)\s*(?:\?|!)?\s*\.\s*(?:set|setValue)\s*\(")
 STORED = re.compile(r"@AppStorage\s*\(\s*\"([^\"\n]{1,100})\"")
@@ -352,7 +353,7 @@ class Swift(Kotlin):
                 self.add(key, m.start(), severity)
         for m in TRUST.finditer(self.bare):
             begin = max(self.bare.rfind("func ", 0, m.start()), m.start() - 2500, 0)
-            if not TRUST_CHECK.search(self.bare, begin, m.start()):
+            if not TRUST_CHECK.search(self.bare, begin, m.start()) and not OWN_HOST.search(self.whole, begin, m.start()):
                 sure = "useCredential" in self.bare[max(0, m.start() - 300):m.start() + 300]
                 self.add("tls", m.start(), "높음" if sure else "중간")
         for m in re.finditer(r"(?<!var )\bisInspectable\s*=\s*true\b", self.bare):

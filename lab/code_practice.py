@@ -6144,6 +6144,78 @@ func main() {
 	log.Fatal(http.ListenAndServe("127.0.0.1:8080", nil))
 }
 '''),
+    Task("마을 회관의 안내 화면", "python", "회관 입구의 안내 화면이 밤마다 새 판을 받아 스스로 설치합니다. HTTPS로 받지만, 새 판을 올려 두는 서버가 털리자 마을의 안내 화면 열두 대가 모두 남의 프로그램을 실행했습니다. 저절로 설치하는 기능은 남기고 고쳐 보세요.", r'''"""마을 회관의 안내 화면: 밤마다 새 판이 있는지 보고, 있으면 받아서 설치한다."""
+import json
+import subprocess
+import tempfile
+from pathlib import Path
+
+import requests
+
+SITE = "https://kiosk.village.example/releases"
+HERE = Path("/opt/kiosk")
+
+
+def newest():
+    reply = requests.get(f"{SITE}/latest.json", timeout=10)
+    reply.raise_for_status()
+    return reply.json()
+
+
+def update():
+    release = newest()
+    if release["version"] <= json.loads((HERE / "version.json").read_text())["version"]:
+        return "이미 새 판입니다."
+    with tempfile.TemporaryDirectory(dir=HERE) as box:
+        setup = Path(box) / "setup.run"
+        data = requests.get(f"{SITE}/setup.run", timeout=60).content
+        setup.write_bytes(data)
+        setup.chmod(0o700)
+        subprocess.run([str(setup), "--quiet"], check=True, timeout=300)
+    return f"{int(release['version'])}판을 설치했습니다."
+
+
+if __name__ == "__main__":
+    print(update())
+''', ((r"latest\.json", "새 판이 있는지 보지 않습니다."), (r"write_bytes\(", "받은 파일을 적지 않습니다."), (r"subprocess\.run\(", "받은 파일을 설치하지 않습니다."), (r"\.verify\(|compare_digest|sha256", "받은 파일이 만든 사람의 것인지 확인하지 않습니다.")),
+         "HTTPS는 오가는 길만 지킵니다. 만드는 사람의 컴퓨터에만 있는 비밀 열쇠로 서명하고, 안내 화면에는 공개 열쇠를 미리 넣어 둔 뒤 실행하기 전에 `Ed25519PublicKey.verify`로 확인하세요. 같은 서버의 `latest.json`에 적힌 지문은 서버를 턴 사람이 함께 바꿀 수 있습니다.", r'''"""마을 회관의 안내 화면: 밤마다 새 판이 있는지 보고, 있으면 받아서 설치한다."""
+import json
+import subprocess
+import tempfile
+from pathlib import Path
+
+import requests
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+
+SITE = "https://kiosk.village.example/releases"
+HERE = Path("/opt/kiosk")
+MAKER = Ed25519PublicKey.from_public_bytes((HERE / "maker.pub").read_bytes())  # 설치할 때 함께 넣어 둔 공개 열쇠
+
+
+def newest():
+    reply = requests.get(f"{SITE}/latest.json", timeout=10)
+    reply.raise_for_status()
+    return reply.json()
+
+
+def update():
+    release = newest()
+    if release["version"] <= json.loads((HERE / "version.json").read_text())["version"]:
+        return "이미 새 판입니다."
+    with tempfile.TemporaryDirectory(dir=HERE) as box:
+        setup = Path(box) / "setup.run"
+        data = requests.get(f"{SITE}/setup.run", timeout=60).content
+        signature = requests.get(f"{SITE}/setup.run.sig", timeout=10).content
+        MAKER.verify(signature, int(release["version"]).to_bytes(4, "big") + data)  # 다르면 InvalidSignature로 멈춘다
+        setup.write_bytes(data)
+        setup.chmod(0o700)
+        subprocess.run([str(setup), "--quiet"], check=True, timeout=300)
+    return f"{int(release['version'])}판을 설치했습니다."
+
+
+if __name__ == "__main__":
+    print(update())
+'''),
 ]
 
 

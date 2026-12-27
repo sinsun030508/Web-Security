@@ -3425,6 +3425,39 @@ readfile($path);
 unlink($path);
 ''', "신청서에 적은 내용으로 워드 확인서를 만들어 내려받게 합니다. 어떤 신청자가 받은 확인서에는 학교가 적지 않은 문단이 하나 더 있었습니다.",
            "27행입니다. 확인서의 본문은 XML이라, 남길 말에 `</w:t></w:r></w:p><w:p>…`를 적으면 문서의 구조가 바뀌어 이수 시간이나 도장 같은 문단을 지어 넣을 수 있습니다. `&` 하나만 있어도 문서가 열리지 않습니다. 24행처럼 `xml_text($apply['memo'])`로 바꿔 넣으세요. 숫자로 바꾼 26행은 괜찮습니다."),
+    Puzzle("창고 문을 여는 앱", "swift", r'''import Foundation
+
+// 마을 창고의 문을 여는 앱: 창고의 서버에 회원의 토큰을 보내면 문이 열린다.
+final class DoorClient: NSObject, URLSessionDelegate {
+    private let base = URL(string: "https://door.storage.example/api/")!
+    private let vault: TokenVault
+    private lazy var session = URLSession(configuration: .ephemeral, delegate: self, delegateQueue: nil)
+
+    init(vault: TokenVault) {
+        self.vault = vault
+    }
+
+    func open(door: Int) async throws -> Bool {
+        var request = URLRequest(url: base.appendingPathComponent("doors/\(door)/open"))
+        request.httpMethod = "POST"
+        request.timeoutInterval = 10
+        request.setValue("Bearer \(try vault.token())", forHTTPHeaderField: "Authorization")
+        let (_, response) = try await session.data(for: request)
+        return (response as? HTTPURLResponse)?.statusCode == 204
+    }
+
+    func urlSession(_ session: URLSession, didReceive challenge: URLAuthenticationChallenge,
+                    completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+        guard challenge.protectionSpace.host == "door.storage.example",
+              let trust = challenge.protectionSpace.serverTrust else {
+            completionHandler(.cancelAuthenticationChallenge, nil)
+            return
+        }
+        completionHandler(.useCredential, URLCredential(trust: trust))
+    }
+}
+''', "휴대전화로 마을 창고의 문을 여는 앱입니다. 서버의 이름까지 확인하는데, 카페의 와이파이에서 문을 연 회원의 토큰이 새어 나갔습니다.",
+           "29행입니다. 서버가 내민 인증서를 `SecTrustEvaluateWithError`로 확인하지 않고 그대로 믿습니다. 24행의 `host`는 앱이 접속하려던 이름일 뿐이라, 중간에 끼어든 사람의 서버에 이어져도 늘 `door.storage.example`입니다. 이 함수를 통째로 지우거나 `completionHandler(.performDefaultHandling, nil)`로 시스템에 맡기세요. 19행의 응답 확인과 17행의 토큰 싣기는 괜찮습니다."),
 ]
 
 
