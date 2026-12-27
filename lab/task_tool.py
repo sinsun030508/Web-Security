@@ -49,6 +49,7 @@ MICROSOFT_PLACE = re.compile(r"\"?(?:%(?:programfiles(?:\(x86\))?|programw6432|c
 ACE = re.compile(r"\((X?[AD]);([A-Z]{0,20});([A-Z]{0,40}|0x[0-9a-f]{1,8});[^;()]{0,60};[^;()]{0,60};([A-Z]{2}|S-[\d-]{1,100})(?:;[^()]{0,200})?\)", re.I)
 MANY = {"WD", "BU", "AU", "IU", "BG", "AN", "S-1-1-0", "S-1-5-11", "S-1-5-4", "S-1-5-32-545"}
 WRITES = 0x000D0116 | 0x50000000  # 쓰기, 지우기, 권한과 주인 바꾸기, 모든 권한
+READS = 0x00020001 | 0x90000000  # 내용과 권한 읽기, 모든 권한
 
 
 @dataclass
@@ -165,12 +166,19 @@ def read_tasks(text):
     return tasks, broken, False
 
 
-def rights(value):
-    """SDDL의 권한이 쓰기를 담고 있는가."""
+def allows(value, mask, names):
+    """SDDL의 권한이 mask의 비트나 names의 두 글자를 담고 있는가."""
     if value.lower().startswith("0x"):
-        return bool(int(value, 16) & WRITES)
-    pairs = {value[i:i + 2].upper() for i in range(0, len(value), 2)}
-    return bool(pairs & {"FA", "GA", "FW", "GW", "WD", "WO", "SD"})
+        return bool(int(value, 16) & mask)
+    return bool({value[i:i + 2].upper() for i in range(0, len(value), 2)} & names)
+
+
+def rights(value):
+    return allows(value, WRITES, {"FA", "GA", "FW", "GW", "WD", "WO", "SD"})
+
+
+def reads(value):
+    return allows(value, READS, {"FA", "GA", "FR", "GR", "RC", "CC"})
 
 
 def risky_place(task, command, folder):
@@ -222,7 +230,7 @@ def look_task(task):
         add(HIGH if bad else MIDDLE, "숨긴 작업", task.proof(task.actions[0][1] if task.actions else ""), "작업 스케줄러는 이 작업을 평소에 보여 주지 않습니다. 업데이트 프로그램이 번거롭지 않게 숨기기도 하지만, 악성코드가 들키지 않으려고 쓰는 칸이기도 합니다."
             + (" **이 작업은 위에서 다른 문제도 함께 나왔습니다.**" if bad else ""), "작업 스케줄러의 '보기'에서 '숨겨진 작업 표시'를 켜고 확인합니다. " + ask)
     rules = ACE.findall(task.descriptor[:20_000])
-    if any(kind.upper().endswith("D") and "IO" not in flags.upper() for kind, flags, _what, _who in rules):
+    if any(kind.upper().endswith("D") and "IO" not in flags.upper() and reads(what) for kind, flags, what, _who in rules):
         add(HIGH, "작업을 보지 못하게 권한으로 막음", f"{clean(task.name, 120)}  →  {clean(task.descriptor, 200)}", "읽기를 거부하는 줄이 있으면 관리자에게도 작업 스케줄러와 `schtasks`의 목록에 나오지 않습니다. 정상 프로그램이 거부 줄을 넣는 일은 드뭅니다.", ask)
     if task.high and any(kind.upper().endswith("A") and "IO" not in flags.upper() and who.upper() in MANY and rights(what) for kind, flags, what, who in rules):
         add(LOW if task.microsoft else MIDDLE, "관리자 권한의 작업을 누구나 시작하거나 바꿀 수 있음", f"{clean(task.name, 120)}  →  {clean(task.descriptor, 200)}", "보통 사용자에게 작업의 쓰기 권한까지 열려 있습니다. 원하는 때에 관리자 권한의 프로그램을 시작할 수 있어, 그 프로그램의 작은 빈틈이 권한을 얻는 길이 됩니다.", "작업을 만든 프로그램을 최신판으로 올립니다. 직접 만든 작업이면 권한을 지정하지 않고 다시 등록합니다.")

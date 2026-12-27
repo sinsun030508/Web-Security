@@ -120,3 +120,15 @@ def test_routing_and_page():
 @pytest.mark.parametrize("name", list(SAMPLES))
 def test_samples_are_strings(name):
     assert isinstance(SAMPLES[name][1](), str)
+
+
+def test_only_a_denied_read_hides_a_task():
+    title = "작업을 보지 못하게 권한으로 막음"
+
+    def told(rule):
+        return title in {f.title for f in look_tasks(make_task("\\x", "C:\\Windows\\System32\\a.exe", descriptor=f"D:{rule}(A;;FA;;;SY)")).findings}
+
+    # 윈도우의 Property Definition Sync는 지우기만 거부한다
+    assert not told("(D;;SD;;;AU)") and not told("(D;;0x10000;;;AU)") and not told("(D;IO;FA;;;AU)")
+    for what in ("FA", "GA", "FR", "GR", "SDRC", "0x1", "0x80000000", "0x1f01ff"):
+        assert told(f"(D;;{what};;;BA)"), what
