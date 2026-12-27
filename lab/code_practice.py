@@ -6958,6 +6958,48 @@ $add->execute([$email, hash('sha256', $token)]);
 mail($email, '직원 계정이 만들어졌습니다', "한 시간 안에 비밀번호를 정하세요: " . SITE_URL . "/setup.php#$token");
 echo '직원에게 메일을 보냈습니다.';
 '''),
+    Task("오류 수집에만 쓸 소스맵", "js", "Vite로 만든 화면의 배포 설정입니다. 오류가 난 줄을 Sentry에서 보려고 소스맵을 만드는데, 같은 파일이 웹 서버에도 올라가 누구나 원래 소스를 읽습니다. **Sentry에는 계속 보내면서** 웹 서버에는 올라가지 않게 고쳐 보세요.", r'''import { sentryVitePlugin } from "@sentry/vite-plugin";
+import react from "@vitejs/plugin-react";
+import { defineConfig } from "vite";
+
+// dist 폴더를 통째로 웹 서버에 올립니다.
+export default defineConfig({
+  build: {
+    outDir: "dist",
+    sourcemap: true,
+  },
+  plugins: [
+    react(),
+    sentryVitePlugin({
+      org: "ticket-shop",
+      project: "web",
+      authToken: process.env.SENTRY_AUTH_TOKEN,
+    }),
+  ],
+});
+''', (
+        (r"sentryVitePlugin\(", "Sentry로 보내는 부분은 남겨 두세요."), (r"sourcemap\s*:\s*(?:true|[\"']hidden[\"'])", "소스맵을 끄면 Sentry에서 오류의 줄을 볼 수 없습니다. `\"hidden\"`으로 만들어 주세요."), (r"sourcemap\s*:\s*[\"']hidden[\"']", "`true`는 스크립트 끝에 소스맵의 이름을 적습니다. `\"hidden\"`은 만들기만 하고 적지 않습니다."), (r"filesToDeleteAfterUpload\s*:\s*[^,}]{0,80}\.map", "이름을 숨겨도 파일은 `dist`에 남아 주소 뒤에 `.map`을 붙이면 받아집니다. 플러그인의 `sourcemaps.filesToDeleteAfterUpload`로 올린 뒤에 지워 주세요."), (r"process\.env\.SENTRY_AUTH_TOKEN", "토큰은 환경 변수에서 읽게 두세요.")),
+         "두 가지를 함께 해야 합니다. `\"hidden\"`은 스크립트에 이름을 적지 않는 것이고, 파일은 여전히 만들어집니다. 그래서 Sentry에 올린 다음 `filesToDeleteAfterUpload`로 **배포하기 전에 지웁니다.** 이미 올라간 것이 있으면 CDN 캐시에서도 지웁니다.", r'''import { sentryVitePlugin } from "@sentry/vite-plugin";
+import react from "@vitejs/plugin-react";
+import { defineConfig } from "vite";
+
+// dist 폴더를 통째로 웹 서버에 올립니다.
+export default defineConfig({
+  build: {
+    outDir: "dist",
+    sourcemap: "hidden",
+  },
+  plugins: [
+    react(),
+    sentryVitePlugin({
+      org: "ticket-shop",
+      project: "web",
+      authToken: process.env.SENTRY_AUTH_TOKEN,
+      sourcemaps: { filesToDeleteAfterUpload: ["./dist/**/*.map"] },
+    }),
+  ],
+});
+'''),
 ]
 
 

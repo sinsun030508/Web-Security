@@ -3889,6 +3889,32 @@ public class JoinService {
 }
 ''', "관리자가 회원을 초대하면 비밀번호를 만들어 주는 코드입니다. 안전한 난수로 만들고, 데이터베이스에는 해시만 넣습니다. 그런데 반년 뒤 어느 회원의 **메일함**이 뚫리자 이 쇼핑몰의 계정도 바로 넘어갔습니다. 몇 번째 줄 때문일까요?",
            "35행입니다. 해시로만 저장한 비밀번호를 **메일에는 그대로** 적어 보냅니다. 메일은 받은 편지함, 보낸 편지함, 중간의 서버와 백업에 몇 년씩 남습니다. 비밀번호를 보내지 말고, 한 번만 쓰고 한 시간 뒤에 끝나는 링크를 보내 회원이 직접 정하게 합니다. 링크의 값도 데이터베이스에는 해시로 둡니다."),
+    Puzzle("한 줄로 줄인 스크립트", "js", r'''const path = require("path");
+const CopyPlugin = require("copy-webpack-plugin");
+const HtmlPlugin = require("html-webpack-plugin");
+
+module.exports = {
+  mode: "production",
+  entry: "./src/main.js",
+  output: {
+    path: path.resolve(__dirname, "dist"),
+    filename: "assets/[name].[contenthash].js",
+    clean: true,
+  },
+  devtool: "source-map",
+  module: {
+    rules: [
+      { test: /\.jsx?$/, exclude: /node_modules/, use: "babel-loader" },
+      { test: /\.css$/, use: ["style-loader", "css-loader"] },
+    ],
+  },
+  plugins: [
+    new HtmlPlugin({ template: "./src/index.html" }),
+    new CopyPlugin({ patterns: [{ from: "public", to: "." }] }),
+  ],
+};
+''', "쇼핑몰의 화면을 묶어 배포하는 webpack 설정입니다. `dist` 폴더를 그대로 웹 서버에 올립니다. 스크립트는 한 줄로 줄여 나가는데, 어느 날 누군가 회사만 아는 주석과 변수 이름까지 적어 가며 문의를 보냈습니다. 몇 번째 줄 때문일까요?",
+           "13행입니다. `devtool: \"source-map\"`은 스크립트마다 `.map` 파일을 만들고, 스크립트 끝에 그 이름을 적습니다. 개발자 도구를 열면 **원래 소스가 주석까지** 나옵니다. 배포할 때는 `devtool: false`로 끄거나, `hidden-source-map`으로 만들어 오류 수집 도구에만 올리고 폴더에서 지웁니다. 다만 소스가 가려진다고 안전해지는 것은 아니니, 확인은 서버에서 해야 합니다."),
 ]
 
 

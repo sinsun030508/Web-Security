@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}소스맵 살펴보기{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>소스맵 살펴보기</h1>
+<p class="lead">한 줄로 줄인 스크립트 옆의 .map 파일에는 원래 소스가 주석까지 들어 있습니다. 내 사이트의 소스맵에서 무엇이 보이는지 확인합니다.</p>
+<div class="callout"><p>내 사이트의 스크립트 주소 뒤에 <code>.map</code>을 붙여 열어 보세요. 404가 나오면 좋은 상태입니다. 파일이 받아지면 여기에 넣어 보세요.</p></div>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
+<form method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>.map 파일이나 스크립트 <input type="file" name="file"></label>
+  <label>또는 내용을 붙여 넣기 <textarea name="text" rows="5" spellcheck="false" autocomplete="off" placeholder='{"version":3,"sources":["webpack://…'></textarea></label>
+  <p class="auto-form"><button>살펴보기</button> {% for key, sample in samples.items() %}<button class="ghost" name="sample" value="{{ key }}">예제: {{ sample[0] }}</button> {% endfor %}</p>
+</form>
+<p class="card-note">20MB까지 올릴 수 있습니다. 저장하지 않고, 스크립트를 실행하거나 적힌 주소에 접속하지도 않습니다. 비밀 값은 가려서 보여 줍니다.</p>
+{% if looked %}
+<section>
+  <h2>{% if looked.findings %}살펴볼 것 {{ looked.findings|length }}가지{% else %}눈에 띄는 것이 없습니다{% endif %}</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="소스맵에 든 것"><table>
+    {% for name, value in looked.facts %}<tr><th>{{ name }}</th><td class="page-why"><code>{{ value }}</code></td></tr>
+    {% endfor %}
+  </table></div>
+  {% for f in looked.findings %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title }}</h3>
+    <code class="sqlbox">{{ f.proof|join('\n') }}</code>
+    <p>{{ f.why|note }}</p>
+    <p><strong>할 일:</strong> {{ f.fix|note }}</p>
+  </article>
+  {% endfor %}
+  {% for n in looked.notes %}<p class="card-note">{{ n|note }}</p>{% endfor %}
+  {% if looked.files %}
+  <h3>되살아난 내 파일</h3>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="되살아난 내 파일"><table>
+    <tr><th>원래 경로</th><th>내용</th></tr>
+    {% for path, size in looked.files %}<tr><td class="page-why"><code>{{ path }}</code></td><td>{{ size }}</td></tr>
+    {% endfor %}
+  </table></div>{% endif %}
+  {% if looked.packages %}
+  <h3>쓰는 라이브러리</h3>
+  <p>{% for name in looked.packages %}<code>{{ name }}</code>{% if not loop.last %}, {% endif %}{% endfor %}</p>
+  <p class="card-note">버전은 소스맵에 적혀 있지 않습니다. 알려진 구멍이 있는지는 잠금 파일을 <a href="{{ url_for('libs_tool') }}">설치된 라이브러리 살펴보기</a>에 넣어 봅니다.</p>{% endif %}
+</section>
+{% endif %}
+<section>
+  <h2>배포할 때 끄는 법</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="배포할 때 끄는 법"><table>
+    <tr><th>도구</th><th>설정</th><th>처음 값</th></tr>
+    <tr><td>Vite</td><td><code>build.sourcemap: false</code></td><td>꺼져 있음</td></tr>
+    <tr><td>Next.js</td><td><code>productionBrowserSourceMaps: false</code></td><td>꺼져 있음</td></tr>
+    <tr><td>webpack</td><td><code>devtool: false</code></td><td>배포용은 꺼져 있음</td></tr>
+    <tr><td>Create React App</td><td><code>GENERATE_SOURCEMAP=false</code></td><td><strong>켜져 있음</strong></td></tr>
+  </table></div>
+</section>
+<section>
+  <h2>이 도구가 모르는 것</h2>
+  <ul>
+    <li>소스맵이 없다고 안전한 것은 아닙니다. 줄인 스크립트에도 <strong>주소와 비밀 값은 글자 그대로</strong> 남습니다. 스크립트는 <a href="{{ url_for('page_analyzer') }}">페이지 분석</a>에서도 볼 수 있습니다.</li>
+    <li>주석과 이름은 낱말로 찾으므로, 다르게 적은 빈틈은 놓칩니다.</li>
+    <li>남의 사이트의 소스맵을 보는 것과, 거기서 안 것으로 요청을 보내 보는 것은 다른 일입니다. 뒤의 것은 허락이 필요합니다.</li>
+  </ul>
+</section>
+</div>
+{% endblock %}
