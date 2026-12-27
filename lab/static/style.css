@@ -228,3 +228,4 @@ td a { white-space: nowrap; }
 .source code { white-space: pre-wrap; overflow-wrap: anywhere; background: none; padding: 0; } .source tr.mark { background: #fff4e5; } .source tr.gap td { color: #4b5563; }
 .auto-form button.ghost { background: #fff; color: var(--accent); border: 1px solid var(--accent); }
 pre.result { white-space: pre-wrap; overflow-wrap: anywhere; }
+.table-scroll { overflow-x: auto; }

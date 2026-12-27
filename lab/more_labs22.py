@@ -62,7 +62,7 @@ def register(app, query, missions):
         result = None
         if sid:
             result = (account_safe if safe else account_unsafe)(sid)
-            if not safe and result == WELCOME:
+            if not safe and sid == OTHER_SID:
                 missions.solve("pwchange")
         return render_template("pwchange.html", safe=safe, sid=sid, result=result,
                                other=OTHER_SID, lesson=lessons.PWCHANGE)
