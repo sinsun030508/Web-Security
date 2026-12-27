@@ -59,6 +59,7 @@ TOOLS = [
     ("GitHub 저장소 설정 살펴보기", "ghrepo_tool", "검토 없이 합쳐지는 가지, 쓰기 되는 자동 토큰과 배포 열쇠, 서명하지 않는 웹훅을 찾습니다.", "github gitlab 깃허브 저장소 repository branch protection ruleset 가지 보호 actions 권한 토큰 GITHUB_TOKEN deploy key 배포 열쇠 webhook 웹훅 collaborator 협력자 secret scanning gh api"),
     ("인증서 발급 기록 살펴보기", "ctlog_tool", "신청한 적 없는 인증서, 갱신이 멈춘 이름, 잊고 있던 시험용 서버를 찾습니다.", "certificate transparency ct log crt.sh crtsh 인증서 투명성 발급 기록 하위 도메인 subdomain 갱신 만료 let's encrypt certbot caa https"),
     ("패스키 살펴보기", "passkey_tool", "패스키의 등록과 로그인 때 오가는 값을 풀고, 서버가 확인할 것을 대신 확인합니다.", "passkey 패스키 webauthn fido2 fido 보안 키 yubikey challenge clientdatajson authenticatordata attestation rpid origin 지문 얼굴 생체 비밀번호 없는 로그인"),
+    ("저장된 비밀번호 한꺼번에 보기", "hashes_tool", "회원 표의 비밀번호를 저장한 방식과 세기를 셉니다.", "해시 hash bcrypt argon2 scrypt pbkdf2 md5 sha1 소금 salt users 회원 표 shadow htpasswd 마이그레이션 rehash"),
     ("앞뒤 서버 짝 맞추기", "pair_tool", "앞의 서버와 뒤의 서버가 같은 글을 다르게 읽는 예를 모아 봅니다.", "프록시 proxy 게이트웨이 gateway 방화벽 nginx Apache Flask Django Express PHP Go Tomcat Rails 파서 차이 parser differential 다르게 읽는"),
     ("같은 쿠키를 다르게 읽는 서버들", "cookieread_tool", "Cookie 머리글을 일곱 프로그램이 무엇으로 읽는지 봅니다.", "쿠키 cookie header 머리글 파싱 parse 같은 이름 중복 duplicate __Host- __Secure- 따옴표 cookie tossing 하위 도메인 Flask Django Express cookie-parser PHP Go Tomcat Rack"),
     ("같은 HTML을 다르게 읽는 거르개와 브라우저", "html_tool", "태그를 지운 글에서 브라우저가 무엇을 실행하는지 봅니다.", "XSS 필터 우회 filter bypass sanitizer 새니타이저 strip_tags 정규식 태그 지우기 html.parser DOMParser textContent innerHTML DOMPurify onerror onload mutation mXSS 이스케이프"),

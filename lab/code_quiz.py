@@ -2899,6 +2899,29 @@ func main() {
 }
 ''', "목록은 올리자마자 지웁니다. 그런데 같은 서버를 쓰는 다른 팀의 계정이 회원 목록을 갖고 있었습니다.",
            "20행입니다. `/tmp`는 모든 계정이 쓰는 폴더이고 이름이 늘 같아서, 밤마다 그 이름이 생기기를 기다리면 됩니다. `os.Create`는 보통 다른 계정도 읽는 권한(644)으로 만듭니다. 24행에서 지워도 올리는 동안은 열려 있습니다. `os.CreateTemp(\"\", \"members-*.csv\")`는 짐작할 수 없는 이름으로, 나만 읽게(600) 만듭니다."),
+    Puzzle("동네 서점의 회원 가입", "php", r'''<?php
+// join.php  동네 서점의 회원 가입
+declare(strict_types=1);
+
+require __DIR__ . '/db.php';
+
+$email = trim($_POST['email'] ?? '');
+$password = $_POST['password'] ?? '';
+
+if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($password) < 10) {
+    http_response_code(400);
+    exit('메일 주소와 열 글자가 넘는 비밀번호를 적어 주세요.');
+}
+
+$salt = random_bytes(16);
+$sealed = hash_pbkdf2('sha256', $password, $salt, 1000, 64);
+
+$add = $db->prepare('INSERT INTO members (email, salt, sealed) VALUES (?, ?, ?)');
+$add->execute([$email, bin2hex($salt), $sealed]);
+
+header('Location: /welcome', true, 303);
+''', "사람마다 다른 소금을 섞어 저장했습니다. 그런데 회원 표가 새자 며칠 만에 많은 비밀번호가 풀렸습니다.",
+           "16행입니다. 소금은 같은 비밀번호가 같은 값이 되는 것을 막을 뿐, 하나를 맞혀 보는 데 걸리는 시간은 늘리지 않습니다. 그 시간은 반복 횟수가 정하는데 1,000번뿐입니다. OWASP가 권하는 것은 60만 번이라, 권하는 것보다 600배 빨리 맞혀 볼 수 있습니다. `password_hash($password, PASSWORD_ARGON2ID)`를 쓰면 소금과 세기를 함께 챙겨 한 글자열로 돌려줍니다."),
 ]
 
 

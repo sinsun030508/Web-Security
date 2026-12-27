@@ -77,6 +77,7 @@ from lab.address_tool import is_addresses
 from lab.zip_tool import is_zip_text, splits
 from lab.length_tool import is_lengths
 from lab.framing_tool import is_framing
+from lab.hashes_tool import is_hashes
 from lab.cookieread_tool import is_cookieread
 from lab.html_tool import is_piece
 from lab.frame_tool import is_frame
@@ -120,6 +121,7 @@ TOOLS = [
     ("anchor_tool", "정규식 확인의 틈", "확인에 쓰는 정규식을 언어마다 어떤 값이 지나가는지 보여 줍니다. 첫 줄에 정규식, 다음 줄에 통과해야 할 값을 적습니다."),
     ("number_tool", "숫자를 다르게 읽는 언어들", "`1e9`나 `NaN` 같은 값을 언어마다 어떤 수로 읽는지, 한도 확인을 지나가는지 보여 줍니다."),
     ("param_tool", "값을 다르게 읽는 서버들", "같은 이름이 두 번 온 값이나 JSON을 Flask, Express, PHP, Go가 저마다 무엇으로 읽는지 나란히 보여 줍니다."),
+    ("hashes_tool", "저장된 비밀번호 한꺼번에 보기", "회원 표나 계정 파일에서 비밀번호를 저장한 방식과 세기를 셉니다."),
     ("pair_tool", "앞뒤 서버 짝 맞추기", "앞과 뒤의 프로그램을 고르면 같은 글을 다르게 읽는 예를 모아 보여 줍니다."),
     ("route_tool", "주소를 다르게 읽는 서버들", "nginx나 Apache에서 막은 경로를 다르게 적으면 뒤의 프로그램이 여는지 따라가 봅니다."),
     ("filename_tool", "파일 이름 살펴보기", "올린 파일의 이름을 웹 서버, 윈도우, 브라우저가 저마다 어떻게 읽는지 나란히 보여 줍니다."),
@@ -189,7 +191,7 @@ TOOLS = [
 # (주소에 쓰는 이름, 언제 쓰는지, 그때 쓰는 도구). 모든 도구가 꼭 한 묶음에 들어간다.
 GROUPS = [
     ("received", "받은 것이 수상할 때", ["url_tool", "mail_check", "command_tool", "file_tool", "repo_tool", "sbom_tool", "libs_tool", "extension_tool", "mcp_tool"]),
-    ("build", "내 사이트를 만들 때", ["code_checker", "ghrepo_tool", "page_analyzer", "header_tool", "cookie_tool", "cors_tool", "cache_tool", "https_tool", "mime_tool", "referrer_tool", "frame_tool", "filename_tool", "pair_tool", "route_tool", "param_tool", "number_tool", "anchor_tool", "when_tool", "same_tool", "join_tool", "yaml_tool", "json_tool", "csv_tool", "address_tool", "zip_tool", "length_tool", "framing_tool", "html_tool", "cookieread_tool", "token_tool", "passkey_tool", "sso_tool", "random_tool", "request_tool", "password_tool", "regex_tool", "integrity_tool", "report_tool"]),
+    ("build", "내 사이트를 만들 때", ["code_checker", "ghrepo_tool", "page_analyzer", "header_tool", "cookie_tool", "cors_tool", "cache_tool", "https_tool", "mime_tool", "referrer_tool", "frame_tool", "filename_tool", "hashes_tool", "pair_tool", "route_tool", "param_tool", "number_tool", "anchor_tool", "when_tool", "same_tool", "join_tool", "yaml_tool", "json_tool", "csv_tool", "address_tool", "zip_tool", "length_tool", "framing_tool", "html_tool", "cookieread_tool", "token_tool", "passkey_tool", "sso_tool", "random_tool", "request_tool", "password_tool", "regex_tool", "integrity_tool", "report_tool"]),
     ("server", "내 서버와 도메인을 지킬 때", ["port_tool", "firewall_tool", "share_tool", "mailserver_tool", "process_tool", "nameserver_tool", "ctlog_tool", "dbgrant_tool", "router_tool", "windows_tool", "perm_tool", "sudo_tool", "unit_tool", "ssh_tool", "vpn_tool", "webroot_tool", "container_tool", "account_tool", "startup_tool", "backup_tool", "changes_tool", "cert_tool", "dns_tool", "securitytxt_tool", "log_ready"]),
     ("incident", "공격받았는지 조사할 때", ["log_checker", "login_log", "waf_log", "sigma_tool", "csp_log", "fire_log", "dns_log", "proxy_log", "mail_log", "db_log", "cloud_log", "audit_log", "run_log", "history_log", "app_log", "together", "packets_auto", "key_tool"]),
 ]
@@ -328,6 +330,8 @@ def tool_for_text(text: str) -> str:
         return "firewall_tool"
     if is_security_txt(text):
         return "securitytxt_tool"
+    if is_hashes(text):
+        return "hashes_tool"
     if kind_of(text[:400_000]):
         return "code_checker"
     if is_audit_log(text):
@@ -510,6 +514,8 @@ def tool_for_file(name: str, data: bytes) -> str:
     head = data[:20_000].decode("utf-8", "replace")
     if found := tool_for_log(head):
         return found
+    if (end in ("csv", "tsv", "txt", "htpasswd", "bak", "") or name.endswith(("shadow", "htpasswd"))) and b"\0" not in data[:5000] and is_hashes(head):
+        return "hashes_tool"
     if end == "csv" and is_csv(data[:8001].decode("utf-8", "replace")) and not is_account_list(head):
         return "csv_tool"
     if end == "json" and is_json(head):

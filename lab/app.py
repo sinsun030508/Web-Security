@@ -103,6 +103,7 @@ from lab.process_tool import register as register_process_tool
 from lab.referrer_tool import register as register_referrer_tool
 from lab.html_tool import register as register_html_tool
 from lab.cookieread_tool import register as register_cookieread_tool
+from lab.hashes_tool import register as register_hashes_tool
 from lab.pair_tool import register as register_pair_tool
 from lab.framing_tool import register as register_framing_tool
 from lab.length_tool import register as register_length_tool
@@ -484,6 +485,7 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
     register_length_tool(app)
     register_framing_tool(app)
     register_pair_tool(app)
+    register_hashes_tool(app)
     register_cookieread_tool(app)
     register_html_tool(app)
     register_referrer_tool(app)

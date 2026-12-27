@@ -5081,6 +5081,46 @@ class LoginDoneActivity : Activity() {
     }
 }
 '''),
+    Task("독서실 예약의 가입", "ruby", "가입과 로그인을 맡는 Sinatra 코드입니다. 테스트가 느리다고 고친 한 군데가 진짜 서버에도 그대로 나갔습니다. 이미 가입한 사람의 로그인은 그대로 되게 두고 고쳐 보세요.", r'''# 독서실 예약 사이트의 가입과 로그인 (Sinatra)
+require "sinatra"
+require "bcrypt"
+require_relative "members"
+
+post "/join" do
+  password = params["password"].to_s
+  halt 400, "비밀번호는 10글자 이상, 72바이트 이하로 적어 주세요" unless password.length >= 10 && password.bytesize <= 72
+  Members.create(name: params["name"].to_s[0, 40], sealed: BCrypt::Password.create(password, cost: 4))
+  redirect "/login", 303
+end
+
+post "/login" do
+  member = Members.find_by_name(params["name"].to_s)
+  halt 401, "이름이나 비밀번호가 맞지 않습니다" unless member && BCrypt::Password.new(member.sealed) == params["password"].to_s
+  session.clear
+  session["member"] = member.id
+  redirect "/", 303
+end
+''', ((r"\bMembers\.create\(", "회원을 만들지 않습니다."), (r"\bbytesize\b", "72바이트가 넘는 비밀번호를 거르지 않습니다."), (r"BCrypt::Password\.new\([^\n]*==|\bverify", "로그인할 때 비밀번호를 견주지 않습니다."), (r"\bsession\.clear\b", "로그인할 때 세션을 새로 만들지 않습니다.")),
+         "bcrypt의 비용은 1이 오를 때마다 계산이 두 배가 됩니다. 4는 12보다 256배 빨라서, 표가 새면 그만큼 빨리 맞혀 볼 수 있습니다. 비용은 저장한 값 안에 적혀 있으므로 숫자를 올려도 옛 값으로 로그인됩니다. 옛 값은 로그인에 성공했을 때 새 비용으로 다시 계산해 바꿉니다. 테스트에서만 낮추려면 테스트 설정에서 `BCrypt::Engine.cost`를 정합니다.", r'''# 독서실 예약 사이트의 가입과 로그인 (Sinatra)
+require "sinatra"
+require "bcrypt"
+require_relative "members"
+
+post "/join" do
+  password = params["password"].to_s
+  halt 400, "비밀번호는 10글자 이상, 72바이트 이하로 적어 주세요" unless password.length >= 10 && password.bytesize <= 72
+  Members.create(name: params["name"].to_s[0, 40], sealed: BCrypt::Password.create(password, cost: 12))
+  redirect "/login", 303
+end
+
+post "/login" do
+  member = Members.find_by_name(params["name"].to_s)
+  halt 401, "이름이나 비밀번호가 맞지 않습니다" unless member && BCrypt::Password.new(member.sealed) == params["password"].to_s
+  session.clear
+  session["member"] = member.id
+  redirect "/", 303
+end
+'''),
 ]
 
 
