@@ -6919,6 +6919,45 @@ def say(data):
         return
     emit("said", {"text": str(data["text"])[:500]}, to=f"ticket-{ticket.id}")
 '''),
+    Task("메일함에 남은 비밀번호", "php", "관리자가 새 직원의 계정을 만들면 비밀번호를 메일로 알려 주는 코드입니다. 메일은 오래 남고, 직원 대부분은 그 비밀번호를 바꾸지 않습니다. 비밀번호 대신 **한 번만 쓰는 링크**를 보내 직원이 직접 정하게 고쳐 보세요. `SITE_URL`은 설정 파일에 있고, `staff` 표에는 `setup_hash`와 `setup_until` 칸이 있습니다.", r'''<?php
+require __DIR__ . '/../bootstrap.php';
+
+require_admin();
+verify_csrf($_POST['csrf_token'] ?? '');
+
+$email = filter_input(INPUT_POST, 'email', FILTER_VALIDATE_EMAIL);
+if (!$email) {
+    http_response_code(400);
+    exit('메일 주소를 확인하세요.');
+}
+
+$password = bin2hex(random_bytes(8));
+$add = $pdo->prepare('INSERT INTO staff (email, password_hash) VALUES (?, ?)');
+$add->execute([$email, password_hash($password, PASSWORD_DEFAULT)]);
+
+mail($email, '직원 계정이 만들어졌습니다', "로그인 비밀번호: $password");
+echo '직원에게 메일을 보냈습니다.';
+''', (
+        (r"require_admin\(\)", "관리자인지 보는 확인은 남겨 두세요."), (r"verify_csrf\(", "CSRF 확인은 남겨 두세요."), (r"random_bytes\(\s*(?:1[6-9]|[2-9]\d)\s*\)", "링크의 값은 `random_bytes(32)`처럼 길고 안전한 난수로 만듭니다."), (r"INSERT INTO staff[^;]*setup_hash", "링크의 값을 확인할 수 있게 `setup_hash`에 넣어 주세요."), (r"hash\(\s*['\"]sha256['\"]", "링크의 값은 데이터베이스에 `hash('sha256', $token)`으로 바꾸어 넣습니다. 표가 새어도 링크를 쓸 수 없습니다."), (r"setup_until[\s\S]*(?:INTERVAL|time\(\)|DateTime|strtotime)", "언제까지 쓸 수 있는지 `setup_until`에 넣어 주세요."), (r"mail\(\s*\$email[\s\S]{0,200}SITE_URL", "메일에는 `SITE_URL`로 시작하는 링크를 보내 주세요. 주소를 요청의 `Host`에서 읽으면 안 됩니다.")),
+         "비밀번호를 아는 사람은 **그 직원 한 명**이어야 합니다. 링크는 한 번 쓰면 끝나고 한 시간 뒤에도 끝나므로, 나중에 메일함이 뚫려도 쓸모가 없습니다. 값을 `#` 뒤에 붙이면 서버의 접속 기록과 `Referer`에도 남지 않습니다. 받는 화면에서는 스크립트가 이 값을 읽어 POST로 보냅니다.", r'''<?php
+require __DIR__ . '/../bootstrap.php';
+
+require_admin();
+verify_csrf($_POST['csrf_token'] ?? '');
+
+$email = filter_input(INPUT_POST, 'email', FILTER_VALIDATE_EMAIL);
+if (!$email) {
+    http_response_code(400);
+    exit('메일 주소를 확인하세요.');
+}
+
+$token = bin2hex(random_bytes(32));
+$add = $pdo->prepare('INSERT INTO staff (email, password_hash, setup_hash, setup_until) VALUES (?, NULL, ?, NOW() + INTERVAL 1 HOUR)');
+$add->execute([$email, hash('sha256', $token)]);
+
+mail($email, '직원 계정이 만들어졌습니다', "한 시간 안에 비밀번호를 정하세요: " . SITE_URL . "/setup.php#$token");
+echo '직원에게 메일을 보냈습니다.';
+'''),
 ]
 
 

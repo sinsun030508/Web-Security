@@ -3849,6 +3849,46 @@ public class OrderHub : Hub
 }
 ''', "배달이 어디쯤 왔는지 지도에 바로 보여 주는 실시간 연결입니다. 로그인해야 연결되고, 위치를 보내는 사람이 그 주문을 맡았는지도 확인합니다. 그런데 어느 손님이 남의 집으로 가는 배달을 처음부터 끝까지 지켜보았습니다. 몇 번째 줄 때문일까요?",
            "21행입니다. 손님이 보낸 주문 번호로 **그 주문의 그룹에 바로 넣어** 줍니다. `[Authorize]`는 로그인했는지만 보므로, 번호를 하나씩 바꾸면 남의 배달 위치가 모두 옵니다. 보내는 쪽(`MoveRider`)은 확인하는데 듣는 쪽은 빠졌습니다. 들어가기 전에 `if (!await _orders.IsOwnerAsync(orderId, Context.UserIdentifier)) throw new HubException(...)`처럼 그 주문의 손님인지 봅니다."),
+    Puzzle("친절한 가입 메일", "java", r'''package shop.member;
+
+import java.security.SecureRandom;
+import java.util.Base64;
+
+import org.springframework.mail.SimpleMailMessage;
+import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class JoinService {
+    private static final SecureRandom RANDOM = new SecureRandom();
+    private final MemberRepository members;
+    private final PasswordEncoder encoder;
+    private final JavaMailSender mailer;
+
+    public JoinService(MemberRepository members, PasswordEncoder encoder, JavaMailSender mailer) {
+        this.members = members;
+        this.encoder = encoder;
+        this.mailer = mailer;
+    }
+
+    @Transactional
+    public void invite(String name, String email) {
+        byte[] bytes = new byte[18];
+        RANDOM.nextBytes(bytes);
+        String password = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+        members.save(new Member(name, email, encoder.encode(password)));
+
+        SimpleMailMessage message = new SimpleMailMessage();
+        message.setTo(email);
+        message.setSubject("가입을 환영합니다");
+        message.setText("아이디: " + email + "\n비밀번호: " + password);
+        mailer.send(message);
+    }
+}
+''', "관리자가 회원을 초대하면 비밀번호를 만들어 주는 코드입니다. 안전한 난수로 만들고, 데이터베이스에는 해시만 넣습니다. 그런데 반년 뒤 어느 회원의 **메일함**이 뚫리자 이 쇼핑몰의 계정도 바로 넘어갔습니다. 몇 번째 줄 때문일까요?",
+           "35행입니다. 해시로만 저장한 비밀번호를 **메일에는 그대로** 적어 보냅니다. 메일은 받은 편지함, 보낸 편지함, 중간의 서버와 백업에 몇 년씩 남습니다. 비밀번호를 보내지 말고, 한 번만 쓰고 한 시간 뒤에 끝나는 링크를 보내 회원이 직접 정하게 합니다. 링크의 값도 데이터베이스에는 해시로 둡니다."),
 ]
 
 
