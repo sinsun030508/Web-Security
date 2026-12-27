@@ -145,6 +145,7 @@ from lab.remote_tool import register as register_remote_tool
 from lab.setfile_tool import register as register_setfile_tool
 from lab.applink_tool import register as register_applink_tool
 from lab.tfstate_tool import register as register_tfstate_tool
+from lab.metrics_tool import register as register_metrics_tool
 from lab.worker_tool import register as register_worker_tool
 from lab.sourcemap_tool import register as register_sourcemap_tool
 from lab.phone_tool import register as register_phone_tool
@@ -547,6 +548,7 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
     register_applink_tool(app)
     register_tfstate_tool(app)
     register_worker_tool(app)
+    register_metrics_tool(app)
     register_sms_tool(app)
     register_hwp_tool(app)
     register_ics_tool(app)

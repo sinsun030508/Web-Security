@@ -4013,6 +4013,24 @@ async function answer(request) {
 }
 ''', "병원 예약 사이트의 서비스 워커입니다. 서버는 진료 기록의 응답마다 `Cache-Control: no-store`를 붙이고, 로그아웃하면 쿠키도 지웁니다. 그런데 도서관 컴퓨터에서 로그아웃한 사람의 진료 기록을, 다음 사람이 인터넷 선을 뽑고 열어 보았습니다. 몇 번째 줄 때문일까요?",
            "25행입니다. 성공한 답을 **가리지 않고 모두** 저장합니다. 서비스 워커의 저장소(Cache Storage)는 `no-store`를 따르지 않습니다. 개발자가 넣으라고 하면 넣고, 지우라고 할 때까지 남습니다. 28행은 저장된 것을 꺼낼 뿐이라, 저장하지 않았다면 안내 화면만 나옵니다. `SHELL`에 적은 파일만 저장하고, 로그아웃의 응답에는 `Clear-Site-Data: \"cache\", \"cookies\", \"storage\"`를 붙입니다."),
+    Puzzle("주소를 숫자 이름표로 쓴 곳", "python", r'''from prometheus_client import Counter
+from flask import Flask, request
+
+app = Flask(__name__)
+REQUESTS = Counter("http_requests_total", "요청 수", ["method", "route", "status"])
+
+
+@app.after_request
+def count(response):
+    REQUESTS.labels(method=request.method, route=request.path, status=response.status_code).inc()
+    return response
+
+
+@app.route("/reset/<token>")
+def reset(token):
+    return "ok"
+''', "쇼핑몰 서버의 요청 수를 세는 프로그램입니다. `route`에 주소를 넣으면 `/reset/<token>`이 나올 때마다 그 주소가 새 줄이 됩니다. 어느 줄 때문일까요?",
+           "10행입니다. `request.path`는 주소 그대로라서 토큰과 사용자 번호가 이름표가 됩니다. 이름표 값이 끝없이 늘어나 메모리가 차고, 재설정 링크까지 숫자 화면에 실립니다. `route`에는 `/reset/{token}`처럼 틀만 넣거나, 정해 둔 목록에 없으면 `other`로 모읍니다."),
 ]
 
 

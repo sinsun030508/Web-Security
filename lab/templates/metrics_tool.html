@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}서버 상태 숫자 살펴보기{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>서버 상태 숫자 살펴보기</h1>
+<p class="lead">서버의 상태를 모으려고 열어 두는 /metrics 화면입니다. 숫자만 있는 것 같지만, 숫자에 붙은 이름표에 재설정 링크와 손님의 메일이 담겨 나가기도 합니다.</p>
+<div class="callout"><p>내 사이트 주소 뒤에 <code>/metrics</code>나 <code>/actuator/prometheus</code>를 붙여 <strong>로그인하지 않은 창에서</strong> 열어 보세요. 열리지 않으면 좋은 상태입니다. 열리면 나온 글을 여기에 넣어 보세요.</p></div>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
+<form method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>파일 <input type="file" name="file"></label>
+  <label>또는 내용을 붙여 넣기 <textarea name="text" rows="5" spellcheck="false" autocomplete="off" placeholder='http_requests_total{path="/",status="200"} 42'></textarea></label>
+  <p class="auto-form"><button>살펴보기</button> {% for key, sample in samples.items() %}<button class="ghost" name="sample" value="{{ key }}">예제: {{ sample[0] }}</button> {% endfor %}</p>
+</form>
+<p class="card-note">10MB까지 올릴 수 있습니다. 저장하지 않고 적힌 주소에 접속하지도 않습니다. 토큰과 메일은 가려서 보여 줍니다.</p>
+{% if looked %}
+<section>
+  <h2>{% if looked.findings %}살펴볼 것 {{ looked.findings|length }}가지{% else %}눈에 띄는 것이 없습니다{% endif %}</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="숫자의 요약"><table>
+    {% for name, value in looked.facts %}<tr><th>{{ name }}</th><td>{{ value }}</td></tr>
+    {% endfor %}
+    {% if looked.kinds %}<tr><th>무엇의 숫자인가</th><td class="page-why">{{ looked.kinds|join(', ') }}</td></tr>{% endif %}
+  </table></div>
+  {% for f in looked.findings %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title }}</h3>
+    <code class="sqlbox">{{ f.proof|join('\n') }}</code>
+    <p>{{ f.why|note }}</p>
+    <p><strong>할 일:</strong> {{ f.fix|note }}</p>
+  </article>
+  {% endfor %}
+  {% for n in looked.notes %}<p class="card-note">{{ n|note }}</p>{% endfor %}
+  {% if looked.labels %}
+  <h3>값이 여러 가지인 이름표</h3>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="값이 여러 가지인 이름표"><table>
+    <tr><th>숫자</th><th>이름표</th><th>서로 다른 값</th></tr>
+    {% for name, label, n in looked.labels %}<tr><td class="page-why"><code>{{ name }}</code></td><td><code>{{ label }}</code></td><td>{{ '{:,}'.format(n) }}가지</td></tr>
+    {% endfor %}
+  </table></div>
+  <p class="card-note">값의 가짓수가 정해져 있으면(상태 코드, 요청 방법) 많아도 괜찮습니다. 손님이 정하는 값이면 끝없이 늘어납니다.</p>{% endif %}
+</section>
+{% endif %}
+<section>
+  <h2>바깥에서 열리지 않게 하는 법</h2>
+  <ul>
+    <li>가장 좋은 방법은 <strong>다른 포트</strong>에서 여는 것입니다. 웹은 8080, 숫자는 9100처럼 나누고, 9100은 모으는 서버에서만 닿게 방화벽으로 막습니다.</li>
+    <li>같은 포트라면 앞에 있는 웹 서버에서 막습니다. nginx에서는 <code>location /metrics { allow 10.0.5.8; deny all; }</code>처럼 적습니다.</li>
+    <li>막았다고 이름표에 비밀을 담아도 되는 것은 아닙니다. 모으는 서버와 그래프 화면에도 같은 값이 쌓입니다.</li>
+  </ul>
+</section>
+<section>
+  <h2>이 도구가 모르는 것</h2>
+  <ul>
+    <li>이 화면이 <strong>바깥에서 열리는지</strong>는 모릅니다. 붙여 넣은 글만 봅니다.</li>
+    <li>이름표의 이름과 값의 모양으로 찾으므로, 이름이 평범한 비밀 값은 놓칠 수 있습니다.</li>
+    <li>숫자가 정상인지는 판단하지 않습니다.</li>
+  </ul>
+</section>
+</div>
+{% endblock %}
