@@ -91,6 +91,7 @@ from lab.hwp_tool import is_paper, is_paper_text
 from lab.apk_tool import is_apk, is_apk_text
 from lab.profile_tool import is_profile, is_profile_text
 from lab.har_tool import is_har
+from lab.signed_tool import is_signed
 from lab.source_read import is_sources
 from lab.vault_read import is_1pux, is_vault
 from lab.ics_tool import is_ics
@@ -135,6 +136,7 @@ TOOLS = [
     ("pdf_tool", "PDF", "PDF가 열릴 때 저절로 하는 일, 링크의 진짜 주소, 붙인 파일, 검게 가렸지만 남은 글, 지웠지만 옛 판에 남은 글을 찾습니다."),
     ("left_tool", "보낼 문서에 남은 것", "워드, 엑셀, 파워포인트에서 지운 글의 기록, 메모, 숨긴 시트와 줄, 잘라 낸 그림의 나머지, 표 뒤에 붙은 원본처럼 화면에 안 보이는데 함께 나가는 것을 찾습니다."),
     ("source_tool", "설치 저장소 설정", "리눅스 서버가 프로그램을 받아 오는 곳(apt, dnf, pacman, 알파인)의 설정에서 서명을 확인하지 않는 저장소와 열쇠를 아무 데나 믿는 저장소를 찾습니다."),
+    ("signed_tool", "서명한 주소", "클라우드 저장소의 파일을 잠깐 열어 주는 긴 링크가 무엇을, 누구에게, 언제까지 여는지와 끊는 법을 알려 줍니다."),
     ("har_tool", "보낼 HAR 파일", "고객센터에 보낼 브라우저 기록(HAR)에서 로그인 쿠키, 토큰, 비밀번호를 찾고 가린 파일로 바꿔 줍니다."),
     ("vault_tool", "내보낸 비밀번호 목록", "크롬이나 비밀번호 관리 앱에서 내보낸 목록에서 돌려 쓴 비밀번호, 약한 비밀번호, 함께 든 2단계 인증의 열쇠를 찾고 바꿀 차례를 알려 줍니다."),
     ("profile_tool", "아이폰 설정 파일", "웹이나 문자로 받은 아이폰 설정 파일(.mobileconfig)이 원격 관리, VPN, 프록시, 남의 루트 인증서를 넣는지 설치하기 전에 봅니다."),
@@ -233,7 +235,7 @@ GROUPS = [
     ("mine", "내 계정을 지킬 때", ["vault_tool", "har_tool"]),
     ("received", "받은 것이 수상할 때", ["url_tool", "qr_tool", "mail_check", "ics_tool", "macro_tool", "lnk_tool", "pdf_tool", "apk_tool", "profile_tool", "hwp_tool", "left_tool", "command_tool", "file_tool", "repo_tool", "sbom_tool", "libs_tool", "release_tool", "extension_tool", "mcp_tool"]),
     ("build", "내 사이트를 만들 때", ["code_checker", "ghrepo_tool", "page_analyzer", "header_tool", "cookie_tool", "cors_tool", "cache_tool", "https_tool", "mime_tool", "referrer_tool", "frame_tool", "filename_tool", "hashes_tool", "sealed_tool", "reply_tool", "ignore_tool", "env_tool", "pair_tool", "route_tool", "param_tool", "number_tool", "anchor_tool", "when_tool", "same_tool", "join_tool", "yaml_tool", "json_tool", "csv_tool", "address_tool", "zip_tool", "length_tool", "framing_tool", "html_tool", "cookieread_tool", "token_tool", "passkey_tool", "sso_tool", "random_tool", "request_tool", "password_tool", "regex_tool", "integrity_tool", "report_tool"]),
-    ("server", "내 서버와 도메인을 지킬 때", ["port_tool", "source_tool", "firewall_tool", "share_tool", "mailserver_tool", "process_tool", "nameserver_tool", "ctlog_tool", "dbgrant_tool", "router_tool", "windows_tool", "perm_tool", "sudo_tool", "unit_tool", "ssh_tool", "vpn_tool", "webroot_tool", "container_tool", "account_tool", "startup_tool", "backup_tool", "changes_tool", "cert_tool", "dns_tool", "securitytxt_tool", "log_ready"]),
+    ("server", "내 서버와 도메인을 지킬 때", ["port_tool", "signed_tool", "source_tool", "firewall_tool", "share_tool", "mailserver_tool", "process_tool", "nameserver_tool", "ctlog_tool", "dbgrant_tool", "router_tool", "windows_tool", "perm_tool", "sudo_tool", "unit_tool", "ssh_tool", "vpn_tool", "webroot_tool", "container_tool", "account_tool", "startup_tool", "backup_tool", "changes_tool", "cert_tool", "dns_tool", "securitytxt_tool", "log_ready"]),
     ("incident", "공격받았는지 조사할 때", ["log_checker", "login_log", "signin_log", "git_log", "mailrules_tool", "waf_log", "sigma_tool", "csp_log", "fire_log", "dns_log", "proxy_log", "mail_log", "db_log", "cloud_log", "audit_log", "run_log", "history_log", "app_log", "together", "packets_auto", "key_tool"]),
 ]
 CAPTURE = (b"\xd4\xc3\xb2\xa1", b"\xa1\xb2\xc3\xd4", b"\x4d\x3c\xb2\xa1", b"\xa1\xb2\x3c\x4d", b"\x0a\x0d\x0d\x0a")
@@ -281,6 +283,8 @@ def tool_for_text(text: str) -> str:
         return "source_tool"
     if is_har(text):
         return "har_tool"
+    if is_signed(text):
+        return "signed_tool"
     if is_vault(text):
         return "vault_tool"
     if is_profile_text(text):

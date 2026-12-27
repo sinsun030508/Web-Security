@@ -6420,6 +6420,55 @@ def receive():
     number = save_request(request.form["title"], request.form["body"], request.form["phone"])
     return render_template("received.html", number=number)
 '''),
+    Task("장터에 바로 올리는 사진", "js", "장터의 물건 사진을 서버를 거치지 않고 저장소에 바로 올립니다. 파일 이름은 서버가 짓고, JPEG만, 5분 동안만 받습니다. 그런데 한 회원이 5분 동안 수백 기가바이트를 올려 요금이 크게 나왔습니다. 사진 한 장은 10MB까지만 받게 고쳐 보세요.", r'''// 동네 장터: 물건 사진을 저장소에 바로 올리도록 허락하는 폼을 만든다.
+import { randomUUID } from 'node:crypto';
+import express from 'express';
+import { S3Client } from '@aws-sdk/client-s3';
+import { createPresignedPost } from '@aws-sdk/s3-presigned-post';
+import { requireLogin, checkCsrf } from './auth.js';
+
+const s3 = new S3Client({ region: 'ap-northeast-2' });
+export const router = express.Router();
+
+router.post('/photos/form', requireLogin, checkCsrf, async (req, res) => {
+  const key = `photos/${req.session.memberId}/${randomUUID()}.jpg`;
+  const form = await createPresignedPost(s3, {
+    Bucket: process.env.PHOTO_BUCKET,
+    Key: key,
+    Fields: { 'Content-Type': 'image/jpeg' },
+    Conditions: [['eq', '$Content-Type', 'image/jpeg']],
+    Expires: 300,
+  });
+  res.json({ key, form });
+});
+''', (
+        (r"content-length-range[\"']\s*,\s*[\d_]+\s*,\s*\S", "`Conditions`에 가장 작은 크기와 가장 큰 크기를 정하는 조건을 넣어야 합니다."), (r"\$Content-Type[\"']\s*,\s*[\"']image/jpeg", "JPEG만 받던 조건이 없어졌습니다."), (r"randomUUID\(\)", "파일 이름은 서버가 지어야 합니다."),
+        (r"Expires:\s*(?:[1-9]\d?|[12]\d\d|300)\b", "허락은 5분을 넘지 않아야 합니다."), (r"requireLogin,\s*checkCsrf", "로그인과 CSRF 확인이 없어졌습니다.")),
+         "저장소에 바로 올리면 우리 서버의 크기 제한은 쓰이지 않습니다. 저장소가 확인하게 하려면 서명하는 조건에 `['content-length-range', 1, 10 * 1024 * 1024]`를 넣습니다. 브라우저에서 크기를 보는 코드는 고칠 수 있어 막는 데 쓰지 못합니다. 회원 한 명이 한 시간에 받을 수 있는 폼의 수도 함께 정하면 좋습니다.", r'''// 동네 장터: 물건 사진을 저장소에 바로 올리도록 허락하는 폼을 만든다.
+import { randomUUID } from 'node:crypto';
+import express from 'express';
+import { S3Client } from '@aws-sdk/client-s3';
+import { createPresignedPost } from '@aws-sdk/s3-presigned-post';
+import { requireLogin, checkCsrf } from './auth.js';
+
+const s3 = new S3Client({ region: 'ap-northeast-2' });
+export const router = express.Router();
+
+router.post('/photos/form', requireLogin, checkCsrf, async (req, res) => {
+  const key = `photos/${req.session.memberId}/${randomUUID()}.jpg`;
+  const form = await createPresignedPost(s3, {
+    Bucket: process.env.PHOTO_BUCKET,
+    Key: key,
+    Fields: { 'Content-Type': 'image/jpeg' },
+    Conditions: [
+      ['eq', '$Content-Type', 'image/jpeg'],
+      ['content-length-range', 1, 10 * 1024 * 1024],
+    ],
+    Expires: 300,
+  });
+  res.json({ key, form });
+});
+'''),
 ]
 
 

@@ -3575,6 +3575,37 @@ Sentry.init({
 createRoot(document.getElementById('root')).render(<App />);
 ''', "오류가 났을 때 그 앞의 화면을 녹화해 개발자가 봅니다. 사진은 막았고, 화면의 글은 별표로 바꾸고, 쿠키도 지웁니다. 그래도 상담을 신청한 사람이 적은 글이 바깥 회사로 넘어갑니다. 몇 번째 줄 때문일까요?",
            "16행입니다. `maskAllText`는 화면에 **보이는 글**을 가리고, 입력 칸에 **적는 글**은 `maskAllInputs`가 가립니다. 처음 값은 둘 다 `true`인데 여기서 껐습니다. 비밀번호 칸은 도구가 따로 가리지만, 상담 글과 전화번호는 한 글자씩 적는 모습까지 녹화됩니다. 이 줄을 지우거나 `true`로 두세요. 꼭 보아야 하는 칸은 그 칸만 따로 정합니다."),
+    Puzzle("마을 병원의 검사 결과지", "python", r'''"""마을 병원의 검사 결과지: 환자가 누르면 내려받기 주소를 만들어 준다."""
+import os
+from datetime import datetime, timedelta, timezone
+
+from azure.storage.blob import BlobSasPermissions, generate_blob_sas
+from flask import Blueprint, abort, redirect
+
+from clinic.auth import current_patient, login_required
+from clinic.db import find_result
+
+results = Blueprint("results", __name__)
+
+
+@results.get("/results/<int:number>")
+@login_required
+def download(number):
+    row = find_result(number, patient_id=current_patient().id)
+    if row is None:
+        abort(404)
+    sas = generate_blob_sas(
+        account_name="villageclinic",
+        container_name="results",
+        blob_name=row.blob_name,
+        account_key=os.environ["STORAGE_KEY"],
+        permission=BlobSasPermissions(read=True),
+        expiry=datetime.now(timezone.utc) + timedelta(days=365),
+        protocol="https",
+    )
+    return redirect(f"https://villageclinic.blob.core.windows.net/results/{row.blob_name}?{sas}")
+''', "로그인을 확인하고, 그 환자의 결과인지도 봅니다. 서명은 파일 하나에만, 읽기만, HTTPS로만 붙습니다. 그래도 이 주소가 병원 컴퓨터의 방문 기록에 남으면 다음 사람이 결과지를 봅니다. 몇 번째 줄 때문일까요?",
+           "26행입니다. 누르자마자 내려받게 넘겨 주면서 기한을 1년으로 정했습니다. 로그인 확인은 **주소를 만들 때** 한 번뿐이고, 만들어진 주소는 1년 동안 누구에게나 열립니다. 기한은 내려받기를 시작할 때만 보므로 `timedelta(minutes=1)`이면 충분합니다."),
 ]
 
 
