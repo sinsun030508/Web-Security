@@ -6469,6 +6469,92 @@ router.post('/photos/form', requireLogin, checkCsrf, async (req, res) => {
   res.json({ key, form });
 });
 '''),
+    Task("문자로 확인하는 돌봄 신청", "php", "돌봄 신청을 받기 전에 휴대전화 번호를 문자로 확인합니다. 인증번호는 해시로 저장하고, 시간과 횟수도 막았습니다. 그런데 문자를 받지 못한 사람도 확인을 통과합니다. 응답을 고쳐 보세요. 화면에는 남은 시간(초)만 있으면 됩니다.", r'''<?php
+
+namespace App\Http\Controllers;
+
+use App\Services\SmsSender;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\RateLimiter;
+
+class PhoneController extends Controller
+{
+    public function send(Request $request, SmsSender $sms)
+    {
+        $data = $request->validate(['phone' => ['required', 'regex:/\A01\d{8,9}\z/']]);
+        $key = 'sms:' . $data['phone'];
+        abort_if(RateLimiter::tooManyAttempts($key, 3), 429);
+        RateLimiter::hit($key, 3600);
+
+        $code = (string) random_int(100000, 999999);
+        Cache::put('phone:' . $data['phone'], Hash::make($code), now()->addMinutes(3));
+        $sms->sendMessage($data['phone'], "[마을 돌봄] 인증번호 {$code}");
+
+        return response()->json(['sent' => true, 'answer' => $code]);
+    }
+
+    public function check(Request $request)
+    {
+        $data = $request->validate(['phone' => ['required', 'string'], 'code' => ['required', 'digits:6']]);
+        $key = 'check:' . $data['phone'];
+        abort_if(RateLimiter::tooManyAttempts($key, 5), 429);
+        RateLimiter::hit($key, 180);
+
+        $saved = Cache::get('phone:' . $data['phone']);
+        abort_unless($saved && Hash::check($data['code'], $saved), 400);
+        Cache::forget('phone:' . $data['phone']);
+        $request->session()->put('phone', $data['phone']);
+
+        return response()->json(['ok' => true]);
+    }
+}
+''', (
+        (r"\$sms->sendMessage\(\$data\['phone'\],[^\n]*\{?\$code", "인증번호를 문자로 보내는 줄이 없어졌습니다."), (r"'sent'\s*=>\s*true", "보냈다는 것(`sent`)은 화면에 알려 주어야 합니다."), (r"random_int\(100000,\s*999999\)", "인증번호는 `random_int`로 만들어야 합니다."),
+        (r"Hash::make\(\$code\)", "저장하는 값은 해시여야 합니다."), (r"tooManyAttempts\(\$key,\s*5\)", "맞혀 보는 횟수의 제한이 없어졌습니다.")),
+         "`'answer' => $code`를 지웁니다. 문자는 **그 번호의 휴대전화를 가진 사람만** 볼 수 있다는 것이 이 확인의 전부인데, 응답에 실으면 누구나 봅니다. 해시한 값을 돌려주어도 안 됩니다. 여섯 자리는 백만 가지뿐이라 금방 맞혀 볼 수 있습니다. 개발할 때 번호가 필요하면 응답 대신 서버의 기록이나 가짜 발송기를 씁니다.", r'''<?php
+
+namespace App\Http\Controllers;
+
+use App\Services\SmsSender;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\RateLimiter;
+
+class PhoneController extends Controller
+{
+    public function send(Request $request, SmsSender $sms)
+    {
+        $data = $request->validate(['phone' => ['required', 'regex:/\A01\d{8,9}\z/']]);
+        $key = 'sms:' . $data['phone'];
+        abort_if(RateLimiter::tooManyAttempts($key, 3), 429);
+        RateLimiter::hit($key, 3600);
+
+        $code = (string) random_int(100000, 999999);
+        Cache::put('phone:' . $data['phone'], Hash::make($code), now()->addMinutes(3));
+        $sms->sendMessage($data['phone'], "[마을 돌봄] 인증번호 {$code}");
+
+        return response()->json(['sent' => true, 'seconds' => 180]);
+    }
+
+    public function check(Request $request)
+    {
+        $data = $request->validate(['phone' => ['required', 'string'], 'code' => ['required', 'digits:6']]);
+        $key = 'check:' . $data['phone'];
+        abort_if(RateLimiter::tooManyAttempts($key, 5), 429);
+        RateLimiter::hit($key, 180);
+
+        $saved = Cache::get('phone:' . $data['phone']);
+        abort_unless($saved && Hash::check($data['code'], $saved), 400);
+        Cache::forget('phone:' . $data['phone']);
+        $request->session()->put('phone', $data['phone']);
+
+        return response()->json(['ok' => true]);
+    }
+}
+'''),
 ]
 
 

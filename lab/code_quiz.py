@@ -3606,6 +3606,46 @@ def download(number):
     return redirect(f"https://villageclinic.blob.core.windows.net/results/{row.blob_name}?{sas}")
 ''', "로그인을 확인하고, 그 환자의 결과인지도 봅니다. 서명은 파일 하나에만, 읽기만, HTTPS로만 붙습니다. 그래도 이 주소가 병원 컴퓨터의 방문 기록에 남으면 다음 사람이 결과지를 봅니다. 몇 번째 줄 때문일까요?",
            "26행입니다. 누르자마자 내려받게 넘겨 주면서 기한을 1년으로 정했습니다. 로그인 확인은 **주소를 만들 때** 한 번뿐이고, 만들어진 주소는 1년 동안 누구에게나 열립니다. 기한은 내려받기를 시작할 때만 보므로 `timedelta(minutes=1)`이면 충분합니다."),
+    Puzzle("마을은행의 본인 확인", "java", r'''@RestController
+@RequestMapping("/api/phone")
+public class PhoneController {
+    private static final SecureRandom RANDOM = new SecureRandom();
+    private final SmsSender sms;
+    private final StringRedisTemplate redis;
+    private final RateLimiter limiter;
+
+    public PhoneController(SmsSender sms, StringRedisTemplate redis, RateLimiter limiter) {
+        this.sms = sms;
+        this.redis = redis;
+        this.limiter = limiter;
+    }
+
+    @PostMapping("/send")
+    public ResponseEntity<?> send(@Valid @RequestBody PhoneForm form) {
+        if (!limiter.allow("sms:" + form.phone(), 3, Duration.ofHours(1))) {
+            return ResponseEntity.status(429).build();
+        }
+        String code = String.format("%06d", RANDOM.nextInt(1_000_000));
+        redis.opsForValue().set("phone:" + form.phone(), code, Duration.ofMinutes(3));
+        sms.sendMessage(form.phone(), "[마을은행] 인증번호 " + code);
+        return ResponseEntity.ok(Map.of(
+            "sent", true,
+            "code", code,
+            "seconds", 180));
+    }
+
+    @PostMapping("/check")
+    public ResponseEntity<?> check(@Valid @RequestBody CheckForm form) {
+        if (!limiter.allow("check:" + form.phone(), 5, Duration.ofMinutes(3))) {
+            return ResponseEntity.status(429).build();
+        }
+        String saved = redis.opsForValue().getAndDelete("phone:" + form.phone());
+        boolean same = saved != null && MessageDigest.isEqual(saved.getBytes(), form.code().getBytes());
+        return same ? ResponseEntity.ok(Map.of("ok", true)) : ResponseEntity.status(400).build();
+    }
+}
+''', "휴대전화 번호가 내 것인지 문자로 확인합니다. 번호는 안전한 난수로 만들고, 3분 뒤에 사라지고, 다섯 번만 받아 주고, 한 번 쓰면 없어집니다. 그런데 남의 번호로도 확인을 통과한 사람이 있습니다. 문자를 훔쳐보지는 않았습니다. 몇 번째 줄 때문일까요?",
+           "25행입니다. 문자로 보낸 인증번호를 **요청한 사람의 브라우저에도** 돌려줍니다. 화면에 보이지 않아도 개발자 도구의 네트워크 탭에 그대로 나옵니다. 남의 번호를 넣고 응답에서 여섯 자리를 읽으면 통과합니다. 개발할 때 문자 요금을 아끼려고 넣은 줄이 남는 일이 많습니다. 응답에는 보냈다는 것과 남은 시간만 담습니다."),
 ]
 
 

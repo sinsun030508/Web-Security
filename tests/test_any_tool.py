@@ -15,7 +15,7 @@ JWT = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2ln"
 
 
 @pytest.mark.parametrize("tool,texts", [
-    ("url_tool", [t for _l, t in url_tool.SAMPLES.values()] + ["naver.com", "https://a.test/?a=b;c", "[Web발신] 택배 확인 http://bit.ly/a", "hxxps://a[.]test", "javascript:alert(1)"]),
+    ("url_tool", [t for key, (_l, t) in url_tool.SAMPLES.items() if key != "message"] + ["naver.com", "https://a.test/?a=b;c", "hxxps://a[.]test", "javascript:alert(1)"]),
     ("mail_check", [mail_check.SAMPLE]),
     ("request_tool", [s[1] for s in request_tool.SAMPLES.values()]),
     ("regex_tool", [v for v in regex_check.SAMPLES.values()] + [r"^(\w+\s?)*$", r"[a-z]+@[a-z]+\.com"]),

@@ -138,6 +138,7 @@ from lab.vault_tool import register as register_vault_tool
 from lab.source_tool import register as register_source_tool
 from lab.har_tool import register as register_har_tool
 from lab.signed_tool import register as register_signed_tool
+from lab.sms_tool import register as register_sms_tool
 from lab.hwp_tool import register as register_hwp_tool
 from lab.ics_tool import register as register_ics_tool
 from lab.left_tool import register as register_left_tool
@@ -523,6 +524,7 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
     register_source_tool(app)
     register_har_tool(app)
     register_signed_tool(app)
+    register_sms_tool(app)
     register_hwp_tool(app)
     register_ics_tool(app)
     register_left_tool(app)
