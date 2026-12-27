@@ -376,7 +376,7 @@ def look_office(looked, box, entries):
                     looked.facts.append((label, clean(m[1])))
     who = [value for label, value in looked.facts if label in ("만든 사람", "마지막에 고친 사람", "회사")]
     if who:
-        looked.add("낮음", "문서에 만든 사람의 정보가 있음", ", ".join(dict.fromkeys(who)), "바깥에 올리는 문서라면 이름이나 회사가 드러납니다.", "오피스의 파일 > 정보 > 문서 검사에서 지우고 저장합니다.")
+        looked.add("낮음", "문서에 만든 사람의 정보가 있음", ", ".join(dict.fromkeys(who)), "바깥에 올리는 문서라면 이름이나 회사가 드러납니다.", "오피스의 파일 > 정보 > 문서 검사에서 지우고 저장합니다. 메모나 숨긴 시트까지 보려면 보낼 문서에 남은 것 살펴보기(`/tools/leftover`)에 넣습니다.")
 
 
 def check_name(looked, name, where=""):

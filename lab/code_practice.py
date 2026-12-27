@@ -5923,6 +5923,67 @@ def original(number):
     document = Document.query.filter_by(id=number, owner_id=current_user.id).first_or_404()
     return send_file(path_of(document.original_key), download_name="원본.pdf", as_attachment=True)
 '''),
+    Task("도서관의 로그인 뒤 화면", "kotlin", "로그인을 마치면 보던 화면으로 돌려보내는 스프링 서버입니다. 진짜 도서관 주소로 시작하는 링크를 눌러 로그인했는데, 끝나고 나온 화면은 가짜 도서관이었습니다. 보던 화면으로 돌아가는 기능은 남기고 고쳐 보세요.", r'''package kr.example.library
+
+import jakarta.servlet.http.HttpServletResponse
+import org.springframework.stereotype.Controller
+import org.springframework.ui.Model
+import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.bind.annotation.RequestParam
+
+@Controller
+class LoginController(private val members: MemberService, private val sessions: SessionService) {
+
+    @GetMapping("/login")
+    fun form(@RequestParam(defaultValue = "/") next: String, model: Model): String {
+        model.addAttribute("next", next)
+        return "login"
+    }
+
+    @PostMapping("/login")
+    fun login(@RequestParam name: String, @RequestParam password: String, @RequestParam next: String, response: HttpServletResponse) {
+        val member = members.check(name, password)
+        if (member == null) {
+            response.sendRedirect("/login?failed")
+            return
+        }
+        sessions.start(member, response)
+        response.sendRedirect(next)
+    }
+}
+''', ((r"members\.check\(name, password\)", "비밀번호를 확인하지 않습니다."), (r"sessions\.start\(member, response\)", "로그인이 되지 않습니다."), (r"/login\?failed", "비밀번호가 틀렸을 때 갈 곳이 없습니다."), (r"@RequestParam next: String", "보던 화면으로 돌아가는 기능이 없어졌습니다."), (r"(?s)sessions\.start\(.*sendRedirect\(.*\bnext\b|sessions\.start\(.*\bnext\b.*sendRedirect\(", "로그인한 뒤 `next`를 쓰지 않습니다.")),
+         "`next`는 링크를 만든 사람이 적은 글입니다. 돌아갈 수 있는 화면을 목록으로 정해 두고, 목록에 없으면 `/`로 보내세요. `/`로 시작하는지만 보면 `//evil.example`이 지나갑니다.", r'''package kr.example.library
+
+import jakarta.servlet.http.HttpServletResponse
+import org.springframework.stereotype.Controller
+import org.springframework.ui.Model
+import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.bind.annotation.RequestParam
+
+@Controller
+class LoginController(private val members: MemberService, private val sessions: SessionService) {
+
+    @GetMapping("/login")
+    fun form(@RequestParam(defaultValue = "/") next: String, model: Model): String {
+        model.addAttribute("next", next)
+        return "login"
+    }
+
+    @PostMapping("/login")
+    fun login(@RequestParam name: String, @RequestParam password: String, @RequestParam next: String, response: HttpServletResponse) {
+        val member = members.check(name, password)
+        if (member == null) {
+            response.sendRedirect("/login?failed")
+            return
+        }
+        sessions.start(member, response)
+        val inside = next in setOf("/", "/loans", "/wishes")
+        response.sendRedirect(if (inside) next else "/")
+    }
+}
+'''),
 ]
 
 

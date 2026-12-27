@@ -3309,6 +3309,47 @@ post "/classes/:code/certificate" do
 end
 ''', "강좌를 마친 사람이 이름을 적으면 수료증을 PDF로 만들어 줍니다. 어느 수료증에는 이름 대신 서버의 계정 목록이 찍혀 있었습니다.",
            "34행입니다. 32행에서 받은 이름을 그대로 넣은 글을 `PDFKit`이 HTML로 읽습니다. PDFKit이 부르는 wkhtmltopdf는 **서버 안에서 도는 브라우저**라서, 이름에 `<iframe src=\"file:///etc/passwd\">`를 적으면 서버의 파일이 수료증에 찍힙니다. 200자로 자른 26행은 이것을 막지 못합니다. 31행처럼 이름도 `h(name)`으로 넣고, `disable_local_file_access: true`와 `disable_javascript: true`를 함께 주세요. 브라우저로 보내는 화면이 아니라도 HTML을 만들 때는 이스케이프합니다."),
+    Puzzle("거래처에 보내는 견적", "js", r'''import express from "express";
+import ExcelJS from "exceljs";
+import { db } from "./db.js";
+import { requireStaff } from "./auth.js";
+
+const router = express.Router();
+const SHOWN = { header: { bold: true }, wide: 18 };
+
+function heading(sheet) {
+  sheet.getRow(1).font = SHOWN.header;
+  sheet.views = [{ state: "frozen", ySplit: 1 }];
+}
+
+router.get("/quotes/:id/excel", requireStaff, async (req, res) => {
+  const quote = await db.quote.findFirst({
+    where: { id: Number(req.params.id), teamId: req.user.teamId },
+    include: { items: true },
+  });
+  if (!quote) return res.sendStatus(404);
+
+  const book = new ExcelJS.Workbook();
+  book.creator = "";
+  const sheet = book.addWorksheet("견적");
+  sheet.columns = [
+    { header: "품목", key: "name", width: SHOWN.wide },
+    { header: "수량", key: "count", width: 8 },
+    { header: "단가", key: "price", width: 12 },
+    { header: "원가", key: "cost", width: 12, hidden: true },
+  ];
+  sheet.addRows(quote.items);
+  heading(sheet);
+
+  const total = book.addWorksheet("합계");
+  total.addRow(["합계", quote.items.reduce((sum, i) => sum + i.count * i.price, 0)]);
+  res.attachment(`quote-${quote.id}.xlsx`);
+  await book.xlsx.write(res);
+});
+
+export default router;
+''', "직원이 견적을 엑셀로 뽑아 거래처에 보냅니다. 거래처가 어느 날 우리가 얼마에 들여오는지 알고 있었습니다.",
+           "28행입니다. 원가 칸을 빼지 않고 `hidden: true`로 숨기기만 했습니다. 받은 사람이 열을 골라 '숨기기 취소'를 누르면 원가가 나옵니다. 다른 팀의 견적을 막은 16행과 만든 사람을 비운 22행은 잘한 것입니다. 28행을 지우고, `addRows`에도 `quote.items.map(({ name, count, price }) => ({ name, count, price }))`처럼 보낼 칸만 넣으세요."),
 ]
 
 

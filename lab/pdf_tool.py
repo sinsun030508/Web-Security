@@ -560,8 +560,9 @@ def sample_bad() -> bytes:
 def from_base64(text: str):
     word = re.sub(r"^data:[^,]{0,100},|\s", "", unquote(text[:MAX_FILE]) if "%" in text[:100] else text[:MAX_FILE])
     word = re.match(r"[A-Za-z0-9+/]*", word)[0]
+    word = word[:-1] if len(word) % 4 == 1 else word
     try:
-        return base64.b64decode(word[:len(word) // 4 * 4])
+        return base64.b64decode(word + "=" * (-len(word) % 4))
     except (binascii.Error, ValueError):
         return b""
 

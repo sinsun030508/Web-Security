@@ -66,6 +66,7 @@ TOOLS = [
     ("문서 속 매크로 살펴보기", "macro_tool", "문서를 열지 않고 매크로의 글을 꺼내, 저절로 시작하는 것과 숨긴 글을 보여 줍니다.", "매크로 vba docm xlsm xls doc 엑셀 워드 오피스 콘텐츠 사용 dde olevba 악성 견적서"),
     ("바로가기 살펴보기", "lnk_tool", "바로가기(.lnk, .url)를 열면 실제로 무엇이 실행되는지, 문서인 척하는지 보여 줍니다.", "바로 가기 lnk url 단축 아이콘 pdf 이력서 usb 악성 파일 확장자"),
     ("PDF 살펴보기", "pdf_tool", "PDF가 열릴 때 저절로 하는 일, 링크의 진짜 주소, 붙인 파일, 검게 가렸지만 남은 글, 지웠지만 옛 판에 남은 글을 찾습니다.", "pdf 피디에프 가리기 검게 마스킹 교정 redact 스크립트 첨부 링크 옛 판 메타데이터"),
+    ("보낼 문서에 남은 것 살펴보기", "left_tool", "워드, 엑셀, 파워포인트에서 지운 글의 기록, 메모, 숨긴 시트와 줄, 잘라 낸 그림의 나머지, 표 뒤에 붙은 원본처럼 화면에 안 보이는데 함께 나가는 것을 찾습니다.", "워드 엑셀 파워포인트 docx xlsx pptx 메모 변경 내용 추적 숨긴 시트 문서 검사 개인정보 메타데이터 견적서"),
     ("VPN 설정 살펴보기", "vpn_tool", "WireGuard와 OpenVPN의 설정에서 겹치는 주소, 확인하지 않는 상대, 몰래 실행되는 명령을 찾습니다.", "vpn wireguard 와이어가드 openvpn 오픈vpn ovpn wg allowedips peer 재택근무"),
     ("데이터베이스 계정과 권한 살펴보기", "dbgrant_tool", "앱이 쓰는 계정이 너무 많은 것을 할 수 있는지, 모든 계정에 열린 표와 비밀번호 없는 계정이 있는지 찾습니다.", "database postgresql postgres mysql mariadb psql grant revoke public role superuser 데이터베이스 디비 권한 계정 역할 show grants mysql.user file"),
     ("GitHub 저장소 설정 살펴보기", "ghrepo_tool", "검토 없이 합쳐지는 가지, 쓰기 되는 자동 토큰과 배포 열쇠, 서명하지 않는 웹훅을 찾습니다.", "github gitlab 깃허브 저장소 repository branch protection ruleset 가지 보호 actions 권한 토큰 GITHUB_TOKEN deploy key 배포 열쇠 webhook 웹훅 collaborator 협력자 secret scanning gh api"),
