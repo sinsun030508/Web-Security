@@ -258,6 +258,7 @@ macOS와 Linux에서는 `py` 대신 `python3`, `.venv\Scripts\python` 대신 `.v
 | security.txt (`/tools/securitytxt`) | 취약점을 알릴 곳을 적는 파일을 만들고 살펴봅니다. |
 | 열린 포트 (`/tools/ports`) | `ss`, `netstat`, `nmap` 등의 결과에서 위험한 포트를 찾습니다. |
 | 수상한 명령 (`/tools/command`) | 붙여 넣으라는 명령이 무엇을 하는지 실행하지 않고 읽습니다. |
+| 윈도우 예약 작업 (`/tools/tasks`) | 예약 작업을 내보낸 XML에서 숨긴 작업, 관리자 권한으로 사용자 폴더의 파일을 실행하는 작업, 권한 값으로 가려진 작업을 찾습니다. |
 | 저절로 실행되는 것 (`/tools/startup`) | 자동 실행, 예약 작업, 서비스 목록에서 낯선 것을 찾습니다. |
 | 방화벽 규칙 (`/tools/firewall`) | iptables, nftables, ufw, AWS 보안 그룹, 윈도우의 규칙을 차례대로 따라가 인터넷에서 닿는 포트를 찾습니다. |
 | 도커 (`/tools/container`) | `docker inspect`와 `docker history`의 결과에서 너무 넓은 권한, 바깥에 연 데이터베이스, 이미지에 남은 비밀 값을 찾습니다. `docker save`로 만든 파일이면 지운 파일과 알려진 취약점이 있는 라이브러리까지 봅니다. |
