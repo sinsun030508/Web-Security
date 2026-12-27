@@ -2977,6 +2977,36 @@ const front = http.createServer(options, (req, res) => {
 front.listen(3000, "127.0.0.1");
 ''', "관리 화면은 앞문에서 404로 막아 두었습니다. 그런데 뒤의 앱에는 앞문이 본 적 없는 `/admin` 요청이 들어와 있었습니다.",
            "13행입니다. Node는 길이를 두 가지로 적은 요청(`Content-Length`와 `Transfer-Encoding`이 함께 있는 것)을 400으로 거절합니다. `insecureHTTPParser`를 켜면 이 확인이 꺼집니다. 앞문과 뒤의 앱이 요청의 끝을 서로 다르게 보면, 앞문이 본문이라고 넘긴 글을 뒤의 앱은 다음 요청으로 읽습니다. 앞문은 그 요청의 주소를 본 적이 없으니 막지 못합니다. 이 줄을 지우고, 규격에 어긋난 요청을 보내는 옛 기기가 있으면 그 기기를 고칩니다."),
+    Puzzle("약국의 잠근 표", "java", r'''// 동네 약국 앱: 회원의 알레르기 정보를 암호화해 저장한다. 읽어서 푸는 곳은 다른 파일에 있다.
+package shop.pharmacy;
+
+import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
+import java.util.Base64;
+import javax.crypto.Cipher;
+import javax.crypto.SecretKey;
+
+public final class AllergyVault {
+    private final SecretKey key;  // 열쇠 관리 서비스에서 받은 256비트 열쇠
+    private final AllergyRepository rows;
+
+    public AllergyVault(SecretKey key, AllergyRepository rows) {
+        this.key = key;
+        this.rows = rows;
+    }
+
+    public void save(long memberId, String allergy) throws GeneralSecurityException {
+        if (allergy == null || allergy.length() > 200) {
+            throw new IllegalArgumentException("알레르기는 200자까지 적습니다.");
+        }
+        Cipher cipher = Cipher.getInstance("AES");
+        cipher.init(Cipher.ENCRYPT_MODE, key);
+        byte[] sealed = cipher.doFinal(allergy.getBytes(StandardCharsets.UTF_8));
+        rows.save(memberId, Base64.getEncoder().encodeToString(sealed));
+    }
+}
+''', "열쇠는 새지 않았습니다. 그런데 저장된 표만 본 사람이, 어떤 회원들의 알레르기가 서로 같은지 알아냈습니다.",
+           "23행입니다. 방식을 적지 않은 `AES`는 자바에서 `AES/ECB/PKCS5Padding`입니다. ECB에는 시작값이 없어서 같은 글은 언제나 같은 암호문이 됩니다. '페니실린'이라고 적은 회원의 칸은 모두 똑같습니다. 한 명의 알레르기만 알면 나머지도 압니다. `AES/GCM/NoPadding`으로 바꾸고, 저장할 때마다 12바이트의 새 논스를 만들어 암호문 앞에 붙입니다."),
 ]
 
 

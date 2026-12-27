@@ -5228,6 +5228,106 @@ def check_code():
     session["user_id"] = user.id
     return redirect("/")
 '''),
+    Task("상담 내용을 잠그는 금고", "go", "상담 내용을 AES-GCM으로 암호화해 저장하는 코드입니다. 열쇠는 새지 않았는데, 저장된 글 두 개를 겹쳐 본 사람이 한쪽 내용을 알자 다른 쪽도 읽었습니다. 저장하고 푸는 기능과 회원 번호를 함께 묶는 일은 살려서 고쳐 보세요.", r'''// 상담 앱이 상담 내용을 암호화해 저장한다.
+package vault
+
+import (
+	"crypto/aes"
+	"crypto/cipher"
+	"errors"
+)
+
+const maxText = 100_000
+
+type Vault struct{ gcm cipher.AEAD }
+
+// New는 열쇠 관리 서비스에서 받은 32바이트 열쇠로 금고를 만든다.
+func New(key []byte) (*Vault, error) {
+	if len(key) != 32 {
+		return nil, errors.New("열쇠는 32바이트여야 합니다")
+	}
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		return nil, err
+	}
+	gcm, err := cipher.NewGCM(block)
+	if err != nil {
+		return nil, err
+	}
+	return &Vault{gcm: gcm}, nil
+}
+
+// Seal은 상담 내용을 암호화한다. 앞에 논스를 붙여, 풀 때 떼어 쓴다.
+func (v *Vault) Seal(memberID, text []byte) ([]byte, error) {
+	if len(text) > maxText {
+		return nil, errors.New("너무 깁니다")
+	}
+	gcm := v.gcm
+	nonce := make([]byte, gcm.NonceSize())
+	return gcm.Seal(nonce, nonce, text, memberID), nil
+}
+
+// Open은 저장한 상담 내용을 푼다.
+func (v *Vault) Open(memberID, saved []byte) ([]byte, error) {
+	size := v.gcm.NonceSize()
+	if len(saved) < size {
+		return nil, errors.New("저장한 값이 잘렸습니다")
+	}
+	return v.gcm.Open(nil, saved[:size], saved[size:], memberID)
+}
+''', ((r"\.Seal\(", "암호화하지 않습니다."), (r"\.Open\(", "푸는 기능이 없어졌습니다."), (r"text,\s*memberID\)", "회원 번호를 함께 묶지 않아, 다른 회원의 글을 옮겨 붙여도 풀립니다."), (r"maxText\s*\{", "글의 길이를 보지 않습니다."), (r"len\(key\)\s*!=\s*32", "열쇠의 길이를 보지 않습니다.")),
+         "`make`로 만든 논스는 모두 0입니다. 같은 열쇠와 논스로 잠근 글 두 개를 겹치면(XOR) 열쇠가 지워지고 두 글만 남습니다. `crypto/rand`의 `rand.Read`로 저장할 때마다 새로 채웁니다. 이미 저장한 글은 풀어서 새로 잠급니다.", r'''// 상담 앱이 상담 내용을 암호화해 저장한다.
+package vault
+
+import (
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/rand"
+	"errors"
+)
+
+const maxText = 100_000
+
+type Vault struct{ gcm cipher.AEAD }
+
+// New는 열쇠 관리 서비스에서 받은 32바이트 열쇠로 금고를 만든다.
+func New(key []byte) (*Vault, error) {
+	if len(key) != 32 {
+		return nil, errors.New("열쇠는 32바이트여야 합니다")
+	}
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		return nil, err
+	}
+	gcm, err := cipher.NewGCM(block)
+	if err != nil {
+		return nil, err
+	}
+	return &Vault{gcm: gcm}, nil
+}
+
+// Seal은 상담 내용을 암호화한다. 앞에 논스를 붙여, 풀 때 떼어 쓴다.
+func (v *Vault) Seal(memberID, text []byte) ([]byte, error) {
+	if len(text) > maxText {
+		return nil, errors.New("너무 깁니다")
+	}
+	gcm := v.gcm
+	nonce := make([]byte, gcm.NonceSize())
+	if _, err := rand.Read(nonce); err != nil {
+		return nil, err
+	}
+	return gcm.Seal(nonce, nonce, text, memberID), nil
+}
+
+// Open은 저장한 상담 내용을 푼다.
+func (v *Vault) Open(memberID, saved []byte) ([]byte, error) {
+	size := v.gcm.NonceSize()
+	if len(saved) < size {
+		return nil, errors.New("저장한 값이 잘렸습니다")
+	}
+	return v.gcm.Open(nil, saved[:size], saved[size:], memberID)
+}
+'''),
 ]
 
 

@@ -24,6 +24,19 @@ QUOTED_SECRET = re.compile(
 KNOWN_KEY = re.compile(r"\bAKIA[0-9A-Z]{16}\b|\bgh[pousr]_[A-Za-z0-9]{30,}\b|\bxox[abprs]-[A-Za-z0-9-]{10,}|" + SURE.pattern)
 
 # 문제 → (제목, 까닭, 막는 법, 심화 편, {언어: 고친 코드})
+CIPHERS = {
+    "python": 'nonce = os.urandom(12)\nsaved = nonce + AESGCM(key).encrypt(nonce, text, None)',
+    "js": 'const iv = crypto.randomBytes(12);\nconst cipher = crypto.createCipheriv("aes-256-gcm", key, iv);\nconst saved = Buffer.concat([iv, cipher.update(text, "utf8"), cipher.final(), cipher.getAuthTag()]);',
+    "php": '$nonce = random_bytes(SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);\n$saved = $nonce . sodium_crypto_secretbox($text, $nonce, $key);',
+    "java": 'byte[] iv = new byte[12];\nSecureRandom.getInstanceStrong().nextBytes(iv);\nCipher c = Cipher.getInstance("AES/GCM/NoPadding");\nc.init(Cipher.ENCRYPT_MODE, key, new GCMParameterSpec(128, iv));',
+    "kotlin": 'val iv = ByteArray(12).also { SecureRandom().nextBytes(it) }\nval c = Cipher.getInstance("AES/GCM/NoPadding")\nc.init(Cipher.ENCRYPT_MODE, key, GCMParameterSpec(128, iv))',
+    "cs": 'var nonce = RandomNumberGenerator.GetBytes(12);\nusing var aes = new AesGcm(key, 16);\naes.Encrypt(nonce, text, sealed, tag);',
+    "go": 'nonce := make([]byte, gcm.NonceSize())\nif _, err := rand.Read(nonce); err != nil {\n\treturn nil, err\n}\nreturn gcm.Seal(nonce, nonce, text, nil), nil',
+    "ruby": 'cipher = OpenSSL::Cipher.new("aes-256-gcm").encrypt\ncipher.key = key\niv = cipher.random_iv\nsaved = iv + cipher.update(text) + cipher.final + cipher.auth_tag',
+    "swift": 'let sealed = try AES.GCM.seal(text, using: key)  // CryptoKit이 논스를 새로 만들어 함께 담는다', "c": 'RAND_bytes(iv, 12);\nEVP_EncryptInit_ex(ctx, EVP_aes_256_gcm(), NULL, key, iv);',
+    "rust": 'let nonce = Aes256Gcm::generate_nonce(&mut OsRng);\nlet sealed = cipher.encrypt(&nonce, text)?;',
+}
+
 HELP = {
     "sqli": ("SQL 문장에 값을 이어 붙임",
              "값에 따옴표를 넣으면 SQL 명령이 바뀝니다. 로그인을 뚫거나 다른 표의 데이터를 빼낼 수 있습니다.",
@@ -433,6 +446,10 @@ HELP |= {
                    "java": "var config = new GoogleAuthenticatorConfig.GoogleAuthenticatorConfigBuilder().setWindowSize(3).build();  // 앞뒤 한 칸", "kotlin": "val config = GoogleAuthenticatorConfig.GoogleAuthenticatorConfigBuilder().setWindowSize(3).build()  // 앞뒤 한 칸",
                    "go": "ok, err := totp.ValidateCustom(code, key, time.Now().UTC(), totp.ValidateOpts{Period: 30, Skew: 1, Digits: otp.DigitsSix, Algorithm: otp.AlgorithmSHA1})", "ruby": "last = ROTP::TOTP.new(user.otp_key).verify(code, drift_behind: 15, after: user.otp_last)",
                    "cs": "var ok = new Totp(key).VerifyTotp(code, out var step, new VerificationWindow(previous: 1, future: 1));", "rust": "let totp = TOTP::new(Algorithm::SHA1, 6, 1, 30, key)?;"}),
+    "weakcipher": ("무늬가 비치는 방식이나 오래된 암호로 암호화함", "ECB는 16바이트씩 따로 암호화해, 같은 글이면 암호문도 같습니다. 열쇠를 몰라도 누구의 값이 서로 같은지 보이고, 조각을 옮겨 붙여도 풀립니다. DES와 RC4는 지금의 컴퓨터로 풀리거나 치우침이 알려진 암호입니다. 자바의 `Cipher.getInstance(\"AES\")`처럼 방식을 적지 않으면 ECB입니다.",
+                   "AES-GCM처럼 고친 흔적까지 알아내는 방식을 쓰고, 암호화할 때마다 새 논스를 만듭니다. 이미 저장한 값은 읽을 때 옛 방식으로 풀고 새 방식으로 다시 저장합니다.", "", CIPHERS),
+    "fixediv": ("암호화의 시작값(IV, 논스)이 늘 같음", "시작값은 같은 글도 다르게 암호화하려고 넣는 값입니다. 늘 같으면 앞부분이 같은 글끼리 암호문도 같아집니다. GCM과 CTR에서는 더 나쁩니다. 두 암호문을 겹치면 열쇠 없이도 원래의 글이 드러나고, GCM은 가짜 암호문까지 만들 수 있게 됩니다. 열쇠를 한 번만 쓰고 버리는 곳이라면 괜찮습니다.",
+                "암호화할 때마다 안전한 난수로 새로 만들어 암호문의 앞에 붙여 저장합니다. 비밀이 아니므로 함께 두어도 됩니다. 풀 때는 앞에서 떼어 씁니다.", "", CIPHERS),
     "wsorigin": ("어느 사이트가 연 웹소켓인지 보지 않음", "웹소켓에는 CORS가 걸리지 않습니다. 로그인한 사용자가 공격자의 사이트를 열면 그 사이트가 내 서버로 연결을 열고, 브라우저가 쿠키를 붙여 줍니다. 공격자는 사용자의 이름으로 대화를 읽고 보냅니다.",
                  "연결을 받기 전에 `Origin`이 내 사이트의 주소와 똑같은지 봅니다. 앱처럼 브라우저가 아닌 곳에서도 접속한다면 쿠키 대신 짧게 사는 접속표를 첫 글로 받습니다.", "cswsh",
                  {"python": 'if websocket.headers.get("origin") != "https://my.site":\n    await websocket.close(code=1008)\n    return\nawait websocket.accept()',
