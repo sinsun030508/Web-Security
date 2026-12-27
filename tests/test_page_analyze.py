@@ -182,7 +182,7 @@ def test_site_and_compare_pages(live_server):
     page = client_get(live_server + "/page/compare", {"key": "email"})
     assert "CSRF 토큰이 없는 폼" in page and "Content-Security-Policy" in page and 'class="diff"' in page
     assert "비교하기" in client_get(live_server + "/page/compare", {"key": "none"})
-    assert "페이지별 결과" in client_get(live_server + "/page/site", {"run": "1"})
+    assert "페이지별 결과" in client_get(live_server + "/page/site", {"run": "1"}, timeout=30)  # 이 사이트의 700쪽을 모두 읽는다
 
 
 def test_source_view_marks_lines_and_hides_secrets():

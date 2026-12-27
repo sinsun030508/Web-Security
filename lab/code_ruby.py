@@ -624,7 +624,7 @@ class RubyChecker:
             self.report("xss", m.start(), level, True)
         if self.sinatra:  # Sinatra는 글을 돌려주면 그대로 화면이 된다
             for m in re.compile(r"\"[^\"\n]{0,300}<\w[^\"\n]{0,300}\"\s*\+\s*\(|\)\s*\+\s*\"[^\"\n]{0,60}</\w").finditer(self.text, self.begin, self.end):
-                row = self.row(m.start())
+                row = re.sub(r"^[ \t]*\w+[ \t]*(?:\+|<)?=[ \t]*", "", self.row(m.start()))  # 담는 변수는 이 줄의 값이 아니다
                 if not re.search(r"\b(?:logger|puts|warn)\b", row):
                     self.report("xss", m.start(), self.level(self.html(row), "html"))
 

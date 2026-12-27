@@ -3272,6 +3272,43 @@ func checkUpdate(server string) error {
 }
 ''', "동네 서점들이 쓰는 재고 프로그램입니다. 새 판이 나오면 안내 페이지를 열어 줍니다. 안내 서버가 뚫린 날, 서점 컴퓨터들에서는 웹 페이지 대신 낯선 프로그램이 열렸습니다.",
            "41행입니다. 서버의 답에 든 `page`를 확인하지 않고 엽니다. `browser.OpenURL`은 웹 주소만 여는 것이 아니라 윈도우의 기본 프로그램에 그대로 넘기므로, `file://`로 시작하는 공유 폴더의 주소면 그 파일이 실행될 수 있습니다. 답의 크기를 막은 35행과 이상한 글자를 가린 40행은 잘한 것입니다. `url.Parse`로 읽어 `Scheme`이 `https`이고 `Host`가 우리 것인지 본 다음에 여세요."),
+    Puzzle("평생 학습관의 수료증", "ruby", r'''require "sinatra"
+require "pdfkit"
+require "sequel"
+require "erb"
+
+DB = Sequel.connect(ENV.fetch("DATABASE_URL"))
+LIMIT = 200
+
+helpers do
+  def h(text)
+    ERB::Util.html_escape(text)
+  end
+
+  def class_of(code)
+    DB[:classes].first(code: code) || halt(404, "그런 강좌가 없습니다.")
+  end
+end
+
+get "/classes/:code" do
+  lesson = class_of(params[:code])
+  "<h1>#{h(lesson[:title])}</h1><p>#{h(lesson[:teacher])}</p>"
+end
+
+post "/classes/:code/certificate" do
+  lesson = class_of(params[:code])
+  name = params[:name].to_s.strip[0, LIMIT]
+  halt 400, "이름을 적어 주세요." if name.empty?
+  DB[:certificates].insert(class_id: lesson[:id], name: name, made_at: Time.now)
+
+  page = "<meta charset='utf-8'><h1>수료증</h1>"
+  page += "<p>" + h(lesson[:title]) + " 과정</p>"
+  page += "<p>" + name + " 님은 위 과정을 마쳤습니다.</p>"
+  content_type "application/pdf"
+  PDFKit.new(page, page_size: "A4").to_pdf
+end
+''', "강좌를 마친 사람이 이름을 적으면 수료증을 PDF로 만들어 줍니다. 어느 수료증에는 이름 대신 서버의 계정 목록이 찍혀 있었습니다.",
+           "34행입니다. 32행에서 받은 이름을 그대로 넣은 글을 `PDFKit`이 HTML로 읽습니다. PDFKit이 부르는 wkhtmltopdf는 **서버 안에서 도는 브라우저**라서, 이름에 `<iframe src=\"file:///etc/passwd\">`를 적으면 서버의 파일이 수료증에 찍힙니다. 200자로 자른 26행은 이것을 막지 못합니다. 31행처럼 이름도 `h(name)`으로 넣고, `disable_local_file_access: true`와 `disable_javascript: true`를 함께 주세요. 브라우저로 보내는 화면이 아니라도 HTML을 만들 때는 이스케이프합니다."),
 ]
 
 

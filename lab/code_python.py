@@ -613,7 +613,7 @@ class Checker:
         elif name in REVIVERS or (name == "yaml.load" and "Safe" not in " ".join(
                 names(a) for a in [*node.args[1:], *options.values()])):
             self.report("deserialize", node, first)
-        elif name in ("flask.render_template_string", "render_template_string", "jinja2.Template") or last == "from_string":
+        elif name in ("flask.render_template_string", "render_template_string", "jinja2.Template") or last == "from_string" and not name.startswith(("pdfkit.", "imgkit.")):
             if first.built or first.level == INPUT:
                 self.report("ssti", node, first, good=self.tailor("ssti", node, node.args[0], env))
         elif name in RAW_HTML:

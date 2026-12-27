@@ -5867,6 +5867,62 @@ class ItemController extends Controller
     }
 }
 '''),
+    Task("공개본과 원본", "python", "민원 문서를 맡아 두는 앱입니다. 이름을 지운 공개본은 누구나 받고, 원본은 문서의 주인만 받아야 합니다. 그런데 회원이면 누구든 주소의 번호를 바꿔 남의 원본을 받을 수 있었습니다. 고쳐 보세요.", r'''from flask import Blueprint, abort, render_template, request, send_file
+from flask_login import current_user, login_required
+
+from office.models import Document, db
+from office.storage import path_of
+
+pages = Blueprint("documents", __name__)
+
+
+@pages.get("/documents")
+@login_required
+def mine():
+    rows = Document.query.filter_by(owner_id=current_user.id).order_by(Document.made_at.desc()).limit(50)
+    return render_template("documents.html", rows=rows)
+
+
+@pages.get("/documents/<int:number>/public")
+def public_copy(number):
+    document = Document.query.filter_by(id=number, published=True).first_or_404()
+    return send_file(path_of(document.public_key), download_name="공개본.pdf", as_attachment=True)
+
+
+@pages.get("/documents/<int:number>/original")
+@login_required
+def original(number):
+    document = Document.query.get_or_404(number)
+    return send_file(path_of(document.original_key), download_name="원본.pdf", as_attachment=True)
+''', ((r"/documents/<int:number>/original", "원본을 받는 기능이 없어졌습니다."), (r"original_key", "원본을 주지 않습니다."), (r"published=True", "공개하지 않은 문서의 공개본까지 나갑니다."), (r"(?s)def original\(.*(?:owner_id|owner)\b.*(?:first_or_404|abort\()", "주인이 아닐 때 막는 곳이 없습니다.")),
+         "`@login_required`는 로그인했는지만 봅니다. 목록을 보여 주는 `mine`이 어떻게 찾는지 보고, 원본을 찾을 때도 번호와 주인을 함께 넣으세요. 아니면 찾은 뒤에 `owner_id`를 견주어 `abort(404)`로 끝내도 됩니다.", r'''from flask import Blueprint, abort, render_template, request, send_file
+from flask_login import current_user, login_required
+
+from office.models import Document, db
+from office.storage import path_of
+
+pages = Blueprint("documents", __name__)
+
+
+@pages.get("/documents")
+@login_required
+def mine():
+    rows = Document.query.filter_by(owner_id=current_user.id).order_by(Document.made_at.desc()).limit(50)
+    return render_template("documents.html", rows=rows)
+
+
+@pages.get("/documents/<int:number>/public")
+def public_copy(number):
+    document = Document.query.filter_by(id=number, published=True).first_or_404()
+    return send_file(path_of(document.public_key), download_name="공개본.pdf", as_attachment=True)
+
+
+@pages.get("/documents/<int:number>/original")
+@login_required
+def original(number):
+    document = Document.query.filter_by(id=number, owner_id=current_user.id).first_or_404()
+    return send_file(path_of(document.original_key), download_name="원본.pdf", as_attachment=True)
+'''),
 ]
 
 
