@@ -3523,6 +3523,31 @@ class LoginController(
 {% endblock %}
 ''', "비밀번호를 128자까지 받고, 관리 앱이 알아보게 autocomplete도 적었습니다. 그런데 조합원들이 가입할 때 긴 비밀번호를 포기하고 짧고 쉬운 것으로 바꿉니다.",
            "19행입니다. 확인 칸의 `onpaste`가 붙여넣기를 막습니다. 관리 앱이 지어 준 스무 글자를 손으로 똑같이 쳐야 하니, 사람들은 외우기 쉬운 것이나 다른 곳에서 쓰던 것으로 바꿉니다. 붙여넣기를 막아 얻는 것은 없습니다. 그 줄에서 `onpaste`를 지우세요. 22행의 6자리 제한은 인증 번호라서 괜찮습니다."),
+    Puzzle("사진 서버의 도커 파일", "deploy", r'''# 마을 신문사: 사진을 줄이는 서버
+FROM ubuntu:26.04@sha256:3d1556a8a18cf5307b121e0a98e93f1ddf1f3f8e092f1fddfd941254785b95d7
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates python3 python3-venv \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY keys/photo-tools.asc /etc/apt/keyrings/photo-tools.asc
+
+RUN echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/photo-tools.asc] https://apt.photo-tools.example/ubuntu resolute main" \
+        > /etc/apt/sources.list.d/photo-tools.list \
+    && echo "deb [arch=amd64 trusted=yes] https://apt.color-print.example/ubuntu resolute main" \
+        > /etc/apt/sources.list.d/color-print.list \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends photo-resize color-profile \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /srv/photo
+COPY --chown=root:root app/ ./
+RUN python3 -m venv /opt/venv && /opt/venv/bin/pip install --no-cache-dir --require-hashes -r requirements.txt
+
+USER 10001
+CMD ["/opt/venv/bin/python", "resize.py"]
+''', "바탕 이미지는 지문으로 못 박았고, 파이썬 라이브러리도 해시를 확인합니다. 저장소 주소도 모두 HTTPS입니다. 그래도 이미지에 남이 만든 프로그램이 들어올 길이 하나 있습니다.",
+           "12행입니다. `trusted=yes`는 그 저장소의 서명을 확인하지 말라는 뜻입니다. HTTPS는 서버만 확인하므로, 저장소의 서버가 뚫리거나 주소가 남에게 넘어가면 바뀐 꾸러미가 관리자 권한으로 설치됩니다. 10행처럼 열쇠를 함께 넣고 `signed-by`로 정하세요."),
 ]
 
 

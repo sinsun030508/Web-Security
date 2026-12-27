@@ -135,6 +135,7 @@ from lab.vpn_tool import register as register_vpn_tool
 from lab.apk_tool import register as register_apk_tool
 from lab.profile_tool import register as register_profile_tool
 from lab.vault_tool import register as register_vault_tool
+from lab.source_tool import register as register_source_tool
 from lab.hwp_tool import register as register_hwp_tool
 from lab.ics_tool import register as register_ics_tool
 from lab.left_tool import register as register_left_tool
@@ -517,6 +518,7 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
     register_apk_tool(app)
     register_profile_tool(app)
     register_vault_tool(app)
+    register_source_tool(app)
     register_hwp_tool(app)
     register_ics_tool(app)
     register_left_tool(app)

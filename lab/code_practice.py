@@ -6308,6 +6308,59 @@ router.post('/account/password', requireLogin, checkCsrf, async (req, res) => {
   res.json({ ok: true });
 });
 '''),
+    Task("도서관의 지도 저장소", "shell", "새 서버에 지도 프로그램의 저장소를 더하는 스크립트입니다. 열쇠의 지문까지 확인합니다. 그런데 이 열쇠로 서명하면 지도뿐 아니라 우분투의 어떤 꾸러미든 바꿔 넣을 수 있습니다. 이 저장소에서만 통하게 고쳐 보세요.", r'''#!/usr/bin/env bash
+# 도서관의 새 서버에 지도 프로그램을 설치한다.
+set -euo pipefail
+
+repo="https://apt.library-maps.example/ubuntu"
+want="8F3C 11A2 7D90 4E5B 66C1  20FD 9B7A 5E31 C4D8 02EF"
+work="$(mktemp -d)"
+trap 'rm -r -- "$work"' EXIT
+
+apt-get update
+apt-get install -y --no-install-recommends ca-certificates curl gnupg
+
+curl -fsSL "$repo/key.asc" -o "$work/key.asc"
+have="$(gpg --show-keys --with-colons "$work/key.asc" | awk -F: '$1 == "fpr" { print $10; exit }')"
+if [ "$have" != "${want// /}" ]; then
+  echo "열쇠의 지문이 다릅니다. 멈춥니다." >&2
+  exit 1
+fi
+
+gpg --dearmor < "$work/key.asc" > /etc/apt/trusted.gpg.d/library-maps.gpg
+echo "deb [arch=amd64] $repo resolute main" > /etc/apt/sources.list.d/library-maps.list
+
+apt-get update
+apt-get install -y library-maps
+''', (
+        (r"--show-keys", "열쇠의 지문을 확인하던 곳이 없어졌습니다."), (r"signed-by=/(?:etc/apt|usr/share)/keyrings/", "저장소의 줄에 `signed-by`로 열쇠의 자리를 적어야 합니다."), (r">\s*/(?:etc/apt|usr/share)/keyrings/\S+|-o\s+/(?:etc/apt|usr/share)/keyrings/\S+", "열쇠를 `trusted.gpg.d`가 아닌 `/etc/apt/keyrings/`에 넣으세요."),
+        (r"\$repo resolute main", "지도 저장소를 더하지 않습니다."), (r"apt-get install -y library-maps", "지도 프로그램을 설치하지 않습니다.")),
+         "`/etc/apt/trusted.gpg.d/`에 든 열쇠는 모든 저장소에 통합니다. 열쇠를 `/etc/apt/keyrings/`에 두고, 저장소의 줄에 `[arch=amd64 signed-by=…]`로 적으면 그 저장소에서만 통합니다. 폴더가 없을 수 있으니 먼저 만듭니다.", r'''#!/usr/bin/env bash
+# 도서관의 새 서버에 지도 프로그램을 설치한다.
+set -euo pipefail
+
+repo="https://apt.library-maps.example/ubuntu"
+want="8F3C 11A2 7D90 4E5B 66C1  20FD 9B7A 5E31 C4D8 02EF"
+work="$(mktemp -d)"
+trap 'rm -r -- "$work"' EXIT
+
+apt-get update
+apt-get install -y --no-install-recommends ca-certificates curl gnupg
+
+curl -fsSL "$repo/key.asc" -o "$work/key.asc"
+have="$(gpg --show-keys --with-colons "$work/key.asc" | awk -F: '$1 == "fpr" { print $10; exit }')"
+if [ "$have" != "${want// /}" ]; then
+  echo "열쇠의 지문이 다릅니다. 멈춥니다." >&2
+  exit 1
+fi
+
+install -d -m 755 /etc/apt/keyrings
+gpg --dearmor < "$work/key.asc" > /etc/apt/keyrings/library-maps.gpg
+echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/library-maps.gpg] $repo resolute main" > /etc/apt/sources.list.d/library-maps.list
+
+apt-get update
+apt-get install -y library-maps
+'''),
 ]
 
 
