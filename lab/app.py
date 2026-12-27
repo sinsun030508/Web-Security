@@ -53,6 +53,7 @@ from lab.changes_tool import register as register_changes_tool
 from lab.command_tool import register as register_command_tool
 from lab.respond import register as register_respond
 from lab.startup_tool import register as register_startup_tool
+from lab.task_tool import register as register_task_tool
 from lab.extension_tool import register as register_extension_tool
 from lab.perm_tool import register as register_perm_tool
 from lab.container_tool import register as register_container_tool
@@ -140,6 +141,7 @@ from lab.har_tool import register as register_har_tool
 from lab.signed_tool import register as register_signed_tool
 from lab.note_tool import register as register_note_tool
 from lab.browser_tool import register as register_browser_tool
+from lab.firefox_tool import register as register_firefox_tool
 from lab.remote_tool import register as register_remote_tool
 from lab.setfile_tool import register as register_setfile_tool
 from lab.applink_tool import register as register_applink_tool
@@ -227,7 +229,7 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
         # 본문을 읽기 전(CSRF 확인보다 먼저)에 정해야 적용된다.
         if request.path.endswith("/upload") or request.path in ("/code", "/code/routes"):
             request.max_content_length = MAX_UPLOAD
-        elif request.path in ("/packets/auto", "/logs/signin", "/logs/git", "/tools/qr", "/tools/macro", "/tools/shortcut", "/tools/pdf", "/tools/leftover", "/tools/hangul", "/tools/apk", "/tools/phone", "/tools/browser", "/tools/remote", "/tools/sourcemap", "/tools/tfstate", "/tools/profile", "/tools/vault", "/tools/har", "/tools/notebook", "/tools/signedurl", "/tools/invite", "/tools/release", "/tools/mailrules", "/tools/sealed", "/tools/reply", "/tools/ignore", "/tools/mail", "/tools/file", "/tools/extension", "/tools/integrity", "/tools/accounts", "/tools/firewall", "/tools/container", "/tools/repo", "/tools/libs", "/tools/sso", "/tools/keys", "/tools/mcp", "/tools/backup", "/tools/webroot", "/tools/ssh", "/tools/vpn", "/tools/mailserver", "/tools/nameserver", "/tools/share", "/tools/sudo", "/tools/unit", "/tools/windows", "/tools/any", "/tools/zip", "/tools/sigma", "/tools/sbom", "/tools/passkey", "/logs/csp", "/logs/file", "/logs/login", "/logs/firewall", "/logs/waf", "/logs/dns", "/logs/proxy", "/logs/mail", "/logs/database", "/logs/audit", "/logs/run", "/logs/history", "/logs/app", "/logs/cloud", "/logs/together"):
+        elif request.path in ("/packets/auto", "/logs/signin", "/logs/git", "/tools/tasks", "/tools/qr", "/tools/macro", "/tools/shortcut", "/tools/pdf", "/tools/leftover", "/tools/hangul", "/tools/apk", "/tools/phone", "/tools/browser", "/tools/firefox", "/tools/remote", "/tools/sourcemap", "/tools/tfstate", "/tools/profile", "/tools/vault", "/tools/har", "/tools/notebook", "/tools/signedurl", "/tools/invite", "/tools/release", "/tools/mailrules", "/tools/sealed", "/tools/reply", "/tools/ignore", "/tools/mail", "/tools/file", "/tools/extension", "/tools/integrity", "/tools/accounts", "/tools/firewall", "/tools/container", "/tools/repo", "/tools/libs", "/tools/sso", "/tools/keys", "/tools/mcp", "/tools/backup", "/tools/webroot", "/tools/ssh", "/tools/vpn", "/tools/mailserver", "/tools/nameserver", "/tools/share", "/tools/sudo", "/tools/unit", "/tools/windows", "/tools/any", "/tools/zip", "/tools/sigma", "/tools/sbom", "/tools/passkey", "/logs/csp", "/logs/file", "/logs/login", "/logs/firewall", "/logs/waf", "/logs/dns", "/logs/proxy", "/logs/mail", "/logs/database", "/logs/audit", "/logs/run", "/logs/history", "/logs/app", "/logs/cloud", "/logs/together"):
             request.max_content_length = MAX_CAPTURE
     app.add_template_filter(format_note, "note")
     app.add_template_global(csrf_token)
@@ -541,6 +543,7 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
     register_wallet_tool(app)
     register_phone_tool(app)
     register_browser_tool(app)
+    register_firefox_tool(app)
     register_remote_tool(app)
     register_setfile_tool(app)
     register_sourcemap_tool(app)
@@ -603,6 +606,7 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
     register_command_tool(app)
     register_changes_tool(app)
     register_startup_tool(app)
+    register_task_tool(app)
     register_respond(app)
     register_cvss_tool(app)
     register_report_tool(app)
