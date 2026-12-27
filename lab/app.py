@@ -132,6 +132,7 @@ from lab.sigma_tool import register as register_sigma_tool
 from lab.router_tool import register as register_router_tool
 from lab.windows_tool import register as register_windows_tool
 from lab.vpn_tool import register as register_vpn_tool
+from lab.env_tool import register as register_env_tool
 from lab.ignore_tool import register as register_ignore_tool
 from lab.reply_tool import register as register_reply_tool
 from lab.sealed_tool import register as register_sealed_tool
@@ -501,6 +502,7 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
     register_ghrepo_tool(app)
     register_dbgrant_tool(app)
     register_vpn_tool(app)
+    register_env_tool(app)
     register_ignore_tool(app)
     register_reply_tool(app)
     register_sealed_tool(app)

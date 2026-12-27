@@ -239,9 +239,10 @@ def php_scopes(text) -> list[tuple[int, str]]:
             opened.append(m.start())
         elif opened:
             ends[opened.pop()] = m.end()
-    spots = []
+    spots, body, first = [], None, True
     for m in PHP_FUNCTION.finditer(bare):
-        body = re.compile(r"[{;]").search(bare, m.end())
+        if first or body and body.start() < m.end():  # 앞에서 찾은 자리가 아직 뒤에 있으면 다시 찾지 않는다
+            body, first = re.compile(r"[{;]").search(bare, m.end()), False
         if body and body.group() == "{" and (not spots or m.start() >= spots[-1][1]):
             spots.append((m.start(), ends.get(body.start(), len(text))))
     outside, at = [], 0

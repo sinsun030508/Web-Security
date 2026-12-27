@@ -7,7 +7,7 @@
 import re
 
 LANGS = {"js", "php", "java", "kotlin", "go"}
-WHO = r"(?:user|userId|user_id|uid|userid|userID|username|member|memberId|member_id|account|accountId|admin|adminId|admin_id|isAdmin|loggedin|loggedIn|logged_in|isLoggedIn|loginUser|authenticated|isAuth\w{0,10})"
+WHO = r"(?:user|userId|user_id|uid|userid|userID|username|member|memberId|memberID|member_id|account|accountId|admin|adminId|admin_id|isAdmin|loggedin|loggedIn|logged_in|isLoggedIn|loginUser|authenticated|isAuth\w{0,10})"
 SETS = {
     "js": re.compile(rf"^[ \t]*(?:req|request|ctx|c)\.session(?:\.|!\.|\?\.){WHO}[ \t]{{0,3}}=(?!=)[^\n]{{1,200}}", re.M),
     "php": re.compile(rf"^[ \t]*\$_SESSION\[\s?['\"]{WHO}['\"]\s?\][ \t]{{0,3}}=(?!=)[^\n]{{1,200}}", re.M),

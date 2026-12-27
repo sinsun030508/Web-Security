@@ -3089,6 +3089,34 @@ def leader(walk_id):
     return jsonify(user.__dict__ | fields)
 ''', "화면에는 별명과 반려견 이름만 나옵니다. 그런데 한 이웃이 모임장의 비밀번호 해시와 집 주소를 가지고 있었습니다.",
            "21행입니다. `user.__dict__`에는 표의 모든 칸이 들어 있습니다. 비밀번호 해시와 주소도 함께 나갑니다. 20행에서 보낼 칸을 골라 놓고, 다음 줄에서 회원의 줄을 통째로 합쳤습니다. 15행의 동네 확인은 다른 동네 사람을 막을 뿐입니다. `jsonify({**fields, \"nickname\": user.nickname, \"dog\": user.dog_name})`처럼 보낼 칸의 이름을 적습니다."),
+    Puzzle("공방 예약의 토큰", "kotlin", r'''// Tokens.kt  마을 공방 예약: 로그인 토큰을 만들고 확인한다
+package kr.village.workshop
+
+import com.auth0.jwt.JWT
+import com.auth0.jwt.algorithms.Algorithm
+import com.auth0.jwt.interfaces.DecodedJWT
+import org.slf4j.LoggerFactory
+import java.time.Duration
+import java.time.Instant
+
+object Tokens {
+    private val log = LoggerFactory.getLogger(Tokens::class.java)
+    private const val ISSUER = "workshop"
+    private val life = Duration.ofMinutes(30)
+    private val secret = System.getenv("JWT_SECRET") ?: "workshop-local-signing-value-2028"
+    private val algorithm = Algorithm.HMAC256(secret)
+    private val verifier = JWT.require(algorithm).withIssuer(ISSUER).build()
+
+    fun issue(memberId: Long): String {
+        log.info("토큰을 만듦: 회원 {}", memberId)
+        return JWT.create().withIssuer(ISSUER).withSubject(memberId.toString())
+            .withExpiresAt(Instant.now().plus(life)).sign(algorithm)
+    }
+
+    fun read(token: String): DecodedJWT = verifier.verify(token)
+}
+''', "서버를 새 컴퓨터로 옮긴 뒤에도 앱은 아무 오류 없이 켜졌습니다. 며칠 뒤, 만든 적 없는 회원 번호의 토큰이 확인을 통과했습니다.",
+           "15행입니다. 새 컴퓨터에 `JWT_SECRET`을 빠뜨리자 `?:` 뒤에 적힌 값으로 서명했습니다. 저장소를 본 사람은 모두 아는 값이라 누구나 토큰을 만듭니다. `?: error(\"JWT_SECRET이 없습니다\")`로 바꾸면 켜질 때 멈춰 바로 알게 됩니다. 20행의 기록에는 토큰이 아니라 회원 번호만 남깁니다."),
 ]
 
 

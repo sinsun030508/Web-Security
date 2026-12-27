@@ -5535,6 +5535,72 @@ class LoginController {
     }
 }
 '''),
+    Task("텃밭 장부의 로그인", "go", "마을 텃밭 장부의 로그인입니다. 이웃의 컴퓨터를 잠깐 빌려 쓴 사람이 장부를 한 번 열어 두고 갔습니다. 그 뒤 이웃이 로그인하자, 그 사람도 자기 컴퓨터에서 이웃의 장부를 보았습니다. 로그인 기능은 살려서 고쳐 보세요.", r'''// login.go  마을 텃밭 장부: 로그인
+package main
+
+import (
+	"net/http"
+
+	"github.com/alexedwards/scs/v2"
+	"golang.org/x/crypto/bcrypt"
+)
+
+type App struct {
+	sessions *scs.SessionManager
+	members  *Members
+	limit    *Limiter
+}
+
+func (a *App) login(w http.ResponseWriter, r *http.Request) {
+	if !a.limit.Allow(r.RemoteAddr) {
+		http.Error(w, "잠시 뒤에 다시 해 주세요.", http.StatusTooManyRequests)
+		return
+	}
+	member, hash := a.members.Find(r.Context(), r.PostFormValue("email"))
+	err := bcrypt.CompareHashAndPassword(hash, []byte(r.PostFormValue("password")))
+	if err != nil || member == nil {
+		http.Error(w, "이메일이나 비밀번호가 맞지 않습니다.", http.StatusUnauthorized)
+		return
+	}
+	a.sessions.Put(r.Context(), "memberID", member.ID)
+	http.Redirect(w, r, "/ledger", http.StatusSeeOther)
+}
+''', ((r"CompareHashAndPassword\(", "비밀번호를 확인하지 않습니다."), (r"member == nil", "없는 회원을 거르지 않습니다."), (r"Put\(r\.Context\(\), \"memberID\"", "세션에 회원을 적지 않아 로그인이 되지 않습니다."), (r"limit\.Allow\(", "로그인 횟수를 묶지 않습니다."), (r"StatusUnauthorized", "틀렸을 때 알리지 않습니다.")),
+         "로그인하기 전에 받은 세션 번호는 남이 알고 있을 수 있습니다. 회원을 적기 바로 앞에서 `RenewToken`으로 번호를 새로 만들고, 실패하면 로그인시키지 않습니다.", r'''// login.go  마을 텃밭 장부: 로그인
+package main
+
+import (
+	"net/http"
+
+	"github.com/alexedwards/scs/v2"
+	"golang.org/x/crypto/bcrypt"
+)
+
+type App struct {
+	sessions *scs.SessionManager
+	members  *Members
+	limit    *Limiter
+}
+
+func (a *App) login(w http.ResponseWriter, r *http.Request) {
+	if !a.limit.Allow(r.RemoteAddr) {
+		http.Error(w, "잠시 뒤에 다시 해 주세요.", http.StatusTooManyRequests)
+		return
+	}
+	member, hash := a.members.Find(r.Context(), r.PostFormValue("email"))
+	err := bcrypt.CompareHashAndPassword(hash, []byte(r.PostFormValue("password")))
+	if err != nil || member == nil {
+		http.Error(w, "이메일이나 비밀번호가 맞지 않습니다.", http.StatusUnauthorized)
+		return
+	}
+	if err := a.sessions.RenewToken(r.Context()); err != nil {
+		http.Error(w, "잠시 뒤에 다시 해 주세요.", http.StatusInternalServerError)
+		return
+	}
+	a.sessions.Put(r.Context(), "memberID", member.ID)
+	http.Redirect(w, r, "/ledger", http.StatusSeeOther)
+}
+'''),
 ]
 
 
