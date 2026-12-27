@@ -3948,6 +3948,39 @@ module.exports = {
 }
 ''', "쇼핑몰 앱에서 `https://shop.example/`로 시작하는 링크를 받는 화면입니다. 연결 확인도 되어 있어 다른 앱은 끼어들지 못하고, 금액도 5만 원까지만 받습니다. 그런데 게시판의 '이벤트 보기'를 눌렀을 뿐인데 적립금이 모르는 사람에게 갔다는 신고가 들어왔습니다. 몇 번째 줄 때문일까요?",
            "26행입니다. 링크에 적힌 `to`와 `amount`로 **묻지 않고 바로** 보냅니다. 링크는 누구나 만들어 어디에나 붙일 수 있고, 앱에는 이미 로그인되어 있습니다. 연결 확인은 링크를 받는 앱이 맞는지만 볼 뿐, 링크를 만든 사람이 누구인지는 알려 주지 않습니다. 금액의 한도는 한 번의 피해를 줄일 뿐입니다. 받는 사람과 금액을 보여 주는 화면을 열고, 사람이 단추를 눌렀을 때 보냅니다."),
+    Puzzle("비밀 변수로 가린 비밀번호", "deploy", r'''variable "db_password" {
+  type      = string
+  sensitive = true
+}
+
+resource "aws_db_instance" "main" {
+  identifier          = "shop-db"
+  engine              = "mysql"
+  instance_class      = "db.t4g.small"
+  allocated_storage   = 20
+  storage_encrypted   = true
+  publicly_accessible = false
+  username            = "shop"
+  password            = var.db_password
+}
+
+resource "aws_instance" "web" {
+  ami                    = var.ami_id
+  instance_type          = "t3.small"
+  vpc_security_group_ids = [aws_security_group.web.id]
+
+  user_data = <<-EOF
+    #!/bin/bash
+    set -euo pipefail
+    dnf install -y shop-server
+    echo "DB_HOST=${aws_db_instance.main.address}" >> /etc/shop.env
+    echo "DB_PASSWORD=${var.db_password}" >> /etc/shop.env
+    chown shop: /etc/shop.env && chmod 600 /etc/shop.env
+    systemctl enable --now shop
+  EOF
+}
+''', "쇼핑몰의 데이터베이스와 웹 서버를 만드는 테라폼입니다. 비밀번호는 `sensitive` 변수로 받고, 서버 안의 파일도 주인만 읽게 했습니다. 그런데 웹에서 주소를 대신 가져오는 기능의 구멍 하나로 데이터베이스의 비밀번호가 새어 나갔습니다. 몇 번째 줄 때문일까요?",
+           "27행입니다. `user_data`는 서버를 켤 때 넘기는 스크립트인데 **암호화되지 않고 계속 남습니다.** 서버 안에서는 `169.254.169.254/latest/user-data`에서 누구나 읽을 수 있습니다. `/etc/shop.env`를 주인만 읽게 해도 원본인 스크립트가 그대로 보입니다. `sensitive`는 테라폼의 화면에서만 가려 줍니다. 14행의 값도 상태 파일에는 남지만, 그것은 웹에서 읽을 수 있는 곳이 아닙니다. 스크립트에는 비밀 보관소에서 읽는 명령만 적고, 이 서버에 그 비밀 하나만 읽는 역할을 줍니다."),
 ]
 
 

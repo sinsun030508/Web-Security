@@ -7051,6 +7051,89 @@ struct TeamApp: App {
     }
 }
 '''),
+    Task("켜질 때 받는 비밀번호", "deploy", "메일을 보내는 서버를 구글 클라우드에 만드는 테라폼입니다. 비밀번호는 이미 Secret Manager의 `smtp-password`에 넣어 두었는데, 시작 스크립트에도 값이 그대로 들어갑니다. **서버가 켜질 때 보관소에서 직접 읽게** 고치고, 이 서버의 계정에 그 비밀 하나만 읽을 권한을 주세요.", r'''resource "google_service_account" "worker" {
+  account_id = "mail-worker"
+}
+
+resource "google_secret_manager_secret" "smtp" {
+  secret_id = "smtp-password"
+  replication {
+    auto {}
+  }
+}
+
+resource "google_compute_instance" "worker" {
+  name         = "mail-worker"
+  machine_type = "e2-small"
+  zone         = "asia-northeast3-a"
+
+  boot_disk {
+    initialize_params {
+      image = "debian-cloud/debian-12"
+    }
+  }
+
+  network_interface {
+    network = "default"
+  }
+
+  service_account {
+    email  = google_service_account.worker.email
+    scopes = ["cloud-platform"]
+  }
+
+  metadata_startup_script = <<-EOF
+    #!/bin/bash
+    export SMTP_PASSWORD="${var.smtp_password}"
+    /opt/worker/start.sh
+  EOF
+}
+''', (
+        (r"metadata_startup_script[\s\S]{0,600}SMTP_PASSWORD", "`SMTP_PASSWORD`는 시작 스크립트에서 계속 만들어야 합니다. 값을 적는 대신 읽어 오세요."), (r"gcloud\s+secrets\s+versions\s+access|secretmanager\.googleapis\.com", "스크립트에서 `gcloud secrets versions access latest --secret=smtp-password`로 읽으세요."), (r"google_secret_manager_secret_iam_(?:member|binding)", "이대로면 서버가 비밀을 읽을 권한이 없습니다. `google_secret_manager_secret_iam_member`를 더하세요. 프로젝트 전체에 주면 다른 비밀까지 읽습니다."), (r"roles/secretmanager\.secretAccessor", "읽기만 하는 역할은 `roles/secretmanager.secretAccessor`입니다."), (r"google_service_account\.worker\.(?:email|member)", "권한은 이 서버의 계정(`google_service_account.worker`)에 주세요.")),
+         "시작 스크립트에는 **어디서 읽을지만** 남습니다. 콘솔에서 서버를 보는 사람도, 상태 파일을 얻은 사람도 값을 알 수 없습니다. 비밀번호를 바꿀 때 서버를 다시 만들지 않아도 됩니다. 다만 서버 안에 들어온 사람은 여전히 이 계정으로 읽을 수 있으니, 권한을 비밀 하나로 좁힌 것이 중요합니다. 예전 스크립트에 적혔던 값은 새로 바꿉니다.", r'''resource "google_service_account" "worker" {
+  account_id = "mail-worker"
+}
+
+resource "google_secret_manager_secret" "smtp" {
+  secret_id = "smtp-password"
+  replication {
+    auto {}
+  }
+}
+
+resource "google_secret_manager_secret_iam_member" "worker" {
+  secret_id = google_secret_manager_secret.smtp.id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${google_service_account.worker.email}"
+}
+
+resource "google_compute_instance" "worker" {
+  name         = "mail-worker"
+  machine_type = "e2-small"
+  zone         = "asia-northeast3-a"
+
+  boot_disk {
+    initialize_params {
+      image = "debian-cloud/debian-12"
+    }
+  }
+
+  network_interface {
+    network = "default"
+  }
+
+  service_account {
+    email  = google_service_account.worker.email
+    scopes = ["cloud-platform"]
+  }
+
+  metadata_startup_script = <<-EOF
+    #!/bin/bash
+    export SMTP_PASSWORD="$(gcloud secrets versions access latest --secret=smtp-password)"
+    /opt/worker/start.sh
+  EOF
+}
+'''),
 ]
 
 

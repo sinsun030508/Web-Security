@@ -420,6 +420,7 @@ def check_terraform(text, out):
         check_network(kind, block, out)
         check_storage(kind, block, out)
         check_rights(kind or above, block, out)
+        check_launch(block, out)
 
 
 def add_literal(out, name, value, line):
@@ -428,6 +429,38 @@ def add_literal(out, name, value, line):
         out.problems.secrets.add(m[1])
         out.add("높음", f"비밀 값을 배포 파일에 적음: {name[:60]}", line, FILE_STAYS, "변수로 받고 값은 환경 변수(`TF_VAR_...`)나 비밀 보관소에서 넣습니다. 이미 올린 값은 새로 바꿉니다. 상태 파일(tfstate)에도 값이 남으므로 저장소에 올리지 않습니다.",
                 'variable "db_password" {\n  type      = string\n  sensitive = true\n}\n\npassword = var.db_password', "")
+
+
+LAUNCH = {"user_data", "user_data_base64", "user_data_raw", "custom_data", "metadata_startup_script", "startup-script", "startup_script"}
+SECRET_WORD = r"(?:password|passwd|secret|token|api_?key|private_?key|access_?key)"
+# 스크립트에 끼워 넣는 비밀 변수. 비밀 보관소에서 찾을 이름(secret_id, secret_arn)은 값이 아니다
+GIVEN = re.compile(rf"(?i)(?<![\w.])(?:(?:var|local)\.\w{{0,60}}{SECRET_WORD}(?!\w{{0,20}}_?(?:id|ids|arn|arns|name|names|path|version|enabled|length|key_id)\b)\w{{0,20}}|random_password\.[\w-]{{1,60}}(?:\[[^\]\n]{{0,40}}\])?\.result|(?:data\.)?aws_secretsmanager_secret_version\.[\w-]{{1,60}}\.secret_string|(?:data\.)?aws_ssm_parameter\.[\w-]{{1,60}}\.value|tls_private_key\.[\w-]{{1,60}}\.private_key_\w{{1,20}}|aws_iam_access_key\.[\w-]{{1,60}}\.secret)")
+WRITTEN = re.compile(rf"(?i)(?:^|[\s;\"'])(?:export\s{{1,3}}|-e\s{{1,3}})?([a-z_]{{0,40}}{SECRET_WORD}[a-z_]{{0,20}})=[\"']?([^\s\"'$<{{}}]{{6,200}})")
+
+
+def given_value(name, value):
+    """실행 환경에 넣는 비밀 값인가. `SLACK_TOKEN`처럼 토큰으로 끝나는 이름은 값의 모양까지 본다."""
+    return is_secret(name, value) or bool(re.search(r"(?i)token$", name) and re.fullmatch(r"(?=[^\d\s]{0,300}\d)(?=[^A-Za-z\s]{0,300}[A-Za-z])[^\s:/]{16,300}", value))
+
+
+def check_launch(block, out):
+    """서버를 켤 때 넘기는 스크립트(user_data)에 든 비밀 값. 한 덩어리에 한 번만 알린다."""
+    for name in LAUNCH & set(block.values):
+        value, line = block.values[name]
+        for no, row in enumerate(value.split("\n"), line):
+            row = row[:2000]
+            if row.lstrip().startswith(("#", "//")) or "secretsmanager get-secret-value" in row or re.search(r"\?[^:]{0,200}:", row) and "${" not in row:
+                continue
+            given = GIVEN.search(row)
+            written = next((m for m in WRITTEN.finditer(row) if not unknown(m[2]) and given_value(m[1], m[2])), None)
+            if written:
+                out.problems.secrets.add(written[2])
+            if given or written:
+                out.add("높음" if written else "중간", "서버를 켤 때 넘기는 스크립트에 비밀 값이 들어감", no,
+                        "이 스크립트는 암호화되지 않습니다. **그 서버 안에서 도는 모든 프로그램**이 `169.254.169.254`에서 읽을 수 있습니다. AWS에서 예전 방식(IMDSv1)을 막지 않았다면 웹의 SSRF 하나로도 새어 나갑니다. 클라우드 콘솔에서 서버를 보기만 하는 사람과 상태 파일(tfstate)에도 보입니다.",
+                        "스크립트에는 값 대신 **어디서 읽을지만** 적습니다. 서버에 비밀 하나만 읽는 역할을 주고, 켜질 때 비밀 보관소에서 읽습니다. 이미 넘긴 값은 새로 만듭니다.",
+                        'user_data = <<-EOF\n  #!/bin/bash\n  DB_PASSWORD=$(aws secretsmanager get-secret-value --secret-id shop/db --query SecretString --output text)\nEOF', "ssrf")
+                return
 
 
 AWS_FIX = 'ingress {\n  from_port   = 22\n  to_port     = 22\n  protocol    = "tcp"\n  cidr_blocks = ["203.0.113.10/32"]   # 내 주소\n}'
