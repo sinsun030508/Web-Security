@@ -100,7 +100,7 @@ def test_screen():
 
 
 def prices(code, lang):
-    return [i.line for i in check_code(code, lang).issues if i.title == HELP["clientprice"][0]]
+    return [i.line for i in check_code(code, lang=lang).issues if i.title == HELP["clientprice"][0]]
 
 
 @pytest.mark.parametrize("lang, code, lines", [

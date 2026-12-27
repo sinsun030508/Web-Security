@@ -420,7 +420,7 @@ def look_file(name: str, data: bytes) -> Looked:
     elif kind in ("옛 오피스 문서", "한글 문서"):
         look_ole(looked, data)
     elif kind == "바로가기":
-        looked.add("높음", "바로가기 파일", "명령을 담을 수 있음", "문서처럼 보이는 그림을 달고, 열면 숨은 명령을 실행하게 만들 수 있습니다.", "메일이나 압축으로 받은 바로가기는 열지 않습니다.")
+        looked.add("높음", "바로가기 파일", "명령을 담을 수 있음", "문서처럼 보이는 그림을 달고, 열면 숨은 명령을 실행하게 만들 수 있습니다.", "메일이나 압축으로 받은 바로가기는 열지 않습니다. 담긴 명령은 바로가기 살펴보기(`/tools/shortcut`)에서 봅니다.")
     looked.issues.sort(key=lambda i: SEVERITY_ORDER.index(i.severity))
     return looked
 

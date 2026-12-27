@@ -3228,6 +3228,50 @@ Sub FindReader()
 End Sub
 ''', "자원봉사자가 쓰는 엑셀 장부입니다. 어느 날 이름 칸에 `오'`까지만 적고 단추를 눌렀더니 오류가 났습니다. 며칠 뒤에는 누군가 이름 칸에 이상한 글을 적어 모든 사람의 대출 기록을 보고 갔습니다.",
            "22행입니다. 칸에 적은 이름을 SQL 문장에 그대로 잇습니다. `' OR '1'='1`처럼 적으면 따옴표가 닫히고 조건이 바뀝니다. 두 글자 이상인지 보는 20행은 이것을 막지 못합니다. 13행도 값을 잇지만 `CLng`를 지나 숫자만 들어가므로 괜찮습니다. `ADODB.Command`에 `?`를 적고 이름은 `Parameters`로 따로 보내면 됩니다."),
+    Puzzle("새 판을 알려 주는 프로그램", "go", r'''// update.go  동네 서점의 재고 프로그램: 새 판이 나왔는지 확인한다
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"time"
+
+	"github.com/pkg/browser"
+)
+
+const current = "2.4.0"
+
+type release struct {
+	Version string `json:"version"`
+	Notes   string `json:"notes"`
+	Page    string `json:"page"`
+}
+
+func checkUpdate(server string) error {
+	client := http.Client{Timeout: 10 * time.Second}
+	reply, err := client.Get(server + "/release.json")
+	if err != nil {
+		return err
+	}
+	defer reply.Body.Close()
+	if reply.StatusCode != http.StatusOK {
+		return errors.New("새 판을 확인하지 못했습니다")
+	}
+
+	var latest release
+	if err := json.NewDecoder(http.MaxBytesReader(nil, reply.Body, 1<<16)).Decode(&latest); err != nil {
+		return err
+	}
+	if latest.Version == current {
+		return nil
+	}
+	fmt.Printf("새 판 %q이 나왔습니다.\n%q\n", latest.Version, latest.Notes)
+	return browser.OpenURL(latest.Page)
+}
+''', "동네 서점들이 쓰는 재고 프로그램입니다. 새 판이 나오면 안내 페이지를 열어 줍니다. 안내 서버가 뚫린 날, 서점 컴퓨터들에서는 웹 페이지 대신 낯선 프로그램이 열렸습니다.",
+           "41행입니다. 서버의 답에 든 `page`를 확인하지 않고 엽니다. `browser.OpenURL`은 웹 주소만 여는 것이 아니라 윈도우의 기본 프로그램에 그대로 넘기므로, `file://`로 시작하는 공유 폴더의 주소면 그 파일이 실행될 수 있습니다. 답의 크기를 막은 35행과 이상한 글자를 가린 40행은 잘한 것입니다. `url.Parse`로 읽어 `Scheme`이 `https`이고 `Host`가 우리 것인지 본 다음에 여세요."),
 ]
 
 

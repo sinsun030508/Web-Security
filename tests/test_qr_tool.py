@@ -155,7 +155,7 @@ def test_screen():
 
 
 def services(code, lang):
-    return [i.line for i in check_code(code, lang).issues if i.title == HELP["qrservice"][0]]
+    return [i.line for i in check_code(code, lang=lang).issues if i.title == HELP["qrservice"][0]]
 
 
 @pytest.mark.parametrize("lang, code, lines", [

@@ -5814,6 +5814,59 @@ public class MemberService(PoolDb db)
     }
 }
 '''),
+    Task("마을 장터의 물건 목록", "php", "마을 장터 앱에 물건 목록을 주는 API입니다. 어느 밤 서버가 멈췄는데, 기록에는 `per_page=900000`이라는 요청 스무 번이 있었습니다. 앱이 한 번에 받는 개수를 고르는 기능은 남기고 고쳐 보세요.", r'''<?php
+// 마을 장터의 물건 목록 API (라라벨)
+namespace App\Http\Controllers;
+
+use App\Models\Item;
+use Illuminate\Http\Request;
+
+class ItemController extends Controller
+{
+    public function index(Request $request)
+    {
+        $items = Item::query()
+            ->where('sold', false)
+            ->when($request->filled('town'), fn ($q) => $q->where('town_id', $request->integer('town')))
+            ->latest()
+            ->paginate((int) $request->input('per_page', 20));
+
+        return $items->through(fn (Item $item) => [
+            'id' => $item->id,
+            'title' => $item->title,
+            'price' => $item->price,
+            'photos' => $item->photos->pluck('url'),
+        ]);
+    }
+}
+''', ((r"paginate\(|Paginate\(", "쪽을 나누지 않습니다."), (r"per_page", "앱이 개수를 고르지 못합니다."), (r"where\('sold', false\)", "팔린 물건까지 보여 줍니다."), (r"integer\('town'\)", "동네로 고르는 기능이 없어졌습니다."), (r"\bmin\(|max:\d+|between:|\bin:", "한 번에 주는 개수의 끝이 없습니다.")),
+         "숫자로 바꾸기만 하면 90만도 숫자입니다. `min`으로 50개쯤에서 자르세요. 물건마다 사진을 따로 읽는 것도 느리게 하니 `with('photos')`로 한 번에 읽으면 더 좋습니다.", r'''<?php
+// 마을 장터의 물건 목록 API (라라벨)
+namespace App\Http\Controllers;
+
+use App\Models\Item;
+use Illuminate\Http\Request;
+
+class ItemController extends Controller
+{
+    public function index(Request $request)
+    {
+        $items = Item::query()
+            ->where('sold', false)
+            ->when($request->filled('town'), fn ($q) => $q->where('town_id', $request->integer('town')))
+            ->latest()
+            ->with('photos')
+            ->paginate(min(max($request->integer('per_page', 20), 1), 50));
+
+        return $items->through(fn (Item $item) => [
+            'id' => $item->id,
+            'title' => $item->title,
+            'price' => $item->price,
+            'photos' => $item->photos->pluck('url'),
+        ]);
+    }
+}
+'''),
 ]
 
 
