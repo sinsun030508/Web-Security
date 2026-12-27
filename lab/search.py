@@ -61,6 +61,7 @@ TOOLS = [
     ("제외 목록 살펴보기", "ignore_tool", "git, 도커, npm이 제외 목록을 읽는 대로 셈해 비밀 파일이 어디로 나가는지 봅니다.", "gitignore dockerignore npmignore env npm pack publish 꾸러미 도커 이미지 비밀 파일"),
     (".env 살펴보기", "env_tool", "같은 .env를 docker, Node, 파이썬, bash가 읽는 대로 셈해 비밀번호가 잘리거나 비는 줄을 찾습니다.", "dotenv env-file docker compose 환경 변수 비밀번호 따옴표 샵 달러 잘림 source"),
     ("git 커밋 기록 살펴보기", "git_log", "커밋 기록과 git fetch의 결과에서 남의 이름을 쓴 커밋, 옮겨진 태그, 조용히 바뀐 자동 실행 파일을 찾습니다.", "git log fetch commit tag 태그 서명 커밋 author committer forced update clobber 공급망 사칭"),
+    ("라이브러리가 나온 기록 살펴보기", "release_tool", "npm과 PyPI의 발행 기록에서 갑자기 바뀐 올린 사람, 새로 생긴 설치 스크립트, 사라진 출처 증명을 찾습니다.", "npm pypi registry packument provenance postinstall 공급망 계정 탈취 maintainer min-release-age 새 버전"),
     ("VPN 설정 살펴보기", "vpn_tool", "WireGuard와 OpenVPN의 설정에서 겹치는 주소, 확인하지 않는 상대, 몰래 실행되는 명령을 찾습니다.", "vpn wireguard 와이어가드 openvpn 오픈vpn ovpn wg allowedips peer 재택근무"),
     ("데이터베이스 계정과 권한 살펴보기", "dbgrant_tool", "앱이 쓰는 계정이 너무 많은 것을 할 수 있는지, 모든 계정에 열린 표와 비밀번호 없는 계정이 있는지 찾습니다.", "database postgresql postgres mysql mariadb psql grant revoke public role superuser 데이터베이스 디비 권한 계정 역할 show grants mysql.user file"),
     ("GitHub 저장소 설정 살펴보기", "ghrepo_tool", "검토 없이 합쳐지는 가지, 쓰기 되는 자동 토큰과 배포 열쇠, 서명하지 않는 웹훅을 찾습니다.", "github gitlab 깃허브 저장소 repository branch protection ruleset 가지 보호 actions 권한 토큰 GITHUB_TOKEN deploy key 배포 열쇠 webhook 웹훅 collaborator 협력자 secret scanning gh api"),

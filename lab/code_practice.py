@@ -5658,6 +5658,42 @@ pub async fn login(
     Ok(jar.add(cookie))
 }
 '''),
+    Task("마을 라디오의 지난 방송", "ruby", "마을 라디오의 지난 방송을 한 쪽씩 돌려주는 Rails 코드입니다. 어떤 회원이 주소 끝의 숫자를 `100000`으로 바꿔 부르자, 방송 6년 치가 한 번에 만들어지느라 다른 사람의 화면이 모두 멈췄습니다. 한 쪽에 몇 개를 볼지 고르는 기능은 남기고 고쳐 보세요.", r'''# 마을 라디오의 지난 방송 목록 (Rails)
+class Api::EpisodesController < ApplicationController
+  before_action :require_login
+
+  def index
+    size = params.fetch(:per_page, 20).to_i
+    page = [params[:page].to_i, 1].max
+
+    episodes = current_station.episodes
+                              .where(published: true)
+                              .order(aired_on: :desc)
+                              .offset((page - 1) * size)
+                              .limit(size)
+
+    render json: episodes.as_json(only: %i[id title aired_on minutes])
+  end
+end
+''', ((r":per_page", "한 쪽에 볼 개수를 고르는 기능이 사라졌습니다."), (r"before_action :require_login", "로그인을 확인하지 않습니다."), (r"where\(published: true\)", "공개하지 않은 방송까지 돌려줍니다."), (r"\.limit\(", "개수를 묶지 않습니다."), (r"only: %i\[", "돌려줄 칸을 고르지 않습니다.")),
+         "`to_i`는 숫자로 바꿀 뿐 크기를 묶지 않습니다. 가장 작은 값과 가장 큰 값을 서버가 정하게 해 보세요. 루비에는 `clamp`가 있습니다.", r'''# 마을 라디오의 지난 방송 목록 (Rails)
+class Api::EpisodesController < ApplicationController
+  before_action :require_login
+
+  def index
+    size = params.fetch(:per_page, 20).to_i.clamp(1, 50)
+    page = [params[:page].to_i, 1].max
+
+    episodes = current_station.episodes
+                              .where(published: true)
+                              .order(aired_on: :desc)
+                              .offset((page - 1) * size)
+                              .limit(size)
+
+    render json: episodes.as_json(only: %i[id title aired_on minutes])
+  end
+end
+'''),
 ]
 
 

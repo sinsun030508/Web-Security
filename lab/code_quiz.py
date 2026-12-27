@@ -3145,6 +3145,30 @@ foreach ($find as $swap) {
 }
 ''', "봄이 되자 모종 나눔 게시판이 하루에 몇 번씩 멈췄습니다. 접속 기록에는 같은 곳에서 온 요청이 1분에 한 번뿐이고, 답 하나의 크기가 40MB였습니다.",
            "19행입니다. `size`에 아주 큰 수를 적으면 `LIMIT`이 있으나 마나 해서 표 전체를 돌려줍니다. 8행의 `(int)`는 글자를 숫자로 바꿔 SQL 인젝션은 막지만, 큰 숫자는 그대로 지나갑니다. `$size = min(max(1, (int) ($_GET['size'] ?? 20)), 100);`처럼 가장 큰 값을 서버가 정합니다."),
+    Puzzle("빵집의 예약 주문", "js", r'''// orders.js  동네 빵집의 예약 주문
+router.post("/orders", login, async (req, res) => {
+  const { cart, pickup, total } = req.body;
+  if (!Array.isArray(cart) || cart.length < 1 || cart.length > 20) return res.sendStatus(400);
+  if (!SLOTS.includes(pickup)) return res.sendStatus(400);
+
+  const breads = await Bread.find({ _id: { $in: cart.map((c) => String(c.id)) }, onSale: true });
+  if (breads.length !== cart.length) return res.sendStatus(409);
+
+  const order = await Order.create({
+    member: req.session.memberId,
+    breads: breads.map((b) => b._id),
+    pickup,
+    total: Number(total),
+  });
+  const payment = await stripe.paymentIntents.create({
+    amount: order.total,
+    currency: "krw",
+    metadata: { order: String(order._id) },
+  });
+  res.json({ order: order._id, secret: payment.client_secret });
+});
+''', "주말 장부를 맞추던 빵집 주인이 이상한 주문을 찾았습니다. 식빵 열두 개를 예약했는데 결제된 돈은 100원이었습니다. 결제사 화면에도 정상으로 끝난 결제라고 나옵니다.",
+           "14행입니다. 화면이 보낸 `total`을 그대로 주문의 금액으로 적었고, 17행은 그 금액을 결제합니다. 7행에서 빵을 서버의 표에서 읽어 놓고도 값은 쓰지 않았습니다. `cart`의 개수와 `breads`의 값으로 서버가 셈해야 합니다. 품절과 시간은 확인했지만, 돈은 확인하지 않은 코드입니다."),
 ]
 
 
