@@ -3678,6 +3678,34 @@ export default defineConfig(({ mode }) => {
 });
 ''', "화면을 묶는 Vite의 설정입니다. 소스맵은 끄고, 개발 서버도 내 컴퓨터에서만 열립니다. 배포한 뒤 누군가 데이터베이스의 비밀번호를 알고 있었습니다. 서버는 뚫리지 않았고, 브라우저가 받은 파일에서 읽었다고 합니다. 몇 번째 줄 때문일까요?",
            "26행입니다. `define`에 적은 값은 **글자 그대로 자바스크립트 파일에 박힙니다.** 6행의 `loadEnv(…, \"\")`는 `VITE_`로 시작하지 않는 변수까지 모두 읽으므로, 묶은 컴퓨터의 `DATABASE_URL`과 `MAIL_PASSWORD`가 방문자 모두에게 갑니다. 화면에 필요한 것은 `import.meta.env.VITE_…`로 읽고, 꼭 넣어야 하면 이름 하나씩 적습니다. 이미 배포했다면 그 값들을 모두 새로 만들어야 합니다."),
+    Puzzle("운세 앱에서 받은 열쇠", "kotlin", r'''@RestController
+@RequestMapping("/api/login")
+class KakaoLoginController(
+    private val members: MemberRepository,
+    private val tokens: SessionTokens,
+    private val http: RestTemplate,
+) {
+    data class KakaoLogin(val accessToken: String, val device: String)
+    data class KakaoUser(val id: Long)
+
+    @PostMapping("/kakao")
+    fun login(@RequestBody body: KakaoLogin): ResponseEntity<Any> {
+        if (body.accessToken.length !in 20..200) {
+            return ResponseEntity.badRequest().body(mapOf("message" to "다시 로그인해 주세요."))
+        }
+        val headers = HttpHeaders().apply { setBearerAuth(body.accessToken) }
+        val answer = try {
+            http.exchange("https://kapi.kakao.com/v2/user/me", HttpMethod.GET, HttpEntity<Void>(headers), KakaoUser::class.java)
+        } catch (e: HttpClientErrorException) {
+            return ResponseEntity.status(401).body(mapOf("message" to "카카오 로그인이 끝났습니다."))
+        }
+        val kakaoId = answer.body?.id ?: return ResponseEntity.status(401).build()
+        val member = members.findByKakaoId(kakaoId) ?: members.save(Member(kakaoId = kakaoId))
+        return ResponseEntity.ok(mapOf("token" to tokens.issue(member.id, body.device.take(40))))
+    }
+}
+''', "휴대폰 앱이 카카오로 로그인한 뒤, 받은 액세스 토큰을 서버로 보내는 주소입니다. 토큰이 가짜면 카카오가 거절하므로 안전해 보입니다. 그런데 전혀 다른 '운세 앱'을 만든 사람이 우리 회원의 계정으로 들어왔습니다. 그 회원은 운세 앱에 카카오로 로그인했을 뿐입니다. 몇 번째 줄 때문일까요?",
+           "18행입니다. `/v2/user/me`는 토큰의 **주인**이 누구인지만 알려 줍니다. 그 토큰이 **어느 앱에 발급된 것인지**는 묻지 않았으므로, 운세 앱이 받은 토큰을 여기에 넣어도 같은 사람으로 로그인됩니다. 먼저 `/v1/user/access_token_info`를 불러 `app_id`가 우리 앱의 번호인지 봅니다. 더 나은 방법은 앱이 인가 코드를 보내고 서버가 직접 토큰으로 바꾸거나, ID 토큰의 서명과 `aud`를 확인하는 것입니다."),
 ]
 
 

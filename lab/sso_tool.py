@@ -145,7 +145,7 @@ def look_ask(looked, url, query):
     for word in query.get("scope", "").split()[:50]:
         for pattern, what in WIDE:
             if re.fullmatch(pattern, word, re.I):
-                looked.add("낮음", "넓은 권한을 달라고 함", word, f"허락하면 이 앱은 비밀번호 없이도 다음 일을 할 수 있습니다: {what}. 비밀번호를 바꿔도 이 허락은 남습니다. 남이 보낸 링크라면 진짜 로그인 화면이어도 허락하지 마세요.", "꼭 필요한 권한만 부탁합니다. 이미 허락했다면 계정 설정의 '연결된 앱'에서 끊습니다.")
+                looked.add("낮음", "넓은 권한을 달라고 함", word, f"허락하면 이 앱은 비밀번호 없이도 다음 일을 할 수 있습니다: {what}. 비밀번호를 바꿔도 이 허락은 남을 수 있습니다. 남이 보낸 링크라면 진짜 로그인 화면이어도 허락하지 마세요.", "꼭 필요한 권한만 부탁합니다. 이미 허락했다면 계정 설정의 '연결된 앱'에서 끊습니다. 권한마다 무엇을 할 수 있는지와 끊는 법은 '연결된 앱의 권한 살펴보기'(`/tools/scope`)에 있습니다.")
 
 
 def look_back(looked, url, query, piece, asked):

@@ -6616,6 +6616,77 @@ def health():
 def home():
     return "마을 게시판"
 '''),
+    Task("구글이 맞다고 한 사람", "js", "휴대폰 앱이 구글에서 받은 토큰을 보내면, 구글에 누구인지 물어 로그인시킵니다. 그런데 다른 앱이 받은 토큰을 넣어도 로그인됩니다. 우리 앱에 발급된 것인지 확인하게 고쳐 보세요. 우리 앱의 번호는 `GOOGLE_CLIENT_ID`에 있고, `google-auth-library`를 쓸 수 있습니다. 앱이 보내는 값은 바꾸어도 됩니다.", r'''const express = require("express");
+const session = require("express-session");
+const members = require("./members");
+
+const app = express();
+app.use(express.json({ limit: "10kb" }));
+app.use(session({
+  secret: process.env.SESSION_SECRET,
+  resave: false,
+  saveUninitialized: false,
+  cookie: { httpOnly: true, secure: true, sameSite: "lax" },
+}));
+
+app.post("/login/google", async (req, res) => {
+  const { accessToken } = req.body;
+  if (typeof accessToken !== "string") return res.status(400).json({ message: "다시 로그인해 주세요." });
+
+  const answer = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  if (!answer.ok) return res.status(401).json({ message: "로그인하지 못했습니다." });
+  const person = await answer.json();
+
+  const member = await members.findOrCreateByGoogle(person.sub);
+  req.session.regenerate((error) => {
+    if (error) return res.status(500).json({ message: "잠시 뒤에 다시 해 주세요." });
+    req.session.memberId = member.id;
+    res.json({ name: member.name });
+  });
+});
+
+module.exports = app;
+''', (
+        (r"app\.post\(\s*[\"']/login/google", "로그인하는 주소가 없어졌습니다."), (r"findOrCreateByGoogle\(\s*\w+\.sub", "회원은 바뀌지 않는 번호인 `sub`로 찾아야 합니다."), (r"session\.regenerate", "로그인할 때 세션 번호를 새로 만드는 부분이 없어졌습니다."), (r"status\(401\)", "확인하지 못한 토큰은 401로 거절해야 합니다.")),
+         "앱이 액세스 토큰 대신 **ID 토큰**을 보내게 하고, `verifyIdToken({ idToken, audience: process.env.GOOGLE_CLIENT_ID })`로 서명과 받는 앱(`aud`)을 함께 확인합니다. `audience`를 빼면 서명만 보므로 남의 앱에 발급된 토큰도 통과합니다. 액세스 토큰을 꼭 써야 하면 `tokeninfo`가 돌려주는 `aud`를 우리 앱의 번호와 견줍니다. 메일 주소가 아니라 `sub`로 회원을 찾는 것도 중요합니다.", r'''const express = require("express");
+const session = require("express-session");
+const { OAuth2Client } = require("google-auth-library");
+const members = require("./members");
+
+const google = new OAuth2Client();
+const app = express();
+app.use(express.json({ limit: "10kb" }));
+app.use(session({
+  secret: process.env.SESSION_SECRET,
+  resave: false,
+  saveUninitialized: false,
+  cookie: { httpOnly: true, secure: true, sameSite: "lax" },
+}));
+
+app.post("/login/google", async (req, res) => {
+  const { idToken } = req.body;
+  if (typeof idToken !== "string") return res.status(400).json({ message: "다시 로그인해 주세요." });
+
+  let person;
+  try {
+    const ticket = await google.verifyIdToken({ idToken, audience: process.env.GOOGLE_CLIENT_ID });
+    person = ticket.getPayload();
+  } catch {
+    return res.status(401).json({ message: "로그인하지 못했습니다." });
+  }
+
+  const member = await members.findOrCreateByGoogle(person.sub);
+  req.session.regenerate((error) => {
+    if (error) return res.status(500).json({ message: "잠시 뒤에 다시 해 주세요." });
+    req.session.memberId = member.id;
+    res.json({ name: member.name });
+  });
+});
+
+module.exports = app;
+'''),
 ]
 
 

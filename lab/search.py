@@ -68,6 +68,7 @@ TOOLS = [
     ("PDF 살펴보기", "pdf_tool", "PDF가 열릴 때 저절로 하는 일, 링크의 진짜 주소, 붙인 파일, 검게 가렸지만 남은 글, 지웠지만 옛 판에 남은 글을 찾습니다.", "pdf 피디에프 가리기 검게 마스킹 교정 redact 스크립트 첨부 링크 옛 판 메타데이터"),
     ("보낼 문서에 남은 것 살펴보기", "left_tool", "워드, 엑셀, 파워포인트에서 지운 글의 기록, 메모, 숨긴 시트와 줄, 잘라 낸 그림의 나머지, 표 뒤에 붙은 원본처럼 화면에 안 보이는데 함께 나가는 것을 찾습니다.", "워드 엑셀 파워포인트 docx xlsx pptx 메모 변경 내용 추적 숨긴 시트 문서 검사 개인정보 메타데이터 견적서"),
     ("설치 저장소 설정 살펴보기", "source_tool", "리눅스 서버가 프로그램을 받아 오는 곳(apt, dnf, pacman, 알파인)의 설정에서 서명을 확인하지 않는 저장소와 열쇠를 아무 데나 믿는 저장소를 찾습니다.", "apt sources.list signed-by trusted=yes gpgcheck yum repo dnf pacman SigLevel 알파인 우분투 데비안 PPA 열쇠 저장소 지원 종료"),
+    ("연결된 앱의 권한 살펴보기", "scope_tool", "'구글로 로그인'이나 앱 연결 화면에서 허락하면 그 앱이 내 메일과 파일로 무엇을 할 수 있는지, 허락을 어떻게 거두는지 알려 줍니다.", "oauth scope 스코프 구글로 로그인 앱 연결 동의 화면 consent 허용 수락 offline_access Mail.Read gmail.readonly 연결 끊기 서드파티"),
     ("보낼 노트북과 Postman 모음 살펴보기", "note_tool", "주피터 노트북과 Postman 파일을 나누기 전에 봅니다. 저장된 출력, 오류 메시지, 예제 응답에 남은 비밀 값을 찾아 가립니다.", "jupyter ipynb 주피터 코랩 colab postman 포스트맨 collection environment 출력 지우기 nbstripout 노트북 공유"),
     ("수상한 문자 살펴보기", "sms_tool", "받은 문자가 어떤 속임수의 말투인지, 누르면 무엇을 노리는지, 이미 눌렀다면 무엇을 할지 알려 줍니다.", "스미싱 smishing sms 문자 사기 피싱 보이스피싱 택배 과태료 부고 청첩장 가족 사칭 액정 리딩방 대출 환급금 web발신 국제발신 118 1394"),
     ("서명한 주소 살펴보기", "signed_tool", "클라우드 저장소의 파일을 잠깐 열어 주는 긴 링크가 무엇을, 누구에게, 언제까지 여는지와 끊는 법을 알려 줍니다.", "presigned url 프리사인드 서명 주소 링크 s3 gcs azure sas cloudfront firebase supabase 내려받기 만료 기한 버킷 컨테이너"),
