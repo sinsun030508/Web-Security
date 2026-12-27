@@ -142,6 +142,7 @@ TOOLS = [
     ("security.txt 만들기", "securitytxt_tool", "취약점을 알릴 곳을 적는 파일을 만듭니다.", "신고"),
     ("열린 포트 살펴보기", "port_tool", "바깥에 열린 위험한 포트를 찾습니다.", "nmap netstat ss 방화벽"),
     ("수상한 명령 살펴보기", "command_tool", "붙여 넣으라는 명령이 하는 일을 읽습니다.", "powershell 파워셸 셸 악성"),
+    ("윈도우 예약 작업 살펴보기", "task_tool", "내보낸 예약 작업(XML)에서 숨긴 작업, 관리자 권한의 작업이 쓰는 사용자 폴더 파일, 권한으로 가린 작업을 찾습니다.", "예약 작업 schtasks task scheduler xml 숨김 hidden tarrask 관리자 권한 highest runlevel 로그온 트리거 지속성 persistence"),
     ("저절로 실행되는 것 살펴보기", "startup_tool", "자동 실행과 예약 작업에서 낯선 것을 찾습니다.", "시작 프로그램 cron 서비스 악성 뒷문"),
     ("방화벽 규칙 살펴보기", "firewall_tool", "인터넷에서 닿는 포트와 쓰이지 않는 규칙을 찾습니다.", "iptables ufw nftables nft 보안 그룹 security group aws 윈도우 방화벽 netsh"),
     ("도커 살펴보기", "container_tool", "컨테이너의 너무 넓은 권한과 이미지에 남은 비밀 값을 찾습니다.", "docker 도커 컨테이너 이미지 inspect history privileged podman compose"),
