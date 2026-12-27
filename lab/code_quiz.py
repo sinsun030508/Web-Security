@@ -3494,6 +3494,35 @@ class LoginController(
 }
 ''', "로그인을 자주 틀리면 잠시 막고, 비밀번호는 해시로 견줍니다. 그런데 누군가 이 화면만 써서 동네 사람 가운데 누가 회원인지 알아냈습니다.",
            "27행입니다. 비밀번호가 틀렸을 때(29행)와 다른 답이라, 이메일만 바꿔 넣어 보면 회원인지 알 수 있습니다. 두 곳 모두 '이메일이나 비밀번호가 맞지 않습니다.'로 답하세요. 없는 회원일 때도 정해 둔 해시로 `encoder.matches`를 한 번 돌려야 답이 오는 시간까지 비슷해집니다. 24행의 '10분 뒤에'는 없는 이메일에도 똑같이 나오므로 괜찮습니다."),
+    Puzzle("조합원 가입 화면", "html", r'''{# 마을 의료 생협의 가입 화면 #}
+{% extends "base.html" %}
+{% block content %}
+<h1>조합원 가입</h1>
+<form method="post" action="{{ url_for('join') }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>이름
+    <input name="name" maxlength="30" autocomplete="name" required>
+  </label>
+  <label>이메일
+    <input type="email" name="email" maxlength="254" autocomplete="username" required>
+  </label>
+  <label>비밀번호 (12자 이상)
+    <input type="password" name="password" minlength="12" maxlength="128"
+           autocomplete="new-password" required>
+  </label>
+  <label>비밀번호 확인
+    <input type="password" name="password_again" minlength="12" maxlength="128"
+           onpaste="return false" autocomplete="new-password" required>
+  </label>
+  <label>인증 번호 6자리
+    <input name="code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" required>
+  </label>
+  <button>가입하기</button>
+</form>
+{% if error %}<p role="alert">{{ error }}</p>{% endif %}
+{% endblock %}
+''', "비밀번호를 128자까지 받고, 관리 앱이 알아보게 autocomplete도 적었습니다. 그런데 조합원들이 가입할 때 긴 비밀번호를 포기하고 짧고 쉬운 것으로 바꿉니다.",
+           "19행입니다. 확인 칸의 `onpaste`가 붙여넣기를 막습니다. 관리 앱이 지어 준 스무 글자를 손으로 똑같이 쳐야 하니, 사람들은 외우기 쉬운 것이나 다른 곳에서 쓰던 것으로 바꿉니다. 붙여넣기를 막아 얻는 것은 없습니다. 그 줄에서 `onpaste`를 지우세요. 22행의 6자리 제한은 인증 번호라서 괜찮습니다."),
 ]
 
 

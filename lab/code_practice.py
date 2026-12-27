@@ -6254,6 +6254,60 @@ class PasswordResetsController < ApplicationController
   end
 end
 '''),
+    Task("헬스장의 새 비밀번호", "js", "동네 헬스장에서 비밀번호를 바꾸는 API입니다. 비밀번호 앱이 지어 준 스물네 글자를 넣은 회원에게 '길이를 확인해 주세요'라고 답합니다. 긴 비밀번호도 쓸 수 있게 고쳐 보세요.", r'''// 동네 헬스장: 회원이 비밀번호를 바꾼다.
+import express from 'express';
+import argon2 from 'argon2';
+import { z } from 'zod';
+import { members, sessions } from './db.js';
+import { requireLogin, checkCsrf } from './auth.js';
+
+const Form = z.object({
+  current: z.string().max(200),
+  password: z.string().min(8).max(16),
+});
+
+export const router = express.Router();
+
+router.post('/account/password', requireLogin, checkCsrf, async (req, res) => {
+  const form = Form.safeParse(req.body);
+  if (!form.success) return res.status(400).json({ error: '비밀번호의 길이를 확인해 주세요.' });
+  const member = await members.findById(req.session.memberId);
+  if (!(await argon2.verify(member.passwordHash, form.data.current))) {
+    return res.status(403).json({ error: '지금 비밀번호가 맞지 않습니다.' });
+  }
+  await members.setPassword(member.id, await argon2.hash(form.data.password));
+  await sessions.endOthers(member.id, req.sessionID);
+  res.json({ ok: true });
+});
+''', (
+        (r"password: z\.string\(\)[^\n]*\.min\((?:[89]|[1-9]\d)\)", "너무 짧은 비밀번호는 여전히 막아야 합니다."), (r"password: z\.string\(\)[^\n]*\.max\(\d{2,4}\)", "끝없이 긴 글을 보내면 해시를 셈하느라 서버가 느려집니다. 넉넉한 한계는 남겨 두세요."),
+        (r"argon2\.verify\(", "지금 비밀번호를 확인하지 않습니다."), (r"argon2\.hash\(form\.data\.password\)", "비밀번호를 해시로 저장하지 않거나 일부만 저장합니다."), (r"endOthers\(", "다른 기기의 로그인을 끊던 줄이 없어졌습니다.")),
+         "해시는 길이가 늘 같아서 비밀번호의 길이를 짧게 막을 까닭이 없습니다. 적어도 64자, 넉넉히 128자까지 받으세요. 짧은 쪽은 늘릴수록 좋습니다.", r'''// 동네 헬스장: 회원이 비밀번호를 바꾼다.
+import express from 'express';
+import argon2 from 'argon2';
+import { z } from 'zod';
+import { members, sessions } from './db.js';
+import { requireLogin, checkCsrf } from './auth.js';
+
+const Form = z.object({
+  current: z.string().max(200),
+  password: z.string().min(12).max(128),
+});
+
+export const router = express.Router();
+
+router.post('/account/password', requireLogin, checkCsrf, async (req, res) => {
+  const form = Form.safeParse(req.body);
+  if (!form.success) return res.status(400).json({ error: '비밀번호의 길이를 확인해 주세요.' });
+  const member = await members.findById(req.session.memberId);
+  if (!(await argon2.verify(member.passwordHash, form.data.current))) {
+    return res.status(403).json({ error: '지금 비밀번호가 맞지 않습니다.' });
+  }
+  await members.setPassword(member.id, await argon2.hash(form.data.password));
+  await sessions.endOthers(member.id, req.sessionID);
+  res.json({ ok: true });
+});
+'''),
 ]
 
 
