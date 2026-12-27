@@ -6758,6 +6758,64 @@ def login():
     session["member_id"] = member.id
     return jsonify(name=member.name)
 '''),
+    Task("화면에 비친 예비 코드", "kotlin", "안드로이드 앱에서 2단계 인증의 예비 코드를 복사하는 화면입니다. 안드로이드 13부터는 복사한 글이 화면 구석에 미리 보기로 뜨는데, 예비 코드가 그대로 보여 화면을 녹화하거나 함께 보던 사람이 읽을 수 있습니다. 복사 기능은 그대로 두고, 비밀 값이라고 알려 가리게 고쳐 보세요.", r'''import android.content.ClipData
+import android.content.ClipboardManager
+import android.os.Bundle
+import android.widget.Toast
+import androidx.appcompat.app.AppCompatActivity
+
+class BackupCodeActivity : AppCompatActivity() {
+    private lateinit var binding: ActivityBackupCodeBinding
+    private val account by lazy { AccountStore(this) }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        binding = ActivityBackupCodeBinding.inflate(layoutInflater)
+        setContentView(binding.root)
+        binding.copy.setOnClickListener { copyCode() }
+    }
+
+    private fun copyCode() {
+        val backupCode = account.nextBackupCode() ?: return
+        val clipboard = getSystemService(ClipboardManager::class.java)
+        val clip = ClipData.newPlainText("예비 코드", backupCode)
+        clipboard.setPrimaryClip(clip)
+        Toast.makeText(this, "복사했습니다", Toast.LENGTH_SHORT).show()
+    }
+}
+''', (
+        (r"nextBackupCode\(\)", "예비 코드를 꺼내는 부분이 없어졌습니다."), (r"setPrimaryClip\(", "복사하는 부분이 없어졌습니다."), (r"IS_SENSITIVE\"?\s*,\s*true", "`ClipDescription.EXTRA_IS_SENSITIVE`를 `true`로 적어 주세요."), (r"\.extras\s*=|setExtras\(", "표시는 `clip.description.extras`에 넣어야 합니다.")),
+         "`ClipData`를 만든 다음 `setPrimaryClip`으로 넘기기 **전에** `description.extras`에 `EXTRA_IS_SENSITIVE`를 넣습니다. 그러면 미리 보기에 글자 대신 점이 나옵니다. 가리는 것은 미리 보기뿐이라, 지금 열려 있는 앱과 키보드는 여전히 읽을 수 있습니다. 더 좋은 방법은 복사하지 않고 자동 완성으로 바로 넣는 것입니다.", r'''import android.content.ClipData
+import android.content.ClipDescription
+import android.content.ClipboardManager
+import android.os.Bundle
+import android.os.PersistableBundle
+import android.widget.Toast
+import androidx.appcompat.app.AppCompatActivity
+
+class BackupCodeActivity : AppCompatActivity() {
+    private lateinit var binding: ActivityBackupCodeBinding
+    private val account by lazy { AccountStore(this) }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        binding = ActivityBackupCodeBinding.inflate(layoutInflater)
+        setContentView(binding.root)
+        binding.copy.setOnClickListener { copyCode() }
+    }
+
+    private fun copyCode() {
+        val backupCode = account.nextBackupCode() ?: return
+        val clipboard = getSystemService(ClipboardManager::class.java)
+        val clip = ClipData.newPlainText("예비 코드", backupCode)
+        clip.description.extras = PersistableBundle().apply {
+            putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
+        }
+        clipboard.setPrimaryClip(clip)
+        Toast.makeText(this, "복사했습니다", Toast.LENGTH_SHORT).show()
+    }
+}
+'''),
 ]
 
 

@@ -3746,6 +3746,40 @@ app.post("/login/wallet", async (req, res) => {
 module.exports = app;
 ''', "지갑으로 로그인하는 서버입니다. 비밀번호가 없으니 샐 것도 없고, 서명은 지갑의 주인만 만들 수 있습니다. 그런데 한 회원이 지난봄 가짜 장터에서 같은 문장에 서명한 뒤로, 누군가 그 회원으로 계속 들어옵니다. 세션을 모두 끊어도 다시 들어옵니다. 몇 번째 줄 때문일까요?",
            "22행입니다. 서명할 글이 **언제나 똑같아서**, 한 번 만들어진 서명이 영원히 통하는 비밀번호가 됩니다. 가짜 사이트가 같은 글에 서명을 받거나 요청 기록에서 서명이 새면 그대로 다시 쓸 수 있습니다. 로그인마다 서버가 무작위 값을 만들어 세션에 두고, 서명할 글에 넣고, 한 번 쓰면 지웁니다. 표준 문장(EIP-4361)을 쓰면 지갑이 글 속의 주소와 지금 열린 사이트를 견주어 경고해 줍니다."),
+    Puzzle("복사하고 나서 남는 것", "swift", r'''import UIKit
+
+final class AccountDetailViewController: UIViewController {
+    private let vault: Vault
+    private let accountID: UUID
+    @IBOutlet private var siteLabel: UILabel!
+    @IBOutlet private var copyButton: UIButton!
+
+    init?(coder: NSCoder, vault: Vault, accountID: UUID) {
+        self.vault = vault
+        self.accountID = accountID
+        super.init(coder: coder)
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        siteLabel.text = vault.site(of: accountID)
+    }
+
+    @IBAction func copyTapped(_ sender: UIButton) {
+        Task {
+            guard await vault.unlock(reason: "저장한 비밀번호를 복사합니다") else { return }
+            guard let password = try? await vault.password(of: accountID) else { return }
+            UIPasteboard.general.string = password
+            copyButton.setTitle("복사했습니다", for: .normal)
+            try? await Task.sleep(for: .seconds(2))
+            copyButton.setTitle("비밀번호 복사", for: .normal)
+        }
+    }
+}
+''', "비밀번호를 금고에 담아 두는 아이폰 앱입니다. 얼굴을 확인해야 금고가 열리고, 복사 단추를 누르면 2초 뒤 글자가 원래대로 돌아옵니다. 그런데 한 시간 뒤 옆자리의 맥에서 붙여 넣기를 했더니 그 비밀번호가 나왔습니다. 몇 번째 줄 때문일까요?",
+           "26행입니다. `UIPasteboard.general.string`에 넣은 글은 **다른 것을 복사할 때까지** 남고, 같은 계정의 맥과 아이패드로도 넘어갑니다. 2초 뒤에 바뀌는 것은 단추의 글자뿐입니다. `setItems(_:options:)`로 `.localOnly`와 `.expirationDate`를 함께 정하면, 다른 기기로 가지 않고 정한 시각에 사라집니다. 금고를 여는 확인은 잘 되어 있지만, 꺼낸 다음의 값은 지켜 주지 못합니다."),
 ]
 
 
