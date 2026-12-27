@@ -5328,6 +5328,62 @@ func (v *Vault) Open(memberID, saved []byte) ([]byte, error) {
 	return v.gcm.Open(nil, saved[:size], saved[size:], memberID)
 }
 '''),
+    Task("은행에 넘길 정산 파일", "php", "가게가 올린 정산 파일을 읽어 등록된 계좌와 맞는지 확인하는 코드입니다. 통과한 파일은 그대로 은행에 보냅니다. 확인을 통과한 파일인데, 은행은 등록되지 않은 계좌로 돈을 보냈습니다. 계좌와 금액을 확인하는 일은 살려서 고쳐 보세요.", r'''<?php
+// 시장 상인회: 은행에 넘길 정산 파일을 살펴본다. 여기서 통과한 파일은 그대로 은행에 보낸다.
+declare(strict_types=1);
+
+function read_payouts(PDO $db, string $path): int
+{
+    $file = new SplFileObject($path);
+    if ($file->getSize() > 1_000_000) {
+        throw new RuntimeException('파일이 너무 큽니다.');
+    }
+    $find = $db->prepare('SELECT account FROM shops WHERE name = ?');
+    $save = $db->prepare('INSERT INTO payouts (shop, account, amount) VALUES (?, ?, ?)');
+    $saved = 0;
+    while (($row = $file->fgetcsv(',', '"')) !== false) {
+        if ($row === null || count($row) !== 3) {
+            continue;
+        }
+        [$shop, $account, $amount] = $row;
+        $find->execute([$shop]);
+        if ($find->fetchColumn() !== $account || !ctype_digit($amount)) {
+            throw new RuntimeException('등록된 계좌와 다릅니다.');
+        }
+        $save->execute([$shop, $account, $amount]);
+        $saved++;
+    }
+    return $saved;
+}
+''', ((r"fgetcsv\(", "CSV를 읽지 않습니다."), (r"fetchColumn\(\)\s*!==\s*\$account", "등록된 계좌와 견주지 않습니다."), (r"ctype_digit\(\$amount\)", "금액이 숫자인지 보지 않습니다."), (r"count\(\$row\)\s*!==\s*3", "칸의 수를 보지 않습니다."), (r"getSize\(\)\s*>", "파일의 크기를 보지 않습니다.")),
+         "PHP의 CSV 함수는 정하지 않으면 `\\`를 따로 봅니다. `\"달빛\\\",222-2,900000,\"\"\",111-1,900000`이라는 줄에서 PHP는 계좌를 111-1로, 은행의 프로그램은 222-2로 읽습니다. escape에 빈 글을 넘겨 끕니다. 칸의 수가 다른 줄은 건너뛰지 말고 파일을 통째로 거절하는 편이 더 안전합니다.", r'''<?php
+// 시장 상인회: 은행에 넘길 정산 파일을 살펴본다. 여기서 통과한 파일은 그대로 은행에 보낸다.
+declare(strict_types=1);
+
+function read_payouts(PDO $db, string $path): int
+{
+    $file = new SplFileObject($path);
+    if ($file->getSize() > 1_000_000) {
+        throw new RuntimeException('파일이 너무 큽니다.');
+    }
+    $find = $db->prepare('SELECT account FROM shops WHERE name = ?');
+    $save = $db->prepare('INSERT INTO payouts (shop, account, amount) VALUES (?, ?, ?)');
+    $saved = 0;
+    while (($row = $file->fgetcsv(',', '"', '')) !== false) {
+        if ($row === null || count($row) !== 3) {
+            continue;
+        }
+        [$shop, $account, $amount] = $row;
+        $find->execute([$shop]);
+        if ($find->fetchColumn() !== $account || !ctype_digit($amount)) {
+            throw new RuntimeException('등록된 계좌와 다릅니다.');
+        }
+        $save->execute([$shop, $account, $amount]);
+        $saved++;
+    }
+    return $saved;
+}
+'''),
 ]
 
 

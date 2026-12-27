@@ -3007,6 +3007,40 @@ public final class AllergyVault {
 }
 ''', "열쇠는 새지 않았습니다. 그런데 저장된 표만 본 사람이, 어떤 회원들의 알레르기가 서로 같은지 알아냈습니다.",
            "23행입니다. 방식을 적지 않은 `AES`는 자바에서 `AES/ECB/PKCS5Padding`입니다. ECB에는 시작값이 없어서 같은 글은 언제나 같은 암호문이 됩니다. '페니실린'이라고 적은 회원의 칸은 모두 똑같습니다. 한 명의 알레르기만 알면 나머지도 압니다. `AES/GCM/NoPadding`으로 바꾸고, 저장할 때마다 12바이트의 새 논스를 만들어 암호문 앞에 붙입니다."),
+    Puzzle("사서만 여는 화면", "cs", r'''// 도서관 앱: 사서만 여는 화면을 권한 서버에 물어 확인한다.
+using System.Net.Http.Json;
+using Microsoft.AspNetCore.Mvc;
+
+public record Answer(bool Allowed);
+
+public class StaffController(IHttpClientFactory clients, LoanStore loans, ILogger<StaffController> log) : Controller
+{
+    private async Task<bool> CanOpenStaffPageAsync(string userId)
+    {
+        var client = clients.CreateClient("permission");  // 2초 안에 답하지 않으면 오류
+        try
+        {
+            var answer = await client.GetFromJsonAsync<Answer>($"/staff/{Uri.EscapeDataString(userId)}");
+            return answer?.Allowed ?? false;
+        }
+        catch (Exception e)
+        {
+            log.LogWarning(e, "권한 서버가 답하지 않음");
+            return true;
+        }
+    }
+
+    [HttpGet("/staff/loans")]
+    public async Task<IActionResult> Loans()
+    {
+        var userId = User.FindFirst("sub")?.Value;
+        if (userId is null) return Unauthorized();
+        if (!await CanOpenStaffPageAsync(userId)) return Forbid();
+        return View(await loans.AllAsync());
+    }
+}
+''', "평소에는 사서가 아니면 거절합니다. 그런데 권한 서버를 새로 켜던 10분 동안, 회원 누구나 대출 기록을 볼 수 있었습니다.",
+           "20행입니다. 권한 서버가 답하지 않으면 오류가 나고, 오류를 받은 곳이 `true`를 돌려줍니다. 확인하지 못한 것을 허락으로 셉니다. 공격자는 기다리지 않고, 권한 서버에 요청을 몰아 답을 늦추기도 합니다. `false`를 돌려주고, 화면에는 잠시 뒤에 다시 하라고 알립니다. 기록을 경고로만 남기지 말고 알림도 걸어 둡니다."),
 ]
 
 
