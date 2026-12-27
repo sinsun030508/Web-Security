@@ -5694,6 +5694,64 @@ class Api::EpisodesController < ApplicationController
   end
 end
 '''),
+    Task("마을 공방의 수업료", "python", "마을 공방의 수업 신청과 결제입니다. 월말에 장부를 맞춰 보니 9만 원짜리 도자기 수업 네 자리를 1,000원에 산 사람이 있었습니다. 결제 화면을 고친 적은 없습니다. 자리 수를 고르는 기능은 남기고 고쳐 보세요.", r'''# 마을 공방의 수업 신청과 결제 (Flask)
+import stripe
+from flask import Blueprint, abort, jsonify, request
+from flask_login import current_user, login_required
+
+from models import Lesson, Signup, db
+
+shop = Blueprint("shop", __name__)
+
+
+@shop.post("/lessons/<int:lesson_id>/pay")
+@login_required
+def pay(lesson_id):
+    lesson = db.session.get(Lesson, lesson_id) or abort(404)
+    seats = request.json.get("seats")
+    if not isinstance(seats, int) or not 1 <= seats <= 4 or seats > lesson.left:
+        abort(400)
+
+    signup = Signup(member_id=current_user.id, lesson_id=lesson.id, seats=seats)
+    db.session.add(signup)
+    db.session.commit()
+
+    intent = stripe.PaymentIntent.create(
+        amount=int(request.json["total"]),
+        currency="krw",
+        metadata={"signup": signup.id},
+    )
+    return jsonify(secret=intent.client_secret)
+''', ((r"@login_required", "로그인을 확인하지 않습니다."), (r"1 <= seats <= 4", "자리 수를 확인하지 않습니다."), (r"PaymentIntent\.create\(", "결제를 만들지 않습니다."), (r"amount\s*=.*\bseats\b|\bseats\b.*\n(?:.*\n){0,12}.*amount\s*=", "자리 수만큼 셈하지 않습니다."), (r"metadata=", "어느 신청의 결제인지 적지 않습니다.")),
+         "화면이 보낸 `total`은 누구나 고쳐 보낼 수 있습니다. 서버는 이미 수업을 표에서 읽었으니, 그 값과 자리 수로 금액을 셈하세요.", r'''# 마을 공방의 수업 신청과 결제 (Flask)
+import stripe
+from flask import Blueprint, abort, jsonify, request
+from flask_login import current_user, login_required
+
+from models import Lesson, Signup, db
+
+shop = Blueprint("shop", __name__)
+
+
+@shop.post("/lessons/<int:lesson_id>/pay")
+@login_required
+def pay(lesson_id):
+    lesson = db.session.get(Lesson, lesson_id) or abort(404)
+    seats = request.json.get("seats")
+    if not isinstance(seats, int) or not 1 <= seats <= 4 or seats > lesson.left:
+        abort(400)
+
+    signup = Signup(member_id=current_user.id, lesson_id=lesson.id, seats=seats)
+    db.session.add(signup)
+    db.session.commit()
+
+    intent = stripe.PaymentIntent.create(
+        amount=lesson.price * seats,
+        currency="krw",
+        metadata={"signup": signup.id},
+    )
+    return jsonify(secret=intent.client_secret)
+'''),
 ]
 
 

@@ -91,7 +91,7 @@ class Looked:
 OPENING, INSTALLING, BUILDING, GIT, ENTERING, BOX, DEBUG, ASSISTANT = ("폴더를 열 때", "설치할 때", "빌드할 때", "git 명령을 쓸 때", "터미널로 폴더에 들어갈 때", "컨테이너로 열 때", "실행이나 디버그를 누를 때", "AI 도구로 폴더를 열 때")
 FIXES = {
     OPENING: "편집기가 이 폴더를 믿는지 물으면 '제한 모드'로 엽니다. VS Code에서는 `task.allowAutomaticTasks`를 `off`로 둡니다.",
-    INSTALLING: "`npm install --ignore-scripts`로 설치하고, 필요한 것만 읽어 본 뒤 실행합니다. 처음 보는 저장소는 버려도 되는 가상 컴퓨터에서 엽니다.",
+    INSTALLING: "`npm install --ignore-scripts`로 설치하고, 필요한 것만 읽어 본 뒤 실행합니다. npm 12는 라이브러리의 설치 스크립트를 막지만, 받은 저장소 자신의 것은 그대로 실행합니다. 처음 보는 저장소는 버려도 되는 가상 컴퓨터에서 엽니다.",
     BUILDING: "빌드하기 전에 이 파일을 읽어 봅니다.", GIT: "압축으로 받은 `.git` 폴더는 지우고, 저장소의 주소에서 직접 `git clone` 합니다. 복제할 때는 설정과 훅이 따라오지 않습니다.",
     ENTERING: "`direnv allow`를 누르기 전에 `.envrc`를 읽어 봅니다.", BOX: "컨테이너로 열기 전에 이 파일을 읽어 봅니다.", DEBUG: "버튼을 누르기 전에 무엇을 실행하는지 봅니다.",
     ASSISTANT: "AI 도구가 이 폴더를 믿는지 물을 때 넘기지 말고, 적힌 명령을 읽어 봅니다.",

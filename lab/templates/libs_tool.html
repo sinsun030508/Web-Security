@@ -34,7 +34,7 @@
 {% if looked.scripts %}
 <section>
   <h2>설치할 때 실행되는 라이브러리 {{ looked.scripts|length }}개</h2>
-  <p>대부분은 내 컴퓨터에 맞는 파일을 만들거나 받는 정상적인 일입니다. 처음 보는 이름이 있으면 왜 필요한지 확인하세요. <code>npm ci --ignore-scripts</code>로 모두 끄고, 꼭 필요한 것만 <code>npm rebuild 이름</code>으로 돌릴 수 있습니다.</p>
+  <p>대부분은 내 컴퓨터에 맞는 파일을 만들거나 받는 정상적인 일입니다. 처음 보는 이름이 있으면 왜 필요한지 확인하세요. npm 12(2026년 7월)부터는 <code>package.json</code>의 <code>allowScripts</code>에 허락한 라이브러리만 실행됩니다. npm 11까지는 모두 저절로 실행되므로 <code>npm ci --ignore-scripts</code>로 모두 끄고, 꼭 필요한 것만 <code>npm rebuild 이름</code>으로 돌리는 것이 좋습니다.</p>
   <div class="pkt-table" tabindex="0" role="region" aria-label="설치할 때 실행되는 라이브러리"><table>
     <tr><th>이름</th><th>버전</th><th>실행하는 것</th></tr>
     {% for s in looked.scripts[:100] %}<tr><td><code>{{ s.name }}</code></td><td>{{ s.version }}</td><td class="page-why">{% if s.verdict in ('높음', '중간') %}<span class="sev sev-{{ s.verdict }}">{{ s.verdict }}</span> {% endif %}{% if s.command %}<code>{{ s.command }}</code>{% else %}잠금 파일에는 있다는 것만 적힙니다.{% endif %}</td></tr>

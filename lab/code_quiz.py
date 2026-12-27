@@ -3169,6 +3169,36 @@ router.post("/orders", login, async (req, res) => {
 });
 ''', "주말 장부를 맞추던 빵집 주인이 이상한 주문을 찾았습니다. 식빵 열두 개를 예약했는데 결제된 돈은 100원이었습니다. 결제사 화면에도 정상으로 끝난 결제라고 나옵니다.",
            "14행입니다. 화면이 보낸 `total`을 그대로 주문의 금액으로 적었고, 17행은 그 금액을 결제합니다. 7행에서 빵을 서버의 표에서 읽어 놓고도 값은 쓰지 않았습니다. `cart`의 개수와 `breads`의 값으로 서버가 셈해야 합니다. 품절과 시간은 확인했지만, 돈은 확인하지 않은 코드입니다."),
+    Puzzle("등산 모임의 2단계 인증", "java", r'''// TwoFactorController.java  등산 모임 사이트의 2단계 인증 켜기
+@Controller
+@RequestMapping("/me/two-factor")
+public class TwoFactorController {
+    private final MemberService members;
+    private final SecretGenerator secrets = new DefaultSecretGenerator(32);
+
+    TwoFactorController(MemberService members) {
+        this.members = members;
+    }
+
+    @PostMapping("/start")
+    public String start(@AuthenticationPrincipal Member me, Model model) {
+        String secret = secrets.generate();
+        members.keepPendingSecret(me.getId(), secret);
+
+        String uri = UriComponentsBuilder.fromUriString("otpauth://totp/Sanak:" + me.getId())
+                .queryParam("secret", secret).queryParam("issuer", "Sanak").toUriString();
+        model.addAttribute("picture", "https://api.qrserver.com/v1/create-qr-code/?size=240x240&data="
+                + URLEncoder.encode(uri, StandardCharsets.UTF_8));
+        return "two-factor/start";
+    }
+
+    @PostMapping("/finish")
+    public String finish(@AuthenticationPrincipal Member me, @RequestParam String code) {
+        return members.confirmSecret(me.getId(), code) ? "redirect:/me" : "two-factor/wrong";
+    }
+}
+''', "등산 모임 사이트가 2단계 인증을 켠 지 한 달, 한 회원이 비밀번호를 다른 곳에서 새어 나간 것과 같게 썼다가 계정을 빼앗겼습니다. 인증 숫자까지 한 번에 맞았습니다. 회원의 휴대전화는 멀쩡했습니다.",
+           "19행입니다. QR 그림을 바깥 서비스가 그려 주도록 `otpauth://` 주소를 통째로 보냅니다. 거기에는 14행에서 만든 열쇠가 들어 있어, 그 서비스의 접속 기록을 본 사람은 회원과 같은 숫자를 만듭니다. 화면에 그림 태그 하나로 나가기 때문에 서버의 기록에는 남지 않습니다. ZXing의 `QRCodeWriter`로 서버 안에서 그리면 됩니다."),
 ]
 
 

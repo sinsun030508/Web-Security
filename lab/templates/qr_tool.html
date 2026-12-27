@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}QR 코드 살펴보기{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>QR 코드 살펴보기</h1>
+<p class="lead">QR은 사람이 읽지 못하는 글입니다. 찍기 전에는 어디로 가는지, 무엇을 허락하는지 보이지 않습니다. 그림을 넣으면 담긴 글을 풀어 찍으면 일어날 일을 알려 줍니다. 주소를 열거나 앱을 부르지 않습니다.</p>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
+<form method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>QR이 있는 그림(PNG, 화면 캡처) <input type="file" name="file" accept="image/png"></label>
+  <label>또는 카메라에 나온 글 <textarea name="text" rows="4" spellcheck="false" autocomplete="off" placeholder="https://..."></textarea></label>
+  <p class="auto-form"><button>살펴보기</button> <button class="ghost" name="sample" value="login">예제: 투표라던 QR</button> <button class="ghost" name="sample" value="park">예제: 주차 요금</button> <button class="ghost" name="sample" value="wifi">예제: 와이파이</button></p>
+</form>
+<p class="card-note">그림과 글은 저장하지 않습니다. 로그인 표, 비밀번호, 인증 열쇠는 가려서 보여 줍니다. 휴대전화 사진(JPG)은 읽지 못하니 화면을 캡처해 넣으세요.</p>
+{% for one in looked %}{% set n = loop.index %}
+<section>
+  <h2>{% if looked|length > 1 %}{{ n }}번째 QR: {% endif %}{{ one.kind }}</h2>
+  <p><strong>찍으면:</strong> {{ one.does|note }}</p>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="담긴 내용 {{ n }}"><table>
+    <tr><th>칸</th><th>내용</th></tr>
+    {% for name, value in one.parts %}<tr><td>{{ name }}</td><td class="page-why">{{ value }}</td></tr>
+    {% endfor %}
+  </table></div>
+  {% if one.how %}<p class="card-note">{{ one.how }}</p>{% endif %}
+  {% for f in one.findings %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title }}</h3>
+    <code class="sqlbox">{{ f.proof|join('\n') }}</code>
+    <p>{{ f.why|note }}</p>
+    <p><strong>할 일:</strong> {{ f.fix|note }}</p>
+    {% if f.good %}<pre class="source" tabindex="0" role="region" aria-label="고친 예 {{ n }}-{{ loop.index }}">{{ f.good }}</pre>{% endif %}
+  </article>
+  {% else %}<p>걸리는 것이 없습니다. 안전하다는 보증은 아닙니다. 누가 붙인 QR인지 먼저 확인하세요.</p>{% endfor %}
+</section>
+{% endfor %}
+<section>
+  <h2>찍으면 일어나는 일</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="담긴 글의 종류와 찍으면 일어나는 일"><table>
+    <tr><th>담긴 글</th><th>찍으면</th><th>속이는 법</th></tr>
+    <tr><td><code>https://</code></td><td class="page-why">사이트가 열림</td><td class="page-why">요금 안내 위에 가짜 스티커를 붙임</td></tr>
+    <tr><td><code>앱이름://login?…</code></td><td class="page-why">QR을 띄운 컴퓨터가 내 계정으로 로그인됨</td><td class="page-why">PC판 로그인 화면의 QR을 투표라며 보여 줌</td></tr>
+    <tr><td><code>WIFI:…</code></td><td class="page-why">와이파이에 접속하고 외워 둠</td><td class="page-why">가게 이름을 흉내 낸 와이파이에 붙게 함</td></tr>
+    <tr><td><code>otpauth://</code></td><td class="page-why">인증 앱에 계정이 더해짐</td><td class="page-why">열쇠가 든 화면을 사진으로 달라고 함</td></tr>
+    <tr><td><code>tel:*21*…</code></td><td class="page-why">통신사 기능이 켜짐</td><td class="page-why">내게 오는 전화를 남에게 돌림</td></tr>
+    <tr><td><code>0002010102…</code></td><td class="page-why">가맹점에 보낼 돈을 물음</td><td class="page-why">가게의 결제 QR을 자기 것으로 바꿈</td></tr>
+  </table></div>
+  <p class="card-note">읽는 부분은 segno로 만든 표 5,000개와, 돌리고 기울이고 흐리게 하고 가운데를 가린 그림 1,000장으로 시험했습니다. 비스듬히 찍은 듯한 그림은 넷에 하나, 돌린 그림은 열넷에 하나쯤 찾지 못했고 다른 그림은 모두 읽었습니다. 잘못 읽은 그림은 없었습니다. 표에서는 글자 종류를 적지 않은 일본 한자 6개가 다르게 나왔습니다. 웹 주소는 <a href="{{ url_for('url_tool') }}">주소 살펴보기</a>에서 더 자세히 봅니다.</p>
+</section>
+</div>
+{% endblock %}
