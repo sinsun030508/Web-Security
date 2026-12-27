@@ -7134,6 +7134,47 @@ resource "google_compute_instance" "worker" {
   EOF
 }
 '''),
+    Task("앞 사람의 주문이 보이는 앱", "js", "식당 주문 사이트의 Workbox 서비스 워커입니다. 인터넷이 느리면 저장해 둔 답을 보여 주는데, 가족이 함께 쓰는 태블릿에서 앞 사람의 주문과 주소가 나왔습니다. **누구에게나 같은 메뉴(`/api/menu`)는 느릴 때도 나오게** 두고, 나머지 API의 답은 저장하지 않게 고쳐 보세요. 이미 저장된 `api` 저장소도 지워 주세요.", r'''import { registerRoute, setDefaultHandler } from "workbox-routing";
+import { CacheFirst, NetworkFirst, NetworkOnly } from "workbox-strategies";
+
+registerRoute(
+  ({ request }) => ["style", "script", "font"].includes(request.destination),
+  new CacheFirst({ cacheName: "assets" }),
+);
+
+registerRoute(
+  ({ url }) => url.pathname.startsWith("/api/"),
+  new NetworkFirst({ cacheName: "api", networkTimeoutSeconds: 3 }),
+);
+
+setDefaultHandler(new NetworkOnly());
+
+self.addEventListener("message", (event) => {
+  if (event.data?.type === "SKIP_WAITING") self.skipWaiting();
+});
+''', (
+        (r"new\s+CacheFirst\(\{\s*cacheName:\s*[\"']assets", "스크립트와 글꼴의 저장은 남겨 두세요."), (r"/api/menu", "메뉴(`/api/menu`)는 느릴 때도 나와야 합니다. 그 주소만 정확히 견주어 저장하세요."), (r"/api/menu[\s\S]{0,120}new\s+(?:NetworkFirst|StaleWhileRevalidate)\(", "메뉴에는 `NetworkFirst`나 `StaleWhileRevalidate`를 쓰세요."), (r"NetworkOnly\(", "나머지는 `NetworkOnly`로 받으세요."), (r"caches\.delete\(\s*[\"']api[\"']\s*\)", "규칙만 고치면 이미 저장된 답이 태블릿에 남습니다. `activate`에서 `caches.delete(\"api\")`로 지우세요.")),
+         "저장할 것을 **고르는** 쪽으로 바꿉니다. '개인 정보만 빼기'로 하면 새 주소를 만들 때마다 빼는 것을 잊습니다. 고친 스크립트가 퍼져도 예전에 저장한 것은 스스로 사라지지 않으므로 지우는 줄이 꼭 필요합니다. 로그아웃의 응답에 `Clear-Site-Data`를 붙이면 앞으로 남을 것까지 막습니다.", r'''import { registerRoute, setDefaultHandler } from "workbox-routing";
+import { CacheFirst, NetworkFirst, NetworkOnly } from "workbox-strategies";
+
+registerRoute(
+  ({ request }) => ["style", "script", "font"].includes(request.destination),
+  new CacheFirst({ cacheName: "assets" }),
+);
+
+registerRoute(
+  ({ url }) => url.pathname === "/api/menu",
+  new NetworkFirst({ cacheName: "menu", networkTimeoutSeconds: 3 }),
+);
+
+setDefaultHandler(new NetworkOnly());
+
+self.addEventListener("activate", (event) => event.waitUntil(caches.delete("api")));
+
+self.addEventListener("message", (event) => {
+  if (event.data?.type === "SKIP_WAITING") self.skipWaiting();
+});
+'''),
 ]
 
 

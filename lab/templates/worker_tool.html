@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}서비스 워커 살펴보기{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>서비스 워커 살펴보기</h1>
+<p class="lead">서비스 워커는 사이트가 방문자의 브라우저에 심어 두는 스크립트입니다. 탭을 닫아도 남고, 그 사이트로 가는 모든 요청을 먼저 받습니다. 무엇을 저장하고 어디로 보내는지 확인합니다.</p>
+<div class="callout"><p>개발자 도구의 <strong>Application(애플리케이션) → Service workers</strong>에서 스크립트의 이름을 누르면 내용이 나옵니다. 그대로 복사해 넣으세요.</p></div>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
+<form method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>스크립트 파일 <input type="file" name="file"></label>
+  <label>또는 내용을 붙여 넣기 <textarea name="text" rows="5" spellcheck="false" autocomplete="off" placeholder='self.addEventListener("fetch", (event) => { …'></textarea></label>
+  <p class="auto-form"><button>살펴보기</button> {% for key, sample in samples.items() %}<button class="ghost" name="sample" value="{{ key }}">예제: {{ sample[0] }}</button> {% endfor %}</p>
+</form>
+<p class="card-note">저장하지 않고, 스크립트를 실행하거나 적힌 주소에 접속하지도 않습니다.</p>
+{% if looked %}
+<section>
+  <h2>{% if looked.findings %}살펴볼 것 {{ looked.findings|length }}가지{% else %}눈에 띄는 것이 없습니다{% endif %}</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="서비스 워커가 하는 일"><table>
+    {% for name, value in looked.facts %}<tr><th>{{ name }}</th><td>{{ value }}</td></tr>
+    {% endfor %}
+    {% for name, what in looked.events %}<tr><th><code>{{ name }}</code></th><td class="page-why">{{ what|note }}</td></tr>
+    {% endfor %}
+  </table></div>
+  {% for f in looked.findings %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title }}</h3>
+    <code class="sqlbox">{{ f.proof|join('\n') }}</code>
+    <p>{{ f.why|note }}</p>
+    <p><strong>할 일:</strong> {{ f.fix|note }}</p>
+  </article>
+  {% endfor %}
+  {% for n in looked.notes %}<p class="card-note">{{ n|note }}</p>{% endfor %}
+</section>
+{% endif %}
+<section>
+  <h2>심어진 서비스 워커를 거두어들이는 법</h2>
+  <p>서버에서 <code>sw.js</code>를 지우면 끝날 것 같지만, 크로미움에서 해 보면 다릅니다.</p>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="거두어들이는 방법과 결과"><table>
+    <tr><th>한 일</th><th>이미 심어진 브라우저</th></tr>
+    <tr><td><code>sw.js</code>를 지움(404)</td><td class="page-why"><strong>계속 돕니다.</strong> 새 버전을 받지 못했다고 보고 옛것을 씁니다.</td></tr>
+    <tr><td>로그아웃(쿠키 삭제)</td><td class="page-why">계속 돌고, 저장한 답도 남습니다.</td></tr>
+    <tr><td>아래의 스크립트를 같은 이름으로 올림</td><td class="page-why">다음에 방문하고 몇 초 안에 사라집니다.</td></tr>
+    <tr><td>응답에 <code>Clear-Site-Data: "storage"</code></td><td class="page-why">그 응답을 받은 브라우저에서 사라집니다. 서비스 워커가 화면을 대신 주고 있으면 응답이 닿지 않을 수 있습니다.</td></tr>
+  </table></div>
+  <pre class="source" tabindex="0" role="region" aria-label="스스로 사라지는 서비스 워커"><code>{{ kill }}</code></pre>
+</section>
+<section>
+  <h2>이 도구가 모르는 것</h2>
+  <ul>
+    <li>저장한 답이 <strong>정말 개인의 것인지</strong>는 서버를 보아야 압니다. 코드가 가려서 저장하는지만 봅니다.</li>
+    <li><code>importScripts</code>로 불러오는 다른 파일의 내용은 보지 않습니다. 그 파일도 따로 넣어 보세요.</li>
+    <li>한 줄로 줄이거나 숨긴 스크립트에서는 많은 것을 놓칩니다.</li>
+  </ul>
+</section>
+</div>
+{% endblock %}

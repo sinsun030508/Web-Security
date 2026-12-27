@@ -98,6 +98,7 @@ from lab.remote_tool import is_remote
 from lab.setfile_tool import is_setfile
 from lab.applink_tool import is_applink
 from lab.tfstate_tool import is_tfstate
+from lab.code_swcache import is_worker
 from lab.sourcemap_tool import is_sourcemap
 from lab.sent import decoded
 from lab.phone_tool import is_phone
@@ -148,6 +149,7 @@ TOOLS = [
     ("pdf_tool", "PDF", "PDF가 열릴 때 저절로 하는 일, 링크의 진짜 주소, 붙인 파일, 검게 가렸지만 남은 글, 지웠지만 옛 판에 남은 글을 찾습니다."),
     ("left_tool", "보낼 문서에 남은 것", "워드, 엑셀, 파워포인트에서 지운 글의 기록, 메모, 숨긴 시트와 줄, 잘라 낸 그림의 나머지, 표 뒤에 붙은 원본처럼 화면에 안 보이는데 함께 나가는 것을 찾습니다."),
     ("source_tool", "설치 저장소 설정", "리눅스 서버가 프로그램을 받아 오는 곳(apt, dnf, pacman, 알파인)의 설정에서 서명을 확인하지 않는 저장소와 열쇠를 아무 데나 믿는 저장소를 찾습니다."),
+    ("worker_tool", "서비스 워커", "사이트가 브라우저에 심어 두는 서비스 워커(sw.js)가 무엇을 저장하고, 보내는 값을 가로채 어디로 보내는지 찾고, 이미 심어진 것을 거두어들이는 스크립트를 보여 줍니다."),
     ("tfstate_tool", "테라폼 상태 파일", "terraform.tfstate에 글자 그대로 남은 비밀번호와 열쇠, 인터넷에 열린 포트와 데이터베이스를 찾고, 새어 나갔다면 무엇부터 바꿀지 알려 줍니다."),
     ("applink_tool", "앱 연결 파일", "웹 주소를 앱으로 여는 파일(assetlinks.json, apple-app-site-association)에서 어느 앱에 링크와 비밀번호를 맡겼는지, 누구나 서명할 수 있는 열쇠를 믿고 있지 않은지 봅니다."),
     ("sourcemap_tool", "소스맵", "줄인 스크립트의 소스맵(.map)에서 되살아나는 원래 소스와, 그 안에 남은 비밀 값, 시험 서버의 주소, 빈틈을 알려 주는 주석을 찾아 줍니다."),
@@ -257,7 +259,7 @@ TOOLS = [
 GROUPS = [
     ("mine", "내 계정을 지킬 때", ["vault_tool", "phone_tool", "browser_tool", "remote_tool", "scope_tool", "wallet_tool", "har_tool"]),
     ("received", "받은 것이 수상할 때", ["sms_tool", "url_tool", "qr_tool", "mail_check", "ics_tool", "macro_tool", "lnk_tool", "setfile_tool", "pdf_tool", "apk_tool", "profile_tool", "hwp_tool", "left_tool", "note_tool", "command_tool", "file_tool", "repo_tool", "sbom_tool", "libs_tool", "release_tool", "extension_tool", "mcp_tool"]),
-    ("build", "내 사이트를 만들 때", ["code_checker", "ghrepo_tool", "page_analyzer", "applink_tool", "sourcemap_tool", "header_tool", "cookie_tool", "cors_tool", "cache_tool", "https_tool", "mime_tool", "referrer_tool", "frame_tool", "filename_tool", "hashes_tool", "sealed_tool", "reply_tool", "ignore_tool", "env_tool", "pair_tool", "route_tool", "param_tool", "number_tool", "anchor_tool", "when_tool", "same_tool", "join_tool", "yaml_tool", "json_tool", "csv_tool", "address_tool", "zip_tool", "length_tool", "framing_tool", "html_tool", "cookieread_tool", "token_tool", "passkey_tool", "sso_tool", "random_tool", "request_tool", "password_tool", "regex_tool", "integrity_tool", "report_tool"]),
+    ("build", "내 사이트를 만들 때", ["code_checker", "ghrepo_tool", "page_analyzer", "applink_tool", "sourcemap_tool", "worker_tool", "header_tool", "cookie_tool", "cors_tool", "cache_tool", "https_tool", "mime_tool", "referrer_tool", "frame_tool", "filename_tool", "hashes_tool", "sealed_tool", "reply_tool", "ignore_tool", "env_tool", "pair_tool", "route_tool", "param_tool", "number_tool", "anchor_tool", "when_tool", "same_tool", "join_tool", "yaml_tool", "json_tool", "csv_tool", "address_tool", "zip_tool", "length_tool", "framing_tool", "html_tool", "cookieread_tool", "token_tool", "passkey_tool", "sso_tool", "random_tool", "request_tool", "password_tool", "regex_tool", "integrity_tool", "report_tool"]),
     ("server", "내 서버와 도메인을 지킬 때", ["port_tool", "signed_tool", "source_tool", "firewall_tool", "share_tool", "mailserver_tool", "process_tool", "nameserver_tool", "ctlog_tool", "dbgrant_tool", "router_tool", "windows_tool", "perm_tool", "sudo_tool", "unit_tool", "ssh_tool", "tfstate_tool", "vpn_tool", "webroot_tool", "container_tool", "account_tool", "startup_tool", "backup_tool", "changes_tool", "cert_tool", "dns_tool", "securitytxt_tool", "log_ready"]),
     ("incident", "공격받았는지 조사할 때", ["log_checker", "login_log", "signin_log", "git_log", "mailrules_tool", "waf_log", "sigma_tool", "csp_log", "fire_log", "dns_log", "proxy_log", "mail_log", "db_log", "cloud_log", "audit_log", "run_log", "history_log", "app_log", "together", "packets_auto", "key_tool"]),
 ]
@@ -308,6 +310,8 @@ def tool_for_text(text: str) -> str:
         return "har_tool"
     if is_note(text):
         return "note_tool"
+    if is_worker(text):
+        return "worker_tool"
     if is_tfstate(text):
         return "tfstate_tool"
     if is_applink(text):
@@ -542,6 +546,8 @@ def tool_for_file(name: str, data: bytes) -> str:
         return "browser_tool"
     if end in ("txt", "log") and is_phone(data[:4_000_000].decode("utf-16" if data[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8-sig", "replace")):
         return "phone_tool"
+    if end in ("js", "mjs", "ts") and is_worker(data[:2_000_000].decode("utf-8", "replace")):
+        return "worker_tool"
     if (end in ("tfstate", "json", "backup")) and is_tfstate(data.decode("utf-8", "replace")):
         return "tfstate_tool"
     if (end == "json" or name.lower().endswith("apple-app-site-association")) and is_applink(data[:2_000_000].decode("utf-8", "replace")):

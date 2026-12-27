@@ -3981,6 +3981,38 @@ resource "aws_instance" "web" {
 }
 ''', "쇼핑몰의 데이터베이스와 웹 서버를 만드는 테라폼입니다. 비밀번호는 `sensitive` 변수로 받고, 서버 안의 파일도 주인만 읽게 했습니다. 그런데 웹에서 주소를 대신 가져오는 기능의 구멍 하나로 데이터베이스의 비밀번호가 새어 나갔습니다. 몇 번째 줄 때문일까요?",
            "27행입니다. `user_data`는 서버를 켤 때 넘기는 스크립트인데 **암호화되지 않고 계속 남습니다.** 서버 안에서는 `169.254.169.254/latest/user-data`에서 누구나 읽을 수 있습니다. `/etc/shop.env`를 주인만 읽게 해도 원본인 스크립트가 그대로 보입니다. `sensitive`는 테라폼의 화면에서만 가려 줍니다. 14행의 값도 상태 파일에는 남지만, 그것은 웹에서 읽을 수 있는 곳이 아닙니다. 스크립트에는 비밀 보관소에서 읽는 명령만 적고, 이 서버에 그 비밀 하나만 읽는 역할을 줍니다."),
+    Puzzle("인터넷이 끊겨도 열리는 병원", "js", r'''const CACHE = "clinic-v3";
+const SHELL = ["/offline.html", "/assets/app.js", "/assets/app.css"];
+
+self.addEventListener("install", (event) => {
+  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SHELL)));
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil((async () => {
+    for (const name of await caches.keys()) {
+      if (name !== CACHE) await caches.delete(name);
+    }
+  })());
+});
+
+self.addEventListener("fetch", (event) => {
+  if (event.request.method !== "GET") return;
+  event.respondWith(answer(event.request));
+});
+
+async function answer(request) {
+  const cache = await caches.open(CACHE);
+  try {
+    const fresh = await fetch(request);
+    if (fresh.status === 200) await cache.put(request, fresh.clone());
+    return fresh;
+  } catch {
+    return (await cache.match(request)) || cache.match("/offline.html");
+  }
+}
+''', "병원 예약 사이트의 서비스 워커입니다. 서버는 진료 기록의 응답마다 `Cache-Control: no-store`를 붙이고, 로그아웃하면 쿠키도 지웁니다. 그런데 도서관 컴퓨터에서 로그아웃한 사람의 진료 기록을, 다음 사람이 인터넷 선을 뽑고 열어 보았습니다. 몇 번째 줄 때문일까요?",
+           "25행입니다. 성공한 답을 **가리지 않고 모두** 저장합니다. 서비스 워커의 저장소(Cache Storage)는 `no-store`를 따르지 않습니다. 개발자가 넣으라고 하면 넣고, 지우라고 할 때까지 남습니다. 28행은 저장된 것을 꺼낼 뿐이라, 저장하지 않았다면 안내 화면만 나옵니다. `SHELL`에 적은 파일만 저장하고, 로그아웃의 응답에는 `Clear-Site-Data: \"cache\", \"cookies\", \"storage\"`를 붙입니다."),
 ]
 
 
