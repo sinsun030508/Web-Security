@@ -5041,6 +5041,46 @@ service firebase.storage {
   }
 }
 '''),
+    Task("로그인한 뒤에 갈 화면", "kotlin", "로그인을 마치면 원래 가려던 화면을 열어 주는 안드로이드 코드입니다. 다른 앱이 이 화면을 부르면서, 밖에서는 열 수 없는 우리 앱의 화면을 열게 합니다. 주문과 쿠폰 화면으로 가는 기능은 살려서 고쳐 보세요.", r'''package example.shop.app
+
+import android.app.Activity
+import android.content.Intent
+import android.os.Bundle
+
+// 로그인한 뒤에 원래 가려던 화면으로 보내 준다. 다른 앱도 이 화면을 열 수 있다
+class LoginDoneActivity : Activity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val next = intent.getParcelableExtra<Intent>("next")
+        if (next != null) {
+            startActivity(next)
+        } else {
+            startActivity(Intent(this, HomeActivity::class.java))
+        }
+        finish()
+    }
+}
+''', ((r"\bstartActivity\(", "다음 화면을 열지 않습니다."), (r"\bHomeActivity\b", "갈 곳이 없을 때 첫 화면으로 가지 않습니다."), (r"\bOrdersActivity\b", "주문 화면으로 가지 못합니다."), (r"\bCouponsActivity\b", "쿠폰 화면으로 가지 못합니다."), (r"\bfinish\(\)", "로그인 화면을 닫지 않습니다.")),
+         "남이 준 인텐트를 그대로 열면 우리 앱의 이름과 권한으로 엽니다. `exported=\"false\"`로 닫아 둔 화면도 안에서 부르는 것이 되어 열리고, 인텐트에 읽기 권한을 붙여 우리 파일을 넘겨주게 할 수도 있습니다. 화면의 이름만 글자로 받고, 어느 화면인지는 앱이 고릅니다.", r'''package example.shop.app
+
+import android.app.Activity
+import android.content.Intent
+import android.os.Bundle
+
+// 로그인한 뒤에 원래 가려던 화면으로 보내 준다. 다른 앱도 이 화면을 열 수 있다
+class LoginDoneActivity : Activity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val next = when (intent.getStringExtra("next")) {
+            "orders" -> OrdersActivity::class.java
+            "coupons" -> CouponsActivity::class.java
+            else -> HomeActivity::class.java
+        }
+        startActivity(Intent(this, next))
+        finish()
+    }
+}
+'''),
 ]
 
 

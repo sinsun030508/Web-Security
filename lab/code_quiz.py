@@ -2857,6 +2857,48 @@ if __name__ == "__main__":
     server.run("streamable-http", host="127.0.0.1", port=8765, transport_security=SECURITY)
 ''', "내 컴퓨터에서만 닿는 서버라 로그인을 두지 않았습니다. 그런데 처음 보는 사이트를 열어 둔 사이에 메모가 밖으로 나갔습니다.",
            "9행입니다. 요청의 `Host`가 내 컴퓨터를 가리키는지 확인하는 일을 끕니다. 아래에 `allowed_hosts`를 적었어도 끄면 보지 않습니다. 나쁜 사이트가 제 이름의 주소를 `127.0.0.1`로 바꾸면(DNS 리바인딩), 내 브라우저가 그 사이트의 스크립트로 이 서버를 부르고 답을 읽게 합니다. `127.0.0.1`에서만 듣는 것은 내 브라우저를 막지 못합니다. 줄을 지우면 켜집니다. 진짜로 켜 보면 모르는 이름의 요청에 421로 답합니다."),
+    Puzzle("밤마다 뽑는 회원 목록", "go", r'''// backup.go  밤마다 회원 목록을 뽑아 보관함에 올린다. 다른 팀과 함께 쓰는 서버에서 돈다
+package main
+
+import (
+	"context"
+	"encoding/csv"
+	"log"
+	"os"
+	"time"
+
+	"shop.example/internal/members"
+	"shop.example/internal/vault"
+)
+
+func export(ctx context.Context) error {
+	rows, err := members.All(ctx)
+	if err != nil {
+		return err
+	}
+	out, err := os.Create("/tmp/members.csv")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(out.Name())
+	defer out.Close()
+
+	w := csv.NewWriter(out)
+	if err := w.WriteAll(rows); err != nil {
+		return err
+	}
+	return vault.Upload(ctx, out.Name(), "members/"+time.Now().Format("2006-01-02")+".csv")
+}
+
+func main() {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	if err := export(ctx); err != nil {
+		log.Fatal(err)
+	}
+}
+''', "목록은 올리자마자 지웁니다. 그런데 같은 서버를 쓰는 다른 팀의 계정이 회원 목록을 갖고 있었습니다.",
+           "20행입니다. `/tmp`는 모든 계정이 쓰는 폴더이고 이름이 늘 같아서, 밤마다 그 이름이 생기기를 기다리면 됩니다. `os.Create`는 보통 다른 계정도 읽는 권한(644)으로 만듭니다. 24행에서 지워도 올리는 동안은 열려 있습니다. `os.CreateTemp(\"\", \"members-*.csv\")`는 짐작할 수 없는 이름으로, 나만 읽게(600) 만듭니다."),
 ]
 
 

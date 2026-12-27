@@ -23,7 +23,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from lab import access_log, har, http2, pcap_db, pcap_files, pcap_leak, pcap_login, pcap_more, pcap_names, pcap_quic, pcap_remote, pcap_rules, pcap_six, pcap_web, pcap_ws, tls_decrypt
+from lab import access_log, har, http2, pcap_db, pcap_files, pcap_leak, pcap_login, pcap_more, pcap_names, pcap_quic, pcap_remote, pcap_rules, pcap_share, pcap_six, pcap_web, pcap_ws, tls_decrypt
 from lab.detect import RULES
 from lab.pcap_base import (
     HTTPS_FIX, PASSWORD_FIELD, SESSION_COOKIE, SEVERITY_ORDER, TOKEN_FIELD, VERDICTS, WINDOW, Finding, Findings,
@@ -863,6 +863,8 @@ def find_old_protocols(stream, chunks, out):
     if port in PLAIN_LOGINS:
         name, command, fix = PLAIN_LOGINS[port]
         for data, ends in chunks[True]:
+            if name == "FTP" and pcap_share.ANONYMOUS.search(data):  # 비밀번호가 없는 로그인
+                continue
             for hit in command.finditer(data):
                 no = packet_at(ends, hit.end() - 1).no
                 out.add(("pass", server), no, f"{name} 로그인 명령(값은 가림)",
@@ -1003,6 +1005,7 @@ def analyze(data: bytes, name: str = "캡처", keylog: str = "") -> Report:
         find_old_protocols(stream, chunks, out)
         pcap_db.find_databases(stream, chunks, out)
         pcap_login.find_logins(stream, chunks, out)
+        pcap_share.find_shares(stream, chunks, out)
         pcap_remote.find_remote(stream, chunks, out, tries)
         logins += pcap_names.stream_logins(stream, chunks)
         pcap_rules.find_weak_tls(stream, chunks, out)
@@ -1018,6 +1021,7 @@ def analyze(data: bytes, name: str = "캡처", keylog: str = "") -> Report:
     find_syn_flood(packets, out)
     find_arp_spoof(packets, out)
     pcap_login.find_snmp(packets, out)
+    pcap_share.find_tftp(packets, out)
     pcap_remote.find_guesses(tries, out)
     queries = [(p.no, q) for p in packets if p.proto == "UDP" and p.dport == 53
                and (q := dns_query_name(p.payload))]
