@@ -142,7 +142,7 @@ def test_one_library():
 def fill(root, files):
     for name, text in files.items():
         (root / name).parent.mkdir(parents=True, exist_ok=True)
-        (root / name).write_text(text, encoding="utf-8")
+        (root / name).write_text(text, encoding="utf-8", newline="\n")
 
 
 def test_node_modules(tmp_path, capsys):
