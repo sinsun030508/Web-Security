@@ -692,6 +692,11 @@ HELP |= {
     "swcache": ("로그인한 사람의 답까지 브라우저에 저장함", "서비스 워커가 받은 답을 가리지 않고 저장하면 내 정보와 주문 목록도 브라우저에 남습니다. 이 저장소는 **`Cache-Control: no-store`를 따르지 않고**, 로그아웃해도 지워지지 않습니다. 같은 기기를 쓰는 다음 사람이 인터넷이 끊긴 채로 열면 앞 사람의 화면이 나옵니다. 로그인이 없는 사이트라면 그대로 두어도 됩니다.",
                 "모두에게 같은 파일만 **골라서** 저장하고 나머지는 늘 서버에서 받습니다. 이미 저장한 것은 `activate`에서 지웁니다. 로그아웃의 응답에는 `Clear-Site-Data: \"cache\", \"cookies\", \"storage\"`를 붙입니다.", "", {
         "js": "const FILES = [\"/offline.html\", \"/app.js\", \"/app.css\"];\n\nself.addEventListener(\"fetch\", (event) => {\n  const url = new URL(event.request.url);\n  if (FILES.includes(url.pathname)) {\n    event.respondWith(caches.match(event.request).then((kept) => kept || fetch(event.request)));\n  }\n});"}),
+    "metriclabel": ("요청에서 받은 값을 숫자의 이름표로 씀", "숫자 화면(`/metrics`)의 이름표 값이 손님의 메일이나 주소이면, 그 값이 숫자 화면을 보는 누구에게나 나갑니다. 이름표 값이 끝없이 늘어나 메모리가 차기도 합니다. 재설정 링크의 토큰이 들어가면 **남의 계정을 여는 열쇠가 숫자 화면에 실립니다.**",
+                "이름표에는 가짓수가 정해진 값(결과, 상태 코드, 요청 방법)만 씁니다. 주소는 틀(`/reset/{token}`)로 바꾸고, 사람을 알아보는 값은 기록에 남깁니다. 숫자 화면은 바깥에서 열리지 않게 막습니다.", "", {
+        "python": "LOGINS = Counter(\"login_attempts_total\", \"로그인 시도\", [\"result\"])\n\nLOGINS.labels(result=\"ok\" if ok else \"fail\").inc()",
+        "js": "const logins = new Counter({ name: \"login_attempts_total\", help: \"로그인 시도\", labelNames: [\"result\"] });\n\nlogins.labels(ok ? \"ok\" : \"fail\").inc();",
+        "go": "logins := prometheus.NewCounterVec(prometheus.CounterOpts{Name: \"login_attempts_total\"}, []string{\"result\"})\n\nlogins.WithLabelValues(result).Inc()"}),
     "wsorigin": ("어느 사이트가 연 웹소켓인지 보지 않음", "웹소켓에는 CORS가 걸리지 않습니다. 로그인한 사용자가 공격자의 사이트를 열면 그 사이트가 내 서버로 연결을 열고, 브라우저가 쿠키를 붙여 줍니다. 공격자는 사용자의 이름으로 대화를 읽고 보냅니다.",
                  "연결을 받기 전에 `Origin`이 내 사이트의 주소와 똑같은지 봅니다. 앱처럼 브라우저가 아닌 곳에서도 접속한다면 쿠키 대신 짧게 사는 접속표를 첫 글로 받습니다.", "cswsh",
                  {"python": 'if websocket.headers.get("origin") != "https://my.site":\n    await websocket.close(code=1008)\n    return\nawait websocket.accept()',

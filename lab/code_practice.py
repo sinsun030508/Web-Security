@@ -7175,6 +7175,33 @@ self.addEventListener("message", (event) => {
   if (event.data?.type === "SKIP_WAITING") self.skipWaiting();
 });
 '''),
+    Task("로그인 실패의 메일 이름표", "python", "로그인 실패 횟수를 세는 숫자 화면을 만들었습니다. 사용자별로 보려고 메일 주소를 이름표로 넣었는데, 숫자 화면이 바깥에서 열리면 메일 주소가 그대로 새고 값이 끝없이 늘어납니다. **결과(성공과 실패)만** 이름표로 두도록 고쳐 보세요.", r'''from prometheus_client import Counter
+from flask import Flask, request
+
+app = Flask(__name__)
+LOGINS = Counter("login_attempts_total", "로그인 시도", ["result", "user"])
+
+
+@app.post("/login")
+def login():
+    ok = check_password(request.form["email"], request.form["password"])
+    LOGINS.labels(result="ok" if ok else "fail", user=request.form["email"]).inc()
+    return "ok" if ok else "fail", 401 if not ok else 200
+''', (
+        (r"labels\(\s*result\s*=", "`result` 이름표만 남기세요."), (r"\[\s*['\"]result['\"]\s*\]", "이름표 목록에 `result`만 남기세요.")),
+         "이름표 값은 **가짓수가 정해진 것만** 씁니다. 성공과 실패는 두 가지뿐이라 괜찮습니다. 메일 주소는 수만 가지이고 사람을 알아볼 수 있으므로 숫자 화면에 싣지 않습니다. 숫자 화면은 바깥에서 열리지 않게 막습니다.", r'''from prometheus_client import Counter
+from flask import Flask, request
+
+app = Flask(__name__)
+LOGINS = Counter("login_attempts_total", "로그인 시도", ["result"])
+
+
+@app.post("/login")
+def login():
+    ok = check_password(request.form["email"], request.form["password"])
+    LOGINS.labels(result="ok" if ok else "fail").inc()
+    return "ok" if ok else "fail", 401 if not ok else 200
+'''),
 ]
 
 
