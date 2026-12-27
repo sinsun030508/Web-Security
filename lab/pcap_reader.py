@@ -29,6 +29,7 @@ class Packet:
     seq: int = 0
     payload: bytes = b""
     mac: str = ""  # ARP에서 주장한 MAC 주소
+    head: bytes = b""  # ICMPv6의 앞 8바이트(종류와 표시)
     asks: bool = False  # ARP나 핑으로 "거기 있나요?"라고 묻는 패킷
 
 
@@ -259,4 +260,5 @@ def _decode_transport(p, kind, raw):
     elif kind in (1, 58):
         p.proto = "ICMP"
         p.payload = raw[8:]
+        p.head = bytes(raw[:8]) if kind == 58 else b""
         p.asks = raw[0] == (8 if kind == 1 else 128)

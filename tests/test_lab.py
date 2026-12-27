@@ -1391,7 +1391,7 @@ def test_batch12_review_fixes(client):
     for same in ("https://app.example./", "https://app.example\\@evil.example/"):
         assert host_of(same) == "app.example", same
     assert host_of("https://app.example@evil.example/") == "evil.example"
-    page = client.get("/deep/timing").text
+    page = re.sub(r'name="csrf_token" value="\w+"', "", client.get("/deep/timing").text)  # 무작위 토큰에 7000이 나올 수 있다
     assert ">7</span>000" not in page and "7000" not in page
 
 

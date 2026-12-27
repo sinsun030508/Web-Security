@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}메일 규칙 살펴보기{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>메일 규칙 살펴보기</h1>
+<p class="lead">뺏긴 메일 계정의 비밀번호를 바꿔도, 그사이에 만들어 둔 규칙은 남습니다. 메일을 몰래 바깥으로 보내거나 주인이 못 보게 숨기는 규칙을 찾습니다. 메일함에는 접속하지 않고, 붙여 넣은 글만 봅니다.</p>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
+<form method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>Gmail의 필터 파일(XML), Exchange의 규칙과 전달 설정(JSON, CSV, Format-List), 감사 기록, Sieve <textarea name="text" rows="12" spellcheck="false" autocomplete="off" placeholder="Name                 : .&#10;SubjectContainsWords : {송장, 입금}&#10;MoveToFolder         : RSS Feeds&#10;MarkAsRead           : True"></textarea></label>
+  <label>또는 파일(4백만 글자까지) <input type="file" name="file" accept=".xml,.json,.jsonl,.csv,.txt,.log,.sieve"></label>
+  <label>우리 도메인(적지 않으면 메일함의 주소에서 짐작함) <input name="mine" maxlength="200" autocomplete="off" placeholder="office.example"></label>
+  <p class="auto-form"><button>살펴보기</button> <button class="ghost" name="sample" value="exchange">예제: Exchange</button> <button class="ghost" name="sample" value="gmail">예제: Gmail</button> <button class="ghost" name="sample" value="sieve">예제: Sieve</button></p>
+</form>
+{% if looked %}
+<section>
+  <h2>찾은 것 {{ looked.findings|length }}가지</h2>
+  {% for f in looked.findings %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title }}</h3>
+    <code class="sqlbox">{{ f.proof|join('\n') }}</code>
+    <p>{{ f.why|note }}</p>
+    <p><strong>고치는 법</strong> {{ f.fix|note }}</p>
+    {% if f.good %}<pre class="source" tabindex="0" role="region" aria-label="고친 예 {{ loop.index }}">{{ f.good }}</pre>{% endif %}
+  </article>
+  {% else %}<p>걸리는 것이 없습니다. 안전하다는 보증은 아닙니다.</p>{% endfor %}
+  {% for n in looked.notes %}<p>{{ n|note }}</p>{% endfor %}
+</section>
+<section>
+  <h2>읽은 규칙 {{ '{:,}'.format(looked.rules|length) }}개</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="읽은 규칙"><table>
+    <tr><th>번호</th><th>이름</th><th>규칙</th></tr>
+    {% for r in looked.rules[:200] %}<tr><td>{{ r.no }}</td><td class="page-why">{{ r.name or '(없음)' }}</td><td class="page-why">{{ r.said.partition('  |  ')[2] }}</td></tr>
+    {% endfor %}
+  </table></div>
+  {% if looked.rules|length > 200 %}<p class="card-note">처음 200개만 보여 줍니다. 찾는 일은 모두에서 했습니다.</p>{% endif %}
+</section>
+{% endif %}
+<section>
+  <h2>규칙을 모으는 법</h2>
+  <p><strong>Gmail</strong> 설정의 <strong>필터 및 차단된 주소</strong>에서 필터를 모두 고르고 내보내기를 누르면 <code>mailFilters.xml</code>을 받습니다. 메일 전체를 넘기는 설정은 여기에 없습니다. <strong>전달 및 POP/IMAP</strong>과 <strong>계정</strong>의 권한을 준 사람은 화면에서 따로 봅니다.</p>
+  <p><strong>Exchange와 Microsoft 365</strong>는 관리자가 PowerShell로 모읍니다. 모두 읽기만 하는 명령입니다.</p>
+  <pre class="source" tabindex="0" role="region" aria-label="Exchange의 규칙을 모으는 명령">{{ commands }}</pre>
+  <p><strong>Sieve</strong>를 쓰는 메일 서버(Dovecot 등)에서는 사용자마다 있는 <code>.sieve</code> 파일을 봅니다.</p>
+  <p class="card-note">내가 관리하는 메일함의 규칙만 넣으세요. 저장하지 않습니다. 누가 언제 들어와 만들었는지는 <a href="{{ url_for('signin_log') }}">회사 계정의 로그인 기록</a>에서 이어서 봅니다.</p>
+</section>
+</div>
+{% endblock %}

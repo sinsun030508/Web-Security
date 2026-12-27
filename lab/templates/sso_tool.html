@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}로그인 연동 살펴보기{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>로그인 연동 살펴보기</h1>
+<p class="lead">'구글로 로그인'이나 회사 계정으로 로그인하는 사이트는 다른 곳이 써 준 증명을 믿고 문을 열어 줍니다. 그 증명을 주고받는 글에서 빠진 확인과 수상한 모양을 찾아 줍니다.</p>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
+<form method="post">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>로그인 주소, 제공자 설정, SAML 응답 <textarea name="text" rows="8" spellcheck="false" autocomplete="off" placeholder="https://accounts.example/authorize?response_type=code&amp;client_id=..."></textarea></label>
+  <p class="auto-form"><button>살펴보기</button></p>
+  <p class="auto-form">예제로 보기: {% for key, sample in samples.items() %}<button class="ghost" name="sample" value="{{ key }}">{{ sample[0] }}</button> {% endfor %}</p>
+</form>
+<p class="card-note">로그인을 시작하는 주소와 돌아온 주소를 두 줄로 함께 넣으면 <code>state</code>가 같은지도 봅니다. 어디에도 접속하지 않고 저장하지 않으며, 코드와 토큰과 이름은 가려서 보여 줍니다. JWT 하나는 <a href="{{ url_for('token_tool') }}">쿠키와 토큰 풀어 보기</a>에서 봅니다.</p>
+{% if looked %}
+<section>
+  <h2>{{ looked.kind }}: 확인할 것 {{ looked.findings|length }}가지</h2>
+  {% for f in looked.findings %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title }}</h3>
+    <code class="sqlbox">{{ f.proof }}</code>
+    <p>{{ f.why|note }}</p>
+    {% if f.fix %}<p><strong>막는 법</strong> {{ f.fix|note }}</p>{% endif %}
+    {% if f.deep in topics %}<p><a href="{{ url_for('deep_topic', key=f.deep) }}">{{ topics[f.deep][0] }} 읽기</a></p>{% endif %}
+  </article>
+  {% else %}<p>빠진 확인은 찾지 못했습니다. 안전하다는 보증은 아닙니다.</p>{% endfor %}
+  {% for n in looked.notes %}<p class="card-note">{{ n|note }}</p>{% endfor %}
+</section>
+{% if looked.parts %}
+<section>
+  <h2>무엇이 적혀 있나</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="무엇이 적혀 있나"><table>
+    <tr><th>이름</th><th>값</th><th>풀이</th></tr>
+    {% for name, value, what in looked.parts %}<tr><td><code>{{ name }}</code></td><td class="page-why">{{ value }}</td><td class="page-why">{{ what }}</td></tr>
+    {% endfor %}
+  </table></div>
+</section>
+{% endif %}
+{% endif %}
+<section>
+  <h2>서명을 확인했는데도 뚫리는 까닭</h2>
+  <p class="demo-code-label">취약한 코드</p>
+  <pre class="source" tabindex="0" role="region" aria-label="취약한 코드">signature = root.find(".//{*}Signature")
+if not verify(signature, cert):      # 문서 어딘가의 서명이 맞는지만 본다
+    abort(403)
+proof = root.find(".//{*}Assertion")  # 문서의 첫 번째 증명을 고른다
+name = proof.findtext(".//{*}NameID")</pre>
+  <p>넷째 줄이 문제입니다. 서명이 지키는 증명과 이름을 읽는 증명이 같다는 보장이 없습니다. 진짜 증명을 다른 자리로 옮기고 앞에 가짜를 넣으면 서명은 그대로 맞고, 이름은 가짜에서 읽습니다.</p>
+  <p class="demo-code-label">고친 코드</p>
+  <pre class="source" tabindex="0" role="region" aria-label="고친 코드">proof = XMLVerifier().verify(root, x509_cert=cert).signed_xml  # 서명이 지킨 요소만 돌려받는다
+if proof.tag != "{urn:oasis:names:tc:SAML:2.0:assertion}Assertion":
+    abort(403)
+name = proof.findtext(".//{*}NameID")</pre>
+  <p>서명을 확인한 바로 그 요소만 씁니다. 직접 만들기보다 관리되는 SAML 라이브러리를 쓰는 것이 낫습니다. OAuth 쪽은 <a href="{{ url_for('deep_topic', key='oauth') }}">OAuth 리다이렉트 우회 심화</a>에서 이어집니다.</p>
+</section>
+</div>
+{% endblock %}

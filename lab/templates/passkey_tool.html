@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}패스키 살펴보기{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>패스키 살펴보기</h1>
+<p class="lead">패스키로 로그인하면 기기가 서버의 무작위 값에 서명해 돌려줍니다. 그때 오가는 JSON을 넣으면 안에 든 값을 풀고, 서버가 꼭 확인해야 할 출처, challenge, 본인 확인, 서명을 대신 확인합니다.</p>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
+<form method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>옵션과 답(JSON, 일어난 차례대로) <textarea name="text" rows="12" spellcheck="false" autocomplete="off" placeholder="{&quot;challenge&quot;: &quot;…&quot;, &quot;rpId&quot;: &quot;shop.example&quot;}&#10;{&quot;id&quot;: &quot;…&quot;, &quot;response&quot;: {&quot;clientDataJSON&quot;: &quot;…&quot;}}">{{ text }}</textarea></label>
+  <label>또는 파일(8MB까지) <input type="file" name="file"></label>
+  <p class="auto-form"><button>살펴보기</button> <button class="ghost" name="sample" value="1">예제로 보기</button></p>
+</form>
+<p class="card-note">내 사이트의 값은 브라우저의 개발자 도구, 네트워크 탭에서 등록과 로그인 요청의 본문을 복사하면 됩니다. 등록의 답까지 함께 넣으면 로그인의 서명을 그 공개 열쇠로 확인합니다. 넣은 것은 저장하지 않고 어디로도 보내지 않습니다.</p>
+{% if looked %}
+<section>
+  <h2>짚을 곳 {{ looked.findings|length }}가지</h2>
+  {% for f in looked.findings %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title }}</h3>
+    <code class="sqlbox">{{ f.proof|join('\n') }}</code>
+    <p>{{ f.why|note }}</p>
+    <p><strong>고치는 법</strong> {{ f.fix|note }}</p>
+    {% if f.good %}<pre class="source" tabindex="0" role="region" aria-label="고친 예 {{ loop.index }}">{{ f.good }}</pre>{% endif %}
+  </article>
+  {% else %}<p>걸리는 것이 없습니다. 서버가 실제로 확인하는지는 이 값만으로는 알 수 없습니다. 서버의 코드는 <a href="{{ url_for('code_checker') }}">코드 점검</a>에 넣어 보세요.</p>{% endfor %}
+  {% for n in looked.notes %}<p>{{ n|note }}</p>{% endfor %}
+</section>
+<section>
+  <h2>풀어 본 값</h2>
+  {% for item in looked.items[:60] %}
+  <h3>{{ item.no }}번 {{ kinds[item.kind] }}</h3>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="{{ item.no }}번에서 푼 값"><table>
+    {% for name, value in item.rows %}<tr><th>{{ name }}</th><td>{{ value }}</td></tr>
+    {% endfor %}
+  </table></div>
+  {% endfor %}
+</section>
+{% endif %}
+<section>
+  <h2>서버가 확인할 것</h2>
+  <ul class="checklist">
+    <li><strong>challenge</strong> 서버가 방금 만들어 세션에 적어 둔 값인지. 확인하면서 바로 지웁니다.</li>
+    <li><strong>출처</strong> 로그인 화면이 있는 주소와 글자까지 같은지. 요청의 머리글에서 읽은 값과 견주면 아무것도 확인하지 않는 것과 같습니다.</li>
+    <li><strong>사이트의 해시</strong> 내 도메인의 SHA-256인지.</li>
+    <li><strong>UP와 UV</strong> 눌렀는지, 지문이나 PIN으로 본인을 확인했는지.</li>
+    <li><strong>서명</strong> 등록할 때 받은 공개 열쇠로 맞는지. 그 패스키가 로그인하려는 계정의 것인지.</li>
+    <li><strong>서명 횟수</strong> 0이 아니면 앞에서 적어 둔 수보다 커졌는지.</li>
+  </ul>
+  <p class="card-note">읽는 법은 공개 라이브러리 py_webauthn 3.1.0과 SimpleWebAuthn의 시험 자료로 견주어 확인했습니다. 기기 제조사의 증명(attestation)이 진짜인지는 확인하지 않습니다.</p>
+</section>
+</div>
+{% endblock %}

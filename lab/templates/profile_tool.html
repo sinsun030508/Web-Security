@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}아이폰 설정 파일 살펴보기{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>아이폰 설정 파일 살펴보기</h1>
+<p class="lead">웹이나 문자로 받은 아이폰의 구성 프로파일(.mobileconfig)을 설치하면 무엇이 바뀌는지 봅니다. 전화기를 멀리서 관리하게 되는지, 통신이 남의 서버를 거치는지, 남의 인증서를 믿게 되는지 알려 줍니다.</p>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
+<form method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>설정 파일(.mobileconfig) <input type="file" name="file"></label>
+  <label>또는 파일의 내용(서명한 파일은 base64로) <textarea name="text" rows="4" spellcheck="false" autocomplete="off" placeholder="&lt;?xml version=&#34;1.0&#34; ..."></textarea></label>
+  <p class="auto-form"><button>살펴보기</button> <button class="ghost" name="sample" value="bad">예제: 가짜 보안 업데이트</button> <button class="ghost" name="sample" value="good">예제: 도서관의 DNS</button></p>
+</form>
+<p class="card-note">넣은 파일은 저장하지 않고, 적힌 서버에 접속하지 않습니다. 의심스러운 파일은 아이폰이나 맥이 아니라 이 화면에서 먼저 보세요.</p>
+{% if looked %}
+<section>
+  <h2>찾은 것</h2>
+  {% for f in looked.findings %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title }}</h3>
+    {% if f.proof %}<code class="sqlbox">{{ f.proof|join('\n') }}</code>{% endif %}
+    <p>{{ f.why|note }}</p>
+    <p><strong>할 일:</strong> {{ f.fix|note }}</p>
+  </article>
+  {% else %}<p>통신이나 권한을 바꾸는 것은 보이지 않습니다. 아래의 표에서 무엇을 바꾸는지 확인하세요.</p>{% endfor %}
+  {% for n in looked.notes %}<p class="card-note">{{ n }}</p>{% endfor %}
+</section>
+<section>
+  <h2>바꾸는 것 {{ looked.parts|length }}가지</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="바꾸는 것"><table>
+    <tr><th>종류</th><th>적힌 이름</th><th>요점</th></tr>
+    {% for kind, name, gist in looked.parts %}<tr><td class="page-why">{{ kind }}</td><td class="page-why">{{ name }}</td><td class="page-why">{{ gist }}</td></tr>
+    {% endfor %}
+  </table></div>
+</section>
+<section>
+  <h2>파일의 정보</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="파일의 정보"><table>
+    <tr><th>칸</th><th>내용</th></tr>
+    {% for name, value in looked.facts %}<tr><td>{{ name }}</td><td class="page-why">{{ value }}</td></tr>
+    {% endfor %}
+  </table></div>
+</section>
+{% endif %}
+<section>
+  <h2>설치하라는 말을 들었을 때</h2>
+  <ul>
+    <li>웹 페이지나 문자, QR 코드가 '프로파일을 설치하라'고 하면 멈춥니다. 은행과 통신사, 애플은 이렇게 하지 않습니다.</li>
+    <li><strong>인증서 신뢰 설정</strong>을 켜라는 말은 거절합니다. 켜면 자물쇠 표시를 믿을 수 없게 됩니다.</li>
+    <li>이미 설치했다면 <strong>설정 → 일반 → VPN 및 기기 관리</strong>에서 지웁니다. 그 뒤에 다른 기기에서 비밀번호를 바꿉니다.</li>
+  </ul>
+  <h2>내가 나눠 줄 때</h2>
+  <ul>
+    <li>인증서로 서명하고, 비밀번호는 빼서 설치할 때 묻게 합니다.</li>
+    <li>와이파이만 알려 줄 때는 프로파일 대신 이름과 비밀번호, 또는 와이파이 QR 코드를 씁니다. <a href="{{ url_for('qr_tool') }}">QR 코드 살펴보기</a>로 확인할 수 있습니다.</li>
+  </ul>
+  <p class="card-note">칸의 이름은 애플이 공개한 설정 목록과 견줬고, 공개된 설정 파일 269개를 모두 읽었습니다. 그 파일들은 대부분 DNS와 맥의 관리 설정이라, 원격 관리와 VPN은 애플의 목록과 만든 예제로만 확인했습니다. 서명이 내용과 맞는지는 openssl과 견줬습니다. 공개된 서명 파일 64개와 만든 파일의 판정이 같았고, 내용을 한 글자 바꾼 것은 모두 알아냈습니다. 실제 사기에 쓰인 파일은 구하지 못했습니다. 메뉴의 이름은 2026년 12월에 애플의 안내로 확인했습니다. 안드로이드 앱은 <a href="{{ url_for('apk_tool') }}">받은 앱 살펴보기</a>에서 봅니다.</p>
+</section>
+</div>
+{% endblock %}

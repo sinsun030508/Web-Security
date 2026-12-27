@@ -79,34 +79,41 @@ class Tape:
     def __init__(self):
         self.out = [struct.pack("<IHHiIII", 0xA1B2C3D4, 2, 4, 0, 0, 65535, 101)]
         self.clock, self.port, self.number = 1_700_000_000_000_000, 50000, 0
+        self.me, self.server, self.web = LOCAL, LOCAL, 5000
 
     def add(self, sport, dport, flags, seq, ack, data=b""):
         head = struct.pack("!HHIIBBHHH", sport, dport, seq, ack, 0x50, flags, 64240, 0, 0)
-        pseudo = LOCAL + LOCAL + struct.pack("!BBH", 0, 6, len(head) + len(data))
+        ends = self.me + self.server if dport == self.web else self.server + self.me
+        pseudo = ends + struct.pack("!BBH", 0, 6, len(head) + len(data))
         head = head[:16] + struct.pack("!H", checksum(pseudo + head + data)) + head[18:]
         self.number += 1
-        ip = struct.pack("!BBHHHBBH4s4s", 0x45, 0, 40 + len(data), self.number, 0x4000, 64, 6, 0, LOCAL, LOCAL)
+        ip = struct.pack("!BBHHHBBH4s4s", 0x45, 0, 40 + len(data), self.number, 0x4000, 64, 6, 0, ends[:4], ends[4:])
         raw = ip[:10] + struct.pack("!H", checksum(ip)) + ip[12:] + head + data
         self.clock += 700
         self.out.append(struct.pack("<IIII", self.clock // 1_000_000, self.clock % 1_000_000, len(raw), len(raw)) + raw)
 
     def talk(self, asked, answered):
+        self.chat([(asked, answered)])
+
+    def chat(self, rounds):
+        """한 접속에서 묻고 답하기를 되풀이한다."""
         self.port += 1
-        me, web, a, b = self.port, 5000, 1000, 9000
+        me, web, a, b = self.port, self.web, 1000, 9000
         self.add(me, web, 0x02, a, 0)
         self.add(web, me, 0x12, b, a + 1)
         a, b = a + 1, b + 1
         self.add(me, web, 0x10, a, b)
-        for i in range(0, len(asked), SEGMENT):
-            part = asked[i:i + SEGMENT]
-            self.add(me, web, 0x18, a, b, part)
-            a += len(part)
-        self.add(web, me, 0x10, b, a)
-        for i in range(0, len(answered), SEGMENT):
-            part = answered[i:i + SEGMENT]
-            self.add(web, me, 0x18, b, a, part)
-            b += len(part)
-        self.add(me, web, 0x10, a, b)
+        for asked, answered in rounds:
+            for i in range(0, len(asked), SEGMENT):
+                part = asked[i:i + SEGMENT]
+                self.add(me, web, 0x18, a, b, part)
+                a += len(part)
+            self.add(web, me, 0x10, b, a)
+            for i in range(0, len(answered), SEGMENT):
+                part = answered[i:i + SEGMENT]
+                self.add(web, me, 0x18, b, a, part)
+                b += len(part)
+            self.add(me, web, 0x10, a, b)
         self.add(web, me, 0x11, b, a)
         self.add(me, web, 0x11, a, b + 1)
         self.add(web, me, 0x10, b + 1, a + 1)

@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}너무 큰 파일{% endblock %}
+{% block content %}
+<p><a href="{{ url_for('index') }}">← 첫 화면</a></p>
+<h1>입력이나 파일이 너무 큽니다</h1>
+<p>화면에서는 캡처, 기록, 도커 이미지 파일을 20MB까지, 그 밖의 파일은 5MB까지 받습니다. 아무것도 저장하지 않았습니다.</p>
+{% if command %}
+<p>더 큰 파일은 이 폴더에서 명령으로 살펴볼 수 있습니다.</p>
+<pre tabindex="0" role="region" aria-label="큰 파일을 살펴보는 명령">{{ command }}</pre>
+{% else %}<p>파일의 앞부분만 잘라서 넣거나, 필요한 줄만 골라 붙여 넣어 보세요.</p>{% endif %}
+{% endblock %}

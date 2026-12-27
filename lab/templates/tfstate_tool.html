@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}테라폼 상태 파일 살펴보기{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>테라폼 상태 파일 살펴보기</h1>
+<p class="lead">테라폼은 만든 것을 terraform.tfstate에 모두 적어 둡니다. 코드에서 가린 비밀번호도 이 파일에는 글자 그대로 남습니다. 무엇이 남았고, 새어 나갔다면 무엇부터 바꿀지 보여 줍니다.</p>
+<div class="callout"><p>내 파일은 프로젝트 폴더의 <code>terraform.tfstate</code>이거나, 원격에 있으면 <code>terraform state pull</code>로 받습니다. 확인한 다음 내려받은 사본은 지우세요.</p></div>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
+<form method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>상태 파일 <input type="file" name="file"></label>
+  <label>또는 내용을 붙여 넣기 <textarea name="text" rows="5" spellcheck="false" autocomplete="off" placeholder='{"version": 4, "terraform_version": …'></textarea></label>
+  <p class="auto-form"><button>살펴보기</button> {% for key, sample in samples.items() %}<button class="ghost" name="sample" value="{{ key }}">예제: {{ sample[0] }}</button> {% endfor %}</p>
+</form>
+<p class="card-note">20MB까지 올릴 수 있습니다. 저장하지 않고 클라우드에 접속하지도 않습니다. 비밀 값은 하나도 보여 주지 않고, 있는 자리만 알려 줍니다.</p>
+{% if looked %}
+<section>
+  <h2>{% if looked.findings %}살펴볼 것 {{ looked.findings|length }}가지{% else %}눈에 띄는 것이 없습니다{% endif %}</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="상태 파일의 요약"><table>
+    {% for name, value in looked.facts %}<tr><th>{{ name }}</th><td class="page-why">{{ value }}</td></tr>
+    {% endfor %}
+  </table></div>
+  {% for f in looked.findings %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title }}</h3>
+    <code class="sqlbox">{{ f.proof|join('\n') }}</code>
+    <p>{{ f.why|note }}</p>
+    <p><strong>할 일:</strong> {{ f.fix|note }}</p>
+  </article>
+  {% endfor %}
+  {% for n in looked.notes %}<p>{{ n|note }}</p>{% endfor %}
+  {% if looked.todo %}
+  <h3>새어 나갔다면 바꾸는 순서</h3>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="새어 나갔다면 바꾸는 순서"><table>
+    <tr><th>무엇</th><th>어떻게</th></tr>
+    {% for what, how in looked.todo %}<tr><td>{{ what }}</td><td class="page-why">{{ how|note }}</td></tr>
+    {% endfor %}
+  </table></div>{% endif %}
+  {% if looked.kinds %}
+  <h3>만든 자원의 종류</h3>
+  <p>{% for name, n in looked.kinds %}<code>{{ name }}</code> {{ n }}개{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+</section>
+{% endif %}
+<section>
+  <h2>상태 파일을 두는 곳</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="상태 파일을 두는 곳"><table>
+    <tr><th>두는 곳</th><th>누가 읽나</th></tr>
+    <tr><td>Git 저장소</td><td class="page-why"><strong>안 됩니다.</strong> 저장소를 볼 수 있는 모두가 읽고, 지워도 기록에 남습니다. <code>*.tfstate*</code>와 <code>.terraform/</code>을 <code>.gitignore</code>에 넣습니다.</td></tr>
+    <tr><td>빌드의 결과물(artifact)</td><td class="page-why"><strong>안 됩니다.</strong> 공개 저장소라면 GitHub에 로그인한 누구나 받습니다. <code>plan</code> 파일에도 같은 값이 들어 있습니다.</td></tr>
+    <tr><td>클라우드 저장소(S3 등)</td><td class="page-why">공개 막기를 켜고, 읽을 수 있는 역할을 배포하는 것 하나로 줄이고, 읽은 기록을 남깁니다.</td></tr>
+    <tr><td>OpenTofu의 암호화</td><td class="page-why">1.7부터 파일 자체를 잠급니다. 저장소가 새어도 열쇠가 없으면 읽지 못합니다.</td></tr>
+  </table></div>
+</section>
+<section>
+  <h2>이 도구가 모르는 것</h2>
+  <ul>
+    <li>이 파일이 <strong>이미 새어 나갔는지</strong>는 모릅니다. 둔 곳의 접근 기록을 보아야 합니다.</li>
+    <li>칸의 이름으로 찾으므로, 이름이 평범한 칸에 넣은 비밀 값은 놓칠 수 있습니다. 붙은 값이 어느 서비스의 것인지는 <a href="{{ url_for('key_tool') }}">새어 나간 열쇠 알아보기</a>에서 봅니다.</li>
+    <li>옛 상태(<code>terraform.tfstate.backup</code>, S3의 이전 버전)에도 예전 값이 남아 있습니다.</li>
+  </ul>
+</section>
+</div>
+{% endblock %}

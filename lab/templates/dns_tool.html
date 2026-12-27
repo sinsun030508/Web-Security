@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}메일 도메인 설정 살펴보기{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>메일 도메인 설정 살펴보기</h1>
+<p class="lead">남이 내 도메인 이름으로 가짜 메일을 보낼 수 있는지, SPF·DKIM·DMARC 설정을 읽어 알려 줍니다.</p>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
+<form method="post">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>DNS 레코드 또는 nslookup, dig 결과 <textarea name="text" rows="7" spellcheck="false" autocomplete="off" placeholder="v=spf1 include:_spf.google.com ~all">{{ given }}</textarea></label>
+  <p class="auto-form"><button>살펴보기</button>{% for key, (label, _) in samples.items() %} <button class="ghost" name="sample" value="{{ key }}">{{ label }}</button>{% endfor %}</p>
+</form>
+<p class="card-note">이 사이트는 DNS를 조회하지 않습니다. 윈도우 명령 창에서 아래처럼 찾은 결과를 그대로 붙여 넣으세요.</p>
+<pre>nslookup -type=TXT example.com
+nslookup -type=TXT _dmarc.example.com</pre>
+{% if results %}
+<section>
+  <h2>남이 내 이름으로 보낼 수 있을까?</h2>
+  {% for name, severity, why in results %}
+  <article class="finding"><h3>{% if severity %}<span class="sev sev-{{ severity }}">위험 {{ severity }}</span> {% endif %}{{ name }}</h3><p>{{ why|note }}</p></article>
+  {% endfor %}
+</section>
+{% endif %}
+{% for r in records %}
+<section>
+  <h2>{{ r.kind }}{% if r.name %}: {{ r.name }}{% endif %}</h2>
+  <code class="sqlbox">{{ r.text }}</code>
+  {% if r.facts %}<div class="pkt-table" tabindex="0" role="region" aria-label="{{ loop.index }}번째 레코드의 뜻"><table>
+    <tr><th>부분</th><th>뜻</th></tr>
+    {% for part, why in r.facts %}<tr><td class="pkt-info">{{ part }}</td><td class="page-why">{{ why|note }}</td></tr>{% endfor %}
+  </table></div>{% endif %}
+  {% for i in r.issues %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ i.severity }}">{{ i.severity }}</span> {{ i.title }}</h3>
+    <p>{{ i.why|note }}</p>
+    {% if i.good %}<div class="compare">
+      <div class="panel bad"><h4><span class="tag">지금</span></h4><pre>{{ i.bad }}</pre></div>
+      <div class="panel good"><h4><span class="tag">고친 모양</span></h4><pre>{{ i.good }}</pre></div>
+    </div>{% elif i.bad %}<code class="sqlbox">{{ i.bad }}</code>{% endif %}
+  </article>
+  {% else %}<p>고칠 곳을 찾지 못했습니다.</p>{% endfor %}
+</section>
+{% endfor %}
+{% if records %}<p class="card-note">고친 모양은 보기입니다. 정책을 <code>quarantine</code>이나 <code>reject</code>로 올리기 전에 보고서를 몇 주 모아, 내 메일이 막히지 않는지 먼저 확인하세요.</p>{% endif %}
+</div>
+{% endblock %}

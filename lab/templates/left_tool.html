@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}보낼 문서에 남은 것 살펴보기{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>보낼 문서에 남은 것 살펴보기</h1>
+<p class="lead">워드, 엑셀, 파워포인트 문서에는 화면에 안 보이는 것이 함께 갑니다. 지운 글의 기록, 메모, 숨긴 시트, 잘라 낸 그림의 나머지, 표 뒤에 붙은 원본을 보내기 전에 찾습니다.</p>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
+<form method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>문서 파일(.docx, .xlsx, .pptx) <input type="file" name="file"></label>
+  <label>또는 base64로 바꾼 문서 <textarea name="text" rows="4" spellcheck="false" autocomplete="off" placeholder="UEsDBBQ..."></textarea></label>
+  <p class="auto-form"><button>살펴보기</button> <button class="ghost" name="sample" value="word">예제: 값을 고친 견적서</button> <button class="ghost" name="sample" value="excel">예제: 원본을 숨긴 공개용 표</button></p>
+</form>
+<p class="card-note">넣은 파일은 저장하지 않습니다. 남아 있는 글은 낱말의 첫 글자만 보여 줍니다.</p>
+{% if looked %}
+<section>
+  <h2>찾은 것</h2>
+  {% for f in looked.findings %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title }}</h3>
+    {% if f.proof %}<code class="sqlbox">{{ f.proof|join('\n') }}</code>{% endif %}
+    <p>{{ f.why|note }}</p>
+    <p><strong>할 일:</strong> {{ f.fix|note }}</p>
+    {% if f.good %}<details><summary>보이는 값만 새 파일로 옮기는 코드</summary><pre class="source" tabindex="0" role="region" aria-label="값만 옮기는 코드 {{ loop.index }}">{{ f.good }}</pre></details>{% endif %}
+  </article>
+  {% else %}<p>남아 있는 것이 보이지 않습니다. 본문에 그대로 적힌 이름이나 번호는 이 도구가 보지 않으니 직접 읽어 보세요.</p>{% endfor %}
+  {% for n in looked.notes %}<p class="card-note">{{ n }}</p>{% endfor %}
+</section>
+{% if looked.sheets %}
+<section>
+  <h2>시트</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="시트"><table>
+    <tr><th>이름</th><th>상태</th><th>값</th><th>앞부분</th></tr>
+    {% for name, state, count, sample in looked.sheets %}<tr><td class="page-why">{{ name }}</td><td>{{ state }}</td><td>{{ '{:,}'.format(count) }}개</td><td class="page-why">{{ sample }}</td></tr>
+    {% endfor %}
+  </table></div>
+</section>
+{% endif %}
+<section>
+  <h2>문서 정보</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="문서 정보"><table>
+    <tr><th>칸</th><th>내용</th></tr>
+    {% for name, value in looked.parts %}<tr><td>{{ name }}</td><td class="page-why">{{ value }}</td></tr>
+    {% endfor %}
+  </table></div>
+</section>
+{% endif %}
+<section>
+  <h2>보내기 전에 하는 일</h2>
+  <ul>
+    <li><strong>파일 → 정보 → 문제 확인 → 문서 검사</strong>를 복사본에서 돌립니다. 지운 것은 되돌릴 수 없습니다.</li>
+    <li>고칠 필요가 없는 문서는 PDF로 보냅니다. 메모와 변경 내용이 함께 찍히지 않았는지 한 번 봅니다.</li>
+    <li>엑셀은 보낼 칸만 골라 새 파일에 <strong>값으로 붙여넣기</strong>를 합니다. 숨기기, 시트 보호, 글자색은 가리는 방법이 아닙니다.</li>
+  </ul>
+  <p class="card-note">읽는 부분은 공개 문서 3,520개로 시험했습니다. 엑셀의 시트와 값의 수, 숨긴 줄은 openpyxl이 읽은 것과, 워드의 지운 글과 메모, 파워포인트의 숨긴 슬라이드는 python-docx, python-pptx가 읽은 것과 거의 모두 같았습니다. 다른 쪽은 그 프로그램들이 보지 않는 곳을 이 도구가 더 읽은 것이 대부분이었습니다. 한글 문서(.hwp, .hwpx)는 <a href="{{ url_for('hwp_tool') }}">한글 문서 살펴보기</a>에서 봅니다. 옛 형식은 읽지 않고, 스타일로 숨긴 글자와 배경과 같은 색의 글자는 찾지 않습니다. PDF는 <a href="{{ url_for('pdf_tool') }}">PDF 살펴보기</a>에서 봅니다.</p>
+</section>
+</div>
+{% endblock %}

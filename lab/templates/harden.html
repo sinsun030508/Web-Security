@@ -34,7 +34,7 @@
 
 <section>
   <h2>헤더마다 하는 일</h2>
-  <div class="pkt-table"><table>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="헤더마다 하는 일"><table>
     <tr><th>헤더</th><th>하는 일</th></tr>
     {% for name, value in headers %}<tr><td>{{ name }}</td><td class="page-guess">{{ why[name] }}</td></tr>{% endfor %}
   </table></div>

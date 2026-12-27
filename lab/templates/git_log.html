@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}git 커밋 기록 살펴보기{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<div class="deep-hero">
+  <p class="kicker">도구와 점검</p>
+  {% if looked %}
+  <h1>확인할 것 {{ looked.findings|length }}가지</h1>
+  <p>{{ looked.period }}</p>
+  <div class="deep-chips"><span class="chip">커밋 {{ '{:,}'.format(looked.commits) }}개</span></div>
+  {% else %}
+  <h1>git 커밋 기록 살펴보기</h1>
+  <p>커밋에는 누구의 이름이든 적을 수 있고, 태그는 다른 커밋에 다시 붙일 수 있습니다. 평소와 다른 이름, 서명, 파일을 찾습니다.</p>
+  {% endif %}
+</div>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
+{% if looked %}
+<section>
+  <h2>찾은 것</h2>
+  {% for f in looked.findings %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title }}</h3>
+    <p><strong>찾은 수</strong> {{ '{:,}'.format(f.frames|length) }}개{% if f.frames|length > f.evidence|length %} (앞의 {{ f.evidence|length }}개만 보여 줍니다){% endif %}</p>
+    {% if f.evidence %}<code class="sqlbox">{{ f.evidence|join('\n') }}</code>{% endif %}
+    <p>{{ f.why|note }}</p>
+    <p><strong>할 일</strong> {{ f.fix|note }}</p>
+  </article>
+  {% else %}<p>확인할 것을 찾지 못했습니다. 안전하다는 보증은 아닙니다.</p>{% endfor %}
+  {% for n in looked.notes %}<p class="card-note">{{ n|note }}</p>{% endfor %}
+</section>
+{% if looked.moved %}
+<section>
+  <h2>움직인 태그와 가지</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="움직인 태그와 가지"><table>
+    <tr><th>줄</th><th>git이 적은 것</th><th>뜻</th></tr>
+    {% for no, line, what in looked.moved %}<tr><td>{{ no }}</td><td><code>{{ line }}</code></td><td class="page-why">{{ what }}</td></tr>
+    {% endfor %}
+  </table></div>
+</section>
+{% endif %}
+{% if looked.people %}
+<section>
+  <h2>이름마다 쓴 메일</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="이름마다 쓴 메일"><table>
+    <tr><th>이름</th><th>커밋</th><th>메일</th><th>서명 있음</th></tr>
+    {% for name, n, mails, signed in looked.people %}<tr><td>{{ name }}</td><td>{{ '{:,}'.format(n) }}</td><td class="page-why">{{ mails }}</td><td>{{ signed }}</td></tr>
+    {% endfor %}
+  </table></div>
+  <p class="card-note">커밋이 많은 이름부터 30개까지 보여 줍니다. 한 사람이 메일을 여럿 쓰는 일은 흔합니다. 모르는 도메인이 있는지 보세요.</p>
+</section>
+{% endif %}
+{% endif %}
+<section>
+  <h2>{{ '다른 기록 보기' if looked else '기록 넣기' }}</h2>
+  <form method="post" enctype="multipart/form-data">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <p class="auto-form"><input type="file" name="file" aria-label="커밋 기록 파일"></p>
+    <details><summary>파일 대신 붙여 넣기</summary>
+      <textarea name="text" rows="8" aria-label="커밋 기록" spellcheck="false" autocomplete="off" placeholder="commit 9f2c…&#10;Author: …"></textarea>
+    </details>
+    <p class="auto-form"><button>살펴보기</button> <button class="ghost" name="format" value="txt">결과를 텍스트로 받기</button> <button class="ghost" name="sample" value="1">예제로 보기</button></p>
+  </form>
+  <p class="card-note">20MB까지 되며 저장하지 않습니다. git을 실행하거나 저장소에 접속하지 않습니다. 메일 주소는 앞부분을 가립니다.</p>
+</section>
+<section>
+  <h2>기록을 뽑는 명령</h2>
+  <pre class="source" tabindex="0" role="region" aria-label="기록을 뽑는 명령">{{ command }}</pre>
+  <p>전에 받아 둔 저장소에서 실행하세요. 새로 받은 저장소에는 옛 태그가 없어 옮겨졌는지 알 수 없습니다. 두 파일의 내용을 이어 붙여 넣어도 됩니다. <code>git log --show-signature --name-status</code>의 출력도 읽습니다.</p>
+</section>
+<section>
+  <h2>커밋의 이름은 누가 정하나요</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="커밋에 적힌 칸을 누가 정하는지"><table>
+    <tr><th>칸</th><th>누가 정하나</th><th>믿어도 되나</th></tr>
+    <tr><td>이름, 메일, 시각</td><td class="page-why">커밋하는 사람이 마음대로 적음</td><td class="page-why">아니요. 남의 것도 그대로 적힙니다.</td></tr>
+    <tr><td>커밋 번호</td><td class="page-why">내용과 앞 커밋으로 계산됨</td><td class="page-why">예. 내용이 바뀌면 번호도 바뀝니다.</td></tr>
+    <tr><td>태그와 가지</td><td class="page-why">올릴 수 있는 사람이 다시 붙임</td><td class="page-why">아니요. 어제와 다른 커밋일 수 있습니다.</td></tr>
+    <tr><td>서명</td><td class="page-why">열쇠를 가진 사람만 만듦</td><td class="page-why">그 열쇠가 누구의 것인지 알 때만</td></tr>
+  </table></div>
+</section>
+<section>
+  <h2>태그가 아니라 커밋 번호로 적기</h2>
+  <p class="demo-code-label">취약한 코드</p>
+  <pre class="source" tabindex="0" role="region" aria-label="취약한 코드">- uses: tools/upload@v3          # v3를 옮기면 다음 실행부터 다른 코드가 돈다</pre>
+  <p class="demo-code-label">고친 코드</p>
+  <pre class="source" tabindex="0" role="region" aria-label="고친 코드">- uses: tools/upload@9f2c…(40자)  # v3.1.4. 번호는 옮길 수 없다</pre>
+</section>
+</div>
+{% endblock %}

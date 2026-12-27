@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}방화벽 기록{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<div class="deep-hero">
+  <p class="kicker">도구와 점검</p>
+  {% if looked %}
+  <h1>확인할 문제 {{ looked.findings|length }}가지</h1>
+  <p>{{ looked.name }} · {{ looked.kind }} · {{ looked.period }}</p>
+  <div class="deep-chips">{% for name, n in looked.counts %}<span class="chip">{{ name }} {{ '{:,}'.format(n) }}번</span>{% endfor %}</div>
+  {% else %}
+  <h1>방화벽 기록</h1>
+  <p>막은 접속은 날마다 수천 개라 읽어도 끝이 없습니다. 그 가운데 막히다가 통과한 것, 열면 안 되는 포트에 들어온 것, 안에서 수상하게 나간 것을 골라 줍니다.</p>
+  {% endif %}
+</div>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
+{% if looked %}
+{% if looked.skipped %}<p class="card-note">읽지 못한 줄 {{ '{:,}'.format(looked.skipped) }}개는 건너뛰었습니다.</p>{% endif %}
+{% if looked.truncated %}<div class="callout warn"><p>기록이 커서 앞부분만 봤습니다.</p></div>{% endif %}
+<section>
+  <h2>찾은 문제</h2>
+  {% for f in looked.findings %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title }}</h3>
+    <p><strong>위치</strong> {{ f.where }}<br><strong>기록의 줄</strong> {{ line_list(f.frames) }}</p>
+    {% if f.evidence %}<code class="sqlbox">{{ f.evidence|join('\n') }}</code>{% endif %}
+    <p>{{ f.why|note }}</p>
+    <p><strong>할 일</strong> {{ f.fix|note }}</p>
+  </article>
+  {% else %}<p>확인할 것을 찾지 못했습니다. 안전하다는 보증은 아닙니다.</p>{% endfor %}
+  {% for n in looked.notes %}<p class="card-note">{{ n|note }}</p>{% endfor %}
+</section>
+{% if looked.knocked %}
+<section>
+  <h2>많이 막힌 주소</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="많이 막힌 주소"><table>
+    <tr><th>주소</th><th>막힌 횟수</th><th>포트</th></tr>
+    {% for ip, n, ports in looked.knocked %}<tr><td><code>{{ ip }}</code></td><td>{{ '{:,}'.format(n) }}</td><td>{{ ports }}개</td></tr>{% endfor %}
+  </table></div>
+</section>
+{% endif %}
+{% if looked.ports %}
+<section>
+  <h2>많이 두드린 포트</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="많이 두드린 포트"><table>
+    <tr><th>포트</th><th>종류</th><th>두드린 주소</th></tr>
+    {% for name, proto, n in looked.ports %}<tr><td class="page-why">{{ name }}</td><td>{{ proto }}</td><td>{{ n }}개</td></tr>{% endfor %}
+  </table></div>
+</section>
+{% endif %}
+{% if looked.rules %}
+<section>
+  <h2>주소를 막는 규칙</h2>
+  <p class="card-note">보여 주기만 하고 적용하지 않습니다. 회사나 고객의 주소가 아닌지 먼저 확인하세요.</p>
+  {% for title, rule in looked.rules %}<p class="demo-code-label">{{ title }}</p><pre class="source" tabindex="0" role="region" aria-label="{{ title }}">{{ rule }}</pre>{% endfor %}
+</section>
+{% endif %}
+{% endif %}
+<section>
+  <h2>{{ '다른 기록 보기' if looked else '기록 넣기' }}</h2>
+  <form method="post" enctype="multipart/form-data">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <p class="auto-form"><input type="file" name="file" accept=".log,.txt,.gz,.1" aria-label="방화벽 기록 파일"></p>
+    <details><summary>파일 대신 붙여 넣기</summary>
+      <textarea name="text" rows="6" aria-label="방화벽 기록" spellcheck="false" placeholder="Dec 28 03:10:00 web1 kernel: [UFW BLOCK] IN=eth0 OUT= SRC=198.51.100.77 DST=10.0.0.20 PROTO=TCP SPT=51000 DPT=22"></textarea>
+    </details>
+    <p class="auto-form"><button>분석하기</button> <button class="ghost" name="format" value="txt">결과를 텍스트로 받기</button> <button class="ghost" name="sample" value="ufw">예제: 리눅스(ufw)</button> <button class="ghost" name="sample" value="aws">예제: AWS 흐름 기록</button></p>
+  </form>
+  <p class="card-note">ufw는 <code>/var/log/ufw.log</code>, 다른 리눅스는 <code>journalctl -k</code>, 윈도우는 <code>C:\Windows\System32\LogFiles\Firewall\pfirewall.log</code>에 있습니다. AWS는 VPC 흐름 기록을 S3에서 내려받습니다. 20MB까지 되며 <code>.gz</code>도 읽습니다. 저장하지 않습니다. 규칙이 맞는지는 <a href="{{ url_for('firewall_tool') }}">방화벽 규칙 살펴보기</a>에서 봅니다.</p>
+</section>
+</div>
+{% endblock %}

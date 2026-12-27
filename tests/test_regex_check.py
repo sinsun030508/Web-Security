@@ -1,5 +1,7 @@
+import ast
 import importlib
 import re
+import sys
 import time
 from pathlib import Path
 
@@ -11,6 +13,10 @@ from lab.code_check import check_code
 from lab.log_check import analyze_log
 from lab.regex_check import LOOKS, SAMPLES, judge, read_pattern
 from lab.request_tool import read_request
+
+
+# 되돌아가지 않는 묶음과 반복. 파이썬 3.11부터 쓸 수 있다.
+NEWER = [r"^(?>(a+)+)b$", r"^a++a$"] if sys.version_info >= (3, 11) else []
 
 
 @pytest.mark.parametrize("pattern", [
@@ -30,7 +36,7 @@ def test_slower(pattern, level):
 
 
 @pytest.mark.parametrize("pattern", [
-    r"^(a|a)*$", r"^\w+$", r"^(\w+\.)*\w+$", r"^[^,]*,[^,]*$", r"^(\d{40}\s?)+$", r"^(\d{99}\s?)+$", r"^(?>(a+)+)b$", r"^a++a$", r"^a{1,30}a{1,30}$", r"^\s*(\S+)\s*$", r"", r"a", r"(a?)*", "^(?:[^\"\\\\]|\\\\.)*$",
+    r"^(a|a)*$", r"^\w+$", r"^(\w+\.)*\w+$", r"^[^,]*,[^,]*$", r"^(\d{40}\s?)+$", r"^(\d{99}\s?)+$", *NEWER, r"^a{1,30}a{1,30}$", r"^\s*(\S+)\s*$", r"", r"a", r"(a?)*", "^(?:[^\"\\\\]|\\\\.)*$",
     r"^(?:ab|cd)+$", SAMPLES["안전한 모양"],
 ])
 def test_safe(pattern):
@@ -100,7 +106,7 @@ def test_our_own_patterns_do_not_explode():
     """이 사이트의 정규식을 이 사이트의 도구로 본다."""
     slow = []
     for path in Path(lab.__file__).parent.glob("[a-z]*.py"):
-        for name, value in vars(importlib.import_module(f"lab.{path.stem}")).items():
+        for name, value in list(vars(importlib.import_module(f"lab.{path.stem}")).items()):  # 도는 동안 경고 기록이 생길 수 있어 베껴 둔다
             if isinstance(value, re.Pattern):
                 raw = isinstance(value.pattern, bytes)
                 risk = judge(value.pattern.decode("latin1") if raw else value.pattern, value.flags if raw else value.flags & ~re.U, search=False)
@@ -109,11 +115,29 @@ def test_our_own_patterns_do_not_explode():
     assert not slow
 
 
+def test_patterns_written_inside_our_functions():
+    slow = []
+    for path in Path(lab.__file__).parent.glob("[a-z]*.py"):
+        for call in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if not (isinstance(call, ast.Call) and ast.unparse(call.func) in {f"re.{n}" for n in ("match", "fullmatch", "search", "sub", "subn", "split", "findall", "finditer")}):
+                continue
+            if not (call.args and isinstance(call.args[0], ast.Constant)):
+                continue
+            pattern, full = call.args[0].value, call.func.attr == "fullmatch"
+            risk = judge(pattern.decode("latin1") if isinstance(pattern, bytes) else pattern, search=False)
+            if LOOKS not in risk.notes and (risk.level == "높음" or risk.level == "중간" and full):
+                slow.append(f"{path.name}:{call.lineno} {risk.attack}")
+    assert not slow
+
+
 def test_our_own_tools_survive_slow_input():
-    began = time.perf_counter()
+    began = time.process_time()  # 다른 테스트와 함께 돌면 시계로는 느려 보인다
     check_code("a" + "<=a " * 400 + "~\n", "requirements.txt")
     check_code('x.innerHTML = "a' + " " * 280 + "!;\n" * 50, "a.js")
+    check_code("x", "a" + "-CONSTRAINTS-a" * 5000 + "!")
+    check_code("<FilesMatch a" * 5000 + "\nHeader set A b\n" + "\n" * 20_000 + "!", "a.conf")
+    check_code('{"dependencies": {' + '\\"\\a' * 20_000, "package.json")
     read_request("GET /?a=" + "%0a" * 3000 + " HTTP/1.1\nHost: a.test")
     read_request("GET /a" + "_changea" * 5000 + " HTTP/1.1\nHost: a.test\nCookie: a=1")
     analyze_log("".join(f'1.2.3.4 - - [25/Dec/2026:10:00:{n:02} +0900] "GET /a{"dumpa" * 3500} HTTP/1.1" 200 5\n' for n in range(30)))
-    assert time.perf_counter() - began < 5
+    assert time.process_time() - began < 8

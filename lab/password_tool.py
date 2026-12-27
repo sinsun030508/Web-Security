@@ -3,6 +3,7 @@
 넣은 값은 이 서버 안에서만 계산하고 저장하지도, 화면에 다시 보여 주지도 않는다. 주소에 남지 않게 POST로만 받는다.
 """
 
+import base64
 import hashlib
 import math
 import re
@@ -156,6 +157,30 @@ def rate(name, good, setting, advice):
     return Hash(name, "안전" if good else "중간", "비밀번호 전용의 느린 해시입니다. " + ("설정도 권하는 수준입니다." if good else advice), setting)
 
 
+def pbkdf2(tool, turns, name=""):
+    need = {"sha1": 1_400_000, "sha256": 600_000, "sha512": 220_000}[tool]
+    return rate(name or f"PBKDF2-{tool.upper()}", turns >= need, [("반복", f"{turns:,}번")], f"반복을 {need:,}번 이상으로 올리세요.")
+
+
+def scrypt(name, n, r, p):
+    enough = r >= 8 and any(n >= 2**bits and p >= need for bits, need in ((17, 1), (16, 2), (15, 3), (14, 5), (13, 10)))
+    return rate(name, enough, [("N", f"{n:,}"), ("r", str(r)), ("p", str(p))], "OWASP가 권하는 것은 N이 131,072(2의 17제곱)일 때 p가 1인 정도입니다. 아주 약한 것은 아니니 다음 변경 때 올리세요.")
+
+
+def aspnet(text) -> Hash | None:
+    """ASP.NET Core Identity는 앞 바이트에 판, 셋째 판은 이어서 함수와 반복 횟수를 적는다."""
+    if not re.fullmatch(r"A[A-Q][A-Za-z0-9+/]{64,90}={0,2}", text) or len(text) % 4:
+        return None
+    data = base64.b64decode(text)
+    if data[0] == 0 and len(data) == 49:
+        return pbkdf2("sha1", 1000, "PBKDF2-SHA1 (ASP.NET Identity 2판)")
+    tool, turns, salt = (int.from_bytes(data[i:i + 4], "big") for i in (1, 5, 9))
+    if data[0] == 1 and tool in (0, 1, 2) and turns and salt == 16 and len(data) == 61:
+        name = ("sha1", "sha256", "sha512")[tool]
+        return pbkdf2(name, turns, f"PBKDF2-{name.upper()} (ASP.NET Core Identity)")
+    return None
+
+
 def check_hash(text: str) -> Hash | None:
     text = text.strip()
     if m := re.fullmatch(r"\$2[abxy]?\$(\d\d)\$[./A-Za-z0-9]{53}", text):
@@ -165,12 +190,9 @@ def check_hash(text: str) -> Hash | None:
         enough = m[1] == "argon2id" and (memory >= 47104 or memory >= 19456 and turns >= 2 or memory >= 12288 and turns >= 3 or memory >= 9216 and turns >= 4 or memory >= 7168 and turns >= 5)
         return rate(m[1].capitalize(), enough, [("메모리", f"{memory / 1024:.0f}MB"), ("반복", m[3])], "Argon2id로 메모리 19MB, 반복 2번 이상을 쓰세요.")
     if m := re.fullmatch(r"scrypt:(\d{1,9}):(\d{1,3}):(\d{1,3})\$[^$]+\$[0-9a-f]+", text):
-        n, r, p = int(m[1]), int(m[2]), int(m[3])
-        return rate("scrypt (Flask/Werkzeug)", r >= 8 and any(n >= 2**bits and p >= need for bits, need in ((17, 1), (16, 2), (15, 3), (14, 5), (13, 10))), [("N", f"{n:,}"), ("r", m[2]), ("p", m[3])],
-                    "OWASP가 권하는 것은 N이 131,072(2의 17제곱)일 때 p가 1인 정도입니다. 아주 약한 것은 아니니 다음 변경 때 올리세요.")
+        return scrypt("scrypt (Flask/Werkzeug)", int(m[1]), int(m[2]), int(m[3]))
     if m := re.fullmatch(r"pbkdf2(?:_|:)(sha1|sha256|sha512)(?:\$|:)(\d{1,9})\$[^$]+\$\S+", text):
-        need = {"sha1": 1_400_000, "sha256": 600_000, "sha512": 220_000}[m[1]]
-        return rate(f"PBKDF2-{m[1].upper()}", int(m[2]) >= need, [("반복", f"{int(m[2]):,}번")], f"반복을 {need:,}번 이상으로 올리세요.")
+        return pbkdf2(m[1], int(m[2]))
     if re.fullmatch(r"\$y\$[./A-Za-z0-9]+\$[./A-Za-z0-9]+\$[./A-Za-z0-9]{43}", text):
         return Hash("yescrypt", "안전", "요즘 리눅스가 로그인 비밀번호에 쓰는 느린 해시입니다.")
     if m := re.fullmatch(r"\$([56])\$(?:rounds=(\d{1,9})\$)?[^$]{1,16}\$[./A-Za-z0-9]{43,86}", text):
@@ -181,6 +203,24 @@ def check_hash(text: str) -> Hash | None:
             return Hash(name, "높음", "MD5를 되풀이하는 옛 방식이라 그래픽 카드로 빨리 풀립니다. Argon2id로 바꾸세요.")
     if m := re.fullmatch(r"\{(S?SHA|S?MD5)\}[A-Za-z0-9+/=]{20,60}", text):
         return Hash(f"LDAP {m[1]}", "높음", FAST + ("소금은 섞었습니다." if m[1].startswith("S") and m[1] != "SHA" else NO_SALT))
+    if m := re.fullmatch(r"\$pbkdf2(?:-(sha256|sha512))?\$(\d{1,9})\$[^$]+\$[./A-Za-z0-9]+", text):  # passlib
+        return pbkdf2(m[1] or "sha1", int(m[2]))
+    if m := re.fullmatch(r"\$bcrypt-sha256\$v=\d,t=2[aby],r=(\d{1,2})\$[^$]+\$[./A-Za-z0-9]+", text):
+        return rate("bcrypt-sha256", int(m[1]) >= 10, [("비용", m[1])], "비용을 10 이상으로 올리세요.")
+    if m := re.fullmatch(r"\$scrypt\$ln=(\d{1,2}),r=(\d{1,3}),p=(\d{1,3})\$[^$]+\$[./A-Za-z0-9+]+", text):
+        return scrypt("scrypt", 2 ** min(int(m[1]), 60), int(m[2]), int(m[3]))
+    if m := re.fullmatch(r"scrypt\$(\d{1,9})\$[^$]+\$(\d{1,3})\$(\d{1,3})\$[A-Za-z0-9+/=]+", text):  # Django는 순서가 다르다
+        return scrypt("scrypt (Django)", int(m[1]), int(m[2]), int(m[3]))
+    if m := re.fullmatch(r"SCRAM-SHA-256\$(\d{1,8}):[A-Za-z0-9+/=]+\$[A-Za-z0-9+/=]+:[A-Za-z0-9+/=]+", text):
+        return Hash("PostgreSQL SCRAM-SHA-256", "안전" if int(m[1]) >= 4096 else "중간", "PostgreSQL이 계정의 비밀번호를 저장하는 지금의 방식입니다. 처음 값은 4096번이라 웹 사이트의 회원에게 쓰기에는 가볍습니다.", [("반복", f"{int(m[1]):,}번")])
+    if re.fullmatch(r"md5[0-9a-f]{32}", text):
+        return Hash("PostgreSQL md5", "높음", FAST + "소금 대신 계정의 이름을 섞습니다. `password_encryption`을 `scram-sha-256`으로 두고 비밀번호를 다시 정하세요.")
+    if m := re.fullmatch(r"(sha1|md5|sha256)\$[^$]{1,60}\$[0-9a-f]{32,64}", text):
+        return Hash(f"소금을 섞은 {m[1].upper()} (옛 Django, Werkzeug)", "높음", FAST + "소금은 섞었습니다.")
+    if re.fullmatch(r"\$S\$[./A-Za-z0-9]{52}", text):
+        return Hash("phpass SHA-512(옛 드루팔)", "중간", "SHA-512를 되풀이하는 옛 방식입니다. 그래픽 카드로 빨리 계산할 수 있어 Argon2id가 낫습니다.")
+    if identity := aspnet(text):
+        return identity
     if re.fullmatch(r"\*[0-9A-F]{40}", text):
         return Hash("MySQL 4.1 비밀번호", "높음", FAST + NO_SALT, common=_is_common(text[1:], lambda w: hashlib.sha1(hashlib.sha1(w).digest())))
     if re.fullmatch(r"[0-9a-fA-F]+", text) and (names := {32: "MD5 또는 NTLM(Windows)", 40: "SHA-1", 56: "SHA-224", 64: "SHA-256", 96: "SHA-384", 128: "SHA-512"}.get(len(text))):

@@ -20,13 +20,21 @@
 
 {% for note in notes %}<p class="card-note">{{ note }}</p>{% endfor %}
 {% if notes and not results %}<p>알려진 모양의 문제는 찾지 못했습니다. 안전하다는 보증은 아닙니다.</p>{% endif %}
-{% for r in results %}
-<section>
+{% if total > 1 %}
+<fieldset class="pick"><legend>심각도 골라 보기</legend>
+  <label><input type="radio" name="show" id="show-all" checked> 모두 {{ total }}</label>
+  {% for name, n in counts if n %}<label><input type="radio" name="show" id="show-{{ name }}"> {{ name }} {{ n }}</label>{% endfor %}
+</fieldset>
+{% if kinds|length > 1 %}<details class="kinds"><summary>문제 종류별로 보기 ({{ kinds|length }}가지)</summary>
+<ul class="plain-list">{% for title, worst, spots in kinds %}<li><span class="sev sev-{{ worst }}">{{ worst }}</span> <strong>{{ title }}</strong> <span class="level">{{ spots|length }}곳</span><br>{% for name, line, spot, severity in spots[:30] %}<a class="chip-link" href="#{{ spot }}">{% if results|length > 1 %}{{ name }} {% endif %}{{ line }}행</a> {% endfor %}{% if spots|length > 30 %}그 밖에 {{ spots|length - 30 }}곳{% endif %}</li>{% endfor %}</ul></details>{% endif %}
+{% endif %}
+{% for r in results %}{% set r_at = loop.index %}
+<section{% if r.issues %} class="one-file"{% endif %}>
   <h2>{{ r.name }} <span class="level">{{ r.lang_name }}</span></h2>
   {% if r.error %}<div class="callout warn" role="alert"><p>{{ r.error }}</p></div>
   {% elif not r.issues %}<p>알려진 모양의 문제는 찾지 못했습니다. 안전하다는 보증은 아닙니다.</p>{% endif %}
   {% for i in r.issues %}
-  <article class="finding">
+  <article class="finding is-{{ i.severity }}" id="f{{ r_at }}-{{ loop.index }}">
     <h3><span class="sev sev-{{ i.severity }}">{{ i.severity }}</span> {{ i.title }}</h3>
     <p class="demo-code-label">{{ i.line }}행</p>
     <p>{{ i.why|note }}</p>
@@ -35,7 +43,13 @@
       <div class="panel bad"><h4><span class="tag">문제</span></h4><pre>{{ i.source }}</pre></div>
       {% if i.good %}<div class="panel good"><h4><span class="tag">고친 코드</span></h4><pre>{{ i.good }}</pre></div>{% endif %}
     </div>
-    {% if i.deep %}<p><a class="back" href="{{ url_for('deep_topic', key=i.deep) }}">{{ topics[i.deep][0] }} 읽기</a></p>{% endif %}
+    {% if i.deep or i.key in cards %}<p>{% if i.deep %}<a class="back" href="{{ url_for('deep_topic', key=i.deep) }}">{{ topics[i.deep][0] }} 읽기</a>{% endif %}{% if i.deep and i.key in cards %} · {% endif %}{% if i.key in cards %}<a class="back" href="{{ url_for('code_cards') }}#{{ i.key }}">다른 언어로 고친 코드</a>{% if i.key in (tests if r.lang == "python" else node_tests) %} · <a class="back" href="{{ url_for('code_cards') }}#{{ i.key }}-test">고쳤는지 확인하는 테스트</a>{% endif %}{% endif %}</p>{% endif %}
+    {% if i.key in reportable %}<form method="post" action="{{ url_for('report_tool') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="kind" value="{{ i.key }}"><input type="hidden" name="where" value="{{ r.name }} {{ i.line }}행">
+      <input type="hidden" name="code" value="{{ i.source }}"><input type="hidden" name="good" value="{{ i.good }}">
+      <p class="auto-form"><button class="ghost" name="draft" value="code">보고서로 옮기기</button></p>
+    </form>{% endif %}
   </article>
   {% endfor %}
   {% if r.source %}
@@ -56,7 +70,7 @@
   <form method="post" enctype="multipart/form-data">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <textarea name="code" rows="10" aria-label="검사할 코드" spellcheck="false" placeholder='db.execute(f"SELECT * FROM users WHERE name = &#39;{name}&#39;")'></textarea>
-    <p class="auto-form"><input type="file" name="files" multiple accept=".py,.js,.mjs,.cjs,.ts,.jsx,.tsx,.php,.java,.html,.htm,.jinja,.jinja2,.j2,.conf,.htaccess,.yml,.yaml,Dockerfile,.dockerfile,.txt,.json,.npmrc,.zip" aria-label="코드 파일(여러 개 가능)">
+    <p class="auto-form"><input type="file" name="files" multiple accept=".py,.js,.mjs,.cjs,.ts,.jsx,.tsx,.mts,.cts,.vue,.svelte,.php,.java,.kt,.kts,.swift,.sh,.bash,.sql,.rs,.c,.h,.cc,.cpp,.cxx,.hpp,.graphql,.graphqls,.gql,.ps1,.psm1,.rules,.go,.cs,.cshtml,.razor,.rb,.erb,.rake,.ru,.html,.htm,.jinja,.jinja2,.j2,.conf,.cnf,sshd_config,.htaccess,.yml,.yaml,.tf,.tfvars,Dockerfile,.dockerfile,Jenkinsfile,.cfg,.ini,.txt,.json,.mod,.xml,.properties,.gradle,.plist,.toml,Gemfile,.lock,.npmrc,.zip" aria-label="코드 파일(여러 개 가능)">
       <select name="lang" aria-label="언어"><option value="">언어 자동</option>{% for key, name in langs.items() %}<option value="{{ key }}">{{ name }}</option>{% endfor %}</select></p>
     <p class="auto-form"><button>검사하기</button> <button class="ghost" name="format" value="txt">결과를 텍스트로 받기</button> <button class="ghost" name="format" value="html">인쇄용 HTML로 받기</button></p>
   </form>
@@ -65,18 +79,30 @@
 
 <section>
   <h2>취약한 예제로 해 보기</h2>
-  <form method="post" class="auto-form">
+  <form method="post">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    {% for key in samples %}<button class="ghost" name="sample" value="{{ key }}">{{ langs[key] }} 예제</button>{% endfor %}
+    {% for title, keys in groups %}<fieldset class="group"><legend>{{ title }}</legend>{% for key in keys %}<button class="ghost" name="sample" value="{{ key }}">{{ langs[key].split('(')[0] }}</button> {% endfor %}</fieldset>{% endfor %}
   </form>
 </section>
 
 <section>
   <h2>직접 찾아보기</h2>
-  <p class="lead">짧은 코드를 읽고 공격할 수 있는 줄을 고르는 문제 13개입니다. 비슷하지만 안전한 줄이 섞여 있습니다.</p>
-  <p><a class="lab-cta" href="{{ url_for('code_quiz', number=1) }}">취약한 줄 찾기</a></p>
-  <p class="lead">취약한 코드를 고쳐서 내면 채점해 주는 문제도 10개 있습니다.</p>
-  <p><a class="lab-cta" href="{{ url_for('code_practice', number=1) }}">직접 고쳐 보기</a></p>
+  <p class="lead">짧은 코드를 읽고 공격할 수 있는 줄을 고르는 문제 {{ quizzes }}개입니다. 비슷하지만 안전한 줄이 섞여 있습니다.</p>
+  <p><a class="lab-cta" href="{{ url_for('code_quiz_list') }}">취약한 줄 찾기</a></p>
+  <p class="lead">취약한 코드를 고쳐서 내면 채점해 주는 문제도 {{ tasks }}개 있습니다.</p>
+  <p><a class="lab-cta" href="{{ url_for('code_practice_list') }}">직접 고쳐 보기</a></p>
+</section>
+
+<section>
+  <h2>고친 뒤에 확인하기</h2>
+  <p class="lead">고치기 전과 뒤의 코드를 나란히 넣으면 없어진 문제, 남은 문제, 새로 생긴 문제를 나눠 보여 줍니다.</p>
+  <p><a class="lab-cta" href="{{ url_for('code_compare') }}">고치기 전과 뒤 견주기</a> <a class="lab-cta ghost" href="{{ url_for('code_cards') }}">한 줄 정리</a></p>
+</section>
+
+<section>
+  <h2>빠뜨린 로그인 확인 찾기</h2>
+  <p class="lead">한 줄씩 보아서는 '없는 것'이 보이지 않습니다. 주소를 모두 뽑아 로그인이나 권한을 확인하지 않는 곳부터 보여 줍니다.</p>
+  <p><a class="lab-cta" href="{{ url_for('code_routes') }}">내 코드의 주소 목록</a></p>
 </section>
 
 <section>
@@ -85,6 +111,16 @@
   <code class="sqlbox">.venv\Scripts\python -m lab.code_check C:\내프로젝트 --out 보고서.txt</code>
   <p class="lead">Git 저장소라면 지금은 지웠어도 예전 커밋에 남아 있는 비밀번호와 키도 찾습니다.</p>
   <code class="sqlbox">.venv\Scripts\python -m lab.code_history C:\내프로젝트</code>
+  <details><summary>커밋하기 전에 저절로 검사하려면</summary>
+    <p>먼저 지금 있는 문제를 적어 둡니다. 다음부터는 새로 생긴 문제만 알려 줍니다.</p>
+    <code class="sqlbox">.venv\Scripts\python -m lab.code_check C:\내프로젝트 --json C:\내프로젝트\.code-check.json</code>
+    <p>그다음 <code>C:\내프로젝트\.git\hooks\pre-commit</code> 파일을 만들어 아래처럼 적습니다. <code>cd</code> 뒤에는 이 실습 사이트의 폴더를 적으세요. 심각도가 높은 문제가 새로 생기면 커밋이 멈춥니다.</p>
+    <pre tabindex="0" role="region" aria-label="커밋 전에 검사하는 스크립트">#!/bin/sh
+project=$(git rev-parse --show-toplevel)
+cd "C:/실습사이트/Web-Security" || exit 1
+.venv/Scripts/python -m lab.code_check "$project" --baseline "$project/.code-check.json" --fail-on high</pre>
+    <p class="card-note">여기서는 보여 주기만 하고 파일을 만들지 않습니다. 급할 때는 <code>git commit --no-verify</code>로 건너뛸 수 있으므로, 여럿이 쓰는 저장소라면 빌드 서버에서도 한 번 더 검사하세요.</p>
+  </details>
 </section>
 
 <section>
@@ -92,8 +128,8 @@
   <ul class="checklist">
     <li><strong>높음</strong> 사용자가 보낸 값이 위험한 함수에 그대로 닿거나, 비밀 값이 코드에 적혀 있습니다.</li>
     <li><strong>중간</strong> 위험한 방식이지만 값이 어디서 오는지는 직접 확인해야 합니다.</li>
-    <li>라이브러리의 알려진 취약점은 유명한 것만 봅니다. 전체는 <code>pip-audit</code>와 <code>npm audit</code>로 확인하세요.</li>
-    <li>함수나 파일을 여러 번 거친 흐름과, 권한 확인을 빠뜨린 것 같은 논리 문제는 찾지 못합니다.</li>
+    <li>라이브러리의 알려진 취약점은 유명한 것만 봅니다. 전체는 <code>pip-audit</code>, <code>npm audit</code>, <code>govulncheck</code>, <code>composer audit</code>, <code>bundle-audit</code>로 확인하세요.</li>
+    <li>함수나 파일을 여러 번 거친 흐름과, 권한 확인을 빠뜨린 것 같은 논리 문제는 거의 찾지 못합니다.</li>
   </ul>
 </section>
 </div>

@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}같은 ZIP을 다르게 읽는 프로그램들{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>같은 ZIP을 다르게 읽는 프로그램들</h1>
+<p class="lead">검사한 파일과 설치한 파일이 다를 수 있을까요? ZIP에는 파일 이름과 크기가 맨 끝의 목록과 파일 앞머리에 두 번 적힙니다. 같은 이름을 두 번 넣을 수도 있습니다. ZIP을 넣으면 여섯 프로그램이 읽은 파일들을 견줍니다.</p>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
+<form method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>ZIP 파일 <input type="file" name="file"></label>
+  <label>또는 base64로 바꾼 글 <textarea name="text" rows="6" spellcheck="false" autocomplete="off" placeholder="UEsDBBQ…">{{ text }}</textarea></label>
+  <p class="auto-form"><button>살펴보기</button> <button class="ghost" name="sample" value="1">예제로 보기</button></p>
+</form>
+<p class="card-note">2,000,000바이트, 파일 400개까지 봅니다. 폴더에 풀지 않고 이름과 내용의 앞부분만 읽으며, 올린 것은 저장하지 않습니다. 위험한 이름이나 확장자는 <a href="{{ url_for('file_tool') }}">받은 파일 살펴보기</a>에서 봅니다.</p>
+{% if looked %}
+<section>
+  <h2>짚을 곳 {{ looked.findings|length }}가지</h2>
+  {% for f in looked.findings %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title|note }}</h3>
+    <code class="sqlbox">{{ f.proof|join('\n') }}</code>
+    <p>{{ f.why|note }}</p>
+    <p><strong>고치는 법</strong> {{ f.fix|note }}</p>
+  </article>
+  {% else %}<p>갈리는 곳을 찾지 못했습니다.</p>{% endfor %}
+</section>
+<section>
+  <h2>프로그램마다 읽은 파일</h2>
+  {% for g in looked.groups %}
+  <h3>{{ g.who }}</h3>
+  {% if not g.ok %}<p><strong>거절</strong> {{ g.why }}</p>
+  {% elif not g.files %}<p>파일이 없다고 읽습니다.{% if g.stopped %} 도중에 오류로 멈춥니다.{% endif %}</p>
+  {% else %}
+  <div class="pkt-table" tabindex="0" role="region" aria-label="{{ g.who }}가 읽은 파일"><table>
+    <tr><th>순서</th><th>이름</th><th>내용의 앞부분</th></tr>
+    {% for name, body in g.files %}<tr><td>{{ loop.index }}</td><td class="page-why"><code>{{ name }}</code></td><td class="page-why">{{ body }}</td></tr>
+    {% endfor %}
+  </table></div>
+  {% if g.more %}<p>파일 {{ g.more }}개가 더 있습니다.</p>{% endif %}
+  {% if g.stopped %}<p>그다음에서 오류로 멈춥니다.</p>{% endif %}
+  {% endif %}
+  {% endfor %}
+</section>
+{% endif %}
+<section>
+  <h2>프로그램마다 다른 점</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="프로그램마다 다른 규칙"><table>
+    <tr><th>프로그램</th><th>보는 곳</th><th>같은 이름이 둘일 때 이름으로 찾으면</th><th>목록과 앞머리의 이름이 다르면</th><th>확인값이 틀리면</th><th>앞에 다른 자료가 붙으면</th></tr>
+    <tr><td>Python <code>zipfile</code></td><td>끝의 목록</td><td>뒤의 것</td><td>그 파일을 읽지 않음</td><td>오류</td><td>읽음</td></tr>
+    <tr><td>JavaScript <code>yauzl 3</code></td><td>끝의 목록</td><td>이름으로 찾지 않음</td><td>목록의 이름</td><td>그대로 줌</td><td class="page-why">적힌 자리가 맞을 때만</td></tr>
+    <tr><td>Go <code>archive/zip</code></td><td>끝의 목록</td><td><strong>앞의 것</strong></td><td>목록의 이름</td><td>오류</td><td>읽음</td></tr>
+    <tr><td>PHP <code>ZipArchive</code></td><td>끝의 목록</td><td><strong>앞의 것</strong></td><td>목록의 이름</td><td>그대로 줌</td><td class="page-why">적힌 자리가 맞을 때만</td></tr>
+    <tr><td>Java <code>ZipFile</code></td><td>끝의 목록</td><td>뒤의 것</td><td>목록의 이름</td><td>그대로 줌</td><td>읽음</td></tr>
+    <tr><td>Java <code>ZipInputStream</code></td><td><strong>앞에서부터 차례로</strong></td><td>이름으로 찾지 않음</td><td>앞머리의 이름</td><td>오류</td><td>파일이 없다고 읽음</td></tr>
+  </table></div>
+  <p class="card-note">이 화면은 프로그램을 부르지 않고 규칙을 옮겨 셈합니다. 지어낸 ZIP 300,000개를 파이썬 3.13, yauzl 3.4, Go 1.27, PHP 8.3(libzip 1.7.3), 자바 21이 읽은 것과 견주어 모두 같았습니다. 파이썬과 PHP는 판에 따라 겹친 자료와 확인값을 다르게 다룰 수 있습니다. ZIP64와 암호가 걸린 파일의 내용은 보지 않습니다.</p>
+</section>
+</div>
+{% endblock %}

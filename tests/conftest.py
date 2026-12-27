@@ -21,7 +21,7 @@ def live_server():
         server.shutdown()
 
 
-def client_get(url, params):
+def client_get(url, params, timeout=5):
     full = f"{url}?{urllib.parse.urlencode(params)}"
-    with urllib.request.urlopen(full, timeout=5) as resp:  # noqa: S310
+    with urllib.request.urlopen(full, timeout=timeout) as resp:  # noqa: S310
         return resp.read().decode("utf-8", "replace")

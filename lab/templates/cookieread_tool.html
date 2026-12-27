@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}같은 쿠키를 다르게 읽는 서버들{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>같은 쿠키를 다르게 읽는 서버들</h1>
+<p class="lead">브라우저는 쿠키를 모두 한 줄에 이어 보냅니다. 같은 이름이 둘이거나 따옴표, 빈칸, <code>%</code>가 섞이면 서버 프로그램마다 다른 이름과 값을 읽습니다. 머리글 한 줄을 넣으면 일곱 프로그램이 무엇을 읽는지 견줍니다. 쿠키가 어떤 요청에 실리는지는 <a href="{{ url_for('cookie_tool') }}">쿠키 살펴보기</a>에서 봅니다.</p>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
+<form method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>Cookie 머리글이나 요청 전체 <textarea name="text" rows="6" spellcheck="false" autocomplete="off" placeholder="Cookie: cart=12; cart=77">{{ text }}</textarea></label>
+  <label>또는 파일 <input type="file" name="file"></label>
+  <p class="auto-form"><button>살펴보기</button> <button class="ghost" name="sample" value="1">예제로 보기</button></p>
+</form>
+<p class="card-note">보이지 않는 글자는 <code>\xe2\x80\x80</code>처럼 바이트로 적습니다. 로그인 쿠키와 긴 값은 <code>****가</code>처럼 가리는데, 뒤의 글자가 같으면 같은 값입니다. 요청을 보내지 않고, 넣은 것은 저장하지 않습니다.</p>
+{% if looked %}
+<section>
+  <h2>짚을 곳 {{ looked.findings|length }}가지</h2>
+  {% for f in looked.findings %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title|note }}</h3>
+    <code class="sqlbox">{{ f.proof|join('\n') }}</code>
+    <p>{{ f.why|note }}</p>
+    <p><strong>고치는 법</strong> {{ f.fix|note }}</p>
+    {% if f.good %}<pre class="source" tabindex="0" role="region" aria-label="고친 모양 {{ loop.index }}">{{ f.good }}</pre>{% endif %}
+  </article>
+  {% else %}<p>일곱 프로그램이 같은 이름과 값을 읽습니다.</p>{% endfor %}
+</section>
+<section>
+  <h2>프로그램마다 읽은 쿠키</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="프로그램마다 읽은 쿠키"><table>
+    <tr><th>프로그램</th><th>읽은 쿠키</th></tr>
+    {% for r in looked.rows %}<tr><td class="page-why">{{ r.name }} {{ r.version }}<br><code>{{ r.how }}</code></td><td class="page-why">{% for name, value, used in r.cookies %}<code>{{ name }}</code> = {{ value }}{% if not used %} <strong>(고르지 않음)</strong>{% endif %}{% if not loop.last %}<br>{% endif %}{% else %}없음{% endfor %}</td></tr>
+    {% endfor %}
+  </table></div>
+</section>
+{% endif %}
+<section>
+  <h2>프로그램마다 다른 점</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="프로그램마다 다른 규칙"><table>
+    <tr><th>프로그램</th><th>같은 이름이 둘</th><th>따옴표</th><th><code>%41</code></th><th>이름</th></tr>
+    <tr><td>Flask</td><td>앞</td><td class="page-why">떼고, 안의 <code>;</code>도 값으로 봄</td><td>그대로</td><td class="page-why">그대로</td></tr>
+    <tr><td>Django</td><td><strong>뒤</strong></td><td class="page-why">떼지만 <code>;</code>에서는 자름</td><td>그대로</td><td class="page-why">유니코드 빈칸까지 떼고, <code>=</code>가 없으면 빈 이름</td></tr>
+    <tr><td class="page-why">Express cookie-parser</td><td>앞</td><td>뗌</td><td>풂</td><td class="page-why">그대로. 값이 <code>j:</code>로 시작하면 JSON</td></tr>
+    <tr><td>PHP</td><td>앞</td><td>값으로 둠</td><td>풂</td><td class="page-why">점과 빈칸을 <code>_</code>로, <code>[ ]</code>는 배열로</td></tr>
+    <tr><td>Go net/http</td><td>앞</td><td>뗌</td><td>그대로</td><td class="page-why">허용하지 않는 글자가 있으면 버림</td></tr>
+    <tr><td>Tomcat</td><td class="page-why">모두 줌</td><td>값으로 둠</td><td>그대로</td><td class="page-why">허용하지 않는 글자가 있으면 버림</td></tr>
+    <tr><td>루비 Rack</td><td>앞</td><td>값으로 둠</td><td class="page-why">풂. <code>+</code>도 빈칸으로</td><td class="page-why">이름 뒤의 빈칸도 이름으로 봄</td></tr>
+  </table></div>
+  <p class="card-note">이 화면은 읽는 규칙을 옮겨 셈합니다. 지어낸 머리글 120,000개를 진짜 프로그램 일곱 개에 넣어 견주었고 모두 같았습니다. Tomcat의 줄은 흔히 쓰는 대로 '이름이 처음 맞는 쿠키'를 고른다고 보았습니다. 머리글에 줄 바꿈이나 보이지 않는 제어 글자가 들면 서버가 요청을 먼저 거절하므로 빈칸으로 보고 셈합니다.</p>
+</section>
+</div>
+{% endblock %}

@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}수상한 명령 살펴보기{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>수상한 명령 살펴보기</h1>
+<p class="lead">"이 명령을 붙여 넣으세요"라는 안내를 만났을 때, 실행하기 전에 무엇을 하는 명령인지 봅니다. 숨겨 적은 부분도 풀어 보여 줍니다.</p>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error }}</p></div>{% endif %}
+<form method="post">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>명령 <textarea name="text" rows="6" spellcheck="false" autocomplete="off" placeholder="powershell -w hidden -enc ...">{{ given }}</textarea></label>
+  <p class="auto-form"><button>살펴보기</button>{% for key, (label, _) in samples.items() %} <button class="ghost" name="sample" value="{{ key }}">예제: {{ label }}</button>{% endfor %}</p>
+</form>
+<p class="card-note">PowerShell, 명령 프롬프트, 리눅스와 맥의 셸 명령을 읽습니다. 실행하거나 주소에 접속하지 않고, 붙여 넣은 글은 저장하지 않습니다.</p>
+{% if looked %}
+<section>
+  <h2>{{ looked.verdict }}</h2>
+  {% for i in looked.issues %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ i.severity }}">{{ i.severity }}</span> {{ i.title }}</h3>
+    {% if i.where and i.where != '붙여 넣은 명령' %}<p class="card-note">{{ i.where }}에서 찾음</p>{% endif %}
+    {% if i.source %}<code class="sqlbox">{{ i.source }}</code>{% endif %}
+    <p>{{ i.why|note }}</p>
+    {% if i.good %}<div class="panel good"><h3><span class="tag">안전</span> 이렇게 하세요</h3><pre>{{ i.good }}</pre></div>{% endif %}
+  </article>
+  {% else %}<p>아는 위험한 모양이 없습니다. 안전하다는 보증은 아니니, 모르는 명령은 아래 풀이를 보고 결정하세요.</p>{% endfor %}
+  {% for text in looked.notes %}<p class="card-note">{{ text }}</p>{% endfor %}
+</section>
+{% if looked.layers %}
+<section>
+  <h2>풀어낸 명령</h2>
+  {% for layer in looked.layers %}
+  <h3>{{ layer.name }}</h3>
+  <pre tabindex="0" role="region" aria-label="{{ layer.name }}">{{ layer.text }}</pre>
+  {% endfor %}
+</section>
+{% endif %}
+{% if looked.parts %}
+<section>
+  <h2>조각마다의 뜻</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="조각마다의 뜻"><table>
+    <tr><th>조각</th><th>하는 일</th></tr>
+    {% for name, meaning in looked.parts %}<tr><td class="mono">{{ name }}</td><td class="page-why">{{ meaning }}</td></tr>
+    {% endfor %}
+  </table></div>
+</section>
+{% endif %}
+{% if looked.links %}
+<section>
+  <h2>접속하는 주소</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="접속하는 주소"><table>
+    <tr><th>주소</th><th>눈여겨볼 점</th></tr>
+    {% for link in looked.links %}<tr><td class="page-why"><code>{{ link.shown }}</code></td><td class="page-why">{{ link.notes|join(', ') or '없음' }}</td></tr>
+    {% endfor %}
+  </table></div>
+</section>
+{% endif %}
+{% if looked.danger %}
+<section>
+  <h2>이미 실행했다면</h2>
+  <ol>
+    <li>인터넷을 끊습니다. 와이파이를 끄거나 랜선을 뽑습니다.</li>
+    <li><strong>다른 기기</strong>에서 이메일, 은행, 자주 쓰는 사이트의 비밀번호를 바꾸고 '모든 기기에서 로그아웃'을 누릅니다. 로그인 쿠키를 훔쳤다면 비밀번호만 바꿔서는 막지 못합니다.</li>
+    <li>윈도우는 'Windows 보안'에서 오프라인 검사를 돌립니다. 회사 컴퓨터라면 끄지 말고 보안 담당자에게 먼저 알립니다.</li>
+    <li>관리자 권한으로 실행했다면 자료를 옮긴 뒤 운영체제를 새로 까는 것이 확실합니다.</li>
+  </ol>
+  <p><a href="{{ url_for('respond', c='command') }}">차례대로 표시하며 따라 하기</a></p>
+</section>
+{% endif %}
+{% endif %}
+</div>
+{% endblock %}

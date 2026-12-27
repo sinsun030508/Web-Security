@@ -12,7 +12,7 @@
   <li><span class="fl-title">안전한 버전에 공격 값</span></li>
 </ol>
 <p>캡처마다 이 순서로 요청 네 개가 들어 있습니다. 2번과 4번의 응답을 비교하면 무엇이 막혔는지 보입니다. 주문번호를 바꾸는 요청처럼 평소와 구별되지 않는 공격은 보고서에 나오지 않으니 대화 내용을 직접 비교해 보세요. 저장형 XSS는 글을 저장한 뒤 페이지를 여는 요청이 하나씩 더 있습니다.</p>
-<div class="pkt-table"><table>
+<div class="pkt-table" tabindex="0" role="region" aria-label="실습마다 오가는 패킷"><table>
   <tr><th>실습</th><th>공격 값</th><th>캡처 파일</th><th>보고서</th></tr>
   {% for x in labs %}
   <tr id="{{ x.key }}"><td class="page-why"><a href="{{ '/vulnerable/' ~ x.key }}">{{ x.title }}</a></td>

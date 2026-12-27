@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}쿠키 살펴보기{% endblock %}
+{% macro names(items) %}{% for each, why in items %}{% for n in each %}<code>{{ n }}</code>{% if not loop.last %}, {% endif %}{% endfor %}{% if why %} <span class="sev-none">{{ why|note }}</span>{% endif %}{% if not loop.last %}<br>{% endif %}{% else %}없음{% endfor %}{% endmacro %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>쿠키 살펴보기</h1>
+<p class="lead">쿠키의 속성은 "이 쿠키를 어디에 보낼까"를 정하는 규칙입니다. 서버가 준 쿠키와 그 주소를 넣으면, 남의 사이트가 보낸 요청이나 하위 도메인에 쿠키가 실리는지 하나씩 보여 줍니다.</p>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
+<form method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>쿠키를 준 주소 <input name="url" value="{{ url }}" autocomplete="off" placeholder="https://www.shop.example/member/login"></label>
+  <label>응답의 Set-Cookie 줄 <textarea name="text" rows="8" spellcheck="false" autocomplete="off" placeholder="Set-Cookie: sessionid=...; Path=/; Secure; HttpOnly; SameSite=Lax">{{ text }}</textarea></label>
+  <label>또는 파일 <input type="file" name="file"></label>
+  <p class="auto-form"><button>살펴보기</button> <button class="ghost" name="sample" value="1">예제로 보기</button></p>
+</form>
+<p class="card-note">그 주소에 접속하지 않습니다. 넣은 값은 저장하지 않고 화면에서도 가립니다. 하위 도메인에서 받은 쿠키도 함께 보려면, 그 주소를 한 줄로 적고 아래에 쿠키를 적습니다.</p>
+{% if looked %}
+<section>
+  <h2>어떤 요청에 실리나</h2>
+  <p>받은 곳은 <code>{{ looked.url }}</code>입니다.</p>
+  {% if looked.rows %}
+  <div class="pkt-table" tabindex="0" role="region" aria-label="요청마다 실리는 쿠키"><table>
+    <tr><th>요청</th><th>실림</th><th>브라우저마다 다름</th><th>안 실림</th></tr>
+    {% for s, yes, maybe, no in looked.scenes %}<tr><td class="page-why">{{ s.label|note }}<br><span class="sev-none">{{ s.url }}</span></td><td class="page-why">{{ names(yes) }}</td><td class="page-why">{{ names(maybe) }}</td><td class="page-why">{{ names(no) }}</td></tr>
+    {% endfor %}
+  </table></div>
+  {% if looked.order|length > 1 %}<p>같은 주소를 다시 열면 이 차례로 적힙니다: <code>{{ looked.order|join('; ') }}</code></p>{% endif %}
+  {% else %}<p>브라우저에 남는 쿠키가 없습니다.</p>{% endif %}
+</section>
+<section>
+  <h2>짚을 곳 {{ looked.findings|length }}가지</h2>
+  {% for f in looked.findings %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title }}</h3>
+    <code class="sqlbox">{{ f.proof|join('\n') }}</code>
+    <p>{{ f.why|note }}</p>
+    <p><strong>고치는 법</strong> {{ f.fix|note }}</p>
+    {% if f.good %}<pre class="source" tabindex="0" role="region" aria-label="고친 모양: {{ f.title }}">{{ f.good }}</pre>{% endif %}
+  </article>
+  {% else %}<p>걸리는 것이 없습니다. 안전하다는 보증은 아닙니다.</p>{% endfor %}
+  {% for n in looked.notes %}<p>{{ n|note }}</p>{% endfor %}
+  {% if looked.good %}
+  <p class="demo-code-label">로그인 쿠키의 권하는 모양</p>
+  <pre class="source" tabindex="0" role="region" aria-label="로그인 쿠키의 권하는 모양">{{ looked.good }}</pre>
+  {% endif %}
+</section>
+{% if looked.rows %}
+<section>
+  <h2>브라우저에 남은 쿠키 {{ looked.rows|length }}개</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="브라우저에 남은 쿠키"><table>
+    <tr><th>이름</th><th>값의 길이</th><th>보내는 곳</th><th>경로</th><th>사는 동안</th><th>속성</th><th>SameSite</th></tr>
+    {% for r in looked.rows %}<tr><td><code>{{ r.name }}</code></td><td>{{ '{:,}'.format(r.size) }}글자</td><td>{{ r.where }}</td><td><code>{{ r.path }}</code></td><td>{{ r.lasts }}</td><td>{{ r.marks }}</td><td>{{ r.same }}</td></tr>
+    {% endfor %}
+  </table></div>
+</section>
+{% endif %}
+{% endif %}
+<section>
+  <h2>헷갈리기 쉬운 것</h2>
+  <ul class="checklist">
+    <li><code>Domain</code>을 적으면 범위가 좁아지는 것이 아니라 넓어집니다. 적지 않으면 그 주소에만 보냅니다.</li>
+    <li>쿠키는 포트를 가리지 않습니다. 같은 이름의 8080번에서 도는 다른 앱도 받습니다.</li>
+    <li><code>SameSite</code>의 "같은 사이트"는 하위 도메인까지입니다. <code>blog.shop.example</code>에서 보낸 폼은 <code>Strict</code>도 막지 않습니다.</li>
+    <li>요청의 <code>Cookie:</code>에는 이름과 값만 있습니다. 누가 어떤 속성으로 만들었는지 서버는 알 수 없습니다.</li>
+  </ul>
+  <p class="card-note">이 표의 규칙은 진짜 크로미움 159에 쿠키 700개를 주고 요청 5,954번을 보내 견주었습니다. 파이어폭스와 사파리는 직접 견주지 않아, 문서에 적힌 대로 나누어 적었습니다. <a href="{{ url_for('header_tool') }}">응답 헤더</a>에서는 나머지 헤더까지 함께 봅니다.</p>
+</section>
+</div>
+{% endblock %}

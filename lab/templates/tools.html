@@ -28,8 +28,12 @@
 
 <section class="deep">
   <h2>더 깊이 살펴보는 도구</h2>
+  <div class="callout warn"><p><strong>이미 당한 것 같다면</strong> <a href="{{ url_for('respond') }}">사고 대응 순서</a>부터 보세요. 지금 바로 할 일을 차례로 알려 줍니다.</p></div>
   <p>어느 도구를 쓸지 모르겠으면 <a href="{{ url_for('any_tool') }}">무엇이든 살펴보기</a>에 그대로 붙여 넣으세요. 종류를 알아보고 맞는 도구로 이어 줍니다.
-     눈으로 먼저 맞혀 보고 싶으면 <a href="{{ url_for('trick_quiz') }}">속임수 가려내기</a> 퀴즈를 풀어 보세요.</p>
+     눈으로 먼저 맞혀 보고 싶으면 <a href="{{ url_for('trick_quiz') }}">속임수 가려내기</a> 퀴즈를,
+     도구를 모두 써서 해킹 사건을 밝혀 보고 싶으면 <a href="{{ url_for('case_study') }}">사고 조사 연습</a>을 풀어 보세요.
+     내가 만든 사이트에서 무엇을 확인할지는 <a href="{{ url_for('site_checklist') }}">내 사이트 점검표</a>가 알려 줍니다.
+     뉴스에서 본 취약점이 얼마나 심한지는 <a href="{{ url_for('cvss_tool') }}">취약점 점수 풀이</a>로 봅니다.</p>
   {% include "_tool_cards.html" %}
 </section>
 

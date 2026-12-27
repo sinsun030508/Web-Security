@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}고치기 전과 뒤 견주기{% endblock %}
+{% macro finding(i, old=None) %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ i.severity }}">{{ i.severity }}</span> {{ i.title }}</h3>
+    <p class="demo-code-label">{% if old %}고치기 전 {{ old.line }}행, 지금 {% endif %}{{ i.line }}행</p>
+    {% if old and old.source != i.source %}<pre class="diff" tabindex="0" role="region" aria-label="바뀐 줄"><span class="bad">- {{ old.source }}</span><span class="bad">- {{ i.source }}</span></pre>
+    {% else %}<code class="sqlbox">{{ i.source }}</code>{% endif %}
+    {{ caller() }}
+  </article>
+{% endmacro %}
+{% macro advice(i) %}
+    <p>{{ i.why|note }}</p>
+    <p><strong>고치는 법</strong> {{ i.fix|note }}</p>
+    {% if i.good %}<div class="panel good"><h4><span class="tag">고친 코드</span></h4><pre>{{ i.good }}</pre></div>{% endif %}
+    {% if i.deep %}<p><a class="back" href="{{ url_for('deep_topic', key=i.deep) }}">{{ topics[i.deep][0] }} 읽기</a></p>{% endif %}
+{% endmacro %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('code_checker') }}">← 서버 코드 검사</a></p>
+
+<div class="deep-hero">
+  <p class="kicker">{% if done %}{{ lang_name }}{% else %}서버 코드 검사{% endif %}</p>
+  {% if done %}
+  <h1>{% if done.new %}새 문제가 {{ done.new|length }}가지 생겼습니다{% elif done.left %}아직 {{ done.left|length }}가지 남았습니다{% elif done.gone %}찾은 문제를 모두 고쳤습니다{% else %}두 코드에서 모두 찾은 문제가 없습니다{% endif %}</h1>
+  <div class="deep-chips"><span class="chip">없어짐 {{ done.gone|length }}</span><span class="chip">남음 {{ done.left|length }}</span><span class="chip">새로 생김 {{ done.new|length }}</span></div>
+  {% else %}
+  <h1>고치기 전과 뒤 견주기</h1>
+  <p>고친 코드가 정말 문제를 없앴는지, 고치다가 새 문제를 만들지 않았는지 봅니다.</p>
+  {% endif %}
+</div>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error }}</p></div>{% endif %}
+
+{% if done %}
+{% if done.new %}<section><h2>새로 생긴 문제</h2>{% for i in done.new %}{% call finding(i) %}{{ advice(i) }}{% endcall %}{% endfor %}</section>{% endif %}
+{% if done.left %}<section><h2>남은 문제</h2>{% for old, i in done.left %}{% call finding(i, old) %}{% if old.source != i.source %}<p>줄은 바뀌었지만 같은 종류의 문제가 남았습니다.</p>{% endif %}{{ advice(i) }}{% endcall %}{% endfor %}</section>{% endif %}
+{% if done.gone %}<section><h2>없어진 문제</h2>
+  <ul class="checklist">{% for i in done.gone %}<li><strong>{{ i.title }}</strong> <span class="level">고치기 전 {{ i.line }}행</span><br><code>{{ i.source }}</code></li>{% endfor %}</ul>
+  <p class="card-note">위험한 모양이 없어졌다는 뜻입니다. 기능이 그대로인지는 직접 실행해 확인하세요.</p></section>{% endif %}
+{% endif %}
+
+<section>
+  <h2>{{ '다시 견주기' if done else '코드 넣기' }}</h2>
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label>고치기 전 <textarea name="before" rows="9" spellcheck="false" autocomplete="off">{{ '\n' ~ before }}</textarea></label>
+    <label>고친 뒤 <textarea name="now" rows="9" spellcheck="false" autocomplete="off">{{ '\n' ~ now }}</textarea></label>
+    <p class="auto-form"><select name="lang" aria-label="언어"><option value="">언어 자동</option>{% for key, name in langs.items() %}<option value="{{ key }}"{% if key == lang %} selected{% endif %}>{{ name }}</option>{% endfor %}</select> <button>견주기</button>{% for name in examples %} <button class="ghost" name="sample" value="{{ name }}">예제: {{ name }}</button>{% endfor %}</p>
+  </form>
+  <p class="card-note">넣은 코드는 실행하지 않고, 저장하지 않습니다.</p>
+</section>
+</div>
+{% endblock %}

@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}GitHub와 쿠버네티스 감사 기록{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<div class="deep-hero">
+  <p class="kicker">도구와 점검</p>
+  {% if looked %}
+  <h1>확인할 문제 {{ looked.findings|length }}가지</h1>
+  <p>{{ looked.name }} · {{ looked.place }} · {{ looked.period }}</p>
+  <div class="deep-chips">{% for name, n in looked.counts %}<span class="chip">{{ name }} {{ '{:,}'.format(n) }}개</span>{% endfor %}</div>
+  {% else %}
+  <h1>GitHub와 쿠버네티스 감사 기록</h1>
+  <p>저장소와 클러스터를 다루는 사람의 열쇠를 훔치면 서버에 들어갈 필요가 없습니다. 그때 한 일은 웹 서버가 아니라 여기에 남습니다.</p>
+  {% endif %}
+</div>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
+{% if looked %}
+{% if looked.skipped %}<p class="card-note">읽지 못한 활동 {{ '{:,}'.format(looked.skipped) }}개는 건너뛰었습니다.</p>{% endif %}
+{% if looked.truncated %}<div class="callout warn"><p>기록이 커서 앞부분만 봤습니다.</p></div>{% endif %}
+<section>
+  <h2>찾은 문제</h2>
+  {% for f in looked.findings %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title }}</h3>
+    <p><strong>위치</strong> {{ f.where }}<br>{% if f.actor %}<strong>주소</strong> {{ f.actor }}<br>{% endif %}<strong>몇 번째 활동</strong> {{ line_list(f.frames) }}</p>
+    {% if f.evidence %}<code class="sqlbox">{{ f.evidence|join('\n') }}</code>{% endif %}
+    <p>{{ f.why|note }}</p>
+    <p><strong>할 일</strong> {{ f.fix|note }}</p>
+  </article>
+  {% else %}<p>확인할 것을 찾지 못했습니다. 안전하다는 보증은 아닙니다.</p>{% endfor %}
+  {% for n in looked.notes %}<p class="card-note">{{ n|note }}</p>{% endfor %}
+</section>
+{% if looked.story %}
+<section>
+  <h2>시간순으로 본 일</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="시간순으로 본 일"><table>
+    <tr><th>시각(UTC)</th><th>누가</th><th>주소</th><th>한 일</th></tr>
+    {% for at, who, ip, did in looked.story %}<tr><td class="mono">{{ at }}</td><td>{{ who }}</td><td class="mono">{{ ip or '없음' }}</td><td>{{ did }}</td></tr>{% endfor %}
+  </table></div>
+</section>
+{% endif %}
+<section>
+  <h2>누가 많이 했나</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="누가 많이 했나"><table>
+    <tr><th>계정</th><th>활동</th><th>쓴 주소</th><th>거절</th></tr>
+    {% for who, n, places, denied in looked.people %}<tr><td>{{ who }}</td><td>{{ '{:,}'.format(n) }}</td><td>{{ places }}곳</td><td>{{ '{:,}'.format(denied) }}</td></tr>{% endfor %}
+  </table></div>
+</section>
+{% endif %}
+<section>
+  <h2>{{ '다른 기록 보기' if looked else '기록 넣기' }}</h2>
+  <form method="post" enctype="multipart/form-data">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <p class="auto-form"><input type="file" name="file" accept=".json,.jsonl,.ndjson,.log,.txt,.gz" aria-label="감사 기록 파일"></p>
+    <details><summary>파일 대신 붙여 넣기</summary>
+      <textarea name="text" rows="6" aria-label="감사 기록" spellcheck="false" placeholder='{"action": "repo.access", "actor": "mina", "visibility": "public", "@timestamp": 1799723730000}'></textarea>
+    </details>
+    <p class="auto-form"><button>분석하기</button> <button class="ghost" name="format" value="txt">결과를 텍스트로 받기</button> <button class="ghost" name="sample" value="github">GitHub 예제로 보기</button> <button class="ghost" name="sample" value="kube">쿠버네티스 예제로 보기</button></p>
+  </form>
+  <p class="card-note">GitHub는 조직의 Settings, Audit log에서 JSON으로 내려받습니다. 조직의 소유자만 볼 수 있고 180일까지만 남습니다. 쿠버네티스는 API 서버에 <code>--audit-policy-file</code>과 <code>--audit-log-path</code>를 주어야 남으며, EKS는 CloudWatch에서 <code>aws logs filter-log-events</code>로 받은 파일도 읽습니다. 토큰, 명령의 인자, 요청에 담긴 값은 화면에 옮기지 않습니다. 20MB까지 되며 <code>.gz</code>도 읽습니다. 저장하지 않습니다. AWS의 기록은 <a href="{{ url_for('cloud_log') }}">클라우드 활동 기록</a>에서 봅니다. 어떤 기록을 켜 둘지는 <a href="{{ url_for('log_ready') }}">기록 준비 안내</a>에 있습니다.</p>
+</section>
+</div>
+{% endblock %}

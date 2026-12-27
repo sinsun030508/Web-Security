@@ -22,7 +22,7 @@
   <h3>느려지게 하는 글</h3>
   <p><strong><code>{{ risk.pump }}</code></strong>을(를) 되풀이하고 끝에서 틀리게 합니다. 파이썬으로 적으면 이렇습니다.</p>
   <code class="sqlbox">{{ risk.attack }}</code>
-  <div class="pkt-table"><table>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="글자 수와 읽는 횟수"><table>
     <tr><th>글자 수</th><th>글자를 읽는 횟수(어림)</th></tr>
     {% for size, steps in risk.steps %}<tr><td>{{ size }}</td><td>{{ steps }}</td></tr>{% endfor %}
   </table></div>

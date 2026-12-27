@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}같은 CSV를 다르게 읽는 프로그램들{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>같은 CSV를 다르게 읽는 프로그램들</h1>
+<p class="lead">브라우저에서 확인한 금액과 서버가 보낸 금액이 다를 수 있을까요? CSV에는 하나로 정해진 규칙이 없어서, 따옴표와 <code>\</code>, 줄바꿈을 프로그램마다 다르게 읽습니다. CSV를 넣으면 여섯 라이브러리가 나눈 칸을 견줍니다.</p>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
+<form method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>CSV <textarea name="text" rows="10" spellcheck="false" autocomplete="off" placeholder="name,grade&#10;&quot;서울, 부산&quot;,guest">{{ text }}</textarea></label>
+  <label>또는 파일 <input type="file" name="file"></label>
+  <p class="auto-form"><button>살펴보기</button> <button class="ghost" name="sample" value="1">예제로 보기</button></p>
+</form>
+<p class="card-note">20,000글자, 500줄까지 봅니다. 비밀번호나 주민번호 칸이 있는 파일은 첫 칸만 보여 주고, 넣은 것은 저장하지 않습니다.</p>
+{% if looked %}
+<section>
+  <h2>짚을 곳 {{ looked.findings|length }}가지</h2>
+  {% for f in looked.findings %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title|note }}</h3>
+    <code class="sqlbox">{{ f.proof|join('\n') }}</code>
+    <p>{{ f.why|note }}</p>
+    <p><strong>고치는 법</strong> {{ f.fix|note }}</p>
+  </article>
+  {% else %}<p>갈리는 곳을 찾지 못했습니다.</p>{% endfor %}
+</section>
+<section>
+  <h2>받는지</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="라이브러리마다 받는지"><table>
+    <tr><th>라이브러리</th><th>결과</th></tr>
+    {% for t in looked.told %}<tr><td>{{ t.who }} <code>{{ t.lib }}</code></td><td class="page-why">{% if t.ok %}읽음, {{ t.what }}{% else %}<strong>거절</strong> {{ t.what|note }}{% endif %}</td></tr>
+    {% endfor %}
+  </table></div>
+</section>
+{% if looked.rows %}
+<section>
+  <h2>다르게 나눈 줄</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="CSV의 줄을 라이브러리마다 나눈 결과"><table>
+    <tr><th>몇 번째</th><th>라이브러리</th><th>나눈 칸</th></tr>
+    {% for no, told in looked.rows %}{% for who, cells in told %}<tr><td>{{ no }}</td><td class="page-why">{{ who }}</td><td class="page-why">{% for c in cells %}<code>{{ c or " " }}</code>{% if not loop.last %} · {% endif %}{% endfor %}</td></tr>
+    {% endfor %}{% endfor %}
+  </table></div>
+  <p class="card-note">빈 줄은 세지 않은 순서입니다. 줄바꿈은 ↵로 보입니다.</p>
+</section>
+{% endif %}
+<p>읽은 곳이 모두 똑같이 나눈 줄은 {{ looked.same }}개입니다.</p>
+{% endif %}
+<section>
+  <h2>라이브러리마다 다른 점</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="라이브러리마다 다른 규칙"><table>
+    <tr><th>라이브러리</th><th><code>"a\",b"</code></th><th><code>\r</code>만 있을 때</th><th><code>a"b</code></th><th>닫지 않은 따옴표</th><th>칸 수가 다른 줄</th><th>BOM</th></tr>
+    <tr><td>Python <code>csv.reader</code></td><td>두 칸</td><td>줄바꿈</td><td>읽음</td><td>끝까지 한 칸</td><td>받음</td><td>남김</td></tr>
+    <tr><td>JavaScript <code>Papa Parse 5</code></td><td>두 칸</td><td class="page-why"><code>\n</code>보다 먼저 나오면 줄바꿈</td><td>읽음</td><td>끝까지 한 칸</td><td>받음</td><td>뗌</td></tr>
+    <tr><td>Go <code>encoding/csv</code></td><td>거절</td><td>글자</td><td>거절</td><td>거절</td><td>거절</td><td>남김</td></tr>
+    <tr><td>PHP <code>fgetcsv</code></td><td>한 칸</td><td>글자</td><td>읽음</td><td>끝까지 한 칸</td><td>받음</td><td>남김</td></tr>
+    <tr><td>Ruby <code>CSV 3.2</code></td><td>거절</td><td class="page-why">처음 나온 것이면 줄바꿈, 아니면 거절</td><td>거절</td><td>거절</td><td>받음</td><td>남김</td></tr>
+    <tr><td>Java <code>Commons CSV 1.14</code></td><td>두 칸</td><td>줄바꿈</td><td>읽음</td><td>거절</td><td>받음</td><td>남김</td></tr>
+  </table></div>
+  <p class="card-note">이 화면은 라이브러리를 부르지 않고 규칙을 옮겨 셈합니다. 무작위로 지은 CSV 100,000개를 진짜 라이브러리 여섯 개가 나눈 것과 견주어 모두 같았습니다. 모두 기본 설정이고, PHP는 8.3의 <code>fgetcsv</code>입니다. 엑셀은 견주지 못했습니다.</p>
+</section>
+</div>
+{% endblock %}

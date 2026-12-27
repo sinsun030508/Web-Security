@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}앞뒤 서버 짝 맞추기{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>앞뒤 서버 짝 맞추기</h1>
+<p class="lead">요청은 대개 두 프로그램을 지나갑니다. 앞의 것이 막을지 정하고, 뒤의 것이 일을 합니다. 두 프로그램을 고르면 같은 글을 서로 다르게 읽는 예를 주제마다 보여 줍니다.</p>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
+<form method="get">
+  <label>앞에서 확인하는 프로그램 <select name="front">{% for key, name in programs.items() %}<option value="{{ key }}"{% if key == (front or 'flask') %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
+  <label>뒤에서 일하는 프로그램 <select name="back">{% for key, name in programs.items() %}<option value="{{ key }}"{% if key == (back or 'express') %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
+  <p class="auto-form"><button>견주기</button></p>
+</form>
+{% if looked %}
+<section>
+  <h2>{{ programs[front] }} 뒤에 {{ programs[back] }}</h2>
+  {% if front == back %}<p>같은 프로그램이면 같은 글을 같게 읽습니다. 판이나 설정이 다르면 달라질 수 있습니다.</p>
+  {% elif not looked.parts %}<p>넣어 본 예에서는 다르게 읽는 것이 없습니다.</p>
+  {% else %}<p>{{ looked.parts|length }}가지 주제에서 다르게 읽는 예가 있습니다.</p>{% endif %}
+  {% if looked.same %}<p>같게 읽음: {% for t in looked.same %}<a href="{{ url_for(t.tool) }}">{{ t.title }}</a>{% if not loop.last %}, {% endif %}{% endfor %}. 넣어 본 예에서만 그렇습니다.</p>{% endif %}
+  {% if looked.unknown %}<p>견줄 규칙이 없음: {% for t in looked.unknown %}<a href="{{ url_for(t.tool) }}">{{ t.title }}</a>{% if not loop.last %}, {% endif %}{% endfor %}. 같게 읽는다는 뜻이 아닙니다.</p>{% endif %}
+</section>
+{% for topic, rows, same in looked.parts %}
+<section>
+  <h2>{{ topic.title }}</h2>
+  <p>{{ topic.harm|note }}</p>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="{{ topic.title }}에서 다르게 읽는 예"><table>
+    <tr><th>넣은 글</th><th>{{ programs[front] }}</th><th>{{ programs[back] }}</th></tr>
+    {% for text, a, b, stopped in rows %}<tr><td class="page-why"><code>{{ text }}</code></td><td class="page-why">{{ a }}{% if stopped %}<br>(뒤까지 가지 않음){% endif %}</td><td class="page-why">{{ b }}</td></tr>
+    {% endfor %}
+  </table></div>
+  <p class="card-note">물은 것은 {{ topic.asks|note }}입니다.{% if same %} 다른 예 {{ same }}개는 같게 읽었습니다.{% endif %}</p>
+  <p><strong>막는 법</strong> {{ topic.fix|note }} <a href="{{ url_for(topic.tool) }}">{{ topic.title }} 직접 넣어 보기</a></p>
+</section>
+{% endfor %}
+{% endif %}
+<section>
+  <h2>다르게 읽는 것을 보는 도구</h2>
+  <ul>
+    {% for name, title, words in tools %}<li><a href="{{ url_for(name) }}">{{ title }}</a>: {{ words|note }}</li>
+    {% endfor %}
+  </ul>
+  <p class="card-note">답은 각 도구가 쓰는 규칙으로 그때마다 셈합니다. 규칙은 진짜 프로그램과 견준 것이고, 프로그램의 판은 도구마다 적혀 있습니다. 앞에 놓은 프로그램이 받은 글을 고치지 않고 뒤로 넘긴다고 보았습니다. 언어마다 흔히 쓰는 함수 하나로 견주었으므로, 다른 라이브러리를 쓰면 답이 달라집니다.</p>
+</section>
+</div>
+{% endblock %}

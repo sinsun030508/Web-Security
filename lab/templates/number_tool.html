@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}숫자를 다르게 읽는 언어들{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>숫자를 다르게 읽는 언어들</h1>
+<p class="lead"><code>1e9</code>는 얼마일까요? <code>parseInt</code>는 1이라 하고 <code>Number</code>는 십억이라 합니다. 한도를 확인하는 곳과 돈을 옮기는 곳이 다르게 읽으면 한도는 소용이 없습니다. 값을 넣으면 다섯 가지 언어와 데이터베이스가 읽은 수를 나란히 보여 줍니다.</p>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
+<form method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>한 줄에 값 하나 <textarea name="text" rows="8" spellcheck="false" autocomplete="off" placeholder="1e9">{{ text }}</textarea></label>
+  <label>또는 파일 <input type="file" name="file"></label>
+  <label>한도 <input name="limit" inputmode="numeric" autocomplete="off" value="{{ limit }}"></label>
+  <p class="auto-form"><button>살펴보기</button> <button class="ghost" name="sample" value="1">예제로 보기</button></p>
+</form>
+<p class="card-note">앞뒤의 빈칸도 값의 일부로 봅니다. 넣은 것은 저장하지 않습니다.</p>
+{% if looked %}
+{% for n in looked.notes %}<p>{{ n|note }}</p>{% endfor %}
+<section>
+  <h2>짚을 곳 {{ looked.findings|length }}가지</h2>
+  {% for f in looked.findings %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title|note }}</h3>
+    <code class="sqlbox">{{ f.proof|join('\n') }}</code>
+    <p>{{ f.why|note }}</p>
+    <p><strong>고치는 법</strong> {{ f.fix|note }}</p>
+    {% if f.good %}<pre class="source" tabindex="0" role="region" aria-label="고친 모양 {{ loop.index }}">{{ f.good }}</pre>{% endif %}
+  </article>
+  {% else %}<p>모두 같은 수로 읽습니다.</p>{% endfor %}
+</section>
+<section>
+  <h2>읽은 수</h2>
+  <p>마지막 칸은 <code>n &gt; {{ looked.limit }} || n &lt;= 0</code>이면 거절하는 코드에 넣은 결과입니다.</p>
+  {% for v in looked.values %}
+  <h3><code>{{ v.text }}</code></h3>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="{{ loop.index }}번째 값을 읽은 수"><table>
+    <tr><th>언어</th><th>읽는 코드</th><th>읽은 수</th><th>한도 확인</th></tr>
+    {% for r in v.reads %}<tr><td>{{ r.who }}</td><td class="page-why"><code>{{ r.code }}</code></td><td class="page-why"><code>{{ shown(r.value) }}</code></td><td>{% if r.stops == '통과' %}<strong>통과</strong>{% else %}{{ r.stops }}{% endif %}</td></tr>
+    {% endfor %}
+    {% for who, code, result in v.notes %}<tr><td>{{ who }}</td><td class="page-why"><code>{{ code }}</code></td><td class="page-why" colspan="2">{{ result }}</td></tr>
+    {% endfor %}
+  </table></div>
+  {% endfor %}
+</section>
+{% endif %}
+<section>
+  <h2>외워 둘 것</h2>
+  <ul class="checklist">
+    <li><code>parseInt</code>와 PHP의 <code>(int)</code>, SQLite의 <code>CAST</code>는 수가 아닌 글자를 만나면 거기서 멈추고 앞부분만 돌려줍니다.</li>
+    <li>자바스크립트의 <code>Number("")</code>는 0이고, <code>Number("5,000")</code>는 <code>NaN</code>입니다.</li>
+    <li>파이썬의 <code>float()</code>와 Go의 <code>ParseFloat</code>는 <code>nan</code>이라는 글자를 오류 없이 받습니다.</li>
+    <li>PHP에서 <code>"5000원" &gt; 5000</code>은 글자끼리 견준 결과입니다. 수로 볼 수 없는 글자가 오면 정수가 글자로 바뀝니다.</li>
+    <li>돈은 정수로 다룹니다. 소수는 0.1조차 정확히 담지 못합니다.</li>
+  </ul>
+  <p class="card-note">Python과 SQLite는 이 사이트가 직접 읽힌 결과입니다. JavaScript(Node.js), PHP 8.3, Go 1.27은 셈으로 흉내 내며, 무작위로 지은 값 40,000개를 진짜 프로그램이 읽은 것과 견주어 모두 같았습니다. 직접 해 보려면 <a href="/vulnerable/negative">음수 송금 실습</a>을 여세요.</p>
+</section>
+</div>
+{% endblock %}

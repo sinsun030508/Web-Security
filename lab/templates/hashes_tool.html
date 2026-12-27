@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}저장된 비밀번호 한꺼번에 보기{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>저장된 비밀번호 한꺼번에 보기</h1>
+<p class="lead">회원 표가 새었을 때 비밀번호가 얼마나 버틸지는 저장한 방식이 정합니다. 내 사이트의 회원 표나 계정 파일을 넣으면 방식과 세기를 세고, 여러 줄을 견주어야 보이는 문제를 찾습니다.</p>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
+<form method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>회원 표(CSV, INSERT 문), /etc/shadow, .htpasswd의 내용 <textarea name="text" rows="10" spellcheck="false" autocomplete="off" placeholder="id,email,password"></textarea></label>
+  <label>또는 파일(8MB까지) <input type="file" name="file"></label>
+  <p class="auto-form"><button>살펴보기</button> <button class="ghost" name="sample" value="1">예제로 보기</button></p>
+</form>
+<p class="card-note">넣은 값은 이 컴퓨터 안에서만 읽습니다. 저장하지 않고, 이름과 해시를 화면에 되돌려 보여 주지 않으며, 원래 비밀번호를 맞혀 보지 않습니다. 비밀번호 칸만 내보내도 됩니다.</p>
+{% if looked %}
+<section>
+  <h2>저장한 방식</h2>
+  <p>비밀번호 {{ "{:,}".format(looked.total) }}개를 읽었습니다.</p>
+  {% if looked.kinds %}<div class="pkt-table" tabindex="0" role="region" aria-label="저장한 방식"><table>
+    <tr><th>방식</th><th>세기</th><th>개수</th><th>판정</th></tr>
+    {% for k in looked.kinds %}<tr><td class="page-why">{{ k.name }}</td><td class="page-why">{{ k.setting or '적혀 있지 않음' }}</td><td>{{ "{:,}".format(k.count) }}</td><td>{% if k.severity == '안전' %}괜찮음{% else %}{{ {'높음': '바로 바꿀 것', '중간': '올릴 것'}[k.severity] }}{% endif %}</td></tr>
+    {% endfor %}
+  </table></div>{% endif %}
+  {% for n in looked.notes %}<p>{{ n|note }}</p>{% endfor %}
+</section>
+<section>
+  <h2>찾은 것 {{ looked.findings|length }}가지</h2>
+  {% for f in looked.findings %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title }}</h3>
+    <code class="sqlbox">{{ f.proof|join('\n') }}</code>
+    <p>{{ f.why|note }}</p>
+    <p><strong>고치는 법</strong> {{ f.fix|note }}</p>
+  </article>
+  {% else %}<p>걸리는 것이 없습니다. 모두 지금 권하는 세기로 저장했습니다.</p>{% endfor %}
+</section>
+{% endif %}
+<section>
+  <h2>로그인하지 않는 사람의 것까지 옮기기</h2>
+  <p>해시는 되돌릴 수 없어 새 방식으로 바로 바꾸지 못합니다. 그래서 두 걸음으로 옮깁니다. 먼저 옛 해시를 비밀번호처럼 여겨 새 해시로 감싸면, 오늘 밤에 모두의 것이 느린 해시가 됩니다. 그다음 로그인한 사람부터 원래 비밀번호로 새로 계산합니다.</p>
+  {% for name, code in wrap.items() %}<p class="demo-code-label">{{ name }}{% if name == 'PHP' %}, 로그인할 때{% endif %}</p>
+  <pre class="source" tabindex="0" role="region" aria-label="{{ name }}로 옮기는 코드">{{ code }}</pre>
+  {% endfor %}
+  <p class="card-note">보여 주기만 합니다. 옮긴 뒤에는 옛 해시가 남은 백업도 정리합니다. 감싼 표시(<code>wrapped$</code>)가 없으면 옛 해시를 비밀번호처럼 넣어 로그인할 수 있으니 꼭 구별합니다.</p>
+</section>
+<section>
+  <h2>지금 권하는 세기</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="지금 권하는 세기"><table>
+    <tr><th>방식</th><th>가장 낮은 설정</th></tr>
+    <tr><td>Argon2id</td><td>메모리 19MB, 반복 2번, 나란히 1개</td></tr>
+    <tr><td>scrypt</td><td>N 131,072, r 8, p 1</td></tr>
+    <tr><td>bcrypt</td><td>비용 10. 72바이트 뒤는 버림</td></tr>
+    <tr><td>PBKDF2</td><td>SHA-256 60만 번, SHA-512 22만 번</td></tr>
+  </table></div>
+  <p class="card-note">OWASP 비밀번호 저장 안내를 2026년 12월 27일에 확인했습니다. 해시 하나의 종류는 <a href="{{ url_for('password_tool') }}">비밀번호와 해시 살펴보기</a>에서, 까닭은 <a href="{{ url_for('deep_topic', key='storage') }}">비밀번호 저장 심화</a>에서 봅니다.</p>
+</section>
+</div>
+{% endblock %}
