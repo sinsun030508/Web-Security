@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}파이어폭스 설정 살펴보기{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>파이어폭스 설정 살펴보기</h1>
+<p class="lead">파이어폭스의 <code>prefs.js</code>와 <code>user.js</code>에서, 끈 보호 기능, 바뀐 프록시와 DNS, 믿는 인증서 설정을 찾아 줍니다.</p>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
+<section>
+  <h2>파일 찾기</h2>
+  <p>주소창에 <code>about:support</code>를 치고 <strong>프로필 폴더 열기</strong>를 누르면 그 폴더가 열립니다. 거기서 <code>prefs.js</code>와 <code>user.js</code>를 올리세요. <code>user.js</code>가 없어도 됩니다.</p>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="설정 파일이 있는 곳"><table>
+    <tr><th>운영체제</th><th>보통 있는 곳</th></tr>
+    {% for name, path in places %}<tr><td>{{ name }}</td><td class="page-why"><code>{{ path }}</code></td></tr>
+    {% endfor %}
+  </table></div>
+</section>
+<form method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>설정 파일 <input type="file" name="file"></label>
+  <label>또는 내용을 붙여 넣기 <textarea name="text" rows="5" spellcheck="false" autocomplete="off" placeholder='user_pref("network.proxy.type", 4);'></textarea></label>
+  <p class="auto-form"><button>살펴보기</button> {% for key, sample in samples.items() %}<button class="ghost" name="sample" value="{{ key }}">예제: {{ sample[0] }}</button> {% endfor %}</p>
+</form>
+<p class="card-note">설정 파일에는 연결한 메일 주소와 프록시 주소가 들어 있을 수 있습니다. 이 화면은 그 값을 보여 주지 않고(호스트 이름만 보여 줍니다), 파일도 저장하지 않습니다.</p>
+{% if looked %}
+<section>
+  <h2>{% if looked.findings %}살펴볼 것 {{ looked.findings|length }}가지{% else %}눈에 띄는 것이 없습니다{% endif %}</h2>
+  {% for f in looked.findings %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title }}</h3>
+    <code class="sqlbox">{{ f.proof|join('\n') }}</code>
+    <p>{{ f.why|note }}</p>
+    <p><strong>할 일:</strong> {{ f.fix|note }}</p>
+  </article>
+  {% endfor %}
+  {% for n in looked.notes %}<p class="card-note">{{ n|note }}</p>{% endfor %}
+</section>
+{% endif %}
+<section>
+  <h2>이 도구가 모르는 것</h2>
+  <ul>
+    <li>적혀 있지 않은 설정은 기본값입니다. 기본값이 바뀌었는지는 이 파일로 알 수 없습니다.</li>
+    <li>애드온이 실행 중에 바꾼 값은 파일에 남지 않을 수 있습니다.</li>
+    <li>컴퓨터가 감염되었는지는 이 파일로 알 수 없습니다. 확장 프로그램 하나하나는 <a href="{{ url_for('extension_tool') }}">확장 프로그램 살펴보기</a>에서 봅니다.</li>
+    <li>크롬과 엣지는 <a href="{{ url_for('browser_tool') }}">내 브라우저의 허락 살펴보기</a>에서 봅니다.</li>
+  </ul>
+</section>
+</div>
+{% endblock %}

@@ -94,6 +94,7 @@ from lab.har_tool import is_har
 from lab.note_tool import is_note, is_note_file
 from lab.scope_tool import is_scope
 from lab.browser_tool import is_browser
+from lab.firefox_tool import is_firefox
 from lab.remote_tool import is_remote
 from lab.setfile_tool import is_setfile
 from lab.applink_tool import is_applink
@@ -160,6 +161,7 @@ TOOLS = [
     ("setfile_tool", "받은 설정 파일(.rdp, .reg)", "메일로 받은 원격 접속 파일(.rdp)과 레지스트리 파일(.reg)을 열면 무엇이 넘어가고 바뀌는지, 디스크를 넘기는 줄과 백신을 끄는 줄을 찾아 줍니다."),
     ("remote_tool", "원격으로 들어온 흔적", "애니데스크, 팀뷰어, 윈도우 원격 데스크톱의 기록에서 누가 언제 어떻게 들어왔는지, 밤에 비밀번호만으로 들어온 사람과 가져간 파일을 찾아 줍니다."),
     ("browser_tool", "내 브라우저의 허락", "크롬과 엣지의 설정 파일에서, 가짜 바이러스 경고를 보내는 알림과 바뀐 첫 화면, 스토어 밖에서 들어온 확장 프로그램을 찾아 줍니다."),
+    ("firefox_tool", "파이어폭스 설정", "파이어폭스의 prefs.js와 user.js에서 끈 보호 기능, 바뀐 프록시와 DNS, 믿는 인증서 설정을 찾아 줍니다."),
     ("phone_tool", "내 휴대전화의 앱", "안드로이드 휴대전화에 깔린 앱의 목록에서, 스토어 밖에서 왔거나 화면과 문자를 읽을 수 있게 켜진 앱을 찾아 줍니다."),
     ("wallet_tool", "지갑 서명 요청", "가상자산 지갑이 서명하겠냐고 물을 때, 서명하면 무엇이 누구에게 얼마나 넘어가는지와 되돌리는 법을 알려 줍니다."),
     ("scope_tool", "연결된 앱의 권한", "'구글로 로그인'이나 앱 연결 화면에서 허락하면 그 앱이 내 메일과 파일로 무엇을 할 수 있는지, 허락을 어떻게 거두는지 알려 줍니다."),
@@ -261,7 +263,7 @@ TOOLS = [
 ]
 # (주소에 쓰는 이름, 언제 쓰는지, 그때 쓰는 도구). 모든 도구가 꼭 한 묶음에 들어간다.
 GROUPS = [
-    ("mine", "내 계정을 지킬 때", ["vault_tool", "phone_tool", "browser_tool", "remote_tool", "scope_tool", "wallet_tool", "har_tool"]),
+    ("mine", "내 계정을 지킬 때", ["vault_tool", "phone_tool", "browser_tool", "firefox_tool", "remote_tool", "scope_tool", "wallet_tool", "har_tool"]),
     ("received", "받은 것이 수상할 때", ["sms_tool", "url_tool", "qr_tool", "mail_check", "ics_tool", "macro_tool", "lnk_tool", "setfile_tool", "pdf_tool", "apk_tool", "profile_tool", "hwp_tool", "left_tool", "note_tool", "command_tool", "file_tool", "repo_tool", "sbom_tool", "libs_tool", "release_tool", "extension_tool", "mcp_tool"]),
     ("build", "내 사이트를 만들 때", ["code_checker", "ghrepo_tool", "page_analyzer", "applink_tool", "sourcemap_tool", "worker_tool", "metrics_tool", "header_tool", "cookie_tool", "cors_tool", "cache_tool", "https_tool", "mime_tool", "referrer_tool", "frame_tool", "filename_tool", "hashes_tool", "sealed_tool", "reply_tool", "ignore_tool", "env_tool", "pair_tool", "route_tool", "param_tool", "number_tool", "anchor_tool", "when_tool", "same_tool", "join_tool", "yaml_tool", "json_tool", "csv_tool", "address_tool", "zip_tool", "length_tool", "framing_tool", "html_tool", "cookieread_tool", "token_tool", "passkey_tool", "sso_tool", "random_tool", "request_tool", "password_tool", "regex_tool", "integrity_tool", "report_tool"]),
     ("server", "내 서버와 도메인을 지킬 때", ["port_tool", "signed_tool", "source_tool", "firewall_tool", "share_tool", "mailserver_tool", "process_tool", "nameserver_tool", "ctlog_tool", "dbgrant_tool", "router_tool", "windows_tool", "perm_tool", "sudo_tool", "unit_tool", "ssh_tool", "tfstate_tool", "task_tool", "vpn_tool", "webroot_tool", "container_tool", "account_tool", "startup_tool", "backup_tool", "changes_tool", "cert_tool", "dns_tool", "securitytxt_tool", "log_ready"]),
@@ -332,6 +334,8 @@ def tool_for_text(text: str) -> str:
         return "phone_tool"
     if is_browser(text):
         return "browser_tool"
+    if is_firefox(text):
+        return "firefox_tool"
     if is_remote(text):
         return "remote_tool"
     if is_wallet(text):
@@ -552,6 +556,8 @@ def tool_for_file(name: str, data: bytes) -> str:
     end = name.lower().rpartition(".")[2]
     if data[:200].lstrip(b"\xef\xbb\xbf \r\n\t").startswith(b"{") and b"\0" not in data[:2000] and is_browser(data[:20_000_000].decode("utf-8-sig", "replace")):
         return "browser_tool"
+    if (name.lower() in ("prefs.js", "user.js") or end == "js") and b"\0" not in data[:5000] and is_firefox(data[:20_000_000].decode("utf-8", "replace")):
+        return "firefox_tool"
     if end in ("txt", "log") and is_phone(data[:4_000_000].decode("utf-16" if data[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8-sig", "replace")):
         return "phone_tool"
     if end in ("prom", "txt", "metrics") and is_metrics(data[:2_000_000].decode("utf-8", "replace")):
