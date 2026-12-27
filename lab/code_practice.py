@@ -6216,6 +6216,44 @@ def update():
 if __name__ == "__main__":
     print(update())
 '''),
+    Task("상담소의 잊은 비밀번호", "ruby", "마음 상담소의 비밀번호 재설정입니다. 어떤 회사가 직원들의 메일 주소를 하나씩 넣어 보고, 누가 상담을 받는지 알아냈습니다. 링크를 메일로 보내는 기능은 남기고 고쳐 보세요.", r'''# 마음 상담소: 비밀번호를 잊은 사람에게 다시 정하는 링크를 보낸다.
+class PasswordResetsController < ApplicationController
+  skip_before_action :require_login
+  rate_limit to: 5, within: 10.minutes, only: :create
+
+  def new
+  end
+
+  def create
+    client = Client.find_by(email: params.expect(:email).to_s.strip.downcase)
+    if client.nil?
+      redirect_to new_password_reset_path, alert: "가입되지 않은 이메일입니다."
+      return
+    end
+    token = client.generate_token_for(:password_reset)
+    ResetMailer.with(client: client, token: token).link.deliver_later
+    redirect_to login_path, notice: "재설정 메일을 보냈습니다."
+  end
+end
+''', ((r"find_by\(", "회원을 찾지 않습니다."), (r"generate_token_for\(:password_reset\)", "재설정 링크를 만들지 않습니다."), (r"deliver_later", "메일을 바로 보내면(`deliver_now`) 답이 늦어져 회원인지 드러납니다. `deliver_later`로 보내세요."), (r"rate_limit", "거듭 넣어 보는 것을 막던 줄이 없어졌습니다."), (r"notice:|alert:", "무엇을 했는지 알려 주지 않습니다.")),
+         "회원이든 아니든 같은 화면으로 보내고 같은 글을 보여 주세요. '가입한 주소라면 메일을 보냈습니다'처럼 적으면 거짓말도 아니고 회원인지도 드러나지 않습니다. 메일은 회원일 때만 보냅니다.", r'''# 마음 상담소: 비밀번호를 잊은 사람에게 다시 정하는 링크를 보낸다.
+class PasswordResetsController < ApplicationController
+  skip_before_action :require_login
+  rate_limit to: 5, within: 10.minutes, only: :create
+
+  def new
+  end
+
+  def create
+    client = Client.find_by(email: params.expect(:email).to_s.strip.downcase)
+    if client
+      token = client.generate_token_for(:password_reset)
+      ResetMailer.with(client: client, token: token).link.deliver_later
+    end
+    redirect_to login_path, notice: "가입한 주소라면 재설정 메일을 보냈습니다. 몇 분 안에 오지 않으면 주소를 확인해 주세요."
+  end
+end
+'''),
 ]
 
 

@@ -3458,6 +3458,42 @@ final class DoorClient: NSObject, URLSessionDelegate {
 }
 ''', "휴대전화로 마을 창고의 문을 여는 앱입니다. 서버의 이름까지 확인하는데, 카페의 와이파이에서 문을 연 회원의 토큰이 새어 나갔습니다.",
            "29행입니다. 서버가 내민 인증서를 `SecTrustEvaluateWithError`로 확인하지 않고 그대로 믿습니다. 24행의 `host`는 앱이 접속하려던 이름일 뿐이라, 중간에 끼어든 사람의 서버에 이어져도 늘 `door.storage.example`입니다. 이 함수를 통째로 지우거나 `completionHandler(.performDefaultHandling, nil)`로 시스템에 맡기세요. 19행의 응답 확인과 17행의 토큰 싣기는 괜찮습니다."),
+    Puzzle("수영장의 로그인", "kotlin", r'''// 마을 수영장의 로그인
+package pool
+
+import org.springframework.http.HttpStatus
+import org.springframework.http.ResponseEntity
+import org.springframework.security.crypto.password.PasswordEncoder
+import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.bind.annotation.RequestBody
+import org.springframework.web.bind.annotation.RestController
+
+data class LoginForm(val email: String, val password: String)
+
+@RestController
+class LoginController(
+    private val members: MemberRepository,
+    private val encoder: PasswordEncoder,
+    private val sessions: SessionService,
+    private val limiter: LoginLimiter,
+) {
+    @PostMapping("/login")
+    fun login(@RequestBody form: LoginForm): ResponseEntity<String> {
+        val email = form.email.trim().lowercase()
+        if (!limiter.allow(email)) {
+            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).body("10분 뒤에 다시 시도하세요.")
+        }
+        val member = members.findByEmail(email)
+            ?: return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("가입되지 않은 이메일입니다.")
+        if (!encoder.matches(form.password, member.passwordHash)) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("비밀번호가 맞지 않습니다.")
+        }
+        val cookie = sessions.start(member.id)
+        return ResponseEntity.ok().header("Set-Cookie", cookie.toString()).body("환영합니다.")
+    }
+}
+''', "로그인을 자주 틀리면 잠시 막고, 비밀번호는 해시로 견줍니다. 그런데 누군가 이 화면만 써서 동네 사람 가운데 누가 회원인지 알아냈습니다.",
+           "27행입니다. 비밀번호가 틀렸을 때(29행)와 다른 답이라, 이메일만 바꿔 넣어 보면 회원인지 알 수 있습니다. 두 곳 모두 '이메일이나 비밀번호가 맞지 않습니다.'로 답하세요. 없는 회원일 때도 정해 둔 해시로 `encoder.matches`를 한 번 돌려야 답이 오는 시간까지 비슷해집니다. 24행의 '10분 뒤에'는 없는 이메일에도 똑같이 나오므로 괜찮습니다."),
 ]
 
 
