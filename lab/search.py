@@ -57,6 +57,7 @@ TOOLS = [
     ("받은 저장소 살펴보기", "repo_tool", "남이 준 프로젝트를 열거나 설치하기만 해도 실행되는 것과 숨긴 코드를 찾습니다.", "면접 과제 코딩 테스트 github npm postinstall vscode tasks.json devcontainer git hook 공급망 악성코드"),
     ("메일 규칙 살펴보기", "mailrules_tool", "Gmail의 필터, Exchange의 규칙과 전달 설정, Sieve에서 메일을 몰래 바깥으로 보내거나 숨기는 것을 찾습니다.", "메일 필터 전달 forward inbox rule gmail outlook exchange 받은편지함 sieve bec 송장 계좌 변경"),
     ("암호문 살펴보기", "sealed_tool", "내 앱이 저장한 암호문을 나란히 놓고, 되풀이되는 조각과 다시 쓴 논스를 찾습니다.", "암호화 aes ecb cbc gcm iv nonce 논스 fernet jwe laravel rails openssl 암호문 ciphertext"),
+    ("API 응답 살펴보기", "reply_tool", "API가 돌려준 JSON에서 나가지 말아야 할 칸과 오류의 속사정을 찾고, 두 계정이 받은 응답을 견줍니다.", "api json 응답 response bola idor 비밀번호 해시 스택 과다 노출 두 계정"),
     ("VPN 설정 살펴보기", "vpn_tool", "WireGuard와 OpenVPN의 설정에서 겹치는 주소, 확인하지 않는 상대, 몰래 실행되는 명령을 찾습니다.", "vpn wireguard 와이어가드 openvpn 오픈vpn ovpn wg allowedips peer 재택근무"),
     ("데이터베이스 계정과 권한 살펴보기", "dbgrant_tool", "앱이 쓰는 계정이 너무 많은 것을 할 수 있는지, 모든 계정에 열린 표와 비밀번호 없는 계정이 있는지 찾습니다.", "database postgresql postgres mysql mariadb psql grant revoke public role superuser 데이터베이스 디비 권한 계정 역할 show grants mysql.user file"),
     ("GitHub 저장소 설정 살펴보기", "ghrepo_tool", "검토 없이 합쳐지는 가지, 쓰기 되는 자동 토큰과 배포 열쇠, 서명하지 않는 웹훅을 찾습니다.", "github gitlab 깃허브 저장소 repository branch protection ruleset 가지 보호 actions 권한 토큰 GITHUB_TOKEN deploy key 배포 열쇠 webhook 웹훅 collaborator 협력자 secret scanning gh api"),

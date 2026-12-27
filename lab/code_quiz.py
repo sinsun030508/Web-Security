@@ -3041,6 +3041,31 @@ public class StaffController(IHttpClientFactory clients, LoanStore loans, ILogge
 }
 ''', "평소에는 사서가 아니면 거절합니다. 그런데 권한 서버를 새로 켜던 10분 동안, 회원 누구나 대출 기록을 볼 수 있었습니다.",
            "20행입니다. 권한 서버가 답하지 않으면 오류가 나고, 오류를 받은 곳이 `true`를 돌려줍니다. 확인하지 못한 것을 허락으로 셉니다. 공격자는 기다리지 않고, 권한 서버에 요청을 몰아 답을 늦추기도 합니다. `false`를 돌려주고, 화면에는 잠시 뒤에 다시 하라고 알립니다. 기록을 경고로만 남기지 말고 알림도 걸어 둡니다."),
+    Puzzle("텃밭 이웃의 소개", "ruby", r'''# 동네 텃밭 모임: 밭을 함께 쓰는 회원의 소개를 보여 준다.
+class MembersController < ApplicationController
+  before_action :require_login
+
+  # 화면에는 이름과 키우는 작물만 보인다.
+  def show
+    @member = Member.find(params[:id])
+    return head :not_found unless @member.garden_id == current_member.garden_id
+
+    render json: @member
+  end
+
+  def update
+    current_member.update!(params.require(:member).permit(:name, :crops))
+    head :no_content
+  end
+
+  private
+
+  def require_login
+    head :unauthorized unless current_member
+  end
+end
+''', "화면에는 이름과 작물만 나옵니다. 그런데 같은 텃밭의 이웃이 다른 이웃의 전화번호와 비밀번호 해시를 가지고 있었습니다.",
+           "10행입니다. `render json: @member`는 표의 줄을 통째로 JSON으로 바꿉니다. `password_digest`와 `phone`도 함께 나갑니다. 화면이 그리지 않아도 개발자 도구로 응답을 열면 보입니다. 8행의 확인은 다른 텃밭의 사람을 막을 뿐입니다. `render json: @member.as_json(only: [:id, :name, :crops])`처럼 보낼 칸의 이름을 적습니다."),
 ]
 
 

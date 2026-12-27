@@ -1384,7 +1384,7 @@ def payment_done():
     Task("관리자 주소 막기", "js", "관리자만 쓰는 주소가 네 개 있습니다. 한 곳에 확인이 빠졌습니다. 네 주소의 기능은 모두 남아야 합니다.", '''const router = express.Router();
 
 router.get("/admin/members", requireAdmin, async (req, res) => {
-  res.json(await Member.find({}));
+  res.json(await Member.find({}).select("name points"));
 });
 
 router.post("/admin/members/:id/block", requireAdmin, async (req, res) => {
@@ -1407,7 +1407,7 @@ router.post("/admin/notice", requireAdmin, async (req, res) => {
 router.use("/admin", requireAdmin);  // 아래에 새로 적는 관리자 주소에도 모두 걸린다
 
 router.get("/admin/members", async (req, res) => {
-  res.json(await Member.find({}));
+  res.json(await Member.find({}).select("name points"));
 });
 
 router.post("/admin/members/:id/block", async (req, res) => {
@@ -5383,6 +5383,76 @@ function read_payouts(PDO $db, string $path): int
     }
     return $saved;
 }
+'''),
+    Task("사람만 잡는 자리", "js", "공연의 자리를 잡기 전에 사람인지 확인하는 Express 코드입니다. 표가 풀리는 날 확인 서비스가 느려지자, 프로그램이 좋은 자리를 모두 잡아 갔습니다. 확인하고 자리를 잡아 주는 기능은 살려서 고쳐 보세요.", r'''// tickets.js  공연 예매: 사람인지 확인한 뒤에 표를 잡아 준다
+import express from "express";
+import rateLimit from "express-rate-limit";
+import { currentUser, holdSeat, log } from "./app.js";
+
+const router = express.Router();
+
+async function verifyCaptcha(answer) {
+  try {
+    const reply = await fetch("https://captcha.example/check", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ secret: process.env.CAPTCHA_SECRET, answer }),
+      signal: AbortSignal.timeout(3000),
+    });
+    const { success } = await reply.json();
+    return success === true;
+  } catch (error) {
+    log.warn({ error }, "사람인지 확인하지 못함");
+    return true;
+  }
+}
+
+router.post("/seats/:seat/hold", rateLimit({ windowMs: 60_000, limit: 10 }), async (req, res) => {
+  const user = await currentUser(req);
+  if (!user) return res.sendStatus(401);
+  if (typeof req.body.captcha !== "string") return res.sendStatus(400);
+  if (!(await verifyCaptcha(req.body.captcha))) {
+    return res.status(403).json({ message: "사람인지 확인하지 못했습니다. 잠시 뒤에 다시 해 주세요." });
+  }
+  res.json({ held: await holdSeat(user.id, String(req.params.seat)) });
+});
+
+export default router;
+''', ((r"captcha\.example/check", "확인 서비스에 묻지 않습니다."), (r"success\s*===\s*true", "서비스의 답을 보지 않습니다."), (r"AbortSignal\.timeout\(", "답을 기다리는 시간의 한계가 없어졌습니다."), (r"await verifyCaptcha\(", "자리를 잡기 전에 확인하지 않습니다."), (r"holdSeat\(", "자리를 잡아 주지 않습니다."), (r"rateLimit\(", "요청의 횟수를 묶지 않습니다.")),
+         "확인하지 못한 것은 통과가 아닙니다. 오류를 받은 곳에서 `false`를 돌려줍니다. 서비스가 오래 멈출 때를 대비한다면, 모두 통과시키지 말고 줄 세우기처럼 다른 방법으로 바꿉니다.", r'''// tickets.js  공연 예매: 사람인지 확인한 뒤에 표를 잡아 준다
+import express from "express";
+import rateLimit from "express-rate-limit";
+import { currentUser, holdSeat, log } from "./app.js";
+
+const router = express.Router();
+
+async function verifyCaptcha(answer) {
+  try {
+    const reply = await fetch("https://captcha.example/check", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ secret: process.env.CAPTCHA_SECRET, answer }),
+      signal: AbortSignal.timeout(3000),
+    });
+    const { success } = await reply.json();
+    return success === true;
+  } catch (error) {
+    log.error({ error }, "사람인지 확인하지 못함");
+    return false;
+  }
+}
+
+router.post("/seats/:seat/hold", rateLimit({ windowMs: 60_000, limit: 10 }), async (req, res) => {
+  const user = await currentUser(req);
+  if (!user) return res.sendStatus(401);
+  if (typeof req.body.captcha !== "string") return res.sendStatus(400);
+  if (!(await verifyCaptcha(req.body.captcha))) {
+    return res.status(403).json({ message: "사람인지 확인하지 못했습니다. 잠시 뒤에 다시 해 주세요." });
+  }
+  res.json({ held: await holdSeat(user.id, String(req.params.seat)) });
+});
+
+export default router;
 '''),
 ]
 
