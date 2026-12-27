@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}윈도우 예약 작업 살펴보기{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>윈도우 예약 작업 살펴보기</h1>
+<p class="lead">예약 작업은 정한 때마다 프로그램을 저절로 실행합니다. 악성코드가 숨기 좋은 자리이고, 잘못 만든 작업은 보통 사용자가 관리자 권한을 얻는 길이 됩니다. 내보낸 XML을 넣으면 숨긴 작업, 관리자 권한, 아무나 고칠 수 있는 자리의 프로그램, 숨긴 명령을 찾아 줍니다.</p>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
+<form method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>내보낸 파일 <input type="file" name="file" accept=".xml,.txt"></label>
+  <label>또는 내용을 붙여 넣기 <textarea name="text" rows="6" spellcheck="false" autocomplete="off" placeholder="&lt;Task version=&quot;1.2&quot; xmlns=&quot;http://schemas.microsoft.com/windows/2004/02/mit/task&quot;&gt;"></textarea></label>
+  <p class="auto-form"><button>살펴보기</button> {% for key, sample in samples.items() %}<button class="ghost" name="sample" value="{{ key }}">예제: {{ sample[0] }}</button> {% endfor %}</p>
+</form>
+<details><summary>예약 작업을 모두 내보내는 명령</summary>
+  <p>관리자 PowerShell에 붙여 넣으면 바탕 화면에 <code>tasks.xml</code>이 생깁니다. 작업을 읽기만 하고 바꾸지 않습니다. 관리자가 아니면 볼 수 없는 작업이 빠집니다.</p>
+  <pre tabindex="0" role="region" aria-label="예약 작업을 모두 내보내는 명령">{{ windows }}</pre>
+  <p>명령 프롬프트의 <code>schtasks /query /xml ONE &gt; tasks.xml</code>로 만든 파일도 읽습니다. 작업 하나만 볼 때는 작업 스케줄러에서 오른쪽 버튼을 눌러 '내보내기'를 고릅니다.</p>
+</details>
+<p class="card-note">이 사이트가 컴퓨터를 직접 읽지는 않습니다. 넣은 파일은 저장하지 않습니다.</p>
+{% if looked %}
+<section>
+  <h2>작업 {{ looked.tasks|length }}개 가운데 확인할 것 {{ looked.odd|length }}개</h2>
+  {% for f in looked.findings %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title }}</h3>
+    <code class="sqlbox">{{ f.proof|join('\n') }}</code>
+    <p>{{ f.why|note }}</p>
+    <p><strong>할 일:</strong> {{ f.fix|note }}</p>
+  </article>
+  {% else %}<p>눈에 띄는 것이 없습니다. 정상 프로그램인 척하는 것은 이 파일만으로 알 수 없으니, 백신 검사를 대신하지는 못합니다.</p>{% endfor %}
+  {% for n in looked.notes %}<p class="card-note">{{ n|note }}</p>{% endfor %}
+</section>
+<section>
+  <h2>모든 작업</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="모든 작업"><table>
+    <tr><th>이름</th><th>실행하는 것</th><th>시작하는 때</th><th>계정</th><th>표시</th><th>만든 이</th></tr>
+    {% for name, command, when, user, marks, author in looked.rows %}<tr><td class="page-why">{{ name }}</td><td class="page-why"><code>{{ command }}</code></td><td class="page-why">{{ when }}</td><td class="page-why">{{ user }}</td><td>{{ marks }}</td><td class="page-why">{{ author }}</td></tr>
+    {% endfor %}
+  </table></div>
+  {% if looked.tasks|length > looked.rows|length %}<p class="card-note">확인할 것부터 {{ looked.rows|length }}개까지 보여 줍니다.</p>{% endif %}
+  <p class="card-note">'만든 이'는 작업을 만든 프로그램이 마음대로 적는 칸입니다. 'Microsoft'라고 적혀 있어도 믿을 근거가 되지 않습니다.</p>
+</section>
+{% endif %}
+<section>
+  <h2>이 도구가 모르는 것</h2>
+  <ul>
+    <li>폴더의 실제 권한은 XML에 없습니다. 윈도우가 처음 정해 두는 권한으로 짐작하므로 <code>icacls</code>로 확인해야 합니다.</li>
+    <li>적힌 파일이 정말 그 프로그램인지는 알 수 없습니다. 이름과 자리만 봅니다.</li>
+    <li>레지스트리에서 권한 값(SD)을 지운 작업은 계속 실행되지만 <strong>내보낸 목록에 나오지 않습니다.</strong> 2022년에 알려진 악성코드 Tarrask가 쓴 방법입니다. 관리자 PowerShell에서 아래 명령을 실행해 이름이 나오면 그 작업을 의심하세요.
+      <pre tabindex="0" role="region" aria-label="권한 값이 없는 작업을 찾는 명령">{{ lost }}</pre></li>
+    <li>자동 실행, 서비스, WMI까지 한꺼번에 보려면 <a href="{{ url_for('startup_tool') }}">저절로 실행되는 것 살펴보기</a>를 씁니다.</li>
+  </ul>
+</section>
+</div>
+{% endblock %}
