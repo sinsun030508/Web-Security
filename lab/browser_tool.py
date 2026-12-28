@@ -133,7 +133,7 @@ def look_browser(text):
     except (ValueError, RecursionError):
         raise ValueError("JSON으로 읽지 못했습니다. `Preferences`나 `Secure Preferences` 파일을 **통째로** 올려 주세요.") from None
     if not isinstance(data, dict) or not (part(data, "profile") or part(data, "extensions") or part(data, "protection") or part(data, "session")):
-        raise ValueError("브라우저의 설정 파일이 아닌 것 같습니다. 이름이 `Preferences`인 파일을 올려 주세요. 파이어폭스와 사파리의 설정은 읽지 못합니다.")
+        raise ValueError("브라우저의 설정 파일이 아닌 것 같습니다. 이름이 `Preferences`인 파일을 올려 주세요. 파이어폭스의 설정은 [파이어폭스 설정 살펴보기](/tools/firefox)에서 봅니다. 사파리는 읽지 못합니다.")
     out = Looked()
 
     def add(severity, title, proof, why, fix):
