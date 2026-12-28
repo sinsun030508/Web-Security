@@ -1,5 +1,7 @@
 """내 git 설정 살펴보기: 두 모양을 똑같이 읽고, 토큰은 화면에 내보내지 않는다."""
 
+import time
+
 import pytest
 
 from lab.any_tool import tool_for_file, tool_for_text
@@ -78,6 +80,14 @@ def test_other_texts_are_not_git_settings():
         look_gitset("안녕하세요")
     with pytest.raises(ValueError, match="붙여 넣거나"):
         look_gitset(" ")
+
+
+def test_blank_lines_and_brackets_do_not_slow_it():
+    began = time.process_time()
+    for text in ("\n" * 200_000 + "!", " \n" * 100_000 + "[", "#\n" * 100_000 + "!", "[" * 200_000, "[user]\nemail=a\n" + '[url "' + "\\" * 200_000, "user.email=a\nurl." + "a=." * 60_000):
+        is_gitset(text)
+        read_settings(text)
+    assert time.process_time() - began < 5
 
 
 def test_routing_and_page():

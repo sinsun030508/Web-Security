@@ -116,7 +116,13 @@ def read_list(text):
 
 def read_settings(text):
     text = text[:MAX_TEXT].lstrip("\ufeff").replace("\r\n", "\n")
-    return read_file(text) if re.search(r"^\s*\[[\w.-]{1,60}(?:\s+\"[^\"\n]*\")?\s*\]", text, re.M) else read_list(text)
+    return read_file(text) if is_file(text) else read_list(text)
+
+
+def is_file(text):
+    """주석과 빈 줄을 건너뛴 첫 줄이 `[묶음]`인가."""
+    rows = (r.lstrip() for r in text.split("\n"))
+    return next((r[0] == "[" for r in rows if r and r[0] not in "#;"), False)
 
 
 def full(s):
@@ -128,9 +134,9 @@ def is_gitset(text):
     if not isinstance(text, str):
         return False
     head = text[:200_000].lstrip("\ufeff").replace("\r\n", "\n")
-    if re.search(r"^\s*\[(?:remote|branch|submodule)\s+\"", head, re.M):
+    if re.search(r"^[ \t]{0,40}\[(?:remote|branch|submodule)[ \t]{1,40}\"", head, re.M):
         return False
-    listed = not re.match(r"(?:\s*[#;][^\n]*\n|\s*\n)*\s*\[", head)
+    listed = not is_file(head)
     if listed:
         rows = [r for r in head.split("\n")[:300] if r.strip()]
         fits = sum(bool(read_row(WHERE.sub("", r))) for r in rows)
