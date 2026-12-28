@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}검색 서버 설정 살펴보기{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>검색 서버 설정 살펴보기</h1>
+<p class="lead">엘라스틱서치와 오픈서치의 <code>elasticsearch.yml</code>, <code>opensearch.yml</code>에서 인증이 꺼진 곳, 바깥에 열린 주소, 평문 통신, 위험한 허용을 찾아 줍니다.</p>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
+<form method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>설정 파일 <input type="file" name="file"></label>
+  <label>또는 내용을 붙여 넣기 <textarea name="text" rows="5" spellcheck="false" autocomplete="off" placeholder="xpack.security.enabled: false"></textarea></label>
+  <p class="auto-form"><button>살펴보기</button> {% for key, sample in samples.items() %}<button class="ghost" name="sample" value="{{ key }}">예제: {{ sample[0] }}</button> {% endfor %}</p>
+</form>
+<p class="card-note">이 화면은 설정 파일을 저장하지 않습니다. 비밀 값이 들어 있을 수 있으니 붙여 넣기 전에 확인하세요.</p>
+{% if looked %}
+<section>
+  <h2>{% if looked.findings %}살펴볼 것 {{ looked.findings|length }}가지{% else %}눈에 띄는 것이 없습니다{% endif %}</h2>
+  {% for f in looked.findings %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title }}</h3>
+    <code class="sqlbox">{{ f.proof|join('\n') }}</code>
+    <p>{{ f.why|note }}</p>
+    <p><strong>할 일:</strong> {{ f.fix|note }}</p>
+  </article>
+  {% endfor %}
+  {% for n in looked.notes %}<p class="card-note">{{ n|note }}</p>{% endfor %}
+</section>
+{% endif %}
+<section>
+  <h2>이 도구가 모르는 것</h2>
+  <ul>
+    <li>적혀 있지 않은 설정은 기본값입니다. 기본값은 판마다 다릅니다.</li>
+    <li>환경 변수나 명령줄로 넘긴 값은 이 파일에 없습니다.</li>
+    <li>실제로 열려 있는지는 이 파일로 알 수 없습니다. 포트는 <a href="{{ url_for('port_tool') }}">포트 살펴보기</a>에서 봅니다.</li>
+  </ul>
+</section>
+</div>
+{% endblock %}
