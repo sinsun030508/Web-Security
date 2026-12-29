@@ -143,6 +143,7 @@ from lab.note_tool import register as register_note_tool
 from lab.browser_tool import register as register_browser_tool
 from lab.firefox_tool import register as register_firefox_tool
 from lab.elastic_tool import register as register_elastic_tool
+from lab.sysctl_tool import register as register_sysctl_tool
 from lab.remote_tool import register as register_remote_tool
 from lab.setfile_tool import register as register_setfile_tool
 from lab.applink_tool import register as register_applink_tool
@@ -546,6 +547,7 @@ def create_app(https: bool = False, progress_path: str | None = "") -> Flask:
     register_browser_tool(app)
     register_firefox_tool(app)
     register_elastic_tool(app)
+    register_sysctl_tool(app)
     register_remote_tool(app)
     register_setfile_tool(app)
     register_sourcemap_tool(app)
