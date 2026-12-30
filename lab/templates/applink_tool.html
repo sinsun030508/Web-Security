@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}앱 연결 파일 살펴보기{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>앱 연결 파일 살펴보기</h1>
+<p class="lead">웹 주소를 누르면 앱이 열리게 하는 파일입니다. 이 파일에 적힌 앱은 링크뿐 아니라 저장한 비밀번호까지 함께 쓸 수 있습니다. 누구를 믿고 있는지 확인합니다.</p>
+<div class="callout"><p>내 사이트 주소 뒤에 <code>/.well-known/assetlinks.json</code>(안드로이드)이나 <code>/.well-known/apple-app-site-association</code>(아이폰)을 붙여 열고, 나온 내용을 넣어 보세요.</p></div>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
+<form method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>파일 <input type="file" name="file"></label>
+  <label>또는 내용을 붙여 넣기 <textarea name="text" rows="5" spellcheck="false" autocomplete="off" placeholder='[{"relation": ["delegate_permission/common.handle_all_urls"], …'></textarea></label>
+  <label>시험해 볼 주소 (안 적어도 됩니다) <input name="address" autocomplete="off" placeholder="/account/reset/abc"></label>
+  <p class="auto-form"><button>살펴보기</button> {% for key, sample in samples.items() %}<button class="ghost" name="sample" value="{{ key }}">예제: {{ sample[0] }}</button> {% endfor %}</p>
+</form>
+<p class="card-note">저장하지 않고, 적힌 주소에 접속하지도 않습니다. 두 파일은 원래 누구나 볼 수 있는 것이라 비밀이 아닙니다.</p>
+{% if looked %}
+<section>
+  <h2>{% if looked.findings %}살펴볼 것 {{ looked.findings|length }}가지{% else %}눈에 띄는 것이 없습니다{% endif %}</h2>
+  <p>{{ looked.kind }}</p>
+  {% for f in looked.findings %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title }}</h3>
+    <code class="sqlbox">{{ f.proof|join('\n') }}</code>
+    <p>{{ f.why|note }}</p>
+    <p><strong>할 일:</strong> {{ f.fix|note }}</p>
+  </article>
+  {% endfor %}
+  {% for n in looked.notes %}<p class="card-note">{{ n|note }}</p>{% endfor %}
+  {% if looked.tried %}
+  <h3>이 주소를 누르면</h3>
+  <p><code>{{ looked.tried }}</code></p>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="주소를 눌렀을 때"><table>
+    <tr><th>앱</th><th>결과</th><th>정한 규칙</th></tr>
+    {% for name, answer, rule in looked.answers %}<tr><td class="page-why"><code>{{ name }}</code></td><td>{{ answer }}</td><td class="page-why">{{ rule }}</td></tr>
+    {% else %}<tr><td colspan="3">링크를 맡긴 앱이 없습니다.</td></tr>
+    {% endfor %}
+  </table></div>{% endif %}
+  {% if looked.apps %}
+  <h3>믿는 앱 {{ looked.apps|length }}개</h3>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="믿는 앱"><table>
+    <tr><th>앱</th><th>맡긴 것</th><th>지문</th><th>주소 규칙</th></tr>
+    {% for app in looked.apps[:max_rows] %}<tr><td class="page-why"><code>{{ app.name[:160] }}</code></td><td class="page-why">{{ app.allows|join(', ') }}</td><td>{% if app.system == '안드로이드' %}{{ app.prints|length }}개{% else %}없음(팀 ID로 확인){% endif %}</td><td>{% if app.rules %}{{ app.rules|length }}줄{% elif app.system == '안드로이드' and app.links %}앱이 정함{% else %}없음{% endif %}</td></tr>
+    {% endfor %}
+  </table></div>{% endif %}
+  {% if looked.sites %}
+  <h3>함께 믿는 사이트</h3>
+  <p>{% for site, _r in looked.sites[:60] %}<code>{{ site[:160] }}</code>{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+</section>
+{% endif %}
+<section>
+  <h2>규칙을 읽는 법</h2>
+  <ul>
+    <li>위에서부터 보고 <strong>처음 맞는 줄</strong>이 정합니다. 빼는 줄은 위에, 모두 받는 줄은 아래에 둡니다.</li>
+    <li><code>*</code>는 몇 글자든, <code>?</code>는 꼭 한 글자입니다.</li>
+    <li>안드로이드는 앱의 매니페스트가 먼저 정하고, 이 파일의 규칙은 안드로이드 15부터 그 범위를 <strong>좁히기만</strong> 합니다.</li>
+    <li>아이폰은 이 파일을 애플의 서버를 거쳐 받습니다. 고쳐도 하루까지 걸리고, 이미 설치한 휴대전화는 일주일쯤 뒤에 다시 봅니다.</li>
+  </ul>
+</section>
+<section>
+  <h2>이 도구가 모르는 것</h2>
+  <ul>
+    <li>지문이 <strong>누구의 열쇠인지</strong>는 모릅니다. 공개된 시험용 열쇠 다섯 개만 알아봅니다.</li>
+    <li>연결이 맞아도 링크로 받은 값을 앱이 어떻게 쓰는지는 다른 문제입니다. 앱의 코드는 <a href="{{ url_for('code_checker') }}">코드 검사</a>에 넣어 봅니다.</li>
+    <li>파일이 <code>https</code>로, 다른 주소로 넘기지 않고 열리는지는 직접 확인해야 합니다. 넘기면 연결되지 않습니다.</li>
+  </ul>
+</section>
+</div>
+{% endblock %}

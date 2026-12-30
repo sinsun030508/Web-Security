@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}사고 조사 연습{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>사고 조사 연습: {{ case.title }}</h1>
+<details><summary>다른 사건 고르기 ({{ cases|length }}개 중 {{ done|length }}개 해결)</summary>
+<nav class="jump" aria-label="사건 고르기">{% for c in cases %}<a href="{{ url_for('case_study', number=loop.index) }}"{% if loop.index == number %} aria-current="page"{% endif %}>사건 {{ loop.index }}. {{ c.title }}{% if loop.index in done %} ✓<span class="unseen"> 해결</span>{% endif %}</a>{% endfor %}</nav></details>
+<p class="lead">{{ case.lead }}</p>
+{% if tried or show %}<p class="result" role="status">{{ items|length }}문제 중 <strong>{{ score }}개</strong> 맞혔습니다.</p>{% endif %}
+{% for title, about, text, tool in case.clues %}
+<section>
+  <h2>{{ title }}</h2>
+  <p>{{ about|note }}</p>
+  {% if text is string and text %}<pre tabindex="0" role="region" aria-label="{{ title }}">{{ text }}</pre>
+  {% elif text %}<h3>예전</h3><pre tabindex="0" role="region" aria-label="{{ title }}, 예전">{{ text[0] }}</pre><h3>지금</h3><pre tabindex="0" role="region" aria-label="{{ title }}, 지금">{{ text[1] }}</pre>
+  {% elif tool %}<p><a href="{{ url_for('case_capture') }}">패킷 파일 받기</a> (Wireshark로 열 수 있습니다. 이름과 주소는 모두 가짜입니다.)</p>{% endif %}
+  {% if tool %}<form method="post" action="{{ url_for(tool) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {% if text and text is not string %}<input type="hidden" name="before" value="{{ text[0] }}"><input type="hidden" name="now" value="{{ text[1] }}">{% elif text %}<input type="hidden" name="text" value="{{ text }}">{% else %}<input type="hidden" name="case" value="{{ number }}">{% endif %}
+    <p class="auto-form"><button class="ghost">도구로 살펴보기</button></p>
+  </form>{% endif %}
+</section>
+{% endfor %}
+<section id="answers">
+  <h2>무슨 일이 있었을까?</h2>
+  <form method="get" action="#answers">
+    {% for i in items %}
+    <fieldset class="quiz-q{{ ' quiz-ok' if i.right else ' quiz-no' if i.typed }}">
+      <legend>{{ loop.index }}. {{ i.question|note }}</legend>
+      <input name="a{{ loop.index0 }}" value="{{ i.typed }}" aria-label="{{ loop.index }}번 답" autocomplete="off" maxlength="100">
+      {% if i.right or show %}<p class="quiz-explain"><strong>{{ '맞았습니다.' if i.right else '정답: ' ~ i.answer }}</strong> {{ i.explain|note }}</p>
+      {% elif i.typed %}<p class="quiz-explain">아직 아닙니다. 힌트를 보고 다시 찾아보세요.</p>{% endif %}
+      {% if not i.right %}<details><summary>힌트</summary><p>{{ i.hint|note }}</p></details>{% endif %}
+    </fieldset>
+    {% endfor %}
+    <p class="auto-form"><button>채점하기</button> <button name="show" value="1" class="ghost">정답 모두 보기</button></p>
+  </form>
+</section>
+{% if show or score == items|length %}
+<section>
+  <h2>사건의 흐름</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="사건의 흐름"><table><tr><th>시각</th><th>일어난 일</th></tr>
+  {% for at, what in case.story %}<tr><td>{{ at }}</td><td class="page-why">{{ what|note }}</td></tr>{% endfor %}</table></div>
+  <h3>이제 할 일</h3>
+  <ol>{% for t in case.todo %}<li>{{ t|note }}</li>{% endfor %}</ol>
+</section>
+{% if number < cases|length %}<p><a href="{{ url_for('case_study', number=number + 1) }}">다음 사건: {{ cases[number].title }}</a></p>{% endif %}
+{% endif %}
+</div>
+{% endblock %}

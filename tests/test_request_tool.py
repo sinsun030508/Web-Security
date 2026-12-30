@@ -47,6 +47,7 @@ def test_curl_we_write_reads_back_the_same():
     ("GET /s?q=<script>alert(1)</script> HTTP/1.1\nHost: a.test", "XSS 시도 의심"), ("GET /f?n=../../etc/passwd HTTP/1.1\nHost: a.test", "경로 조작 시도 의심"),
     ("POST /pay HTTP/1.1\nCookie: s=1\n\na=1", "다른 사이트에서도 보낼 수 있는 요청(CSRF)"), ("GET /post/delete?id=3 HTTP/1.1\nCookie: s=1", "주소만 열어도 바뀌는 요청일 수 있음"),
     ("GET /order?id=3 HTTP/1.1\nHost: a.test", "번호를 바꿔 볼 수 있는 값"), ("GET / HTTP/1.1\nHost: a\nContent-Length: 5\nTransfer-Encoding: chunked", "HTTP 요청 밀수 의심"),
+    ('POST /graphql HTTP/1.1\nHost: a.test\nContent-Type: application/json\n\n{"query":"mutation { a1: verify(code: \\"1\\") a2: verify(code: \\"2\\") a3: verify(code: \\"3\\") }"}', "한 요청에서 같은 기능을 여러 번 부름"),
 ])
 def test_findings(text, title):
     assert title in titles(text)
@@ -55,6 +56,7 @@ def test_findings(text, title):
 @pytest.mark.parametrize("text", [
     "GET / HTTP/1.1\nHost: a.test\nUser-Agent: Mozilla/5.0", "POST /pay HTTP/2\nHost: a.test\nCookie: a=1\nContent-Type: application/x-www-form-urlencoded\n\nto=bob&csrf_token=abcdefgh",
     "POST /pay HTTP/2\nHost: a.test\nCookie: a=1\nContent-Type: application/json\n\n{\"to\": \"bob\"}", "GET /updates?page=2 HTTP/1.1\nHost: a.test\nCookie: a=1",
+    'POST /graphql HTTP/1.1\nHost: a.test\nContent-Type: application/json\n\n{"query":"query { mine: posts(first: 3) { title } others: posts(first: 5) { title } }"}',
 ])
 def test_plain_requests_are_quiet(text):
     assert titles(text) == []

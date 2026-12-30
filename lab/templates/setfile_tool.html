@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}받은 설정 파일 살펴보기{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>받은 설정 파일 살펴보기</h1>
+<p class="lead">원격 접속 파일(.rdp)과 레지스트리 파일(.reg)은 프로그램이 아니라서 안전해 보입니다. 두 번 누르면 무엇이 넘어가고 무엇이 바뀌는지, 열지 않고 알려 줍니다.</p>
+<div class="callout warn"><p><strong>파일을 두 번 누르지 마세요.</strong> 아래의 칸에 넣으면 글로만 읽습니다. 실행하거나 적힌 곳에 접속하지 않고, 저장하지도 않습니다.</p></div>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
+<form method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>받은 파일 <input type="file" name="file"></label>
+  <label>또는 내용을 붙여 넣기 <textarea name="text" rows="6" spellcheck="false" autocomplete="off" placeholder="full address:s:pc.example&#10;drivestoredirect:s:*"></textarea></label>
+  <p class="auto-form"><button>살펴보기</button> {% for key, sample in samples.items() %}<button class="ghost" name="sample" value="{{ key }}">예제: {{ sample[0] }}</button> {% endfor %}</p>
+</form>
+{% if looked %}
+<section>
+  <h2>{% if looked.findings %}살펴볼 것 {{ looked.findings|length }}가지{% else %}눈에 띄는 것이 없습니다{% endif %}</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="이 파일이 하는 일"><table>
+    {% for name, value in looked.facts %}<tr><th>{{ name }}</th><td class="page-why">{{ value }}</td></tr>
+    {% endfor %}
+  </table></div>
+  {% for f in looked.findings %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title }}</h3>
+    <code class="sqlbox">{{ f.proof|join('\n') }}</code>
+    <p>{{ f.why|note }}</p>
+    <p><strong>할 일:</strong> {{ f.fix|note }}</p>
+  </article>
+  {% endfor %}
+  {% for n in looked.notes %}<p class="card-note">{{ n|note }}</p>{% endfor %}
+  {% if looked.changes %}
+  <h3>바꾸는 줄</h3>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="바꾸는 줄"><table>
+    <tr><th>가지</th><th>이름</th><th>값</th></tr>
+    {% for key, name, value in looked.changes %}<tr><td class="page-why"><code>{{ key }}</code></td><td class="page-why">{{ name }}</td><td class="page-why"><code>{{ value }}</code></td></tr>
+    {% endfor %}
+  </table></div>{% endif %}
+</section>
+{% endif %}
+<section>
+  <h2>왜 이런 파일로 올까요</h2>
+  <ul>
+    <li><strong>.rdp</strong>는 '저 컴퓨터에 접속하라'는 쪽지입니다. 보통은 내가 상대의 화면을 보지만, 디스크를 넘기게 적어 두면 <strong>상대가 내 파일을 봅니다.</strong></li>
+    <li><strong>.reg</strong>는 '윈도우의 설정을 이렇게 바꾸라'는 쪽지입니다. 백신을 끄는 데에 한 줄이면 됩니다.</li>
+    <li>둘 다 글로 된 파일이라, 메모장에서 열면 안전하게 볼 수 있습니다. 파일을 오른쪽 버튼으로 눌러 '연결 프로그램'에서 고르세요.</li>
+  </ul>
+</section>
+<section>
+  <h2>이 도구가 모르는 것</h2>
+  <ul>
+    <li>상대 서버가 실제로 나쁜 곳인지는 접속하지 않으므로 알 수 없습니다.</li>
+    <li>레지스트리의 가지는 수만 개입니다. 자주 쓰이는 나쁜 줄만 짚으므로, <strong>짚이지 않았다고 안전한 것은 아닙니다.</strong></li>
+    <li>이미 컴퓨터에 적용된 값은 <a href="{{ url_for('windows_tool') }}">윈도우 보안 설정 살펴보기</a>에서 봅니다.</li>
+  </ul>
+</section>
+</div>
+{% endblock %}

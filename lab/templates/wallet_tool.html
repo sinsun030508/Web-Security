@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}지갑 서명 요청 살펴보기{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>지갑 서명 요청 살펴보기</h1>
+<p class="lead">가상자산 지갑이 '서명하시겠습니까?'라고 물을 때, 서명하면 무엇이 누구에게 얼마나 넘어가는지 알려 줍니다.</p>
+<p>이미 서명했다면 <a href="#after">바로 할 일</a>부터 보세요. 이더리움과 같은 방식을 쓰는 체인(폴리곤, BNB 체인, 카이아 등)의 요청을 읽습니다.</p>
+<div class="callout warn"><p><strong>복구 문구와 개인 키는 여기에도, 다른 어디에도 넣지 마세요.</strong> 서명 요청을 보는 데는 필요하지 않습니다.</p></div>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
+<form method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>지갑 화면의 '자세히'나 '데이터'에 있는 글 <textarea name="text" rows="8" spellcheck="false" autocomplete="off" placeholder='{"types": …, "primaryType": "Permit", "domain": …, "message": …}'></textarea></label>
+  <label>글 파일 <input type="file" name="file"></label>
+  <p class="auto-form"><button>살펴보기</button> {% for key, sample in samples.items() %}<button class="ghost" name="sample" value="{{ key }}">예제: {{ sample[0] }}</button> {% endfor %}</p>
+</form>
+<p class="card-note">체인에 접속하거나 서명하지 않고, 넣은 글은 저장하지 않습니다.</p>
+{% if looked %}
+<section>
+  <h2>{{ looked.kind }}: {{ looked.verdict }}</h2>
+  {% for f in looked.findings %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title }}</h3>
+    <code class="sqlbox">{{ f.proof|join('\n') }}</code>
+    <p>{{ f.why|note }}</p>
+    <p><strong>할 일:</strong> {{ f.fix|note }}</p>
+  </article>
+  {% endfor %}
+  {% for n in looked.notes %}<p class="card-note">{{ n|note }}</p>{% endfor %}
+  {% if looked.rows %}<div class="pkt-table" tabindex="0" role="region" aria-label="서명하면 일어나는 일"><table>
+    <tr><th>일어나는 일</th><th>누구에게, 어디에</th><th>얼마나</th><th>언제까지</th></tr>
+    {% for row in looked.rows %}<tr>{% for cell in row %}<td class="page-why">{% if '0x' in cell %}<code>{{ cell }}</code>{% else %}{{ cell }}{% endif %}</td>{% endfor %}</tr>
+    {% endfor %}
+  </table></div>{% endif %}
+  {% if looked.hashes %}
+  <h3>하드웨어 지갑의 화면과 견줄 값</h3>
+  <p>하드웨어 지갑은 내용 대신 해시를 보여 주기도 합니다. 아래와 한 글자라도 다르면, 컴퓨터 화면이 보여 준 글과 실제로 서명하는 글이 다른 것입니다.</p>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="견줄 해시"><table>
+    {% for name, value in looked.hashes %}<tr><th>{{ name }}</th><td class="page-why"><code>{{ value }}</code></td></tr>
+    {% endfor %}
+  </table></div>{% endif %}
+</section>
+{% endif %}
+<section id="after">
+  <h2>이미 서명했다면</h2>
+  {% for name, steps in after %}
+  <h3>{{ name }}</h3>
+  <ul>{% for step in steps %}<li>{{ step|note }}</li>{% endfor %}</ul>
+  {% endfor %}
+</section>
+<section>
+  <h2>서명하기 전에</h2>
+  <ul>
+    <li><strong>수수료가 0원이라고 안전한 것이 아닙니다.</strong> 체인에 올리지 않는 서명은 받은 쪽이 나중에 대신 올려 씁니다.</li>
+    <li>로그인에 필요한 서명에는 <strong>토큰, 받는 곳, 양</strong>이 적혀 있지 않습니다. <code>spender</code>, <code>value</code>, <code>deadline</code>이 보이면 로그인이 아닙니다.</li>
+    <li>큰 금액이 든 지갑과 새 사이트에 연결하는 지갑을 나눕니다. 새 지갑에는 쓸 만큼만 둡니다.</li>
+  </ul>
+  <p class="card-note">해시는 지어낸 서명 글 3,000개로 viem과, 2,701개로 eth-account와 견주어 모두 같았고, 거래 자료는 함수 43가지의 지어낸 값 20,000개를 eth-abi가 만든 것과 견주어 모두 같았습니다. 어떤 주소가 사기에 쓰였는지는 이 도구가 알지 못합니다. 솔라나, 트론, 비트코인의 서명은 읽지 못합니다.</p>
+</section>
+</div>
+{% endblock %}

@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}열린 포트 살펴보기{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>열린 포트 살펴보기</h1>
+<p class="lead">내 컴퓨터나 서버에서 실행한 명령의 결과를 붙여 넣으면, 바깥에 열린 포트가 무엇이고 왜 위험한지 알려 줍니다.</p>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error }}</p></div>{% endif %}
+<form method="post">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>명령의 결과 <textarea name="text" rows="8" spellcheck="false" autocomplete="off" placeholder="tcp LISTEN 0 511 0.0.0.0:6379 0.0.0.0:*">{{ given }}</textarea></label>
+  <p class="auto-form"><button>살펴보기</button>{% for key, (label, _) in samples.items() %} <button class="ghost" name="sample" value="{{ key }}">예제: {{ label }}</button>{% endfor %}</p>
+</form>
+<p class="card-note">리눅스는 <code>sudo ss -tulpn</code>, 윈도우는 <code>netstat -ano</code>, 맥은 <code>sudo lsof -nP -iTCP -sTCP:LISTEN</code>, 도커는 <code>docker ps</code>입니다. 내 서버를 <code>nmap</code>으로 본 결과도 읽습니다. 이 사이트가 직접 접속하거나 스캔하지는 않습니다. 방화벽이 막는지는 <a href="{{ url_for('firewall_tool') }}">방화벽 규칙 살펴보기</a>에서 봅니다.</p>
+{% if looked %}
+<section>
+  <h2>확인할 포트 {{ looked.issues|length }}개</h2>
+  {% for i in looked.issues %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ i.severity }}">{{ i.severity }}</span> {{ i.title }}</h3>
+    <code class="sqlbox">{{ i.source }}</code>
+    <p>{{ i.why|note }}</p>
+    {% if i.good %}<div class="panel good"><h3><span class="tag">안전</span> 닫는 방법</h3><pre>{{ i.good }}</pre></div>{% endif %}
+  </article>
+  {% else %}<p>바깥에 열린 위험한 포트를 찾지 못했습니다. 안전하다는 보증은 아닙니다.</p>{% endfor %}
+  {% for text in looked.notes %}<p class="card-note">{{ text }}</p>{% endfor %}
+</section>
+<section>
+  <h2>듣고 있는 포트</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="듣고 있는 포트"><table>
+    <tr><th>포트</th><th>받는 곳</th><th>흔한 쓰임</th><th>프로그램</th></tr>
+    {% for r in looked.rows %}<tr><td>{{ r.shown }}{% if r.inner and r.inner != r.port %} (안쪽 {{ r.inner }}){% endif %}</td><td>{{ '스캔한 곳' if r.source == 'nmap' else r.scope }}</td><td class="page-why">{{ r.known.name }}</td><td class="page-why">{{ r.program or '모름' }}</td></tr>
+    {% endfor %}
+  </table></div>
+  <p class="card-note">번호의 쓰임은 관례일 뿐입니다. 프로그램 이름이 낯설면 무엇인지 확인하세요. 윈도우의 PID는 작업 관리자의 '세부 정보'에서 찾습니다. 리눅스에서 '모름'이면 <code>sudo</code>를 붙여 다시 실행하세요.</p>
+</section>
+{% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}서명한 주소 살펴보기{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>서명한 주소 살펴보기</h1>
+<p class="lead">클라우드 저장소의 파일을 로그인 없이 잠깐 열어 주는 긴 링크를 봅니다. 무엇을, 누구에게, 언제까지 열어 주는지와 끊는 법을 알려 줍니다.</p>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
+<form method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>주소, 또는 주소가 든 글 <textarea name="text" rows="5" spellcheck="false" autocomplete="off" placeholder="https://....amazonaws.com/a.pdf?X-Amz-Algorithm=...&#10;https://....blob.core.windows.net/box/a.jpg?sv=...&sig=..."></textarea></label>
+  <label>글 파일 <input type="file" name="file"></label>
+  <p class="auto-form"><button>살펴보기</button> <button class="ghost" name="sample" value="bad">예제: 너무 많이 여는 주소</button> <button class="ghost" name="sample" value="good">예제: 10분짜리 주소</button></p>
+</form>
+<p class="card-note">주소에 접속하지 않고, 적힌 것만 읽습니다. 서명은 결과에 보여 주지 않고, 넣은 글은 저장하지 않습니다.</p>
+{% if looked %}
+<section>
+  <h2>찾은 것</h2>
+  {% for f in looked.findings %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title }}</h3>
+    {% if f.proof %}<code class="sqlbox">{{ f.proof|join('\n') }}</code>{% endif %}
+    <p>{{ f.why|note }}</p>
+    <p><strong>할 일:</strong> {{ f.fix|note }}</p>
+  </article>
+  {% else %}<p>지금 걱정할 것은 찾지 못했습니다.</p>{% endfor %}
+  {% for n in looked.notes %}<p class="card-note">{{ n|note }}</p>{% endfor %}
+</section>
+<section>
+  <h2>주소마다</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="주소마다 본 것"><table>
+    <tr><th>저장소</th><th>여는 것</th><th>할 수 있는 일</th><th>언제까지(한국 시각)</th><th>누가</th></tr>
+    {% for row in looked.rows %}<tr>{% for cell in row %}<td class="page-why">{{ cell }}</td>{% endfor %}</tr>
+    {% endfor %}
+  </table></div>
+</section>
+{% if looked.cuts %}<section>
+  <h2>이미 나간 주소를 끊는 법</h2>
+  {% for name, steps in looked.cuts %}
+  <h3>{{ name }}</h3>
+  <ul>{% for step in steps %}<li>{{ step|note }}</li>{% endfor %}</ul>
+  {% endfor %}
+</section>{% endif %}
+{% endif %}
+<section>
+  <h2>짧게 여는 법</h2>
+  <pre class="source" tabindex="0" role="region" aria-label="누를 때마다 짧은 주소를 만드는 코드">@app.get("/reports/&lt;int:number&gt;")
+@login_required
+def report(number):
+    row = my_report(current_user.id, number)      # 내 것인지 먼저 확인
+    if row is None:
+        abort(404)
+    url = s3.generate_presigned_url("get_object",
+        Params={"Bucket": BUCKET, "Key": row.key}, ExpiresIn=60)
+    return redirect(url)                          # 메일에는 /reports/12를 보낸다</pre>
+  <ul>
+    <li>서명한 주소는 <strong>열쇠를 붙인 문</strong>입니다. 주소를 본 사람은 누구든, 기한 안에서 몇 번이든 엽니다.</li>
+    <li>기한은 내려받기를 <strong>시작할 때</strong>만 봅니다. 큰 파일도 1분짜리 주소로 끝까지 받을 수 있습니다.</li>
+    <li>S3와 구글의 새 방식은 길어야 7일입니다. Azure와 예전 방식의 서명에는 그런 끝이 없습니다.</li>
+    <li>회원을 내보내거나 비밀번호를 바꿔도 이미 나간 주소는 그대로 열립니다.</li>
+  </ul>
+  <p>남에게 보낼 브라우저 기록에 이런 주소가 들어 있는지는 <a href="{{ url_for('har_tool') }}">보낼 HAR 파일 살펴보기</a>에서, 링크를 만드는 코드는 <a href="{{ url_for('code_checker') }}">코드 점검</a>에서 봅니다.</p>
+  <p class="card-note">boto3, azure-storage-blob, google-cloud-storage와 CloudFront 서명 도구로 진짜 만든 주소 217개를 읽어, 저장소와 파일 이름, 권한, 끝나는 때가 모두 맞는지 확인했습니다. Firebase, Supabase, 알리바바의 주소는 문서와 공개된 소스의 모양으로만 확인했습니다. 서명이 진짜인지, 지금 실제로 열리는지는 접속하지 않으므로 알 수 없습니다.</p>
+</section>
+</div>
+{% endblock %}

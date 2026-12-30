@@ -97,4 +97,21 @@ def test_broken_and_large_settings():
 
 def test_page(client):  # noqa: F811
     page = send(client, "/code", sample="conf").text
-    assert "alias로 폴더 밖이 열림" in page and "서버 설정(nginx, Apache)" in page
+    assert "alias로 폴더 밖이 열림" in page and "서버 설정(nginx, Apache, " in page
+
+
+EARLY = "미리 온 요청(0-RTT)을 앱에 알리지 않음"
+
+
+@pytest.mark.parametrize("body, wrong", [
+    ("ssl_early_data on;\nlocation / { proxy_pass http://127.0.0.1:8000; }", True),
+    ("ssl_early_data on;\nproxy_set_header Early-Data $ssl_early_data;\nlocation / { proxy_pass http://127.0.0.1:8000; }", False),
+    # 안쪽에 하나라도 적으면 바깥의 것은 사라진다
+    ("ssl_early_data on;\nproxy_set_header Early-Data $ssl_early_data;\nlocation / { proxy_set_header Host a.example;\nproxy_pass http://127.0.0.1:8000; }", True),
+    ("ssl_early_data on;\nlocation / { fastcgi_param EARLY $ssl_early_data; fastcgi_pass unix:/run/php.sock; }", False),
+    ("ssl_early_data on;\nif ($ssl_early_data) { return 425; }\nlocation / { proxy_pass http://127.0.0.1:8000; }", False),
+    ("ssl_early_data on;\nroot /var/www/a/public;", False),
+    ("ssl_early_data off;\nlocation / { proxy_pass http://127.0.0.1:8000; }", False),
+])
+def test_early_data(body, wrong):
+    assert (EARLY in {title for _severity, title in found(server(body))}) == wrong

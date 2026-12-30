@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}제외 목록 살펴보기{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>제외 목록 살펴보기</h1>
+<p class="lead"><code>.gitignore</code>에 적었으니 <code>.env</code>는 어디에도 나가지 않을까요? 같은 줄을 git, 도커, npm이 다르게 읽습니다. 제외 목록과 파일 목록을 넣으면 비밀 파일이 어디로 나가는지 셈합니다. 아무것도 올리거나 만들지 않습니다.</p>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
+<form method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>아래의 명령이 보여 준 글 <textarea name="text" rows="13" spellcheck="false" autocomplete="off" placeholder="==&gt; .gitignore &lt;==&#10;node_modules/&#10;.env&#10;&#10;==&gt; files &lt;==&#10;./.env&#10;./app.js"></textarea></label>
+  <label>또는 파일 <input type="file" name="file" accept=".txt"></label>
+  <p class="auto-form"><button>살펴보기</button> <button class="ghost" name="sample" value="docker">예제: 도커 이미지</button> <button class="ghost" name="sample" value="npm">예제: npm 꾸러미</button> <button class="ghost" name="sample" value="note">예제: 듣지 않는 줄</button></p>
+</form>
+{% if looked %}
+<section>
+  <h2>찾은 것 {{ looked.findings|length }}가지</h2>
+  {% for f in looked.findings %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title }}</h3>
+    <code class="sqlbox">{{ f.proof|join('\n') }}</code>
+    <p>{{ f.why|note }}</p>
+    <p><strong>고치는 법</strong> {{ f.fix|note }}</p>
+    {% if f.good %}<pre class="source" tabindex="0" role="region" aria-label="고친 예 {{ loop.index }}">{{ f.good }}</pre>{% endif %}
+  </article>
+  {% else %}<p>걸리는 것이 없습니다. 안전하다는 보증은 아닙니다.</p>{% endfor %}
+  {% for n in looked.notes %}<p>{{ n|note }}</p>{% endfor %}
+</section>
+<section>
+  <h2>{% if looked.guessed %}이런 파일이 있다면{% else %}파일마다 셈한 것{% endif %}</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="파일마다 셈한 것"><table>
+    <tr><th>파일</th>{% for p in looked.places %}<th>{{ where[p] }}</th>{% endfor %}</tr>
+    {% for path, secret, made in looked.table %}<tr><td class="page-why"><code>{{ path }}</code>{% if secret %} <span class="sev sev-none">비밀</span>{% endif %}</td>{% for p in looked.places %}<td>{% if made[p][0] %}빠짐{% if made[p][1] %} ({{ made[p][1] }}행){% endif %}{% else %}<strong>담김</strong>{% endif %}</td>{% endfor %}</tr>
+    {% endfor %}
+  </table></div>
+  <p class="card-note">많으면 비밀로 보이는 파일부터 {{ shown }}개만 보여 줍니다. 비밀 파일인지는 이름으로만 짐작합니다.</p>
+</section>
+{% endif %}
+<section>
+  <h2>글을 받는 명령</h2>
+  <p>프로젝트의 맨 위 폴더에서 실행합니다. 파일의 이름과 제외 목록만 보여 주고, <code>.env</code>의 내용은 읽지 않습니다. 없는 파일은 오류로 지나갑니다.</p>
+  <pre class="source" tabindex="0" role="region" aria-label="리눅스와 맥의 명령">head -n 2000 .gitignore .dockerignore .npmignore package.json /dev/null
+echo '==&gt; files &lt;=='
+find . -type f -not -path '*/node_modules/*' -not -path './.git/*'</pre>
+</section>
+<section>
+  <h2>세 프로그램이 다르게 읽는 것</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="세 프로그램이 다르게 읽는 것"><table>
+    <tr><th>적은 줄</th><th>git</th><th>도커</th><th>npm</th></tr>
+    <tr><td><code>.env</code></td><td>모든 폴더의 것</td><td>맨 위 폴더의 것만</td><td>모든 폴더의 것</td></tr>
+    <tr><td><code>**/.env</code></td><td>모든 폴더의 것</td><td>모든 폴더의 것</td><td>모든 폴더의 것</td></tr>
+    <tr><td><code>*.pem</code>과 파일 <code>KEY.PEM</code></td><td>담김(리눅스)</td><td>담김</td><td>빠짐. 대소문자를 가리지 않음</td></tr>
+    <tr><td><code>config/</code> 다음 줄에 <code>!config/a.json</code></td><td>다시 넣지 못함</td><td>다시 넣음</td><td>다시 넣음</td></tr>
+    <tr><td><code>[!a].txt</code></td><td>a가 아닌 글자</td><td><code>!</code>나 <code>a</code></td><td>a가 아닌 글자</td></tr>
+    <tr><td><code>.gitignore</code>만 있을 때</td><td>읽음</td><td>읽지 않음</td><td>읽음. <code>.npmignore</code>가 생기면 읽지 않음</td></tr>
+  </table></div>
+  <p class="card-note">git 2.43, 도커가 쓰는 fsutil, npm 10.9에 지어낸 목록 6,500묶음을 넣어 견주었습니다. 도커에서 <code>[</code>를 닫지 않은 줄이 있는 열 묶음만 달랐습니다. 이미 만든 이미지는 <a href="{{ url_for('container_tool') }}">도커 살펴보기</a>로, 새어 나간 열쇠는 <a href="{{ url_for('key_tool') }}">열쇠 알아보기</a>로 봅니다.</p>
+</section>
+</div>
+{% endblock %}

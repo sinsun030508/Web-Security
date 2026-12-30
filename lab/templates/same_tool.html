@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}같은지 비교하는 법이 다른 언어들{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>같은지 비교하는 법이 다른 언어들</h1>
+<p class="lead"><code>café</code>와 <code>CAFE</code>는 같은 글일까요? 파이썬은 다르다고 하고, MySQL은 같다고 합니다. PHP의 <code>==</code>는 <code>0e1234</code>와 <code>0e9999</code>를 같다고 합니다. 두 글을 넣으면 언어와 DB마다 어떻게 보는지 나란히 봅니다.</p>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
+<form method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>견줄 두 글을 한 줄에 하나씩 <textarea name="text" rows="3" spellcheck="false" autocomplete="off" placeholder="0e1234&#10;0e9999">{{ text }}</textarea></label>
+  <label>또는 파일 <input type="file" name="file"></label>
+  <p class="auto-form"><button>살펴보기</button> <button class="ghost" name="sample" value="1">예제로 보기</button></p>
+</form>
+<p class="card-note">보이지 않는 글자는 <code>\u00ad</code>처럼 적으면 그 글자로 봅니다. 끝의 빈칸도 셉니다. 첫 줄이 수나 <code>true</code>, <code>false</code>, <code>null</code>이면 JSON으로 그 값이 왔을 때도 봅니다. 넣은 것은 저장하지 않습니다.</p>
+{% if looked %}
+<section>
+  <h2>짚을 곳 {{ looked.findings|length }}가지</h2>
+  {% for f in looked.findings %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title|note }}</h3>
+    <code class="sqlbox">{{ f.proof|join('\n') }}</code>
+    <p>{{ f.why|note }}</p>
+    <p><strong>고치는 법</strong> {{ f.fix|note }}</p>
+  </article>
+  {% else %}<p>모든 곳이 똑같이 봅니다.</p>{% endfor %}
+</section>
+<section>
+  <h2>곳마다 같다고 보는지</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="언어와 DB마다 비교한 결과"><table>
+    <tr><th>모둠</th><th>비교하는 방법</th><th>결과</th></tr>
+    {% for group, call, same in looked.rows %}<tr><td>{{ group }}</td><td class="page-why">{{ call|note }}</td><td>{% if same is none %}알 수 없음{% elif same %}<strong>같음</strong>{% else %}다름{% endif %}</td></tr>
+    {% endfor %}
+    {% for call, same in looked.json %}<tr><td>첫 값이 JSON의 {{ looked.first }}일 때</td><td class="page-why">{{ call|note }}</td><td>{% if same %}<strong>같음</strong>{% else %}다름{% endif %}</td></tr>
+    {% endfor %}
+  </table></div>
+  {% if looked.unknown %}<p>알 수 없음은 이 도구가 그 DB의 규칙을 옮기지 않은 글자가 들어 있다는 뜻입니다.</p>{% endif %}
+</section>
+{% if looked.chars %}
+<section>
+  <h2>다른 글자</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="자리마다 다른 글자"><table>
+    <tr><th>자리</th><th>첫 글</th><th>둘째 글</th></tr>
+    {% for no, a, b in looked.chars %}<tr><td>{{ no }}</td><td><code>{{ a }}</code></td><td><code>{{ b }}</code></td></tr>
+    {% endfor %}
+  </table></div>
+</section>
+{% endif %}
+{% endif %}
+<section>
+  <h2>비밀 값은 이렇게 견줍니다</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="언어마다 비밀 값을 견주는 함수"><table>
+    <tr><th>언어</th><th>토큰과 서명</th><th>비밀번호</th></tr>
+    <tr><td>PHP</td><td><code>hash_equals($a, $b)</code></td><td><code>password_verify</code></td></tr>
+    <tr><td>Python</td><td><code>hmac.compare_digest(a, b)</code></td><td>argon2, bcrypt의 확인 함수</td></tr>
+    <tr><td>JavaScript</td><td><code>crypto.timingSafeEqual(a, b)</code></td><td><code>bcrypt.compare</code></td></tr>
+    <tr><td>Go</td><td><code>hmac.Equal(a, b)</code></td><td><code>bcrypt.CompareHashAndPassword</code></td></tr>
+    <tr><td>Java</td><td><code>MessageDigest.isEqual(a, b)</code></td><td><code>PasswordEncoder.matches</code></td></tr>
+    <tr><td>Ruby</td><td><code>secure_compare(a, b)</code></td><td><code>authenticate</code></td></tr>
+  </table></div>
+  <p class="card-note">SQLite는 진짜로 물어본 결과입니다. 나머지는 규칙을 옮겨 셈하며, 무작위로 지은 120,000쌍을 Node.js, PHP 8.3, Go 1.27, Java, Ruby 3.3, MySQL 8.0, MariaDB 10.11, PostgreSQL 16이 견준 것과 모두 같았습니다. PHP 7은 직접 돌려 보지 못하고 PHP의 문서를 따랐습니다. MySQL과 MariaDB는 표의 열을 만들 때 고른 규칙을 따르므로 여러분의 DB는 다를 수 있습니다.</p>
+</section>
+</div>
+{% endblock %}

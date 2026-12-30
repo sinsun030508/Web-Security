@@ -52,6 +52,10 @@ def transform(text: str) -> list[tuple[str, str]]:
     rows.append(("HTML 엔티티 디코딩", html.unescape(text)))
 
     rows.append(("16진수(hex)", raw.hex(" ")))
+    try:
+        rows.append(("16진수(hex) 디코딩", bytes.fromhex(re.sub(r"\\x|0x|[\s:]", "", text)).decode("utf-8")))
+    except ValueError:
+        rows.append(("16진수(hex) 디코딩", "(올바른 16진수가 아님)"))
     for name in ("md5", "sha1", "sha256"):
         rows.append((f"해시 {name}", hashlib.new(name, raw).hexdigest()))
     return rows

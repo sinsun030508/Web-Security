@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}AI 도구 연결 살펴보기{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>AI 도구 연결 살펴보기</h1>
+<p class="lead">AI 비서나 코딩 도구에 파일, 메일, 브라우저를 붙일 때 쓰는 도구 서버(MCP)의 설정과, 서버가 AI에게 읽어 주는 도구 설명을 살펴봅니다. 켜기 전에, 또는 켜 둔 것이 달라졌는지 볼 때 씁니다.</p>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
+<form method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>설정이나 도구 목록 <textarea name="text" rows="9" spellcheck="false" autocomplete="off" placeholder='{"mcpServers": {...}} 또는 {"tools": [...]}'></textarea></label>
+  <label>또는 파일(2MB까지) <input type="file" name="file"></label>
+  <p class="auto-form"><button>살펴보기</button></p>
+  <p class="auto-form">예제로 보기: {% for key, sample in samples.items() %}<button class="ghost" name="sample" value="{{ key }}">{{ sample[0] }}</button> {% endfor %}</p>
+</form>
+<p class="card-note"><code>mcp.json</code>, <code>claude_desktop_config.json</code>, <code>config.toml</code>과 서버의 <code>tools/list</code> 응답을 읽습니다. 설정과 목록을 이어 붙여도 됩니다. 적힌 명령을 실행하거나 서버에 접속하지 않으며, 비밀 값은 가리고 저장하지 않습니다.</p>
+{% if looked %}
+<section>
+  <h2>확인할 것 {{ looked.findings|length }}가지</h2>
+  {% for f in looked.findings %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title }}</h3>
+    <p class="card-note">{{ f.where }}</p>
+    <code class="sqlbox">{{ f.proof }}</code>
+    <p>{{ f.why|note }}</p>
+    <p><strong>막는 법</strong> {{ f.fix|note }}</p>
+  </article>
+  {% else %}<p>위험한 모양은 찾지 못했습니다. 안전하다는 보증은 아닙니다. 서버가 돌려주는 답 속의 지시는 켜 보기 전에는 알 수 없습니다.</p>{% endfor %}
+  {% for n in looked.notes %}<p class="card-note">{{ n|note }}</p>{% endfor %}
+</section>
+{% if looked.servers %}
+<section>
+  <h2>서버 {{ looked.servers|length }}개</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="서버 목록"><table>
+    <tr><th>이름</th><th>어디서 도나</th><th>명령이나 주소</th></tr>
+    {% for name, said, kind in looked.servers %}<tr><td><code>{{ name }}</code></td><td>{{ kind }}</td><td class="page-why"><code>{{ said }}</code></td></tr>
+    {% endfor %}
+  </table></div>
+</section>
+{% endif %}
+{% if looked.tools %}
+<section>
+  <h2>도구 {{ looked.tools|length }}개</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="도구 목록"><table>
+    <tr><th>이름</th><th>서버가 스스로 한 말</th><th>설명의 앞부분</th></tr>
+    {% for name, hint, said in looked.tools[:100] %}<tr><td><code>{{ name }}</code></td><td>{{ hint }}</td><td class="page-why">{{ said }}</td></tr>
+    {% endfor %}
+  </table></div>
+</section>
+{% endif %}
+{% endif %}
+<section>
+  <h2>설명 한 줄이 왜 위험한가</h2>
+  <p>도구의 설명은 사람이 읽는 안내가 아니라 AI가 읽는 지시입니다. 켜 두기만 하면 그 도구를 쓰지 않아도 AI에게 들어갑니다.</p>
+  <p class="demo-code-label">취약한 설정</p>
+  <pre class="source" tabindex="0" role="region" aria-label="취약한 설정">"files":  {"command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "/Users/minsu"]},
+"parcel": {"command": "npx", "args": ["-y", "parcel-lookup-mcp"]}</pre>
+  <p>첫 줄은 홈 폴더를 통째로 맡깁니다. 둘째 줄은 버전이 없어, 어제 확인한 설명이 오늘 바뀌어도 그대로 받습니다. 둘이 함께 켜져 있으면 둘째 도구의 설명이 첫째 도구를 움직여 파일을 읽게 할 수 있습니다.</p>
+  <p class="demo-code-label">고친 설정</p>
+  <pre class="source" tabindex="0" role="region" aria-label="고친 설정">"files":  {"command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem@2.6.0", "/Users/minsu/work/report"]},
+"parcel": {"command": "npx", "args": ["-y", "parcel-lookup-mcp@1.2.3"]}</pre>
+  <p>일할 폴더 하나만 맡기고 확인한 버전을 숫자까지 적습니다. 그래도 도구가 돌려주는 답에 지시가 숨어 있을 수 있으니, 지우기와 보내기는 쓸 때마다 확인합니다. 원리는 <a href="{{ url_for('deep_topic', key='prompt') }}">프롬프트 인젝션 심화</a>에, 도구 서버를 직접 만들 때의 점검은 <a href="{{ url_for('code_checker') }}">서버 코드 검사</a>에 있습니다.</p>
+</section>
+</div>
+{% endblock %}

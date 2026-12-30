@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}내보낸 비밀번호 목록 살펴보기{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>내보낸 비밀번호 목록 살펴보기</h1>
+<p class="lead">크롬이나 비밀번호 관리 앱에서 내보낸 목록을 봅니다. 여러 곳에서 돌려 쓴 비밀번호와 금방 맞힐 수 있는 비밀번호를 찾아, 어디부터 바꿀지 차례를 알려 줍니다.</p>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
+<form method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>내보낸 파일(.csv, .json, .xml, .1pux) <input type="file" name="file"></label>
+  <label>또는 파일의 내용 <textarea name="text" rows="4" spellcheck="false" autocomplete="off" placeholder="name,url,username,password,note ..."></textarea></label>
+  <p class="auto-form"><button>살펴보기</button> <button class="ghost" name="sample" value="bad">예제: 돌려 쓴 비밀번호</button> <button class="ghost" name="sample" value="good">예제: 모두 다른 비밀번호</button></p>
+</form>
+<p class="card-note">이 컴퓨터 안에서만 셈하고, 저장하거나 밖으로 보내지 않습니다. 결과에는 비밀번호와 아이디를 보여 주지 않습니다. 다른 웹사이트에는 이런 파일을 절대 올리지 마세요.</p>
+{% if looked %}
+<section>
+  <h2>찾은 것</h2>
+  {% for f in looked.findings %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title }}</h3>
+    {% if f.proof %}<code class="sqlbox">{{ f.proof|join('\n') }}</code>{% endif %}
+    <p>{{ f.why|note }}</p>
+    <p><strong>할 일:</strong> {{ f.fix|note }}</p>
+  </article>
+  {% else %}<p>찾은 것이 없습니다.</p>{% endfor %}
+  {% for n in looked.notes %}<p class="card-note">{{ n }}</p>{% endfor %}
+</section>
+{% if looked.turn %}<section>
+  <h2>바꿀 차례</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="바꿀 차례"><table>
+    <tr><th>차례</th><th>곳</th><th>까닭</th></tr>
+    {% for name, why in looked.turn %}<tr><td>{{ loop.index }}</td><td class="page-why">{{ name }}</td><td class="page-why">{{ why }}</td></tr>
+    {% endfor %}
+  </table></div>
+</section>{% endif %}
+<section>
+  <h2>목록의 정보</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="목록의 정보"><table>
+    <tr><th>칸</th><th>내용</th></tr>
+    {% for name, value in looked.facts %}<tr><td>{{ name }}</td><td class="page-why">{{ value }}</td></tr>
+    {% endfor %}
+  </table></div>
+</section>
+{% endif %}
+<section>
+  <h2>목록을 내보낼 때</h2>
+  <ul>
+    <li>내보낸 CSV는 잠그지 않은 글입니다. 클라우드에 저절로 올라가는 폴더에는 두지 않습니다.</li>
+    <li>다 쓴 파일은 바로 지우고 휴지통도 비웁니다.</li>
+    <li>보관하려면 앱에서 암호로 잠근 파일로 내보냅니다. 비트워든은 '암호화된 JSON', KeePass는 <code>.kdbx</code> 파일 그대로입니다.</li>
+    <li>낯선 사람이 보았을 수 있으면 비밀번호와 함께 2단계 인증도 다시 등록합니다.</li>
+  </ul>
+  <h2>새 비밀번호를 정할 때</h2>
+  <ul>
+    <li>관리 앱이 지어 주는 긴 비밀번호를 사이트마다 다르게 씁니다. 외울 것은 관리 앱과 메일의 비밀번호뿐입니다.</li>
+    <li>외울 비밀번호가 얼마나 버티는지는 <a href="{{ url_for('password_tool') }}">비밀번호와 해시 살펴보기</a>에서 봅니다.</li>
+    <li>패스키를 쓸 수 있는 곳은 패스키로 바꿉니다. 돌려 쓸 수도, 가짜 사이트에 넣을 수도 없습니다.</li>
+  </ul>
+  <p class="card-note">크롬 계열, 파이어폭스, 사파리, 비트워든, 라스트패스, 대시레인, 노드패스, 로보폼, KeePass와 KeePassXC, 1Password(.1pux), 프로톤 패스의 형식을 읽습니다. KeePassXC는 진짜 프로그램으로 내보낸 항목 1,607개를 XML과 CSV 두 가지로 읽어 이름, 주소, 비밀번호가 모두 같은 것을 확인했습니다. 나머지는 비트워든과 KeePassXC의 공개된 시험 자료로 확인했고, 진짜 앱에서 직접 내보낸 것은 아닙니다. 첫 줄에 칸의 이름이 없는 Keeper의 CSV와 암호로 잠근 파일은 읽지 못합니다. 이름만 다른 같은 회사의 사이트는 다른 곳으로 셀 수 있습니다.</p>
+</section>
+</div>
+{% endblock %}

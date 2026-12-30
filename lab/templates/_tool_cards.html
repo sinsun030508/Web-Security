@@ -1,5 +1,9 @@
+<nav class="jump" aria-label="도구 묶음 고르기">{% for key, title, tools in tool_groups %}<a href="#{{ key }}">{{ title }}</a>{% endfor %}</nav>
+{% for key, title, tools in tool_groups %}
+<h3 id="{{ key }}" class="tool-group">{{ title }}</h3>
 <div class="card-grid">
-  {% for name, title, about in all_tools %}
-  <div class="card"><h3>{{ title }}</h3><p>{{ about }}</p><a class="tolab" href="{{ url_for(name) }}">→ {{ title }} 살펴보기</a></div>
+  {% for name, label, about in tools %}
+  <div class="card"><h4>{{ label }}</h4><p>{{ about }}</p><a class="tolab" href="{{ url_for(name) }}">→ {{ label }} 살펴보기</a></div>
   {% endfor %}
 </div>
+{% endfor %}

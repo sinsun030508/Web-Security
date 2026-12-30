@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% block title %}내 코드의 주소 목록{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('code_checker') }}">← 서버 코드 검사</a></p>
+<h1>내 코드의 주소 목록</h1>
+<p class="lead">위험한 줄이 하나도 없어도, 로그인 확인을 한 곳 빠뜨리면 뚫립니다. 코드에서 주소를 모두 뽑아, 주소마다 로그인이나 권한을 확인하는 곳이 보이는지 표로 정리합니다.</p>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error }}</p></div>{% endif %}
+<form method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>주소를 정하는 코드 <textarea name="code" rows="8" spellcheck="false" autocomplete="off" placeholder='@app.post("/orders/&lt;int:number&gt;/cancel")'>{{ given }}</textarea></label>
+  <label>또는 파일이나 폴더를 압축한 .zip <input type="file" name="files" multiple accept=".py,.js,.mjs,.cjs,.ts,.php,.tsx,.jsx,.java,.rb,.go,.cs,.zip"></label>
+  <details><summary>접속 기록, nginx 설정, 옛 코드도 함께 넣어 견주기</summary>
+    <label>접속 기록 <textarea name="log_text" rows="4" spellcheck="false" autocomplete="off"></textarea></label>
+    <label>또는 기록 파일 <input type="file" name="log" accept=".log,.txt,.gz,.1"></label>
+    <label>nginx 설정 <textarea name="nginx" rows="4" spellcheck="false" autocomplete="off"></textarea></label>
+    <label>고치기 전의 코드나 .zip <input type="file" name="before" multiple accept=".py,.js,.mjs,.cjs,.ts,.php,.tsx,.jsx,.java,.rb,.go,.cs,.zip"></label>
+    <p class="card-note">접속 기록은 확인이 보이지 않는 주소를 누가 불렀는지, nginx 설정은 앞단에서만 막은 주소가 있는지, 옛 코드는 고치면서 확인이 사라진 주소가 있는지 봅니다.</p>
+  </details>
+  <p class="auto-form"><button>목록 만들기</button> <button class="ghost" name="sample" value="1">예제로 해 보기</button> <button class="ghost" name="format" value="csv">CSV로 받기</button></p>
+</form>
+<p class="card-note">Flask, FastAPI, Django, Express, Next.js, 라라벨, 스프링, Rails, Go(Gin, Echo, chi), ASP.NET의 코드를 읽습니다. 확인하는 코드가 다른 파일에 있는 일이 많으니 프로젝트를 통째로 압축해 넣는 것이 가장 정확합니다. 실행하지 않고 저장하지 않습니다.</p>
+{% if found %}
+<p class="result" role="status">주소 {{ found.routes|length }}개: 확인이 보임 {{ count[states[0]] }}개, 보이지 않음 {{ count[states[1]] }}개, 열어 둘 만한 곳 {{ count[states[2]] }}개{% if urgent %}. <strong>먼저 볼 곳 {{ urgent }}개</strong>{% endif %}</p>
+{% for n in found.notes %}<p class="card-note">{{ n|note }}</p>{% endfor %}
+{% if pulls %}
+<section>
+  <h2>값을 바꾸는 GET 주소</h2>
+  <p>브라우저는 GET을 보기만 하는 요청으로 믿습니다. 다른 글의 그림이나 링크를 모두 여는 프로그램이 대신 누를 수 있으니 POST로 바꾸고 CSRF 토큰을 확인하세요.</p>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="값을 바꾸는 GET 주소"><table>
+    <tr><th>주소</th><th>주소를 적은 곳</th><th>값을 바꾸는 곳</th></tr>
+    {% for c in pulls[:100] %}<tr><td class="page-why"><span class="sev sev-중간">살펴보기</span> <strong>{{ c.route.method }}</strong> <code>{{ c.route.path }}</code></td><td class="page-why">{{ c.route.file }} {{ c.route.line }}행</td><td class="page-why">{{ c.file }} {{ c.line }}행 <code>{{ c.what }}</code>{% if c.through %}<br>{{ c.route.name }}에서 {{ c.through|join(', ') }}(으)로 이어짐{% endif %}</td></tr>
+    {% endfor %}
+  </table></div>
+  <p class="card-note">'모두'는 방법을 정하지 않아 GET으로도 열리는 주소입니다. 확인 화면만 보여 주는 곳을 잘못 짚었을 수도 있으니 코드를 열어 보세요. 이름이 같은 함수가 여럿이면 따라가지 않습니다.</p>
+</section>
+{% endif %}
+{% if used %}
+<section>
+  <h2>접속 기록과 견준 결과</h2>
+  <p>기록 {{ '{:,}'.format(used.total) }}줄을 보았습니다. 확인이 보이지 않는 주소 가운데 {{ used.uses|length }}개가 불렸고, {{ used.quiet }}개는 한 번도 불리지 않았습니다.{% if used.quiet %} 불리지 않은 곳은 쓰지 않는 주소일 수 있으니, 필요 없으면 지우는 것이 가장 안전합니다.{% endif %}</p>
+  {% if used.uses %}<div class="pkt-table" tabindex="0" role="region" aria-label="확인이 보이지 않는데 불린 주소"><table>
+    <tr><th>확인이 보이지 않는데 불린 주소</th><th>횟수</th><th>부른 곳</th><th>기록의 줄</th></tr>
+    {% for u in used.uses[:100] %}<tr><td class="page-why">{% if u.route.rank == 0 and u.passed %}<span class="sev sev-중간">먼저 보기</span> {% endif %}<strong>{{ u.route.method }}</strong> <code>{{ u.route.path }}</code></td><td>{{ u.calls }}번, 성공 {{ u.passed }}번</td><td class="page-why">{{ u.who|join(', ') }}{% if u.clients|length > 3 %} 밖에 {{ u.clients|length - 3 }}곳{% endif %}</td><td>{{ u.lines|join(', ') }}행</td></tr>
+    {% endfor %}
+  </table></div>{% endif %}
+  {% if used.odd %}<h3>코드에 적힌 것과 다른 모양으로 부른 요청</h3>
+  <p>대문자를 섞거나 <code>/</code>를 겹쳐 적어도 서버가 같은 주소로 알아들을 수 있습니다. 앞단의 nginx나 방화벽이 글자 그대로만 견준다면 막은 주소를 돌아서 들어옵니다.</p>
+  <ul class="checklist">{% for u in used.odd[:20] %}{% for no, client, path, status in u.odd %}<li><span class="sev sev-중간">살펴보기</span> {{ no }}행 {{ client }} <code>{{ path }}</code> → {{ status }}. 코드에는 <code>{{ u.route.path }}</code></li>{% endfor %}{% endfor %}</ul>{% endif %}
+  {% if used.unknown %}<h3>기록에는 성공했다고 있는데 코드에서 찾지 못한 주소</h3>
+  <ul class="checklist">{% for method, path, count in used.unknown %}<li><strong>{{ method }}</strong> <code>{{ path }}</code> {{ count }}번</li>{% endfor %}</ul>
+  <p class="card-note">코드를 다 넣지 않았거나 이 도구가 읽지 못한 주소일 수 있습니다. 둘 다 아니라면 잊고 켜 둔 옛 프로그램이나 몰래 넣은 파일일 수 있으니 확인하세요.</p>{% endif %}
+  <p class="card-note">접속 기록에는 로그인했는지가 적히지 않습니다. 성공한 요청이 모두 잘못된 것은 아니며, 누가 불렀는지 보고 판단해야 합니다.</p>
+</section>
+{% endif %}
+{% if front %}
+<section>
+  <h2>nginx 설정과 견준 결과</h2>
+  {% if front[0] %}<p>코드에는 확인이 보이지 않고 nginx에서만 막은 주소가 {{ front[0]|length }}개 있습니다. nginx를 거치지 않는 길이 하나라도 생기거나 두 프로그램이 주소를 다르게 읽으면 그대로 열립니다.</p>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="nginx에서만 막은 주소"><table>
+    <tr><th>주소</th><th>막는 곳</th><th>돌아가는 길</th></tr>
+    {% for b in front[0][:100] %}<tr><td class="page-why"><strong>{{ b.route.method }}</strong> <code>{{ b.route.path }}</code></td><td class="page-why"><code>location {{ b.where }}</code>의 <code>{{ b.how }}</code> ({{ b.line }}행)</td><td class="page-why">{% for way, other, line in b.detours %}<span class="sev sev-중간">살펴보기</span> <code>{{ way }}</code>는 <code>location {{ other }}</code>({{ line }}행)로 갑니다.<br>{% else %}찾지 못함{% endfor %}</td></tr>
+    {% endfor %}
+  </table></div>
+  <p class="card-note">프로그램이 끝의 <code>/</code>나 대문자를 같은 주소로 알아듣는지는 설정에 따라 다릅니다. 코드에서도 로그인과 권한을 확인하면 어느 모양으로 들어와도 막힙니다. nginx만으로 막아야 한다면 <code>location ~* ^/admin(/|$)</code>처럼 대문자까지 함께 막습니다.</p>
+  {% else %}<p>코드에 확인이 보이지 않는 주소 가운데 nginx에서 막는 곳은 없습니다.</p>{% endif %}
+</section>
+{% endif %}
+{% if change %}
+<section>
+  <h2>옛 코드와 견준 결과</h2>
+  <p>새로 생긴 주소 {{ change.added }}개, 없어진 주소 {{ change.gone|length }}개, 확인이 새로 붙은 주소 {{ change.fixed|length }}개입니다.</p>
+  <ul class="checklist">
+    {% for old, r in change.lost[:50] %}<li><span class="sev sev-높음">확인이 사라짐</span> <strong>{{ r.method }}</strong> <code>{{ r.path }}</code> {{ r.file }} {{ r.line }}행. 예전에는 {{ old.guard }}</li>{% endfor %}
+    {% for r in change.fresh[:50] %}<li><span class="sev sev-{{ '중간' if r.rank == 0 else '낮음' }}">확인 없이 새로 생김</span> <strong>{{ r.method }}</strong> <code>{{ r.path }}</code> {{ r.file }} {{ r.line }}행</li>{% endfor %}
+  </ul>
+  {% if not change.lost and not change.fresh %}<p class="result ok">확인이 사라졌거나 확인 없이 새로 생긴 주소가 없습니다.</p>{% endif %}
+</section>
+{% endif %}
+<section>
+  <h2>주소마다</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="주소 목록"><table>
+    <tr><th>확인</th><th>주소</th><th>처리하는 곳</th><th>근거</th></tr>
+    {% for r in found.routes[:500] %}<tr><td>{% if r.rank == 0 %}<span class="sev sev-중간">먼저 보기</span>{% elif r.state == states[1] %}<span class="sev sev-낮음">{{ r.state }}</span>{% else %}{{ r.state }}{% endif %}</td><td class="page-why"><strong>{{ r.method }}</strong> <code>{{ r.path }}</code></td><td class="page-why">{{ r.name }}<br>{{ r.file }} {{ r.line }}행</td><td class="page-why">{{ r.guard or r.hint or ('이름으로 보아 로그인 전에 쓰는 곳' if r.state == states[2] else '로그인이나 권한을 확인하는 코드를 찾지 못함') }}{% if r.rank == 0 and loop.index <= 50 %}
+      <form method="post" action="{{ url_for('report_tool') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="kind" value="noguard"><input type="hidden" name="where" value="{{ r.method }} {{ r.path }}"><input type="hidden" name="seen" value="{{ r.file }} {{ r.line }}행의 {{ r.name }}에서 로그인이나 권한을 확인하는 코드를 찾지 못했습니다."><button class="ghost" name="draft" value="code">보고서로 옮기기</button></form>{% endif %}</td></tr>
+    {% endfor %}
+  </table></div>
+  {% if found.routes|length > 500 %}<p class="card-note">급한 것부터 500개만 보여 줍니다. 전체는 아래 명령으로 봅니다.</p>{% endif %}
+</section>
+<section>
+  <h2>이 표를 읽는 법</h2>
+  <ul class="checklist">
+    <li><strong>먼저 보기</strong> 확인이 보이지 않는데 무언가를 바꾸거나, 관리자용으로 보이는 주소입니다. 로그인하지 않은 브라우저나 <code>curl</code>로 직접 불러 401이나 403이 오는지 보세요.</li>
+    <li><strong>보이지 않음</strong> 누구나 봐도 되는 화면이면 괜찮습니다. 앞단 서버나 다른 파일에서 막는 것까지는 알 수 없습니다.</li>
+    <li><strong>보임</strong> 로그인이나 권한을 다루는 이름이 있다는 뜻입니다. 남의 번호를 넣었을 때 막히는지(<a href="{{ url_for('deep_topic', key='access') }}">IDOR</a>)는 따로 확인해야 합니다.</li>
+  </ul>
+</section>
+{% if tests %}
+<section>
+  <h2>정말 막히는지 확인하는 테스트</h2>
+  <p>표는 코드를 읽고 짐작한 것입니다. 아래 테스트는 로그인하지 않은 채로 주소를 하나씩 불러, 401이나 403이 오거나 로그인 화면으로 보내는지 봅니다. 여기서는 만들어 보여 주기만 하고 돌리지 않습니다.</p>
+  {% for name, code in tests %}<details{% if loop.first %} open{% endif %}><summary>{{ name }}</summary><pre class="source" tabindex="0" role="region" aria-label="{{ name }}">{{ code }}</pre></details>
+  {% endfor %}
+  <p class="card-note">404나 400이 와서 실패한 주소는, 있는 번호나 필요한 값을 넣어 다시 불러 보세요. 목록은 200개까지만 만듭니다.</p>
+</section>
+{% endif %}
+{% endif %}
+<section>
+  <h2>폴더에서 바로 보기</h2>
+  <code class="sqlbox">.venv\Scripts\python -m lab.code_routes C:\내프로젝트</code>
+  <p class="card-note">확인이 보이는 곳까지 모두 보려면 <code>--all</code>을, 접속 기록과 견주려면 <code>--log access.log</code>를 붙입니다. <code>--nginx nginx.conf</code>와 <code>--before 옛폴더</code>도 쓸 수 있습니다.</p>
+</section>
+</div>
+{% endblock %}

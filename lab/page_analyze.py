@@ -78,8 +78,16 @@ LISTENER = re.compile(r"""addEventListener\s*\(\s*["']message["']|\bonmessage\s*
 STORED_TOKEN = re.compile(
     r"""(?:local|session)Storage\.(?:setItem\s*\(\s*["'][^"']{0,40}|["']?\w{0,20})(?:token|jwt|session|password)""", re.I)
 
+# "로봇이 아닌지 확인"하는 척하며 방문자의 클립보드에 명령을 넣는 페이지
+COPY = re.compile(r"""clipboard\s{0,3}\.\s{0,3}write(?:Text)?\s{0,3}\(|execCommand\s{0,3}\(\s{0,3}["']copy|clipboardData\s{0,3}\.\s{0,3}setData""")
+PASTED = re.compile(r"""\b(?:powershell|pwsh|mshta|certutil|regsvr32|rundll32|cmd(?:\.exe)?\s{1,3}/c)\b|\b(?:curl|wget)\b[^"'`\n]{1,300}\|\s{0,3}(?:sudo\s)?(?:ba|z)?sh\b""", re.I)
+PRESS = re.compile(r"(?:\bwin(?:dows)?|윈도우)\s{0,3}(?:키|key|로고 키)?\s{0,3}\+\s{0,3}[rx](?![A-Za-z0-9])|⊞\s{0,3}\+?\s{0,3}R(?![A-Za-z0-9])", re.I)
+
 # (심각도, 제목, 모양, 까닭, 막는 법, 고친 코드, 심화 편)
 CODE_CHECKS = [
+    ("높음", "쿠키를 다른 곳으로 보냄", re.compile(r"""["'`](?:https?:)?//[\w.:-]{3,100}[^;\n]{0,200}\bdocument\.cookie\b"""),
+     "이 페이지를 열면 스크립트가 읽을 수 있는 쿠키가 적힌 주소로 갑니다. 로그인 쿠키가 들어 있으면 그 사람으로 로그인할 수 있습니다. 직접 넣은 코드가 아니라면 XSS나 페이지가 바뀐 흔적입니다.",
+     "모르는 코드면 지우고 어떻게 들어왔는지 찾은 뒤, 로그인을 모두 끊으세요. 로그인 쿠키에는 `HttpOnly`를 붙입니다.", "Set-Cookie: session=...; HttpOnly; Secure; SameSite=Lax", "xss"),
     ("중간", "글자를 코드로 실행함", re.compile(r"""\beval\s*\(\s*(?!["'][^"']*["']\s*\))[^)\s]|\bnew\s+Function\s*\(|\bset(?:Timeout|Interval)\s*\(\s*["'`]"""),
      "글자에 사용자가 넣은 값이 섞이면 공격자의 코드가 그대로 실행됩니다.",
      "JSON은 `JSON.parse`로 읽고, 함수는 이름을 정해 직접 부르세요.", "const data = JSON.parse(text);", "xss"),
@@ -186,14 +194,18 @@ def suggest_csp(page) -> tuple[str, list[str]]:
     order = ("script-src", "style-src", "img-src", "font-src", "connect-src", "media-src", "frame-src", "object-src")
     rules = ["default-src 'none'"]
     rules += [f"{name} {' '.join(sorted(page.parts[name]))}" for name in order if name in page.parts]
-    rules += [f"form-action {' '.join(sorted(page.parts.get('form-action', ["'none'"])))}",
-              "base-uri 'none'", "frame-ancestors 'none'"]
+    forms = page.parts.get("form-action", ["'none'"])
+    rules += [f"form-action {' '.join(sorted(forms))}", "base-uri 'none'", "frame-ancestors 'none'"]
     notes = [f"{name}이 있으면 이 CSP에서 막힙니다. 별도 파일로 옮기세요." for name in dict.fromkeys(page.needs_inline)]
     if any("sha256" in place for place in page.parts.get("script-src", {})):
         notes.append("HTML 속 스크립트는 내용의 지문(sha256)으로 허락했습니다. 한 글자라도 바뀌면 지문을 다시 만들어야 합니다.")
     if page.scripts:
         notes.append("불러온 스크립트가 실행 중에 접속하는 곳은 HTML만 보고 알 수 없습니다. 필요하면 connect-src에 더하세요.")
     return "; ".join(rules), notes
+
+
+OUTSIDE_SCRIPT = "다른 사이트의 스크립트를 확인 없이 실행"
+CARD = re.compile(r"card.?(?:no|num)|^card$|cc.?num|\b(?:cvc|cvv)\b|카드", re.I)
 
 
 class Reader(HTMLParser):
@@ -258,9 +270,9 @@ class Reader(HTMLParser):
                 page.scripts.append(clean(src, 200))
                 self.check_version(src)
                 if self.foreign(src) and not attrs.get("integrity"):
-                    self.issue("낮음", "다른 사이트의 스크립트를 확인 없이 실행",
+                    self.issue("낮음", OUTSIDE_SCRIPT,
                                "그 사이트가 해킹되면 바뀐 스크립트가 이 페이지에서 그대로 실행됩니다.",
-                               "파일 내용의 지문을 `integrity`에 적거나, 파일을 내 서버에 두세요.",
+                               "파일 내용의 지문을 `integrity`에 적거나(스크립트 지문 만들기 도구), 파일을 내 서버에 두세요.",
                                good=f'<script src="{clean(src, 100)}"\n  integrity="sha384-..." crossorigin="anonymous"></script>')
             else:
                 page.inline_scripts += 1
@@ -422,6 +434,14 @@ class Reader(HTMLParser):
                        "서버가 `HttpOnly` 쿠키로 주면 스크립트가 읽을 수 없습니다.",
                        source=rows[row], line=start + row, deep="xss",
                        good="Set-Cookie: session=...; HttpOnly; Secure; SameSite=Lax")
+        copy, command = COPY.search(code), PASTED.search(code)
+        if copy and (command or self.press):
+            row = code[:(command or copy).start()].count("\n")
+            self.issue("높음" if self.press else "중간", "방문자의 클립보드에 명령을 넣음",
+                       "단추를 누르면 명령이 복사됩니다. " + ("실행 창을 열어 붙여 넣으라는 안내도 함께 있어, 가짜 '로봇이 아닙니다' 화면(ClickFix)과 같습니다." if self.press else
+                                                 "설치 안내의 복사 단추일 수도 있으니, 화면에 보이는 명령과 같은지 확인하세요."),
+                       "명령을 실행하지 말고 '수상한 명령 살펴보기'에 붙여 넣어 무엇을 하는지 보세요. 진짜 확인 화면은 명령을 붙여 넣으라고 하지 않습니다.",
+                       source=rows[row], line=start + row)
         for severity, title, pattern, why, fix, good, deep in CODE_CHECKS:
             for hit in list(pattern.finditer(code))[:5]:
                 row = code[:hit.start()].count("\n")
@@ -494,6 +514,7 @@ def guess(found: Input, with_password=False) -> list[tuple[str, str, str]]:
 def analyze_page(html: str, url: str = "", headers=None, secrets=()) -> Page:
     page = Page(url)
     reader = Reader(page, secrets)
+    reader.press = bool(PRESS.search(html[:MAX_HTML]))
     reader.feed(html[:MAX_HTML])
     reader.close()
     reader.close_script()
@@ -523,6 +544,10 @@ def analyze_page(html: str, url: str = "", headers=None, secrets=()) -> Page:
     for found in page.params + page.loose:
         found.guesses = guess(found)
 
+    if any(i.kind == "password" or CARD.search(i.name) for form in page.forms for i in form.inputs):
+        for issue in page.issues:
+            if issue.title == OUTSIDE_SCRIPT:
+                issue.severity, issue.why = "중간", issue.why + " 이 페이지에는 비밀번호나 카드 번호를 넣는 칸이 있어, 바뀐 스크립트가 그 값을 그대로 가져갈 수 있습니다."
     if reader.handlers:
         rows = ", ".join(map(str, sorted(set(reader.handlers))[:10]))
         page.issues.append(Issue(

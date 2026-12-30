@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}hosts 파일 살펴보기{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>hosts 파일 살펴보기</h1>
+<p class="lead">컴퓨터는 사이트의 주소를 DNS에 묻기 전에 <code>hosts</code> 파일을 먼저 봅니다. 이 파일을 고쳐 진짜 이름으로 가짜 사이트를 열게 하거나 백신을 막은 줄을 찾아 줍니다.</p>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
+<section>
+  <h2>파일 찾기</h2>
+  <p>윈도우에서는 PowerShell에 이 명령을 넣으면 내용이 나옵니다. 읽기만 합니다.</p>
+  <code class="sqlbox">{{ windows }}</code>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="hosts 파일이 있는 곳"><table>
+    <tr><th>운영체제</th><th>있는 곳</th></tr>
+    {% for name, path in places %}<tr><td>{{ name }}</td><td class="page-why"><code>{{ path }}</code></td></tr>
+    {% endfor %}
+  </table></div>
+  <p>악성코드가 이 파일의 자리를 다른 폴더로 바꿔 두기도 합니다. 아래 명령의 결과가 <code>C:\Windows\System32\drivers\etc</code>인지 함께 보세요.</p>
+  <code class="sqlbox">{{ place }}</code>
+</section>
+<form method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>hosts 파일 <input type="file" name="file"></label>
+  <label>또는 내용을 붙여 넣기 <textarea name="text" rows="6" spellcheck="false" autocomplete="off" placeholder="127.0.0.1 localhost"></textarea></label>
+  <p class="auto-form"><button>살펴보기</button> {% for key, sample in samples.items() %}<button class="ghost" name="sample" value="{{ key }}">예제: {{ sample[0] }}</button> {% endfor %}</p>
+</form>
+<p class="card-note">넣은 내용은 저장하지 않습니다. 적힌 이름을 조회하거나 접속하지도 않습니다.</p>
+{% if looked %}
+<section>
+  <h2>{% if looked.findings %}살펴볼 것 {{ looked.findings|length }}가지{% else %}눈에 띄는 것이 없습니다{% endif %}</h2>
+  {% for f in looked.findings %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title|note }}</h3>
+    <code class="sqlbox">{{ f.proof|join('\n') }}</code>
+    <p>{{ f.why|note }}</p>
+    <p><strong>할 일:</strong> {{ f.fix|note }}</p>
+  </article>
+  {% endfor %}
+  {% for n in looked.notes %}<p class="card-note">{{ n|note }}</p>{% endfor %}
+</section>
+{% endif %}
+{% if looked and looked.rows %}
+<section>
+  <h2>듣는 줄 {{ looked.entries|length }}개{% if looked.entries|length > looked.rows|length %} 가운데 {{ looked.rows|length }}개{% endif %}</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="hosts의 줄"><table>
+    <tr><th>줄</th><th>이름</th><th>보내는 주소</th><th>뜻</th></tr>
+    {% for line, name, ip, kind in looked.rows %}<tr><td>{{ line }}</td><td class="page-why"><code>{{ name }}</code></td><td><code>{{ ip }}</code></td><td>{{ kind }}</td></tr>
+    {% endfor %}
+  </table></div>
+</section>
+{% endif %}
+<section>
+  <h2>이 도구가 모르는 것</h2>
+  <ul>
+    <li>적힌 서버가 진짜 그 사이트의 것인지는 확인하지 않습니다. 이름을 돌린 줄이 있다는 것만 알립니다.</li>
+    <li>공유기나 DNS 설정이 바뀌어 엉뚱한 곳으로 가는 것은 이 파일에 나오지 않습니다. <a href="{{ url_for('router_tool') }}">공유기와 와이파이 설정</a>에서 봅니다.</li>
+    <li>브라우저의 프록시나 확장 프로그램이 돌린 접속도 여기에 없습니다. <a href="{{ url_for('browser_tool') }}">내 브라우저의 허락</a>과 <a href="{{ url_for('firefox_tool') }}">파이어폭스 설정</a>에서 봅니다.</li>
+  </ul>
+</section>
+</div>
+{% endblock %}

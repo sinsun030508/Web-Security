@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}내 사이트 점검표{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>내 사이트 점검표</h1>
+<p class="lead">사이트가 가진 기능을 고르면 확인할 것과 확인하는 방법을 모아 줍니다. 내 사이트나 허락받은 사이트에서, 되도록 시험용 서버와 시험 계정으로 해 보세요.</p>
+<form method="get" action="#list">
+  <fieldset class="quiz-q">
+    <legend>내 사이트에 있는 기능</legend>
+    <div class="filter-form">
+    {% for key, name, checks in features %}<label><input type="checkbox" name="f" value="{{ key }}"{% if key in picked %} checked{% endif %}>{{ name }}</label>
+    {% endfor %}</div>
+  </fieldset>
+  <p class="auto-form"><button>점검표 만들기</button></p>
+{% if started %}
+  <section id="list">
+    <h2>확인할 것 {{ total }}가지</h2>
+    <p class="result" role="status">{{ total }}가지 가운데 <strong>{{ done|length }}가지</strong>를 확인했습니다.</p>
+    <p class="note-small">표시한 것은 서버에 저장하지 않고 주소에만 담습니다. 아래의 '표시 담기'를 누른 뒤 즐겨찾기에 넣으면 이어서 할 수 있습니다.</p>
+    {% for name, checks in groups %}
+    <h3>{{ name }}</h3>
+    {% for c in checks %}
+    <div class="quiz-q{{ ' quiz-ok' if c.key in done }}">
+      <label><input type="checkbox" name="ok" value="{{ c.key }}"{% if c.key in done %} checked{% endif %}>{% if c.must %}<span class="sevtag high">먼저</span> {% endif %}<strong>{{ c.what|note }}</strong></label>
+      <p>{{ c.how|note }}</p>
+      {% if c.deep or c.tool %}<p class="note-small">{% if c.tool %}도구: <a href="{{ url_for(c.tool) }}">{{ tools[c.tool] }}</a>{% endif %}{% if c.tool and c.deep %} · {% endif %}{% if c.deep %}읽을거리: {% for key in c.deep %}<a href="{{ url_for('deep_topic', key=key) }}">{{ topics[key][0] }}</a>{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}</p>{% endif %}
+    </div>
+    {% endfor %}
+    {% endfor %}
+    <p class="auto-form"><button>표시 담기</button> <button name="format" value="txt" class="ghost">텍스트로 받기</button></p>
+    <p class="note-small">이 표를 모두 확인해도 안전하다는 보증은 아닙니다. 자주 뚫리는 곳부터 빠뜨리지 않게 도와주는 목록입니다.</p>
+  </section>
+{% endif %}
+</form>
+</div>
+{% endblock %}

@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}주소를 다르게 읽는 서버들{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>주소를 다르게 읽는 서버들</h1>
+<p class="lead">앞의 서버에서 <code>/admin</code>을 막았습니다. 그런데 <code>/Admin</code>은 어떨까요? <code>//admin</code>은요? 앞의 서버와 뒤의 프로그램이 같은 주소로 알아듣는 범위가 다르면 그 틈으로 막은 곳이 열립니다. 설정을 넣으면 열여덟 가지로 바꿔 적어 끝까지 따라가 봅니다.</p>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
+<form method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>nginx나 Apache의 설정 <textarea name="text" rows="16" spellcheck="false" autocomplete="off" placeholder="location /admin {&#10;    deny all;&#10;}&#10;location / {&#10;    proxy_pass http://127.0.0.1:3000;&#10;}">{{ text }}</textarea></label>
+  <label>또는 파일 <input type="file" name="file"></label>
+  <p class="auto-form"><button>살펴보기</button> <button class="ghost" name="sample" value="1">예제로 보기</button></p>
+</form>
+<p class="card-note">맨 위에 <code>GET /Admin/ HTTP/1.1</code>처럼 요청 줄을 함께 적으면 그 경로도 따라가 봅니다. 이 도구는 어디에도 접속하지 않고 셈만 하며, 넣은 것은 저장하지 않습니다.</p>
+{% if looked %}
+{% for n in looked.notes %}<p>{{ n|note }}</p>{% endfor %}
+<section>
+  <h2>짚을 곳 {{ looked.findings|length }}가지</h2>
+  {% for f in looked.findings %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title|note }}</h3>
+    <code class="sqlbox">{{ f.proof|join('\n') }}</code>
+    <p>{{ f.why|note }}</p>
+    <p><strong>고치는 법</strong> {{ f.fix|note }}</p>
+    {% if f.good %}<pre class="source" tabindex="0" role="region" aria-label="고친 모양 {{ loop.index }}">{{ f.good }}</pre>{% endif %}
+  </article>
+  {% else %}<p>바꿔 적어 본 모양으로는 열리지 않습니다. 다른 모양까지 모두 막는다는 뜻은 아닙니다.</p>{% endfor %}
+</section>
+{% for c in looked.closed %}
+<section>
+  <h2>막은 곳 {{ loop.index }}. {{ c.path }}</h2>
+  <p>{{ c.line }}번째 줄의 <code>{{ c.rule }}</code>가 <code>{{ c.how }}</code>로 막습니다. 뒤의 프로그램에 같은 주소가 있다고 보고 따라갑니다.</p>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="막은 곳 {{ loop.index }}을 바꿔 적은 결과"><table>
+    <tr><th>바꿔 적은 주소</th><th>{{ looked.server }}</th><th>Flask</th><th>Express</th><th>Go</th></tr>
+    {% for r in c.rows %}<tr><td class="page-why"><code>{{ r.path }}</code><br>{{ r.how|note }}</td><td class="page-why">{% if r.shut %}막힘<br>{% else %}넘김<br>{% endif %}<code>{{ r.front }}</code></td>
+      {% if r.shut %}<td></td><td></td><td></td>{% else %}{% for name, result, more in r.apps %}<td class="page-why">{% if result == '열림' %}<strong>열림</strong>{% elif result == '없음' %}그런 주소 없음{% else %}{{ result }}{% endif %}{% if more %}<br>{{ more }}{% endif %}</td>{% endfor %}{% endif %}</tr>
+    {% endfor %}
+  </table></div>
+</section>
+{% endfor %}
+{% endif %}
+<section>
+  <h2>왜 다르게 읽나요?</h2>
+  <ul class="checklist">
+    <li>nginx는 <code>%</code>를 풀고 <code>//</code>, <code>/./</code>, <code>/../</code>를 정리한 뒤에 규칙과 견줍니다. 하지만 뒤로는 받은 글자를 그대로 보냅니다. <code>proxy_pass</code>의 주소에 경로가 있을 때만 정리한 것을 보냅니다.</li>
+    <li>Apache는 정리한 주소를 뒤로 보내고, <code>%2f</code>가 든 요청은 처음부터 물리칩니다.</li>
+    <li>Express는 대소문자와 끝의 <code>/</code>를 가리지 않고, <code>%</code>는 풀지 않습니다.</li>
+    <li>Flask는 <code>%</code>를 풀고 맨 앞에 거듭된 <code>/</code>를 하나로 봅니다. 가운데에 거듭된 것은 돌려보냅니다.</li>
+    <li>Go는 정리하면 달라지는 주소를 모두 돌려보냅니다.</li>
+  </ul>
+  <p class="card-note">nginx 1.24, Apache 2.4.58, Flask 3.1, Express 5.3, Go 1.27을 처음 설정으로 켜고 경로 12,000개를 보내 견주었고 모두 같았습니다. 직접 해 보려면 <a href="/vulnerable/pathbypass">경로 우회 실습</a>을 여세요.</p>
+</section>
+</div>
+{% endblock %}

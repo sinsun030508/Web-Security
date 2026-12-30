@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}같은 요청을 다르게 읽는 서버들{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>같은 요청을 다르게 읽는 서버들</h1>
+<p class="lead">연결 하나에는 요청이 줄줄이 이어서 옵니다. 서버는 <code>Content-Length</code>나 <code>Transfer-Encoding</code>을 보고 요청 하나가 끝나는 자리를 정하는데, 앞에 놓인 프록시와 뒤의 서버가 다른 자리에서 끊으면 앞에서 못 본 요청이 뒤에서 생깁니다. 요청 글을 넣으면 서버 여섯 개가 몇 개로 읽는지 견줍니다.</p>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
+<form method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>요청 글 <textarea name="text" rows="13" spellcheck="false" autocomplete="off" placeholder="POST /order HTTP/1.1&#10;Host: books.example&#10;Content-Length: 5&#10;&#10;hello">{{ text }}</textarea></label>
+  <label>또는 파일 <input type="file" name="file"></label>
+  <p class="auto-form"><button>살펴보기</button> <button class="ghost" name="sample" value="1">예제로 보기</button></p>
+</form>
+<p class="card-note">줄을 바꾼 곳은 <code>\r\n</code>으로 봅니다. LF 하나나 보이지 않는 글자를 넣으려면 <code>\n</code>, <code>\t</code>, <code>\x0b</code>처럼 적습니다. 요청을 어디에도 보내지 않고, 넣은 것은 저장하지 않습니다.</p>
+{% if looked %}
+<section>
+  <h2>짚을 곳 {{ looked.findings|length }}가지</h2>
+  {% for f in looked.findings %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title|note }}</h3>
+    <code class="sqlbox">{{ f.proof|join('\n') }}</code>
+    <p>{{ f.why|note }}</p>
+    <p><strong>고치는 법</strong> {{ f.fix|note }}</p>
+  </article>
+  {% else %}<p>모두 같은 자리에서 끊었습니다.</p>{% endfor %}
+</section>
+<section>
+  <h2>서버마다 읽은 요청</h2>
+  <p>모두 {{ looked.size }}바이트입니다.{% if looked.added %} 머리글이 끝나는 빈 줄이 없어서 붙이고 보았습니다.{% endif %}</p>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="서버마다 읽은 요청"><table>
+    <tr><th>읽는 쪽</th><th>읽은 요청</th><th>끝난 자리</th><th>그다음</th></tr>
+    {% for s in looked.seen %}<tr><td class="page-why">{{ s.name }}{% if s.real %} <code>{{ s.version }}</code>{% else %}<br>({{ s.version }}){% endif %}</td><td class="page-why">{% for name, size in s.requests %}<code>{{ name }}</code>{% if size %} 본문 {{ size }}바이트{% endif %}{% if not loop.last %}<br>{% endif %}{% else %}없음{% endfor %}</td><td>{{ s.cuts|join(', ') or '-' }}</td><td class="page-why">{{ ends[s.end] }}</td></tr>
+    {% endfor %}
+  </table></div>
+</section>
+{% endif %}
+<section>
+  <h2>서버마다 다른 점</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="서버마다 다른 규칙"><table>
+    <tr><th>읽는 쪽</th><th>두 길이가 함께 옴</th><th>같은 <code>Content-Length</code>가 둘</th><th>머리글의 줄 끝이 LF뿐</th><th>조각 크기 줄의 끝이 LF뿐</th><th>HTTP/1.0에 <code>chunked</code></th></tr>
+    <tr><td>nginx</td><td>거절</td><td>거절</td><td>받음</td><td>받음</td><td>거절</td></tr>
+    <tr><td>Apache httpd</td><td class="page-why">조각으로 읽고 닫음</td><td>거절</td><td>거절</td><td>거절</td><td class="page-why">조각으로 읽음</td></tr>
+    <tr><td>Node.js</td><td>거절</td><td>거절</td><td>거절</td><td>거절</td><td class="page-why">조각으로 읽음</td></tr>
+    <tr><td>Go net/http</td><td class="page-why"><strong>조각으로 읽고 이어 감</strong></td><td>하나로 침</td><td>받음</td><td>거절</td><td class="page-why"><strong><code>chunked</code>를 못 본 체함</strong></td></tr>
+    <tr><td>gunicorn</td><td>거절</td><td>거절</td><td>거절</td><td>거절</td><td>거절</td></tr>
+    <tr><td>Tomcat</td><td class="page-why">조각으로 읽고 닫음</td><td>거절</td><td>받음</td><td>거절</td><td>거절</td></tr>
+  </table></div>
+  <p class="card-note">이 화면은 서버를 부르지 않고 끊는 규칙을 옮겨 셈합니다. 무작위로 지은 요청 100,000개를 이 컴퓨터가 아닌 시험용 서버 여섯 개에 넣어 본 결과와 맞추었습니다. nginx와 Apache는 뒤로 넘기는 프록시로 두고 보았습니다. 새 판의 서버들끼리는 대부분 같은 자리에서 끊고, 갈리는 요청은 거절합니다. 크게 갈리는 것은 직접 만든 프록시, 옛 판, 느슨한 읽기를 켠 서버입니다. '직접 만든 코드' 두 줄은 진짜 프로그램이 아니라 흔한 실수를 흉내 낸 것입니다. 줄 중간에서 끊긴 글은 서버가 이 표보다 먼저 거절하기도 합니다. HTTP/2와 HTTP/3는 길이를 다르게 적으므로 여기서 보지 않습니다.</p>
+</section>
+</div>
+{% endblock %}

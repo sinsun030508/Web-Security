@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}라이브러리가 나온 기록 살펴보기{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>라이브러리가 나온 기록 살펴보기</h1>
+<p class="lead">남이 만든 라이브러리는 그 사람의 계정을 빼앗은 사람도 올릴 수 있습니다. npm과 PyPI가 공개하는 발행 기록을 넣으면, 갑자기 바뀐 올린 사람, 새로 생긴 설치 스크립트, 사라진 출처 증명을 찾습니다.</p>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
+<form method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>발행 기록(JSON) <textarea name="text" rows="9" spellcheck="false" autocomplete="off" placeholder='{"name": "...", "dist-tags": {...}, "versions": {...}, "time": {...}}'></textarea></label>
+  <label>또는 파일 <input type="file" name="file"></label>
+  <p class="auto-form"><button>살펴보기</button> <button class="ghost" name="sample" value="npm">예제: npm</button> <button class="ghost" name="sample" value="pypi">예제: PyPI</button></p>
+</form>
+<p class="card-note">20MB까지 되며 저장하지 않습니다. 이 화면은 npm이나 PyPI에 접속하지 않습니다. 올린 사람의 메일 주소는 보여 주지 않습니다.</p>
+{% if looked %}
+<section>
+  <h2><code>{{ looked.name }}</code> ({{ looked.place }})</h2>
+  <p>가장 새 판은 <code>{{ looked.latest or '모름' }}</code>입니다. {% for name, n in looked.counts %}{{ name }} {{ '{:,}'.format(n) }}개{% if not loop.last %}, {% endif %}{% endfor %}.</p>
+  <h2>찾은 것 {{ looked.findings|length }}가지</h2>
+  {% for f in looked.findings %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title }}</h3>
+    <code class="sqlbox">{{ f.proof|join('\n') }}</code>
+    <p>{{ f.why|note }}</p>
+    <p><strong>할 일</strong> {{ f.fix|note }}</p>
+    {% if f.good %}<pre class="source" tabindex="0" role="region" aria-label="쓸 명령 {{ loop.index }}">{{ f.good }}</pre>{% endif %}
+  </article>
+  {% else %}<p>걸리는 것이 없습니다. 안전하다는 보증은 아닙니다.</p>{% endfor %}
+  {% for n in looked.notes %}<p>{{ n|note }}</p>{% endfor %}
+</section>
+<section>
+  <h2>최근에 나온 판</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="최근에 나온 판"><table>
+    <tr><th>판</th><th>나온 때(UTC)</th><th>올린 계정</th><th>출처 증명</th><th>설치 스크립트</th></tr>
+    {% for r in looked.releases %}<tr><td><code>{{ say(r.version, 60) }}</code></td><td>{{ day(r.at) }}</td>{% if r.gone %}<td colspan="3"><strong>지워짐</strong></td>{% else %}<td>{{ say(r.who, 60) or '모름' }}{% if r.robot %} (자동){% endif %}</td><td>{{ '있음' if r.proof else '없음' }}</td><td>{% if looked.place == 'PyPI' %}모름{% else %}{{ r.scripts|join(', ') or '없음' }}{% endif %}</td>{% endif %}</tr>
+    {% endfor %}
+  </table></div>
+</section>
+{% endif %}
+<section>
+  <h2>기록을 받는 명령</h2>
+  <pre class="source" tabindex="0" role="region" aria-label="기록을 받는 명령">{{ commands }}</pre>
+  <p><code>이름</code>을 바꿔 터미널에서 실행하세요. 로그인하지 않아도 되는 공개 기록입니다. <code>npm view</code>의 결과에는 판마다의 자세한 내용이 없어 쓰지 못합니다.</p>
+</section>
+<section>
+  <h2>계정을 빼앗긴 라이브러리의 기록</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="계정을 빼앗긴 라이브러리의 기록"><table>
+    <tr><th>라이브러리</th><th>나쁜 판이 나온 때(UTC)</th><th>지금 기록에 남은 흔적</th></tr>
+    <tr><td><code>event-stream</code></td><td>2018-09-09</td><td class="page-why">3.3.6이 시각만 남고 지워짐. 넘겨받은 사람이 새 라이브러리를 부르게 했음</td></tr>
+    <tr><td><code>coa</code>, <code>rc</code></td><td>2021-11-04</td><td class="page-why">몇 해 만에 여러 줄기의 판이 몇 시간 안에 잇따라 나왔다가 지워짐</td></tr>
+    <tr><td><code>chalk</code>, <code>debug</code></td><td>2025-09-08</td><td class="page-why">서로 다른 라이브러리의 판이 1분 안에 함께 나왔다가 지워짐</td></tr>
+    <tr><td><code>axios</code></td><td>2026-03-31</td><td class="page-why">1.14.1과 0.30.4가 39분 사이에 나왔다가 지워짐</td></tr>
+  </table></div>
+  <p class="card-note">2026-12-27에 npm의 공개 기록에서 확인한 시각입니다. 많이 쓰는 라이브러리 158개의 기록으로 잘못 알리는 것이 얼마나 되는지 살폈습니다. 이미 설치한 파일은 <a href="{{ url_for('libs_tool') }}">설치된 라이브러리 살펴보기</a>로 봅니다.</p>
+</section>
+<section>
+  <h2>새 판을 바로 받지 않게 하기</h2>
+  <p class="demo-code-label">취약한 설정</p>
+  <pre class="source" tabindex="0" role="region" aria-label="취약한 설정">"ribbon-date": "^2.7.0"      # 잠금 파일 없이 npm install을 하면 오늘 나온 판이 들어온다</pre>
+  <p class="demo-code-label">고친 설정</p>
+  <pre class="source" tabindex="0" role="region" aria-label="고친 설정">npm ci --ignore-scripts      # 잠금 파일에 적힌 판만, 설치 스크립트 없이
+# .npmrc
+min-release-age=7            # 나온 지 7일이 안 된 판은 고르지 않는다(npm 11.10부터)</pre>
+  <p>npm 12는 설치 스크립트를 처음부터 막고, <code>package.json</code>의 <code>allowScripts</code>에 허락한 라이브러리만 실행합니다. 그래도 라이브러리를 부르는 순간에는 나쁜 코드가 실행되므로, 갓 나온 판을 받지 않는 것이 먼저입니다.</p>
+</section>
+</div>
+{% endblock %}

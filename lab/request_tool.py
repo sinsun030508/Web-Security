@@ -8,6 +8,7 @@ import json
 import re
 import shlex
 import urllib.parse
+from collections import Counter
 from dataclasses import dataclass, field
 
 from flask import render_template, request
@@ -218,6 +219,8 @@ def build(method, url, headers, body) -> Asked:
 
 # ---- 살펴보기 ----
 
+ALIAS = re.compile(r"\b[A-Za-z_]\w{0,60}\s{0,5}:\s{0,5}([A-Za-z_]\w{0,60})\s{0,5}\((?=\s{0,5}\w{1,60}\s{0,5}:)")  # GraphQL의 별명: `a1: login(`
+
 def add(out, severity, title, evidence, why, fix, deep, bad="", good=""):
     out.add((title, evidence), 1, evidence, severity=severity, title=title, where="", why=why, fix=fix, filter="", deep=deep, bad=bad, good=good)
 
@@ -245,6 +248,12 @@ def find_shape(m, out, kind):
         elif pcap_web.PRICE_NAME.fullmatch(name):
             add(out, "낮음", "금액을 입력으로 받는 값", f"{clean(name)} = {clean(value)}", "상품 가격을 이 값으로 정한다면 사용자가 1원으로 바꿀 수 있습니다. 보낼 금액처럼 사용자가 정하는 값이면 음수와 한도를 확인합니다.",
                 "가격은 상품 번호로 서버의 DB에서 찾습니다.", "price", 'total = int(request.form["price"]) * count', 'total = PRICES[request.form["item"]] * count')
+    if m.body and re.search(rb"\b(?:query|mutation)\b", m.body[:2000]):
+        calls = Counter(ALIAS.findall(m.body[:500_000].decode("utf-8", "replace")))
+        for name, count in calls.most_common(1):
+            if count >= 3:
+                add(out, "중간", "한 요청에서 같은 기능을 여러 번 부름", f"{clean(name)} {count}번", "GraphQL에서 별명을 붙이면 요청 하나로 같은 기능을 수백 번 부를 수 있습니다. 로그인이나 번호 확인이라면 횟수 제한을 지나치는 데 쓰입니다.",
+                    "틀린 횟수를 요청이 아니라 계정마다 세고, 한 요청에 담을 수 있는 별명의 수에 한도를 둡니다.", "brute", "app.use(rateLimit({ limit: 30 }))  // 요청의 수만 센다", "if ((await failures.add(phone)) > 5) throw new Error('잠시 뒤에 다시 하세요')")
     for name in ("x-forwarded-for", "x-real-ip", "x-forwarded-host"):
         if name in names:
             add(out, "낮음", "지어낼 수 있는 프록시 헤더", f"{name}: {clean(names[name])}", "보내는 사람이 마음대로 적을 수 있습니다. 서버가 이 값으로 관리자 주소인지, 몇 번 시도했는지 확인하면 속일 수 있습니다.",

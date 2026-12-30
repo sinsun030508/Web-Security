@@ -1,0 +1,464 @@
+"""방화벽 규칙 읽기: iptables-save, nft, ufw, AWS 보안 그룹, 윈도우의 목록을 같은 모양으로 바꾸고, 인터넷에서 온 접속이 어떻게 되는지 규칙의 차례대로 따라간다.
+
+규칙을 바꾸거나 실행하지 않는다. 뜻을 확실히 알 수 없는 조건이 붙은 규칙은 건너뛰고 그렇게 알린다.
+"""
+
+import csv
+import ipaddress
+import json
+import re
+import shlex
+from dataclasses import dataclass, field
+
+MAX_TEXT, MAX_RULES = 1_000_000, 5000
+ANY, NAMES = [(0, 65535)], {"ssh": 22, "telnet": 23, "smtp": 25, "domain": 53, "http": 80, "ntp": 123, "snmp": 161, "https": 443, "microsoft-ds": 445, "mysql": 3306, "ms-wbt-server": 3389, "postgresql": 5432, "http-alt": 8080}
+APPS = {"openssh": ("tcp", "22"), "ssh": ("tcp", "22"), "nginx full": ("tcp", "80,443"), "nginx http": ("tcp", "80"), "nginx https": ("tcp", "443"), "apache full": ("tcp", "80,443"), "apache": ("tcp", "80"), "apache secure": ("tcp", "443"),
+        "samba": ("any", "137:139,445"), "postfix": ("tcp", "25"), "bind9": ("any", "53"), "cups": ("tcp", "631"), "vnc": ("tcp", "5900")}
+ALLOW, DENY, RETURN, JUMP = "허용", "막음", "돌아감", "넘김"
+
+
+@dataclass
+class Rule:
+    action: str = ""  # 비어 있으면 기록만 하는 규칙
+    proto: str = "any"
+    ports: list = field(default_factory=lambda: ANY)
+    anyone: bool = True  # 인터넷의 아무 주소나 맞는지
+    sure: bool = True  # 조건을 모두 알아들었는지
+    text: str = ""
+    line: int = 0
+    target: str = ""  # 넘길 곳
+
+    def covers(self, proto, port):
+        return self.anyone and self.proto in ("any", proto) and any(a <= port <= b for a, b in self.ports)
+
+
+@dataclass
+class Wall:
+    kind: str
+    chains: dict = field(default_factory=dict)  # 이름 -> [Rule]
+    doors: list = field(default_factory=list)  # [(이름, "in"/"out", [(묶음, 정하지 않았을 때)])]. 문마다 모든 묶음을 지나야 한다
+    docker: list = field(default_factory=list)  # 도커가 넘겨 주는 포트의 Rule
+    off: bool = False
+    guessed: bool = False  # 정하지 않았을 때의 처리를 짐작했는지
+
+    def rules(self):
+        return [rule for rules in self.chains.values() for rule in rules]
+
+    def way(self, name):
+        return next((way for _title, way, chains in self.doors for chain, _policy in chains if chain == name), "")
+
+
+def follow(wall, chain, proto, port, depth=0, budget=None):
+    """-> (허용이나 막음, 정한 규칙). 아무것도 정하지 않으면 (빈 글, None)."""
+    budget = budget if budget is not None else [20_000]
+    for rule in wall.chains.get(chain, []) if depth < 12 else []:
+        budget[0] -= 1
+        if budget[0] < 0:
+            break
+        if not rule.action or not rule.sure or not rule.covers(proto, port):
+            continue
+        if rule.action == RETURN:
+            break
+        if rule.action != JUMP:
+            return rule.action, rule
+        action, decided = follow(wall, rule.target, proto, port, depth + 1, budget)
+        if action:
+            return action, decided
+        if rule.text.startswith("goto") or " -g " in rule.text or " goto " in rule.text:
+            break
+    return "", None
+
+
+def decide(wall, chains, proto, port):
+    """인터넷에서 온(또는 인터넷으로 나가는) 새 접속을 받아 주는지. -> (받는지, 받아 준 규칙들)"""
+    passed = []
+    for chain, policy in chains:
+        action, rule = follow(wall, chain, proto, port)
+        if (action or policy) != ALLOW:
+            return False, [rule] if rule else []
+        if rule:
+            passed.append(rule)
+    return True, passed
+
+
+def wide(address):
+    """인터넷 전체라고 볼 만큼 넓은 주소인지. 알 수 없으면 None."""
+    address = address.strip().strip('"').lower()
+    if address in ("", "any", "anywhere", "*", "::/0", "0.0.0.0/0", "0.0.0.0", "internet", "0.0.0.0/0.0.0.0"):
+        return True
+    try:
+        net = ipaddress.ip_network(address, strict=False)
+    except ValueError:
+        return False if re.match(r"[\d.a-f:]{3,50}-[\d.a-f:]{3,50}$|localsubnet|dns$|dhcp|wins|defaultgateway", address) else None
+    return net.prefixlen <= (7 if net.version == 4 else 12) and not net.is_private
+
+
+def read_ports(text):
+    """'22', '80,443', '6000:6007', '0-65535' -> [(처음, 끝)]. 못 읽으면 None."""
+    found = []
+    for part in re.split(r"[,\s]+", text.strip().strip("{}").strip()):
+        if not part:
+            continue
+        ends = re.split(r"[:-]", part, maxsplit=1) if part.lower() not in NAMES else [part]
+        values = [NAMES.get(e.lower(), int(e) if e.isascii() and e.isdigit() and len(e) < 6 else None) for e in ends]
+        if None in values:
+            return None
+        found.append((values[0], values[-1]))
+    return found or None
+
+
+def others(ranges):
+    """그 포트들을 뺀 나머지."""
+    left, at = [], 0
+    for a, b in sorted(ranges):
+        if a > at:
+            left.append((at, a - 1))
+        at = max(at, b + 1)
+    return left + [(at, 65535)] if at <= 65535 else left
+
+
+INNER = re.compile(r"(?:lo|docker|br-|veth|virbr|tun|tap|wg|tailscale|cni|flannel|cali)[\w.+*-]{0,20}", re.I)
+KNOWN_MODULES = {"tcp", "udp", "multiport", "comment", "state", "conntrack", "addrtype"}
+
+
+def read_iptables(lines):
+    wall, family, table = Wall("iptables"), "", ""
+    policies = {}
+    for no, line in lines:
+        if line.startswith("#"):
+            if m := re.search(r"Generated by (ip6?)tables", line):
+                family = "v6 " if m[1] == "ip6" else ""
+        elif line.startswith("*"):
+            table = line[1:].strip()
+        elif m := re.match(r":(\S{1,60}) (\S{1,20})", line):
+            if table in ("", "filter"):
+                wall.chains.setdefault(family + m[1], [])
+                policies[family + m[1]] = ALLOW if m[2] == "ACCEPT" else DENY if m[2] == "DROP" else ""
+        elif m := re.match(r"(?:ip6?tables[ \t]+)?(?:-t[ \t]+\w+[ \t]+)?-P[ \t]+(\w+)[ \t]+(ACCEPT|DROP)", line):
+            policies[family + m[1]] = ALLOW if m[2] == "ACCEPT" else DENY
+        elif m := re.match(r"(?:ip6?tables[ \t]+)?-(A|N)[ \t]+(\S{1,60})(.{0,2000})", line):
+            if m[1] == "N":
+                wall.chains.setdefault(family + m[2], [])
+                continue
+            rule = iptables_rule(m[3], family)
+            rule.text, rule.line = line, no
+            if table == "nat":
+                if m[2].startswith("DOCKER") and " -j DNAT " in f"{m[3]} " and rule.anyone and not re.search(r" -d (?!0\.0\.0\.0(?:/0)?\s)", m[3]):
+                    wall.docker.append(rule)
+            elif table in ("", "filter"):
+                wall.chains.setdefault(family + m[2], []).append(rule)
+    for prefix, name in (("", "IPv4"), ("v6 ", "IPv6")):
+        for chain, way in (("INPUT", "in"), ("OUTPUT", "out")):
+            if prefix + chain in wall.chains or prefix + chain in policies:
+                wall.guessed |= not policies.get(prefix + chain)
+                wall.doors.append((name, way, [(prefix + chain, policies.get(prefix + chain) or ALLOW)]))
+    if any(r.action == DENY for r in wall.chains.get("DOCKER-USER", [])):
+        wall.docker = []
+    return wall
+
+
+def iptables_rule(text, family=""):
+    rule = Rule()
+    try:
+        words = shlex.split(text)
+    except ValueError:
+        words = text.split()
+    at, turned = 0, False
+    while at < len(words):
+        word, value = words[at], words[at + 1] if at + 1 < len(words) else ""
+        at += 2
+        if word == "!":
+            turned, at = True, at - 1
+            continue
+        if word in ("-s", "--source"):
+            match = [wide(v) for v in value.split(",")]
+            rule.anyone &= (not any(match)) if turned else any(match)
+        elif word in ("-p", "--protocol"):
+            rule.proto = value if value in ("tcp", "udp") else "any" if value in ("all", "0") else "other"
+            if turned:
+                rule.sure = False
+        elif word in ("--dport", "--dports", "--destination-port", "--destination-ports"):
+            ports = read_ports(value)
+            rule.sure &= ports is not None
+            rule.ports = others(ports) if turned and ports else ports or ANY
+        elif word in ("-i", "--in-interface", "-o", "--out-interface"):
+            if bool(INNER.fullmatch(value)) != turned:
+                rule.anyone = False
+        elif word in ("--ctstate", "--state"):
+            if ("NEW" in value) == turned:
+                rule.anyone = False
+        elif word == "--syn":
+            at -= 1
+            if turned:
+                rule.anyone = False
+        elif word == "--dst-type":
+            if value != "LOCAL":
+                rule.anyone = False
+        elif word in ("-m", "--match"):
+            rule.sure &= value in KNOWN_MODULES
+        elif word in ("-j", "--jump", "-g", "--goto"):
+            rule.action = {"ACCEPT": ALLOW, "DROP": DENY, "REJECT": DENY, "RETURN": RETURN}.get(value, "" if value in ("LOG", "NFLOG", "MARK", "CONNMARK", "TCPMSS", "AUDIT", "DNAT", "SNAT", "MASQUERADE", "CT", "TRACE", "ULOG") else JUMP)
+            if value in ("NFQUEUE", "QUEUE", "SYNPROXY", "TARPIT"):
+                rule.sure = False
+            rule.target = family + value if rule.action == JUMP else ""
+            if value == "DNAT" and (m := re.search(r":(\d{1,5})\b", words[-1])):
+                rule.target = m[1]
+        elif word in ("--comment", "--reject-with", "--to-destination", "--log-prefix", "--log-level"):
+            pass
+        elif word in ("-d", "--destination"):
+            if value and wide(value) is False and re.match(r"127\.|::1", value):
+                rule.anyone = False
+        else:
+            rule.sure = False
+        turned = False
+    return rule
+
+
+def blocks(text, head):
+    """head { ... } 모양마다 (머리의 match, 안쪽 글, 시작 자리)."""
+    at = 0
+    while m := head.search(text, at):
+        depth, end = 1, m.end()
+        for brace in re.finditer(r'"[^"\n]{0,300}"|[{}]', text[m.end():]):
+            depth += {"{": 1, "}": -1}.get(brace[0], 0)
+            if not depth:
+                end = m.end() + brace.start()
+                break
+        else:
+            end = len(text)
+        yield m, text[m.end():end], m.end()
+        at = max(end, m.end())
+
+
+VALUE = r"(!=[ ]?)?(\{[^{}]{0,5000}\}|@\w{1,60}|\"[^\"\n]{0,60}\"|[^\s{}]{1,200})"
+NFT_PARTS = [
+    ("face", re.compile(r"\b(?:meta )?[io]if(?:name)? " + VALUE)), ("from", re.compile(r"\bip6? saddr " + VALUE)), ("to", re.compile(r"\bip6? daddr " + VALUE)),
+    ("port", re.compile(r"\b(tcp|udp|th) dport " + VALUE)), ("proto", re.compile(r"\b(?:meta l4proto|ip protocol|ip6 nexthdr) " + VALUE)),
+    ("local", re.compile(r"\bfib daddr type " + VALUE)), ("state", re.compile(r"\bct state (?:vmap )?" + VALUE)), ("icmp", re.compile(r"\bicmp(?:v6|x)? (?:type|code) " + VALUE)), ("icmp", re.compile(r"\bicmp(?:v6)?\b")),
+    ("skip", re.compile(r"\bcounter(?: packets \d+ bytes \d+| name \S+)?|(?<![\w-])log(?![\w-])(?: (?:prefix \"[^\"\n]{0,200}\"|level \w+|group \d+|flags \w+(?: \w+)?)){0,4}|\bcomment \"[^\"\n]{0,300}\"|\bmeta nfproto ipv[46]\b|# handle \d+")),
+]
+VERDICT = re.compile(r"\b(accept|drop|reject(?: with [\w -]{1,60})?|return|(jump|goto) (\S{1,60}))\s*$")
+
+
+def nft_rule(text, table):
+    rule, left = Rule(), text
+    if m := VERDICT.search(left := NFT_PARTS[-1][1].sub(" ", text)):
+        left = left[:m.start()]
+        word = m[1].split()[0]
+        rule.action = {"accept": ALLOW, "drop": DENY, "reject": DENY, "return": RETURN}.get(word, JUMP)
+        rule.target = f"{table}/{m[3]}" if m[3] else ""
+    for kind, shape in NFT_PARTS:
+        for m in shape.finditer(left):
+            turned, value = (m[m.lastindex - 1], m[m.lastindex]) if kind not in ("skip",) and m.lastindex else ("", "")
+            items = [v.strip().strip('"') for v in value.strip("{}").split(",")]
+            if kind == "face":
+                if all(INNER.fullmatch(v) for v in items) != bool(turned):
+                    rule.anyone = False
+            elif kind == "from":
+                match = [wide(v) for v in items]
+                if value.startswith("@"):
+                    rule.sure = False
+                rule.anyone &= (not any(match)) if turned else any(match)
+            elif kind == "to":
+                if any(re.match(r"127\.|::1", v) for v in items):
+                    rule.anyone = False
+            elif kind == "local":
+                if ("local" in items) == bool(turned):
+                    rule.anyone = False
+            elif kind == "port":
+                ports = read_ports(value)
+                rule.sure &= ports is not None
+                rule.ports = others(ports) if turned and ports else ports or ANY
+                rule.proto = m[1] if m[1] != "th" else rule.proto
+            elif kind == "proto":
+                named = {{"6": "tcp", "17": "udp"}.get(v, v) for v in items} & {"tcp", "udp"}
+                rule.proto = "other" if not named else named.pop() if len(named) == 1 else "any"
+                rule.sure &= not turned
+            elif kind == "state":
+                states = [v.partition(":")[0].strip() for v in items]
+                if ("new" in states) == bool(turned):
+                    rule.anyone = False
+            elif kind == "icmp":
+                rule.proto = "other"
+        left = shape.sub(" ", left)
+    rule.sure &= not left.strip()
+    return rule
+
+
+def read_nft(text):
+    wall, doors = Wall("nft"), {"in": [], "out": []}
+    count = 0
+    for table, inside, start in blocks(text, re.compile(r"\btable (?:(ip6?|inet|arp|bridge|netdev) )?(\S{1,60}) \{")):
+        if table[1] in ("arp", "bridge", "netdev"):
+            continue
+        name = f"{table[1] or 'ip'} {table[2]}"
+        for chain, body, at in blocks(inside, re.compile(r"\bchain (\S{1,60}) \{")):
+            rules = wall.chains.setdefault(f"{name}/{chain[1]}", [])
+            if m := re.search(r"\btype filter hook (input|output) priority ([^;\n]{1,40})(?:;\s*policy (\w+))?", body):
+                doors["in" if m[1] == "input" else "out"].append((table[1] or "ip", f"{name}/{chain[1]}", DENY if m[3] == "drop" else ALLOW))
+            for m in re.finditer(r"(?:\{[^{}]{0,5000}\}|\"[^\"\n]{0,300}\"|[^;\n{}\"]){1,400}", body):
+                line = m[0].strip()
+                if not line or line.startswith(("type ", "policy ", "#", "comment ")) or count >= MAX_RULES:
+                    continue
+                count += 1
+                rule = nft_rule(line, name)
+                rule.text, rule.line = line, text.count("\n", 0, start + at + m.start() + len(m[0]) - len(m[0].lstrip())) + 1
+                rules.append(rule)
+    for way, found in doors.items():
+        for family, title in (("ip", "IPv4"), ("ip6", "IPv6")):
+            if chains := [(chain, policy) for kind, chain, policy in found if kind in (family, "inet")]:
+                wall.doors.append((title, way, chains))
+    return wall
+
+
+UFW_ROW = re.compile(r"(?:\[ ?\d{1,4}\] )?(.{1,100}?)[ \t]{1,40}(ALLOW|DENY|REJECT|LIMIT)(?: (IN|OUT|FWD))?[ \t]{1,40}(.{1,100}?)(?:[ \t]{1,20}(?:\(out\)|\(log(?:-all)?\)|#.{0,200}))*")
+
+
+def read_ufw(lines):
+    wall = Wall("ufw", {"v4 in": [], "v6 in": [], "v4 out": [], "v6 out": []})
+    policy, guessed = {"in": DENY, "out": ALLOW}, True
+    for no, line in lines:
+        if re.match(r"(?:Status: inactive|상태: 비활성)", line, re.I):
+            wall.off = True
+        elif m := re.match(r"Default: (\w+) \(incoming\), (\w+) \(outgoing\)", line, re.I):
+            policy, guessed = {"in": ALLOW if m[1].lower() == "allow" else DENY, "out": ALLOW if m[2].lower() == "allow" else DENY}, False
+        elif (m := UFW_ROW.fullmatch(line)) and m[3] != "FWD":
+            six = "(v6)" in line
+            place, source = (re.sub(r"\(v6\)|\bon \S{1,30}|\((?:v6|out)\)", "", part).strip() for part in (m[1], m[4]))
+            way = "out" if m[3] == "OUT" else "in"
+            rule = Rule(DENY if m[2] in ("DENY", "REJECT") else ALLOW, text=line, line=no)
+            place = re.sub(r"(?<=\S) \([^()]{1,60}\)$", "", place)  # 80,443/tcp (Nginx Full)
+            words = place.split()
+            target = ""
+            if words and place.lower() not in APPS and (re.search(r"[.:].*[.:]|/\d{1,3}$", words[0]) and "/tcp" not in words[0] and "/udp" not in words[0] or words[0].lower() == "anywhere"):
+                target, place = words[0], " ".join(words[1:])
+            other = source.split()[0] if source.split() else ""
+            if way == "in":
+                rule.anyone = bool(wide(other))
+            else:
+                rule.anyone = wide(target) is not False
+            if place:
+                spot, _, proto = place.partition("/")
+                if place.lower() in APPS:
+                    proto, spot = APPS[place.lower()]
+                ports = read_ports(spot)
+                rule.sure = ports is not None and proto in ("", "any", "tcp", "udp")
+                rule.ports, rule.proto = ports or ANY, proto or "any"
+            if " on " in f" {m[1]} " and (face := re.search(r"\bon (\S{1,30})", m[1])) and INNER.fullmatch(face[1]):
+                rule.anyone = False
+            wall.chains[f"{'v6' if six else 'v4'} {way}"].append(rule)
+    wall.guessed = guessed and not wall.off
+    for name, title in (("v4", "IPv4"), ("v6", "IPv6")):
+        for way in ("in", "out"):
+            if name == "v4" or wall.chains[f"v6 {way}"]:
+                wall.doors.append((title, way, [(f"{name} {way}", policy[way])]))
+    return wall
+
+
+def read_aws(text):
+    try:
+        data = json.loads(text)
+    except (ValueError, RecursionError):
+        return None
+    wall = Wall("aws")
+    if isinstance(data, dict) and isinstance(data.get("SecurityGroupRules"), list):
+        for r in data["SecurityGroupRules"][:MAX_RULES]:
+            if isinstance(r, dict):
+                add_aws(wall, str(r.get("GroupId") or "보안 그룹"), "out" if r.get("IsEgress") else "in", r, [str(r[k]) for k in ("CidrIpv4", "CidrIpv6", "PrefixListId") if r.get(k)] or ["다른 보안 그룹"])
+        return wall if wall.rules() else None
+    groups = data.get("SecurityGroups") if isinstance(data, dict) else data
+    if isinstance(data, dict) and "IpPermissions" in data:
+        groups = [data]
+    for g in groups if isinstance(groups, list) else []:
+        if not isinstance(g, dict) or not isinstance(g.get("IpPermissions"), list):
+            continue
+        name = " ".join(str(g[k]) for k in ("GroupId", "GroupName") if g.get(k)) or "보안 그룹"
+        wall.chains.setdefault(f"{name} in", [])
+        wall.doors.append((name, "in", [(f"{name} in", DENY)]))
+        for key, way in (("IpPermissions", "in"), ("IpPermissionsEgress", "out")):
+            for r in g.get(key) or [] if isinstance(g.get(key), list) else []:
+                if isinstance(r, dict) and len(wall.rules()) < MAX_RULES:
+                    who = [str(v.get(k)) for part, k in (("IpRanges", "CidrIp"), ("Ipv6Ranges", "CidrIpv6"), ("PrefixListIds", "PrefixListId")) for v in (r.get(part) if isinstance(r.get(part), list) else []) if isinstance(v, dict)]
+                    add_aws(wall, name, way, r, who or ["다른 보안 그룹"])
+    return wall if wall.doors else None
+
+
+def add_aws(wall, name, way, r, who):
+    proto = {"-1": "any", "6": "tcp", "17": "udp"}.get(str(r.get("IpProtocol")), str(r.get("IpProtocol")))
+    a, b = r.get("FromPort"), r.get("ToPort")
+    ranged = proto in ("tcp", "udp") and isinstance(a, int) and isinstance(b, int) and a >= 0
+    arrow = "→" if way == "out" else "←"
+    shown = "모든 포트" if not ranged or (a, b) == (0, 65535) else str(a) if a == b else f"{a}-{b}"
+    rule = Rule(ALLOW, proto if proto in ("any", "tcp", "udp") else "other", [(a, b)] if ranged else ANY, any(wide(w) for w in who), text=f"{name}: {proto if proto != 'any' else '모든 프로토콜'} {shown} {arrow} {', '.join(who[:5])}")
+    chain = f"{name} {way}"
+    if chain not in {c for _n, _w, chains in wall.doors for c, _p in chains}:
+        wall.doors.append((name, way, [(chain, DENY)]))
+    wall.chains.setdefault(chain, []).append(rule)
+
+
+def read_windows(text, lines):
+    """netsh advfirewall의 영어 결과나, 안내한 명령이 만든 CSV."""
+    found = []
+    if "Rule Name:" in text:
+        now = {}
+        for no, line in [*lines, (0, "Rule Name:")]:
+            m = re.match(r"([A-Za-z][\w /-]{1,30}):[ \t]{0,60}(.{0,300})", line)
+            if not m:
+                continue
+            if m[1] == "Rule Name":
+                found.append(now)
+                now = {"line": no}
+            now[m[1].lower()] = m[2].strip()
+        keys = {"name": "rule name", "dir": "direction", "action": "action", "on": "enabled", "profile": "profiles", "proto": "protocol", "local": "localport", "remote": "remoteport", "who": "remoteip", "program": "program"}
+    else:
+        at = next((n for n, (_no, line) in enumerate(lines[:20]) if "LocalPort" in line and "Direction" in line), None)
+        if at is None:
+            return None
+        try:
+            rows = list(csv.reader([line for _no, line in lines[at:at + MAX_RULES]]))
+        except csv.Error:
+            return None
+        head = [h.strip().lower() for h in rows[0]]
+        found = [{**dict(zip(head, row)), "line": lines[at + n][0]} for n, row in enumerate(rows[1:], 1) if len(row) >= 4]
+        keys = {"name": "name", "dir": "direction", "action": "action", "on": "enabled", "profile": "profile", "proto": "protocol", "local": "localport", "remote": "remoteport", "who": "remoteaddress", "program": "program"}
+    wall = Wall("windows", {"in": [], "out": []}, [("윈도우", "in", [("in", DENY)]), ("윈도우", "out", [("out", ALLOW)])])
+    for r in found[:MAX_RULES]:
+        def get(key, r=r):
+            return str(r.get(keys[key]) or "").strip()
+        way = {"in": "in", "inbound": "in", "out": "out", "outbound": "out"}.get(get("dir").lower())
+        if not way or get("on").lower() in ("no", "false"):
+            continue
+        ports = get("local" if way == "in" else "remote")
+        every = ports.lower() in ("", "any")
+        program = get("program")
+        proto = {"6": "tcp", "17": "udp"}.get(get("proto").lower(), get("proto").lower())
+        rule = Rule(DENY if get("action").lower() == "block" else ALLOW, "any" if proto in ("", "any") else proto if proto in ("tcp", "udp") else "other", ANY if every else read_ports(ports) or ANY,
+                    any(wide(w) for w in get("who").split(",")), line=r["line"])
+        rule.sure = (every or read_ports(ports) is not None) and (rule.action == DENY and not program or rule.action == ALLOW and (not every or program.lower() in ("any", "system") or way == "out") or program.lower() == "any")
+        profile = get("profile").lower()
+        if profile and not re.search(r"any|all|public|2147483647", profile):
+            rule.anyone = False  # 회사나 집 네트워크에서만 켜지는 규칙
+        rule.text = f"{get('name')}: {get('action')} {get('proto') or 'Any'} {ports or 'Any'} {'←' if way == 'in' else '→'} {get('who') or 'Any'}"
+        wall.chains[way].append(rule)
+    for rules in wall.chains.values():
+        rules.sort(key=lambda r: r.action != DENY)  # 윈도우는 막는 규칙이 먼저다
+    return wall if wall.rules() else None
+
+
+def read_wall(text):
+    text = text[:MAX_TEXT].replace("\0", "").replace("\r\n", "\n").lstrip("\ufeff")
+    if text.lstrip()[:1] in "{[" and "IpP" in text:
+        return read_aws(text)
+    lines = [(no, line.strip()[:3000]) for no, line in enumerate(text.split("\n"), 1) if line.strip()][:MAX_RULES * 2]
+    if re.search(r"^Rule Name:|^\"?[^\n]{0,200}\bDirection\b[^\n]{0,200}\bLocalPort\b", text, re.M):
+        return read_windows(text, lines)
+    if re.search(r"\btable (?:(?:ip6?|inet) )?\S{1,60} \{", text) and "chain " in text:
+        wall = read_nft(text)
+    elif re.search(r"^(?:\*filter|:(?:INPUT|OUTPUT|FORWARD) |(?:ip6?tables[ \t]+)?-[AP][ \t]+(?:INPUT|OUTPUT|FORWARD|DOCKER)\b)", text, re.M):
+        wall = read_iptables(lines)
+    elif re.search(r"^[ \t]*(?:Status: (?:in)?active|상태: (?:비)?활성)|^[ \t]*To[ \t]+Action[ \t]+From", text, re.M | re.I):
+        wall = read_ufw(lines)
+        return wall if wall.off or wall.rules() or not wall.guessed else None
+    else:
+        return None
+    return wall if wall.doors or wall.docker else None

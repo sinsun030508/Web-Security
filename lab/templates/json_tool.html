@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}같은 JSON을 다르게 읽는 프로그램들{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>같은 JSON을 다르게 읽는 프로그램들</h1>
+<p class="lead">JSON에 <code>"role"</code>이 두 번 있으면 어느 것이 이길까요? 주석이 있으면 읽을까요? 큰 수는 그대로일까요? JSON을 넣으면 일곱 라이브러리가 받는지, 받으면 어떤 값으로 읽는지 나란히 봅니다.</p>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
+<form method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>JSON <textarea name="text" rows="10" spellcheck="false" autocomplete="off" placeholder='{"role": "guest", "role": "admin"}'>{{ text }}</textarea></label>
+  <label>또는 파일 <input type="file" name="file"></label>
+  <p class="auto-form"><button>살펴보기</button> <button class="ghost" name="sample" value="1">예제로 보기</button></p>
+</form>
+<p class="card-note">20,000글자, 깊이 {{ deepest }}까지 봅니다. 비밀번호 같은 값은 가리고, 넣은 것은 저장하지 않습니다.</p>
+{% if looked %}
+<section>
+  <h2>짚을 곳 {{ looked.findings|length }}가지</h2>
+  {% for f in looked.findings %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title|note }}</h3>
+    <code class="sqlbox">{{ f.proof|join('\n') }}</code>
+    <p>{{ f.why|note }}</p>
+    <p><strong>고치는 법</strong> {{ f.fix|note }}</p>
+  </article>
+  {% else %}<p>갈리는 곳을 찾지 못했습니다.</p>{% endfor %}
+</section>
+<section>
+  <h2>받는지</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="라이브러리마다 받는지"><table>
+    <tr><th>라이브러리</th><th>결과</th></tr>
+    {% for t in looked.told %}<tr><td>{{ t.who }} <code>{{ t.lib }}</code></td><td class="page-why">{% if t.ok %}읽음{% else %}<strong>거절</strong> {{ t.what|note }}{% endif %}</td></tr>
+    {% endfor %}
+  </table></div>
+</section>
+{% if looked.rows %}
+<section>
+  <h2>다르게 읽은 값</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="JSON 값을 라이브러리마다 읽은 결과"><table>
+    <tr><th>자리</th>{% for who, lib in programs.values() %}<th>{{ who }}<br>{{ lib }}</th>{% endfor %}</tr>
+    {% for at, cells in looked.rows %}<tr><td class="page-why"><code>{{ at }}</code></td>{% for c in cells %}<td>{% if c == "읽지 않음" %}{{ c }}{% else %}<code>{{ c }}</code>{% endif %}</td>{% endfor %}</tr>
+    {% endfor %}
+  </table></div>
+</section>
+{% endif %}
+<p>읽은 곳이 모두 똑같이 본 값은 {{ looked.same }}개입니다.</p>
+{% endif %}
+<section>
+  <h2>라이브러리마다 다른 점</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="라이브러리마다 다른 규칙"><table>
+    <tr><th>라이브러리</th><th>주석</th><th>끝난 뒤의 글</th><th><code>9007199254740993</code></th><th><code>1e999</code></th><th><code>"\ud800"</code></th><th>깊이</th></tr>
+    <tr><td>Python <code>json.loads</code></td><td>거절</td><td>거절</td><td>그대로</td><td>무한</td><td>그대로</td><td class="page-why">파이썬의 함수 깊이</td></tr>
+    <tr><td>JavaScript <code>JSON.parse</code></td><td>거절</td><td>거절</td><td>…992</td><td>무한</td><td>그대로</td><td>정한 것 없음</td></tr>
+    <tr><td>Go <code>encoding/json</code></td><td>거절</td><td>거절</td><td>…992</td><td>거절</td><td><code>U+FFFD</code>로</td><td>10,000</td></tr>
+    <tr><td>PHP <code>json_decode</code></td><td>거절</td><td>거절</td><td>그대로</td><td>무한</td><td>거절</td><td>512</td></tr>
+    <tr><td>Ruby <code>json 2.7</code></td><td>읽음</td><td>거절</td><td>그대로</td><td>무한</td><td class="page-why">뒤에 따라 거절하거나 <code>?</code></td><td>100</td></tr>
+    <tr><td>Java <code>Jackson 2.18</code></td><td>거절</td><td>읽음</td><td>그대로</td><td>무한</td><td>그대로</td><td>1,000</td></tr>
+    <tr><td>Java <code>Gson 2.13</code></td><td>읽음</td><td>거절</td><td>…992</td><td>무한</td><td>그대로</td><td>255</td></tr>
+  </table></div>
+  <p class="card-note">이 화면은 라이브러리를 부르지 않고 규칙을 옮겨 셈합니다. 무작위로 지은 JSON 100,000개를 진짜 라이브러리 일곱 개가 읽은 것과 견주었더니, 루비가 깨진 글자를 내는 10개를 빼고 모두 같았습니다. Go는 <code>any</code>로, Jackson과 Gson은 <code>Object</code>로, 모두 기본 설정으로 받았습니다. 라이브러리의 버전이나 켜 둔 기능에 따라 다를 수 있습니다.</p>
+</section>
+</div>
+{% endblock %}

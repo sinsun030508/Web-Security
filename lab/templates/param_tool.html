@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}값을 다르게 읽는 서버들{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>값을 다르게 읽는 서버들</h1>
+<p class="lead"><code>to=alice&amp;to=mallory</code>를 받으면 받는 사람은 누구일까요? 어떤 서버는 앞의 것을, 어떤 서버는 뒤의 것을 고릅니다. 확인하는 프로그램과 돈을 보내는 프로그램이 다르게 고르면 확인은 소용이 없습니다. 요청 하나를 넣으면 네 프로그램이 읽은 값을 나란히 보여 줍니다.</p>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
+<form method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>요청, curl 명령, 값, JSON 가운데 하나 <textarea name="text" rows="10" spellcheck="false" autocomplete="off" placeholder="to=alice&amp;to=mallory">{{ text }}</textarea></label>
+  <label>또는 파일 <input type="file" name="file"></label>
+  <p class="auto-form"><button>살펴보기</button> <button class="ghost" name="sample" value="1">예제로 보기</button></p>
+</form>
+<p class="card-note">요청을 보내지 않고 셈만 합니다. 비밀번호와 토큰은 가리고, 넣은 것은 저장하지 않습니다.</p>
+{% macro show(c) %}{% if c.kind == '없음' %}{{ c.text|note }}{% else %}<code>{{ c.text }}</code>{% if c.kind %}<br><strong>{{ c.kind }}</strong>{% endif %}{% endif %}{% endmacro %}
+{% if looked %}
+{% for n in looked.notes %}<p>{{ n|note }}</p>{% endfor %}
+<section>
+  <h2>짚을 곳 {{ looked.findings|length }}가지</h2>
+  {% for f in looked.findings %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title|note }}</h3>
+    <code class="sqlbox">{{ f.proof|join('\n') }}</code>
+    <p>{{ f.why|note }}</p>
+    <p><strong>고치는 법</strong> {{ f.fix|note }}</p>
+    {% if f.good %}<pre class="source" tabindex="0" role="region" aria-label="고친 모양 {{ loop.index }}">{{ f.good }}</pre>{% endif %}
+  </article>
+  {% else %}<p>이 요청의 값은 네 프로그램이 같게 읽습니다. 그 값을 믿어도 된다는 뜻은 아닙니다.</p>{% endfor %}
+</section>
+{% if looked.names %}
+<section>
+  <h2>프로그램마다 읽은 값</h2>
+  {% for n in looked.names %}
+  <h3><code>{{ n.name }}</code></h3>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="{{ loop.index }}번째 이름을 읽은 값"><table>
+    <tr><th>프로그램</th><th>주소의 값</th>{% if looked.has_body %}<th>본문의 값</th><th>섞어 읽을 때</th>{% endif %}</tr>
+    {% for who, url, form, mixed in n.rows %}<tr><td>{{ who }}</td><td class="page-why">{{ show(url) }}</td>{% if looked.has_body %}<td class="page-why">{{ show(form) }}</td><td class="page-why">{{ show(mixed) }}</td>{% endif %}</tr>
+    {% endfor %}
+  </table></div>
+  {% endfor %}
+</section>
+{% endif %}
+{% if looked.json_rows %}
+<section>
+  <h2>JSON에서 읽은 값</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="JSON에서 읽은 값"><table>
+    <tr><th>이름</th><th>Flask</th><th>Express</th><th>PHP</th><th>Go의 구조체</th></tr>
+    {% for name, a, b, c, d in looked.json_rows %}<tr><td class="page-why"><code>{{ name }}</code></td>{% for x in (a, b, c, d) %}<td class="page-why">{{ show(x) }}</td>{% endfor %}</tr>
+    {% endfor %}
+  </table></div>
+</section>
+{% endif %}
+{% endif %}
+<section>
+  <h2>무엇으로 읽은 값인가요?</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="프로그램마다 값을 읽는 코드"><table>
+    <tr><th>프로그램</th><th>주소</th><th>본문</th><th>섞어 읽기</th><th>거듭된 이름</th></tr>
+    <tr><td>Flask</td><td><code>request.args.get()</code></td><td><code>request.form.get()</code></td><td><code>request.values.get()</code></td><td>첫 번째</td></tr>
+    <tr><td>Express 5</td><td><code>req.query</code></td><td><code>req.body</code></td><td>없음</td><td>모두 담은 배열</td></tr>
+    <tr><td>PHP</td><td><code>$_GET</code></td><td><code>$_POST</code></td><td><code>$_REQUEST</code></td><td>마지막</td></tr>
+    <tr><td>Go</td><td><code>r.URL.Query().Get()</code></td><td><code>r.PostFormValue()</code></td><td><code>r.FormValue()</code></td><td>첫 번째</td></tr>
+  </table></div>
+  <p>Express의 extended는 <code>app.set('query parser', 'extended')</code>와 <code>express.urlencoded({ extended: true })</code>를 쓴 때입니다. Express 4에서는 주소를 처음부터 이렇게 읽었습니다.</p>
+  <p class="card-note">Flask 3.1, Express 5.3, PHP 8.3, Go 1.27이 읽은 것과 무작위로 지은 값 25,000개를 견주었습니다. Express의 extended에서 스무 칸을 넘는 번호와 다른 이름을 섞은 8개만 달랐고 나머지는 모두 같았습니다. 직접 해 보려면 <a href="/vulnerable/hpp">파라미터 중복 실습</a>을 여세요.</p>
+</section>
+</div>
+{% endblock %}

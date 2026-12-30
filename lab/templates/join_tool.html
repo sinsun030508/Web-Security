@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}경로를 합치는 법이 다른 언어들{% endblock %}
+{% macro place(path, good) %}{% if path is none %}알 수 없음{% else %}<code>{{ path }}</code>{% endif %}{% endmacro %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>경로를 합치는 법이 다른 언어들</h1>
+<p class="lead">바탕 폴더 <code>/srv/files</code>와 이름 <code>/etc/hosts</code>를 합치면 어디일까요? Node의 <code>path.join</code>은 바탕 안에 두고, 파이썬의 <code>os.path.join</code>은 바탕을 버립니다. 폴더와 이름을 넣으면 언어마다 가리키는 곳과, 흔한 확인이 막는지를 봅니다.</p>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
+<form method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>첫 줄에 바탕 폴더, 둘째 줄에 적어 낸 이름 <textarea name="text" rows="3" spellcheck="false" autocomplete="off" placeholder="/srv/files&#10;../files-old/member.csv">{{ text }}</textarea></label>
+  <label>또는 파일 <input type="file" name="file"></label>
+  <p class="auto-form"><button>살펴보기</button> <button class="ghost" name="sample" value="1">예제로 보기</button></p>
+</form>
+<p class="card-note">글로만 셈하고 이 컴퓨터의 파일은 열지 않습니다. 넣은 것은 저장하지 않습니다. 심볼릭 링크가 있으면 진짜 서버에서는 다른 곳에 닿을 수 있습니다.</p>
+{% if looked %}
+<section>
+  <h2>짚을 곳 {{ looked.findings|length }}가지</h2>
+  {% for f in looked.findings %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title|note }}</h3>
+    <code class="sqlbox">{{ f.proof|join('\n') }}</code>
+    <p>{{ f.why|note }}</p>
+    <p><strong>고치는 법</strong> {{ f.fix|note }}</p>
+  </article>
+  {% else %}<p>모든 곳에서 바탕 폴더 안을 가리킵니다.</p>{% endfor %}
+</section>
+<section>
+  <h2>가리키는 곳</h2>
+  <h3>리눅스, 바탕 <code>{{ looked.base }}</code></h3>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="리눅스에서 언어마다 가리키는 곳"><table>
+    <tr><th>언어</th><th>합치는 방법</th><th>가리키는 곳</th><th>바탕 안인지</th></tr>
+    {% for who, call, path, good in looked.linux %}<tr><td>{{ who }}</td><td><code>{{ call }}</code></td><td class="page-why">{{ place(path, good) }}</td><td>{% if good is none %}알 수 없음{% elif good %}안{% else %}<strong>밖</strong>{% endif %}</td></tr>
+    {% endfor %}
+  </table></div>
+  <h3>윈도우, 바탕 <code>{{ looked.win_base }}</code></h3>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="윈도우에서 언어마다 가리키는 곳"><table>
+    <tr><th>언어</th><th>합치는 방법</th><th>가리키는 곳</th><th>바탕 안인지</th></tr>
+    {% for who, call, path, good in looked.windows %}<tr><td>{{ who }}</td><td><code>{{ call }}</code></td><td class="page-why">{{ place(path, good) }}</td><td>{% if good is none %}알 수 없음{% elif good %}안{% else %}<strong>밖</strong>{% endif %}</td></tr>
+    {% endfor %}
+  </table></div>
+</section>
+<section>
+  <h2>흔한 확인이 막는지</h2>
+  <p>리눅스에서 파이썬의 <code>os.path.join</code>으로 합친다고 봅니다.</p>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="확인하는 방법마다 막는지"><table>
+    <tr><th>확인하는 방법</th><th>결과</th><th>지나가면 닿는 곳</th></tr>
+    {% for how, stops, path, good in looked.checks %}<tr><td class="page-why">{{ how|note }}</td><td>{% if stops %}막음{% elif good %}지나감, 바탕 안{% else %}<strong>지나감, 바탕 밖</strong>{% endif %}</td><td class="page-why">{% if not stops %}<code>{{ path }}</code>{% endif %}</td></tr>
+    {% endfor %}
+  </table></div>
+</section>
+{% endif %}
+<section>
+  <h2>폴더 안인지 보는 코드</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="언어마다 폴더 안인지 보는 코드"><table>
+    <tr><th>언어</th><th>코드</th></tr>
+    <tr><td>Python</td><td class="page-why"><code>Path(base, name).resolve().is_relative_to(base)</code></td></tr>
+    <tr><td>JavaScript</td><td class="page-why"><code>path.resolve(base, name).startsWith(base + path.sep)</code></td></tr>
+    <tr><td>PHP</td><td class="page-why"><code>str_starts_with(realpath("$base/$name") ?: "", "$base/")</code></td></tr>
+    <tr><td>Go</td><td class="page-why"><code>filepath.IsLocal(name)</code>, 1.24부터는 <code>os.OpenRoot(base)</code></td></tr>
+    <tr><td>Java</td><td class="page-why"><code>base.resolve(name).normalize().startsWith(base)</code> (둘 다 <code>Path</code>)</td></tr>
+    <tr><td>Ruby</td><td class="page-why"><code>File.absolute_path(name, base).start_with?("#{base}/")</code></td></tr>
+  </table></div>
+  <p class="card-note">파이썬은 진짜 경로 함수에 물어본 결과입니다. 나머지는 뜻을 옮겨 셈하며, 무작위로 지은 이름 60,000개를 Node.js 22, Go 1.27, Java, Ruby 3.3이 합친 것과 견주어 모두 같았습니다. 자바는 영문 이름만 견주었습니다. 윈도우의 결과는 윈도우 규칙을 쓰는 파이썬의 <code>ntpath</code>와 Node의 <code>path.win32</code>에서 본 것입니다.</p>
+</section>
+</div>
+{% endblock %}

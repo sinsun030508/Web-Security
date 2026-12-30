@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}.env 살펴보기{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>.env 살펴보기</h1>
+<p class="lead">길고 어려운 비밀번호를 <code>.env</code>에 적었는데, 앱은 앞의 네 글자만 쓰고 있을지도 모릅니다. 같은 줄을 docker, Node, 파이썬, bash가 다르게 읽습니다. 파일을 넣으면 잘리거나 비는 줄을 찾습니다. 값은 길이만 보여 주고 저장하지 않습니다.</p>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
+<form method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label><code>.env</code> 파일의 내용 <textarea name="text" rows="11" spellcheck="false" autocomplete="off" placeholder="DB_HOST=db&#10;DB_PASSWORD=..."></textarea></label>
+  <label>또는 파일 <input type="file" name="file"></label>
+  <p class="auto-form"><button>살펴보기</button> <button class="ghost" name="sample" value="cut">예제: 잘린 비밀번호</button> <button class="ghost" name="sample" value="quote">예제: 따옴표</button> <button class="ghost" name="sample" value="bash">예제: 명령이 되는 줄</button></p>
+</form>
+{% if looked %}
+<section>
+  <h2>찾은 것 {{ looked.findings|length }}가지</h2>
+  {% for f in looked.findings %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title }}</h3>
+    <code class="sqlbox">{{ f.proof|join('\n') }}</code>
+    <p>{{ f.why|note }}</p>
+    <p><strong>고치는 법</strong> {{ f.fix|note }}</p>
+    {% if f.good %}<pre class="source" tabindex="0" role="region" aria-label="고친 예 {{ loop.index }}">{{ f.good }}</pre>{% endif %}
+  </article>
+  {% else %}<p>걸리는 것이 없습니다. 안전하다는 보증은 아닙니다.</p>{% endfor %}
+  {% for n in looked.notes %}<p>{{ n|note }}</p>{% endfor %}
+</section>
+<section>
+  <h2>줄마다 읽은 길이</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="줄마다 읽은 길이"><table>
+    <tr><th>줄</th><th>이름</th>{% for n in looked.names %}<th>{{ n }}</th>{% endfor %}</tr>
+    {% for no, key, secret, cells, same in looked.table[:shown] %}<tr><td>{{ no }}</td><td class="page-why"><code>{{ key }}</code>{% if secret %} <span class="sev sev-none">비밀</span>{% endif %}</td>{% for c in cells %}<td>{% if same %}{{ c }}{% else %}<strong>{{ c }}</strong>{% endif %}</td>{% endfor %}</tr>
+    {% endfor %}
+  </table></div>
+  <p class="card-note">프로그램마다 값이 다른 줄은 굵게 보입니다. 길이가 같아도 글자가 다를 수 있습니다.{% if looked.table|length > shown %} 처음 {{ shown }}줄만 보여 줍니다.{% endif %}</p>
+</section>
+{% endif %}
+<section>
+  <h2>같은 줄, 다른 값</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="같은 줄, 다른 값"><table>
+    <tr><th>적은 줄</th><th>docker run</th><th>docker compose</th><th>Node dotenv</th><th>python-dotenv</th><th>bash</th></tr>
+    <tr><td><code>PW=a#b</code></td><td>a#b</td><td>a#b</td><td><strong>a</strong></td><td>a#b</td><td>a#b</td></tr>
+    <tr><td><code>PW=a #b</code></td><td>a #b</td><td>a</td><td>a</td><td>a</td><td>a</td></tr>
+    <tr><td><code>PW="a b"</code></td><td><strong>"a b"</strong></td><td>a b</td><td>a b</td><td>a b</td><td>a b</td></tr>
+    <tr><td><code>PW=a$b</code></td><td>a$b</td><td><strong>a</strong></td><td>a$b</td><td>a$b</td><td><strong>a</strong></td></tr>
+    <tr><td><code>PW='a$b'</code></td><td><strong>'a$b'</strong></td><td>a$b</td><td>a$b</td><td>a$b</td><td>a$b</td></tr>
+    <tr><td><code>PW=a b</code></td><td>a b</td><td>a b</td><td>a b</td><td>a b</td><td><strong>b를 명령으로 실행</strong></td></tr>
+    <tr><td><code>PW = a</code></td><td><strong>멈춤</strong></td><td>a</td><td>a</td><td>a</td><td><strong>PW를 명령으로 실행</strong></td></tr>
+    <tr><td><code>PW=#a</code></td><td>#a</td><td>#a</td><td><strong>빈 값</strong></td><td>#a</td><td>#a</td></tr>
+    <tr><td><code>PW="a\nb"</code></td><td>"a\nb"</td><td>줄바꿈</td><td>줄바꿈</td><td>줄바꿈</td><td>a\nb</td></tr>
+  </table></div>
+  <p class="card-note">docker/cli 29.10의 kvfile, compose-go 2.18, dotenv 18.0, python-dotenv 1.2에 지어낸 파일 6,000개를 넣어 견주었더니 모두 같았습니다. bash 5.2는 닫히지 않은 따옴표와 프로그램 번호(<code>$$</code>)가 든 것을 빼고 2,500여 개로 견주었습니다. 읽은 값은 모두 같았고, 명령으로 실행되는지는 빈 따옴표나 잘못 적은 <code>export</code>에서 백에 하나쯤 다르게 짚었습니다. 다른 판은 다르게 읽을 수 있습니다. 이미 새어 나간 값이라면 <a href="{{ url_for('key_tool') }}">열쇠 알아보기</a>를, <code>.env</code>가 저장소나 이미지에 들어가는지는 <a href="{{ url_for('ignore_tool') }}">제외 목록 살펴보기</a>를 씁니다.</p>
+</section>
+</div>
+{% endblock %}

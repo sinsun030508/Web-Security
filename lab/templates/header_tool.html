@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}응답 헤더 살펴보기{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>응답 헤더 살펴보기</h1>
+<p class="lead">서버가 보낸 응답 헤더를 붙여 넣으면, 줄마다 무슨 뜻인지와 빠진 보안 설정을 알려 줍니다.</p>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
+<form method="post">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>응답 헤더 <textarea name="text" rows="8" spellcheck="false" autocomplete="off" placeholder="content-type: text/html">{{ given }}</textarea></label>
+  <p class="auto-form"><button>살펴보기</button>{% for key, (label, _) in samples.items() %} <button class="ghost" name="sample" value="{{ key }}">{{ label }}</button>{% endfor %}</p>
+</form>
+<p class="card-note">개발자 도구(F12)의 네트워크 탭에서 응답 헤더를 복사하거나 <code>curl -I 주소</code>의 결과를 넣으세요. 이 사이트는 어디에도 접속하지 않고, 쿠키 값은 가려서 보여 줍니다.</p>
+{% if looked %}
+{% if looked.skipped %}<p>이동하는 응답 {{ looked.skipped }}개는 건너뛰고 마지막 응답을 봤습니다.</p>{% endif %}
+<section>
+  <h2>조심할 곳 {{ looked.issues|length }}가지</h2>
+  {% for i in looked.issues %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ i.severity }}">{{ i.severity }}</span> {{ i.title }}</h3>
+    <code class="sqlbox">{{ i.source }}</code>
+    <p>{{ i.why|note }}</p>
+    <p><strong>고치는 법</strong> {{ i.fix|note }}</p>
+    {% if i.deep %}<p><a class="back" href="{{ url_for('deep_topic', key=i.deep) }}">{{ topics[i.deep][0] }} 읽기</a></p>{% endif %}
+  </article>
+  {% else %}<p>이 헤더에서는 고칠 곳을 찾지 못했습니다. 사이트 전체가 안전하다는 뜻은 아닙니다.</p>{% endfor %}
+</section>
+{% if looked.good %}
+<section>
+  <h2>고친 모양</h2>
+  <pre>{{ looked.good }}</pre>
+  <p class="card-note">그대로 붙이면 외부 스크립트나 글꼴이 막힐 수 있습니다. 내 서버에 맞는 설정은 <a href="{{ url_for('harden') }}">보안 설정 만들기</a>에서 만드세요.</p>
+</section>
+{% endif %}
+<section>
+  <h2>헤더의 뜻{% if looked.status %} (응답 코드 {{ looked.status }}){% endif %}</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="헤더의 뜻"><table>
+    <tr><th>이름</th><th>값</th><th>뜻</th></tr>
+    {% for name, value, why in looked.rows %}<tr><td>{{ name }}</td><td class="pkt-info">{{ value }}</td><td class="page-why">{{ why|note }}</td></tr>{% endfor %}
+  </table></div>
+</section>
+{% endif %}
+</div>
+{% endblock %}

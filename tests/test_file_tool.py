@@ -58,7 +58,7 @@ def test_cleaning_a_jpeg_keeps_the_picture_and_colors():
 @pytest.mark.parametrize("name,data,title", [
     ("a.png", b"MZ\x90\0", "확장자와 진짜 종류가 다름"), ("안내문.pdf.exe", b"MZ\x90\0", "이름이 진짜 확장자를 숨김"), ("cod\u202egpj.exe", b"MZ", "이름이 거꾸로 보이게 꾸며짐"),
     ("shell.php.jpg", jpeg(), "서버에서 실행되는 이름"), ("a.gif", b"GIF89a<?php system($_GET[1]);", "서버에서 실행되는 코드가 들어 있음"), ("a.svg", b"<svg onload=alert(1)>", "스크립트가 들어 있음"),
-    ("a.svg", b"<!DOCTYPE svg [<!ENTITY x SYSTEM 'file:///etc/passwd'>]><svg>", "XML 개체를 정의함"), ("a.lnk", b"L\0\0\0\x01\x14\x02\0", "바로가기 파일"),
+    ("a.svg", b"<!DOCTYPE svg [<!ENTITY x SYSTEM 'file:///etc/passwd'>]><svg>", "서버의 파일을 읽게 함"), ("a.lnk", b"L\0\0\0\x01\x14\x02\0", "바로가기 파일"),
     ("a.zip", pack({"../../app.py": "x"}), "폴더 밖에 쓰려는 이름(Zip Slip)"), ("a.zip", pack({"문서.pdf.scr": "x"}), "압축 안의 이름이 진짜 확장자를 숨김"), ("a.zip", pack({"a.vbs": "x"}), "압축 안에 실행되는 파일이 있음"),
     ("a.docm", pack({"[Content_Types].xml": "", "word/vbaProject.bin": "x"}), "문서에 매크로가 있음"),
     ("a.docx", pack({"[Content_Types].xml": "", "word/_rels/settings.xml.rels": '<Relationship Id="1" Type="http://x/attachedTemplate" Target="http://a.test/t.dotm" TargetMode="External"/>'}), "문서가 바깥에서 내용을 받아 옴"),

@@ -16,6 +16,7 @@ from flask import Response, render_template, request
 from lab.deep import TOPICS
 from lab.pcap_base import SEVERITY_ORDER, clean
 from lab.pcap_files import ACTIVE, DOUBLE_NAME, EXE, SERVER_CODE, SERVER_NAME, sniff
+from lab.xml_entity import look_entities
 
 LIMIT, MAX_ENTRIES, MAX_PART = 10_000_000, 2000, 2_000_000  # 모두 푼 크기, 압축 안의 파일 수, 하나에서 읽는 크기
 OLE = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
@@ -375,7 +376,7 @@ def look_office(looked, box, entries):
                     looked.facts.append((label, clean(m[1])))
     who = [value for label, value in looked.facts if label in ("만든 사람", "마지막에 고친 사람", "회사")]
     if who:
-        looked.add("낮음", "문서에 만든 사람의 정보가 있음", ", ".join(dict.fromkeys(who)), "바깥에 올리는 문서라면 이름이나 회사가 드러납니다.", "오피스의 파일 > 정보 > 문서 검사에서 지우고 저장합니다.")
+        looked.add("낮음", "문서에 만든 사람의 정보가 있음", ", ".join(dict.fromkeys(who)), "바깥에 올리는 문서라면 이름이나 회사가 드러납니다.", "오피스의 파일 > 정보 > 문서 검사에서 지우고 저장합니다. 메모나 숨긴 시트까지 보려면 보낼 문서에 남은 것 살펴보기(`/tools/leftover`)에 넣습니다.")
 
 
 def check_name(looked, name, where=""):
@@ -402,6 +403,9 @@ def look_file(name: str, data: bytes) -> Looked:
         code = re.search(rb"<\?php|\$_(?:GET|POST|REQUEST)\s*\[" if kind not in ("글", "HTML 페이지", "SVG 그림") else SERVER_CODE.pattern, data, re.I)
         if code:
             looked.add("높음", "서버에서 실행되는 코드가 들어 있음", clean(data[code.start():code.start() + 60].decode("utf-8", "replace")), "그림 안에 숨겨도 서버가 PHP로 읽으면 실행됩니다(웹셸).", "웹에서 실행되지 않는 폴더에 새 이름으로 저장합니다.", "upload")
+    if kind in ("글", "SVG 그림", "HTML 페이지") and data[:300].lstrip(b"\xef\xbb\xbf \t\r\n").startswith(b"<"):
+        for issue in look_entities(data[:2_000_000].decode("utf-8", "replace")):
+            looked.add(*issue)
     if "그림" in kind and kind != "SVG 그림":
         look_photo(looked, data)
     elif kind in ("SVG 그림", "HTML 페이지"):
@@ -409,8 +413,6 @@ def look_file(name: str, data: bytes) -> Looked:
         if m := ACTIVE.search(text):
             looked.add("높음" if kind == "SVG 그림" else "낮음", "스크립트가 들어 있음", clean(text[m.start():m.start() + 60].decode("utf-8", "replace")), "브라우저에서 이 파일의 주소를 직접 열면 스크립트가 내 사이트의 권한으로 실행됩니다.",
                        "SVG와 HTML은 받지 않거나, `Content-Disposition: attachment`로 내려받게만 합니다.", "upload")
-        if m := re.search(rb"<!ENTITY\s", text, re.I):
-            looked.add("높음", "XML 개체를 정의함", clean(text[m.start():m.start() + 100].decode("utf-8", "replace")), "서버가 이 파일을 읽을 때 서버의 파일을 읽거나 메모리를 가득 채울 수 있습니다.", "XML 해석기에서 DTD와 외부 개체를 끕니다.", "xxe")
     elif kind == "PDF":
         look_pdf(looked, data)
     elif kind in ("오피스 문서", "ZIP 압축"):
@@ -418,7 +420,7 @@ def look_file(name: str, data: bytes) -> Looked:
     elif kind in ("옛 오피스 문서", "한글 문서"):
         look_ole(looked, data)
     elif kind == "바로가기":
-        looked.add("높음", "바로가기 파일", "명령을 담을 수 있음", "문서처럼 보이는 그림을 달고, 열면 숨은 명령을 실행하게 만들 수 있습니다.", "메일이나 압축으로 받은 바로가기는 열지 않습니다.")
+        looked.add("높음", "바로가기 파일", "명령을 담을 수 있음", "문서처럼 보이는 그림을 달고, 열면 숨은 명령을 실행하게 만들 수 있습니다.", "메일이나 압축으로 받은 바로가기는 열지 않습니다. 담긴 명령은 바로가기 살펴보기(`/tools/shortcut`)에서 봅니다.")
     looked.issues.sort(key=lambda i: SEVERITY_ORDER.index(i.severity))
     return looked
 
@@ -448,8 +450,11 @@ def register(app):
         looked = error = None
         if request.method == "POST":
             sent = request.files.get("file")
+            pasted = request.form.get("text", "")
             if request.form.get("sample"):
                 looked = look_file(*sample())
+            elif pasted.strip() and not (sent and sent.filename):  # 도구 안내와 사건의 단서에서 넘어온 글
+                looked = look_file("붙여 넣은 글.xml" if pasted.lstrip().startswith("<") else "붙여 넣은 글.txt", pasted.encode())
             elif not sent or not sent.filename:
                 error = "살펴볼 파일을 골라 주세요."
             elif request.form.get("clean"):

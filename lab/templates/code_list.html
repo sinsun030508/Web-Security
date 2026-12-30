@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}{{ heading }}{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('code_checker') }}">← 서버 코드 검사</a></p>
+
+<div class="deep-hero">
+  <p class="kicker">연습 문제 {{ items|length }}개</p>
+  <h1>{{ heading }}</h1>
+  <p>{{ about }}</p>
+  <div class="deep-chips"><span class="chip">{{ items|length }}개 중 {{ done|length }}개 해결</span></div>
+</div>
+
+{% set todo = range(1, items|length + 1)|reject('in', done)|list %}
+{% if todo %}<p><a class="lab-cta" href="{{ url_for(endpoint, number=todo[0]) }}">{{ '이어서 하기' if done else '시작하기' }}: {{ items[todo[0] - 1].title }}</a></p>
+{% else %}<div class="callout"><p>모두 풀었습니다. 다시 풀어 봐도 됩니다.</p></div>{% endif %}
+<nav class="jump" aria-label="묶음 고르기">{% for title, spots in groups %}<a href="#g{{ loop.index }}">{{ title }} {{ spots|length }}</a>{% endfor %}</nav>
+{% for title, spots in groups %}
+<section id="g{{ loop.index }}">
+  <h2>{{ title }}</h2>
+  <ul class="plain-list">
+    {% for n in spots %}<li><a href="{{ url_for(endpoint, number=n + 1) }}">{{ items[n].title }}</a> <span class="level">{{ langs[items[n].lang] }}</span>{% if n + 1 in done %} <span class="badge safe">해결</span>{% endif %}{% if items[n].story %}<br>{{ items[n].story|note }}{% endif %}</li>
+    {% endfor %}
+  </ul>
+</section>
+{% endfor %}
+</div>
+{% endblock %}

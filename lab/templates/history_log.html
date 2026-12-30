@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block title %}명령 기록 살펴보기{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<div class="deep-hero">
+  <p class="kicker">도구와 점검</p>
+  {% if looked %}
+  <h1>확인할 것 {{ looked.findings|length }}가지</h1>
+  <p>{{ looked.name }} · {{ looked.kind }} · {{ looked.period }}</p>
+  <div class="deep-chips">{% for name, n in looked.counts %}<span class="chip">{{ name }} {{ '{:,}'.format(n) }}개</span>{% endfor %}</div>
+  {% else %}
+  <h1>명령 기록 살펴보기</h1>
+  <p>터미널에 친 명령은 파일에 남습니다. 들어온 사람이 한 일도, 내가 명령에 적은 비밀번호도 거기에 있습니다.</p>
+  {% endif %}
+</div>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
+{% if looked %}
+<section>
+  <h2>찾은 것</h2>
+  {% for f in looked.findings %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title }}</h3>
+    <p><strong>기록의 줄</strong> {{ line_list(f.frames) }}</p>
+    {% if f.evidence %}<code class="sqlbox">{{ f.evidence|join('\n') }}</code>{% endif %}
+    <p>{{ f.why|note }}</p>
+    <p><strong>할 일</strong> {{ f.fix|note }}</p>
+  </article>
+  {% else %}<p>확인할 것을 찾지 못했습니다. 안전하다는 보증은 아닙니다.</p>{% endfor %}
+  {% for n in looked.notes %}<p class="card-note">{{ n|note }}</p>{% endfor %}
+</section>
+{% if looked.after %}
+<section>
+  <h2>가장 급한 명령의 앞뒤</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="가장 급한 명령의 앞뒤"><table>
+    <tr><th>줄</th><th>시각(UTC)</th><th>명령</th></tr>
+    {% for no, at, line in looked.after %}<tr><td>{{ no }}</td><td><span class="mono">{{ at or '모름' }}</span></td><td><code>{{ line }}</code></td></tr>
+    {% endfor %}
+  </table></div>
+</section>
+{% endif %}
+<section>
+  <h2>많이 친 명령</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="많이 친 명령"><table>
+    <tr><th>명령</th><th>번</th></tr>
+    {% for name, n in looked.often %}<tr><td><code>{{ name }}</code></td><td>{{ '{:,}'.format(n) }}</td></tr>
+    {% endfor %}
+  </table></div>
+</section>
+{% endif %}
+<section>
+  <h2>{{ '다른 기록 보기' if looked else '기록 넣기' }}</h2>
+  <form method="post" enctype="multipart/form-data">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <p class="auto-form"><input type="file" name="file" aria-label="명령 기록 파일"></p>
+    <details><summary>파일 대신 붙여 넣기</summary>
+      <textarea name="text" rows="8" aria-label="명령 기록" spellcheck="false" autocomplete="off" placeholder="#1798219800&#10;id"></textarea>
+    </details>
+    <p class="auto-form"><button>살펴보기</button> <button class="ghost" name="format" value="txt">결과를 텍스트로 받기</button> <button class="ghost" name="sample" value="1">예제로 보기</button></p>
+  </form>
+  <p class="card-note">20MB까지 되며 저장하지 않습니다. 적힌 명령은 실행하지 않습니다. 알아본 비밀 값은 가려서 보여 주지만, 모양이 특이한 것은 놓칠 수 있습니다. 남에게 보이기 전에 직접 확인하세요.</p>
+</section>
+<section>
+  <h2>기록이 있는 곳</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="기록이 있는 곳"><table>
+    <tr><th>셸</th><th>파일</th><th>시각이 남나요</th></tr>
+    <tr><td>bash</td><td><code>~/.bash_history</code></td><td><code>HISTTIMEFORMAT</code>을 정했을 때만</td></tr>
+    <tr><td>zsh(맥)</td><td><code>~/.zsh_history</code></td><td><code>EXTENDED_HISTORY</code>를 켰을 때만</td></tr>
+    <tr><td>fish</td><td><code>~/.local/share/fish/fish_history</code></td><td>늘 남음</td></tr>
+    <tr><td>PowerShell</td><td><code>(Get-PSReadLineOption).HistorySavePath</code></td><td>남지 않음</td></tr>
+  </table></div>
+  <p>zsh의 파일은 한글을 다르게 적으므로 붙여 넣지 말고 파일로 올리세요.</p>
+</section>
+<section>
+  <h2>비밀번호가 남지 않게 치는 법</h2>
+  <p class="demo-code-label">취약한 명령</p>
+  <pre class="source" tabindex="0" role="region" aria-label="취약한 명령">mysql -u shop -p**** shop          # 기록에도 남고, 도는 동안 ps로도 보인다</pre>
+  <p class="demo-code-label">고친 명령</p>
+  <pre class="source" tabindex="0" role="region" aria-label="고친 명령">mysql --defaults-extra-file=~/.shop.cnf shop   # 권한이 600인 파일에서 읽는다
+read -rs TOKEN; export TOKEN                   # 물을 때 친 값은 기록에 남지 않는다
+chmod 600 ~/.bash_history                      # 다른 계정이 읽지 못하게 한다</pre>
+</section>
+</div>
+{% endblock %}

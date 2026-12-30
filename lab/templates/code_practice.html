@@ -40,6 +40,6 @@
   {% endif %}
 </section>
 
-<nav class="jump" aria-label="문제 목록">{% for t in titles %}<a href="{{ url_for('code_practice', number=loop.index) }}"{% if loop.index == number %} aria-current="page"{% endif %}>{{ loop.index }}. {{ t }}</a>{% endfor %}</nav>
+<p><a class="back" href="{{ url_for('code_practice_list') }}">다른 문제 고르기</a></p>
 </div>
 {% endblock %}

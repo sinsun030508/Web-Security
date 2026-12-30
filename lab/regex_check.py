@@ -44,6 +44,7 @@ class Risk:
     fixes: list[str] = field(default_factory=list)  # 자동으로 고쳐 보고 다시 확인한 정규식
     notes: list[str] = field(default_factory=list)
     exponential: bool = False  # 글자 하나마다 몇 배씩 느려지는지
+    degree: int = 0  # 길이의 몇 제곱으로 느려지는지. 모르거나 해당 없으면 0
 
 
 # ---- 상태 기계 만들기 ----
@@ -475,7 +476,7 @@ def _report(look, level, state, word, machine, pattern, flags, degree=0) -> Risk
         level, title = "낮음", "긴 글에서 찾을 때 느려짐"
         why = "찾기(`re.search`)는 글의 모든 자리에서 다시 시작합니다. 반복이 끝까지 읽고 실패하는 일을 자리마다 되풀이해, 걸리는 시간이 길이의 제곱으로 늘어납니다. `re.match`나 `re.fullmatch`로 쓰면 이 문제는 없습니다."
     attack = " + ".join(([quote(lead)] if lead and lead != word else []) + [f"{quote(word)} * {5000 if degree else 30}"] + ([quote(tail)] if tail else []))
-    return Risk(level, title, why, word, attack, steps, [] if degree else simpler(pattern, flags), notes, not degree)
+    return Risk(level, title, why, word, attack, steps, [] if degree else simpler(pattern, flags), notes, not degree, degree)
 
 
 SIMPLE = r"(?:\\[wdsWDS]|\\[^\w\s]|\[(?:[^\]\\]|\\.)+\]|[\w ])"

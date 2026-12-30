@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}바로가기 살펴보기{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>바로가기 살펴보기</h1>
+<p class="lead">윈도우 바로가기는 그림과 이름을 마음대로 고를 수 있고, 꼬리(<code>.lnk</code>)는 늘 숨습니다. 문서처럼 보이는 바로가기를 열면 실제로 무엇이 실행되는지 보여 줍니다. 열거나 접속하지 않습니다.</p>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
+<form method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>바로가기 파일(.lnk, .url) <input type="file" name="file"></label>
+  <label>또는 .url 파일의 글, base64로 바꾼 .lnk <textarea name="text" rows="6" spellcheck="false" autocomplete="off" placeholder="[InternetShortcut]"></textarea></label>
+  <p class="auto-form"><button>살펴보기</button> <button class="ghost" name="sample" value="lnk">예제: PDF인 척하는 바로가기</button> <button class="ghost" name="sample" value="url">예제: 남의 컴퓨터를 여는 .url</button></p>
+</form>
+<p class="card-note">넣은 파일은 저장하지 않습니다. 명령에 적힌 비밀번호와 토큰은 가려서 보여 줍니다.</p>
+{% if looked %}
+<section>
+  <h2>열면 실행되는 것</h2>
+  <pre class="source" tabindex="0" role="region" aria-label="열면 실행되는 것">{{ looked.runs }}</pre>
+  {% for f in looked.findings %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title }}</h3>
+    {% if f.proof %}<code class="sqlbox">{{ f.proof|join('\n') }}</code>{% endif %}
+    <p>{{ f.why|note }}</p>
+    <p><strong>할 일:</strong> {{ f.fix|note }}</p>
+  </article>
+  {% else %}<p>명령을 실행하거나 다른 컴퓨터를 부르는 것은 보이지 않습니다. 가리키는 파일이 안전한지는 이것만으로 알 수 없습니다.</p>{% endfor %}
+</section>
+{% if looked.layers %}
+<section>
+  <h2>숨긴 명령을 푼 것</h2>
+  {% for layer in looked.layers %}<h3>{{ layer.name }}</h3>
+  <pre class="source" tabindex="0" role="region" aria-label="{{ layer.name }} {{ loop.index }}">{{ layer.text }}</pre>{% endfor %}
+  {% for link in looked.links %}<p class="card-note"><code>{{ link.shown }}</code> {{ link.notes|join(', ') }}</p>{% endfor %}
+  {% for n in looked.notes %}<p class="card-note">{{ n }}</p>{% endfor %}
+</section>
+{% endif %}
+<section>
+  <h2>{{ looked.kind }}에 적힌 것</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="바로가기에 적힌 것"><table>
+    <tr><th>칸</th><th>내용</th></tr>
+    {% for name, value in looked.parts %}<tr><td>{{ name }}</td><td class="page-why">{{ value }}</td></tr>
+    {% endfor %}
+  </table></div>
+</section>
+{% endif %}
+<section>
+  <h2>열지 않고 알아보는 법</h2>
+  <ul>
+    <li>탐색기를 <strong>자세히</strong> 보기로 바꾸고 '종류' 칸을 봅니다. 문서가 아니라 '바로 가기'라고 적혀 있으면 문서가 아닙니다.</li>
+    <li>'파일 확장명' 보기를 켜도 <code>.lnk</code>와 <code>.url</code>은 계속 숨습니다.</li>
+    <li>압축을 풀지 않고 목록만 보면 진짜 꼬리가 보입니다.</li>
+    <li>명령줄에서 base64로 바꾸려면 PowerShell에 <code>[Convert]::ToBase64String([IO.File]::ReadAllBytes('이름.lnk'))</code>를 적습니다. 파일을 실행하지 않습니다.</li>
+  </ul>
+  <p class="card-note">읽는 부분은 공개 바로가기 2,011개로 다른 분석 프로그램(LnkParse3)과 견주었고, 경로와 인자 같은 아홉 칸이 일부러 깨뜨린 파일 하나를 빼고 모두 같았습니다. 그 바로가기들에서 "높음"으로 잘못 알린 것은 없었습니다. 진짜 악성 바로가기로는 시험하지 않았습니다. 점프 목록과 .library-ms는 읽지 않습니다. 명령만 따로 있으면 <a href="{{ url_for('command_tool') }}">수상한 명령 살펴보기</a>에 넣으세요.</p>
+</section>
+</div>
+{% endblock %}

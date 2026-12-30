@@ -1,17 +1,25 @@
-"""배포 파일 검사: Dockerfile, docker-compose, GitHub Actions 워크플로에서 위험한 줄을 찾는다. 실행하지 않고 글자로만 읽는다."""
+"""배포 파일 검사: Dockerfile, docker-compose, GitHub Actions 워크플로에서 위험한 줄을 찾는다. 실행하지 않고 글자로만 읽는다.
+
+쿠버네티스와 Terraform은 code_cloud.py, GitLab CI와 Jenkinsfile, Ansible은 code_ci.py에 있다.
+"""
 
 import re
 
+from lab import code_ci, code_cloud, code_policy
 from lab.code_base import PLACEHOLDER, Problems, is_secret
 from lab.code_conf import Out
 
-DOCKER = re.compile(r"^\s*FROM\s+(?:--platform=\S+\s+)?[\w./:@${}-]+(?:\s+AS\s+[\w.-]+)?\s*$", re.M | re.I)
+DOCKER = re.compile(r"^[ \t]*FROM\s+(?:--platform=\S+\s+)?[\w./:@${}-]+(?:\s+AS\s+[\w.-]+)?\s*$", re.M | re.I)
 COMPOSE = re.compile(r"^services\s*:\s*(?:#.*)?$", re.M)
 ACTIONS = re.compile(r"^jobs\s*:\s*(?:#.*)?$", re.M)
 ROW = re.compile(r"(\s*)((?:- )*)\s*(?:([\w./$-]+|\"[^\"\n]*\"|'[^'\n]*')\s*:(?:\s+|$))?(.*)")
 # 누구나 글을 써서 정할 수 있는 값
 OUTSIDER = re.compile(r"\$\{\{[^}]{0,200}?\b(github\.(?:head_ref|event\.(?:issue|pull_request|comment|review|review_comment|discussion|head_commit|commits|pages|workflow_run)"
-                      r"\b[\w.*\[\]'-]{0,80}?(?:title|body|message|name|email|label|ref|default_branch|head_branch|page_name)))\s*[^}]{0,100}\}\}")
+                      r"\b[\w.*\[\]'-]{0,80}?(?:title|body|message|(?<!full_)name|email|label|ref|default_branch|head_branch|page_name)))\s*[^}]{0,100}\}\}")
+CHECKS_WHO = re.compile(r"author_association|getCollaboratorPermission|/collaborators/|\bgithub\.(?:actor|triggering_actor|event\.(?:comment\.user|sender)\.login)\b|check-user-permission|permission-check|isCollaborator|write-access", re.I)
+THEIR_CODE = re.compile(r"\bgh\s+pr\s+checkout\b|\bgit\s+(?:fetch|pull)\b[^\n;&|]{0,200}(?:refs/)?pull/")
+THEIR_REF = re.compile(r"refs/pull/|github\.event\.(?:issue\.number|workflow_run\.head_(?:sha|branch)|workflow_run\.head_commit)|steps\.[\w-]{1,60}\.outputs\.[\w-]{0,40}(?:sha|ref|branch|head)|needs\.[\w-]{1,60}\.outputs\.[\w-]{0,40}(?:sha|ref|branch|head)", re.I)
+TO_ENV = re.compile(r">>\s*[\"']?\$\{?GITHUB_(?:ENV|PATH)\b")
 DATABASES = {"3306": "MySQL", "5432": "PostgreSQL", "6379": "Redis", "27017": "MongoDB", "9200": "Elasticsearch", "11211": "Memcached", "1433": "SQL Server", "2375": "Docker"}
 SECRET_FILE = re.compile(r"(?:^|/)(?:\.env(?:\.(?!example|sample)\w+)?|id_(?:rsa|ed25519|ecdsa)|[\w.-]+\.(?:pem|key|pfx|p12)|\.aws|\.ssh)/?$", re.I)
 PIPE_TO_SHELL = re.compile(r"\b(?:curl|wget)\b[^|;&\n]{0,500}\|\s*(?:sudo\s+)?(?:ba|z|da)?sh\b")
@@ -35,6 +43,9 @@ def add_secret(out, no, name, value, stays):
         out.add("높음", "비밀 값을 배포 파일에 적음", no, stays, "값은 실행할 때 넣고, 이미 올린 값은 새로 바꿉니다.", {
             "docker": "docker run --env-file .env my-app   # .env는 .gitignore와 .dockerignore에 적는다",
             "compose": f"environment:\n  {name}: ${{{name}}}   # 값은 .env에 두고 .gitignore에 적는다",
+            "gitlab": f"# 저장소의 Settings > CI/CD > Variables에 {name}을 넣고 Masked와 Protected를 켠다\nscript:\n  - ./deploy.sh  # ${name}으로 읽는다",
+            "jenkins": f"environment {{\n    {name} = credentials('{name.lower().replace('_', '-')}')  // Jenkins의 보관함에서 읽는다\n}}",
+            "ansible": f"{name}: \"{{{{ vault_{name} }}}}\"  # 값은 ansible-vault로 잠근 파일에 둔다",
             "actions": f"env:\n  {name}: ${{{{ secrets.{name.upper()} }}}}"}[out.kind], "")
 
 
@@ -166,12 +177,22 @@ def check_compose(text, out):
                         "environment:\n  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}" if "POSTGRES" in name else f"# {name} 줄을 지우고 비밀번호를 정한다", "access")
 
 
+OTHERS_CODE = (
+    ("높음", "남이 보낸 코드를 비밀 값과 함께 실행함", "`pull_request_target`은 저장소의 비밀 값과 쓰기 권한을 가진 채 돌아갑니다. 거기서 남의 코드를 받아 빌드하면 모두 빼앗길 수 있습니다.", "남의 코드를 다루는 작업은 `pull_request`로 돌립니다.", "on: pull_request"),
+    ("높음", "남이 부른 작업이 남의 코드를 받음", "`issue_comment`와 `workflow_run`은 기본 가지의 작업이라 비밀 값과 쓰기 권한을 가진 채 돕니다. 댓글은 누구나 쓰고, PR도 누구나 보냅니다. 누가 불렀는지 보지 않고 그 코드를 받아 빌드하면 비밀 값이 나갑니다.", "누가 불렀는지 확인하고, 확인한 커밋 번호로만 받습니다. 빌드는 비밀 값이 없는 작업에서 합니다.", "if: github.event.issue.pull_request && contains(fromJSON('[\"OWNER\",\"MEMBER\"]'), github.event.comment.author_association)"),
+)
+
+
 def check_actions(text, out):
     out.kind = "actions"
     rows = list(read_yaml(text))
     # `on:`에 적힌 실행 조건
     events = " ".join(f"{key} {value}" for _no, above, key, value in rows if key == "on" and not above or above[:1] == ("on",))
     outside = re.search(r"\bpull_request_target\b", events)
+    talk, after = re.search(r"\bissue_comment\b", events), re.search(r"\bworkflow_run\b", events)
+    checked = bool(CHECKS_WHO.search(text)) or after and re.search(r"workflow_run\.event\s*==\s*['\"](?:push|release|schedule)|workflow_run\.head_repository|^[ \t]*branches\s*:", text, re.M)
+    fetched = any(key == "uses" and "download-artifact" in value or key in ("run", "script") and re.search(r"downloadArtifact|gh\s+run\s+download", value) for _no, _a, key, value in rows)
+    theirs = {key for _no, above, key, value in rows if above[-1:] == ("env",) and OUTSIDER.search(value)}
     job_line = next((no for no, above, key, _v in rows if key == "jobs" and not above), 1)
     if not any(key == "permissions" for _no, _a, key, _v in rows):
         out.add("낮음", "자동 토큰의 권한을 정하지 않음", job_line, "저장소 설정에 따라, 뚫린 단계가 코드를 바꿔 올릴 수 있는 권한을 받을 수 있습니다.", "읽기만 주고, 필요한 작업에만 더합니다.", "permissions:\n  contents: read", "access")
@@ -184,6 +205,13 @@ def check_actions(text, out):
                     "값은 환경 변수로 넘기고, 명령에서는 변수로 씁니다.", f"env:\n  TEXT: ${{{{ {m.group(1)} }}}}\n" + ("script: console.log(process.env.TEXT)" if node else 'run: echo "$TEXT"'), "cmdi")
         if key == "run":
             add_shell(out, lambda _at, no=no: no, value)
+            if THEIR_CODE.search(value) and (outside or talk) and not checked:
+                out.add(*OTHERS_CODE[bool(talk and not outside)][:2], no, *OTHERS_CODE[bool(talk and not outside)][2:], "access")
+            if TO_ENV.search(value) and (after and fetched and re.search(r"\b(?:cat|echo)\b[^>]{0,300}(?:\$\(|\.\w{2,4}\b|`)", value) or any(re.search(rf"\$\{{?{re.escape(name[:100])}\b", value) for name in theirs)):
+                out.add("높음", "남이 쓴 글로 다음 단계의 환경 변수를 정함", no, "글에 줄바꿈이 있으면 변수를 몇 개든 더 넣습니다. `BASH_ENV`나 `LD_PRELOAD`를 넣으면 다음 단계에서 공격자의 명령이 돕니다. 앞 작업이 올린 파일도 남이 보낸 코드가 만든 것일 수 있습니다.",
+                        "모양을 확인한 값만 넘깁니다. 환경 변수 대신 그 단계 안에서만 씁니다.", "run: |\n  NUMBER=$(cat pr.txt)\n  [[ \"$NUMBER\" =~ ^[0-9]+$ ]] || exit 1\n  echo \"PR_NUMBER=$NUMBER\" >> \"$GITHUB_ENV\"", "cmdi")
+            if re.search(r"\bgh\s+pr\s+review\b[^\n;&|]{0,200}\s(?:--approve|-a)\b", value) and not re.search(r"dependabot|renovate", text, re.I):
+                out.add("중간", "작업이 PR을 스스로 승인함", no, "사람이 보지 않은 코드가 '승인 한 명'을 채웁니다. 작업 파일을 고칠 수 있는 사람은 누구나 제 PR을 이렇게 합칩니다.", "승인은 사람이 합니다. 저장소 설정에서 '작업이 PR을 승인하는 것'도 끕니다.", "gh api -X PUT repos/내아이디/저장소/actions/permissions/workflow \\\n  -F can_approve_pull_request_reviews=false", "access")
             if re.search(r"\b(?:echo|printf|cat)\b[^|>\n]{0,200}\$\{\{\s*secrets\.[^}]*\}\}[^|>\n]{0,200}$", value):
                 out.add("중간", "비밀 값을 실행 기록에 찍음", no, "GitHub이 가려 주지만, 모양이 조금만 바뀌어도 그대로 보입니다.", "출력하지 않고 환경 변수로만 넘깁니다.", "env:\n  API_KEY: ${{ secrets.API_KEY }}", "")
         elif key == "uses":
@@ -195,26 +223,40 @@ def check_actions(text, out):
         elif key in ("ref", "repository") and inside == "with" and outside and re.search(r"github\.(?:event\.pull_request\.head|head_ref)", value):
             out.add("높음", "남이 보낸 코드를 비밀 값과 함께 실행함", no, "`pull_request_target`은 저장소의 비밀 값과 쓰기 권한을 가진 채 돌아갑니다. 거기서 남의 코드를 받아 빌드하면 모두 빼앗길 수 있습니다.",
                     "남의 코드를 다루는 작업은 `pull_request`로 돌립니다.", "on: pull_request", "access")
+        elif key == "ref" and inside == "with" and (talk or after) and not checked and THEIR_REF.search(value):
+            out.add(*OTHERS_CODE[1][:2], no, *OTHERS_CODE[1][2:], "access")
         elif key == "permissions" and plain == "write-all":
             out.add("중간", "자동 토큰에 모든 권한을 줌", no, "뚫린 단계 하나가 코드, 배포, 패키지를 모두 바꿀 수 있습니다.", "읽기만 주고, 필요한 작업에만 더합니다.", "permissions:\n  contents: read", "access")
         elif key == "runs-on" and "self-hosted" in value and re.search(r"\bpull_request", events):
             out.add("중간", "남이 보낸 코드를 내 컴퓨터에서 실행함", no, "공개 저장소라면 누구나 PR을 보내 이 컴퓨터에서 명령을 실행할 수 있습니다.", "PR은 GitHub이 빌려주는 컴퓨터에서 돌립니다.", "runs-on: ubuntu-latest", "")
+        elif key != "if" and re.search(r"\$\{\{[^}]{0,100}\btojson\(\s*secrets\s*\)", value, re.I):
+            out.add("중간", "비밀 값을 모두 한꺼번에 넘김", no, "이 단계는 쓰지도 않는 비밀 값까지 다 받습니다. 여기서 쓰는 라이브러리나 액션 하나가 뚫리면 전부 나갑니다. 2025년 3월의 tj-actions 사건에서도 작업에 넘긴 값이 기록으로 새었습니다.", "쓰는 것만 이름을 적어 넘깁니다.", "env:\n  API_KEY: ${{ secrets.API_KEY }}", "")
         elif inside == "env":
             add_secret(out, no, key, value, "저장소를 볼 수 있는 사람은 모두 읽을 수 있고, 지워도 기록에 남습니다.")
 
 
 def looks_like_deploy(text) -> bool:
-    return bool(DOCKER.search(text) and re.search(r"^\s*(?:RUN|COPY|CMD|ENTRYPOINT|WORKDIR|ENV|USER)\s", text, re.M) or COMPOSE.search(text) or
-                ACTIONS.search(text) and re.search(r"^\s*(?:runs-on|uses|['\"]?on['\"]?)\s*:", text, re.M))
+    return bool(code_policy.is_policy(text) or code_cloud.is_kube(text) or code_cloud.is_terraform(text) or code_ci.looks_like_ci(text) or DOCKER.search(text) and re.search(r"^[ \t]*(?:RUN|COPY|CMD|ENTRYPOINT|WORKDIR|ENV|USER)\s", text, re.M) or COMPOSE.search(text) or
+                ACTIONS.search(text) and re.search(r"^[ \t]*(?:runs-on|uses|['\"]?on['\"]?)\s*:", text, re.M))
 
 
-def check(text: str) -> Problems:
+def check(text: str, terraform: bool = False) -> Problems:
     problems = Problems(text, "deploy")
     out = Out(problems, "deploy")
-    if ACTIONS.search(text):
+    if code_policy.is_policy(text):
+        code_policy.check_policy(text, out)
+    elif code_cloud.is_kube(text):
+        code_cloud.check_kube(text, out)
+    elif code_cloud.is_terraform(text) or terraform:
+        code_cloud.check_terraform(text, out)
+    elif code_ci.is_jenkins(text):
+        code_ci.check_jenkins(text, out)
+    elif ACTIONS.search(text):
         check_actions(text, out)
     elif COMPOSE.search(text):
         check_compose(text, out)
+    elif code_ci.check(text, out):
+        pass
     elif DOCKER.search(text):
         check_docker(text, out)
     return problems

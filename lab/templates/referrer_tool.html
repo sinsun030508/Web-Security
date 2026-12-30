@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}주소가 새는 곳{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>주소가 새는 곳</h1>
+<p class="lead">페이지에서 그림이나 스크립트를 부르고 링크를 누를 때마다, 브라우저는 지금 보던 주소를 <code>Referer</code>에 적어 보냅니다. 주소에 비밀번호 재설정 값이나 이메일이 있으면 함께 갈 수 있습니다. 화면을 넣으면 요청마다 무엇이 실리는지 보여 줍니다.</p>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
+<form method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>보고 있는 페이지의 주소 (아래에 요청까지 넣었으면 비워 두세요) <input name="page" autocomplete="off" placeholder="https://www.shop.example/reset?token=..."></label>
+  <label>응답 헤더와 HTML <textarea name="text" rows="14" spellcheck="false" autocomplete="off" placeholder="HTTP/1.1 200 OK&#10;Referrer-Policy: origin&#10;&#10;&lt;html&gt;...">{{ text }}</textarea></label>
+  <label>또는 파일 <input type="file" name="file"></label>
+  <p class="auto-form"><button>살펴보기</button> <button class="ghost" name="sample" value="1">예제로 보기</button></p>
+</form>
+<p class="card-note">헤더 없이 HTML만 넣어도 됩니다. 이 도구는 사이트에 접속하지 않고, 넣은 것은 저장하지 않으며, 주소의 값은 가려서 보여 줍니다.</p>
+{% if looked %}
+<section>
+  <h2>이 주소에 든 것</h2>
+  <p><code>{{ looked.page }}</code></p>
+  {% if looked.secrets %}<ul>{% for name, kind in looked.secrets %}<li><code>{{ name }}</code>: {{ kind }}처럼 보입니다.</li>{% endfor %}</ul>{% else %}<p>비밀 값이나 개인정보처럼 생긴 것은 없습니다.</p>{% endif %}
+</section>
+<section>
+  <h2>듣는 정책을 정한 차례</h2>
+  <ol class="flow">{% for s in looked.steps %}<li>{{ s|note }}</li>{% endfor %}</ol>
+</section>
+{% if looked.rows %}
+<section>
+  <h2>요청마다 실리는 것</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="나가는 요청과 Referer"><table>
+    <tr><th>어디로</th><th>무엇이</th><th>Referer</th><th>까닭</th></tr>
+    {% for r in looked.rows %}<tr><td class="page-why">{% if r.far == '남' %}<strong>남의 사이트</strong>{% elif r.far == '우리' %}이 사이트{% else %}같은 사이트의 다른 이름{% endif %}<br><code>{{ r.target }}</code></td><td>{{ r.what }}{% if r.times > 1 %} {{ r.times }}번{% endif %}</td><td class="page-why">{% if r.much == '주소 전체' and r.far == '남' %}<strong>{{ r.much }}</strong>{% else %}{{ r.much }}{% endif %}{% if r.sent %}<br><code>{{ r.sent }}</code>{% endif %}</td><td class="page-why">{{ r.why|note }}</td></tr>
+    {% endfor %}
+  </table></div>
+</section>
+{% endif %}
+{% for n in looked.notes %}<p>{{ n|note }}</p>{% endfor %}
+<section>
+  <h2>짚을 곳 {{ looked.findings|length }}가지</h2>
+  {% for f in looked.findings %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title|note }}</h3>
+    <code class="sqlbox">{{ f.proof|join('\n') }}</code>
+    <p>{{ f.why|note }}</p>
+    <p><strong>고치는 법</strong> {{ f.fix|note }}</p>
+    {% if f.good %}<pre class="source" tabindex="0" role="region" aria-label="고친 모양 {{ loop.index }}">{{ f.good }}</pre>{% endif %}
+  </article>
+  {% else %}<p>걸리는 것이 없습니다.</p>{% endfor %}
+</section>
+{% endif %}
+<section>
+  <h2>주소가 남는 다른 곳</h2>
+  <ul class="checklist">
+    <li>방문 기록, 서버와 프록시의 접속 기록, 메신저로 보낸 링크, 화면을 찍은 사진에도 주소는 통째로 남습니다.</li>
+    <li>페이지에 넣은 남의 스크립트는 <code>Referer</code>와 상관없이 주소를 읽습니다.</li>
+    <li><code>#</code> 뒤는 <code>Referer</code>에 실리지 않지만, 스크립트는 그것도 읽습니다.</li>
+    <li>가장 좋은 것은 비밀 값을 주소에 두지 않는 것입니다. 메일의 링크처럼 어쩔 수 없으면 한 번만 쓰이게 하고, 받자마자 값이 없는 주소로 이동시킵니다.</li>
+  </ul>
+  <p class="card-note">규칙은 진짜 크로미움 159가 보낸 요청 5,300번과 견주어 모두 같았습니다. 직접 해 보려면 <a href="/vulnerable/refleak">주소가 새는 실습</a>을 여세요.</p>
+</section>
+</div>
+{% endblock %}

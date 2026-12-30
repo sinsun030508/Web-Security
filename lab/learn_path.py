@@ -23,9 +23,9 @@ STEPS = [
      [("설명서 내려받기 코드 고치기", "/code/practice/5")]),
     ("설계와 구조의 빈틈", "코드 한 줄이 아니라 여러 부분이 맞물리는 곳에서 생깁니다.",
      ["errors", "graphql", "race", "redos", "deserialize", "proto", "takeover", "cachetrick", "cachepoison", "smuggle"],
-     [("취약한 줄 찾기", "/code/quiz/1")]),
+     [("취약한 줄 찾기", "/code/quiz"), ("직접 고쳐 보기", "/code/practice"), ("한 줄 정리", "/code/cards")]),
     ("지키는 쪽에서 보기", "내 코드와 서버를 점검하고, 공격 흔적을 찾습니다.", [],
-     [("내 코드 검사", "/code"), ("보안 설정 만들기", "/harden"), ("접속 기록 분석", "/logs/file"), ("패킷 자동 분석", "/packets/auto"),
+     [("내 코드 검사", "/code"), ("보안 설정 만들기", "/harden"), ("접속 기록 분석", "/logs/file"), ("패킷 자동 분석", "/packets/auto"), ("사고 조사 연습", "/tools/case"),
       ("자가 점검 퀴즈", "/quiz")]),
 ]
 
@@ -44,9 +44,23 @@ def build(solved):
     return shown, after
 
 
+def drills(missions):
+    """[(이름, 주소, 푼 수, 모두, 다음에 풀 것의 주소)]"""
+    from lab.case_study import CASES
+    from lab.code_practice import TASKS
+    from lab.code_quiz import PUZZLES
+
+    rows = []
+    for name, kind, home, items in (("취약한 줄 찾기", "quiz", "/code/quiz", PUZZLES), ("직접 고쳐 보기", "practice", "/code/practice", TASKS), ("사고 조사 연습", "case", "/tools/case", CASES)):
+        done = missions.finished(kind) & set(range(1, len(items) + 1))
+        todo = next((n for n in range(1, len(items) + 1) if n not in done), None)
+        rows.append((name, home, len(done), len(items), f"{home}/{todo}" if todo else ""))
+    return rows
+
+
 def register(app, missions):
     @app.get("/path")
     def learn_path():
         steps, after = build(missions.solved)
-        return render_template("learn_path.html", steps=steps, after=after, total=len(LABS),
+        return render_template("learn_path.html", steps=steps, after=after, drills=drills(missions), total=len(LABS),
                                done=sum(lab.key in missions.solved for lab in LABS))

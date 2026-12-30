@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}CSP 위반 신고{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<div class="deep-hero">
+  <p class="kicker">도구와 점검</p>
+  {% if looked %}
+  <h1>신고를 {{ looked.findings|length }}가지로 묶음</h1>
+  <p>{{ looked.name }}</p>
+  <div class="deep-chips">{% for name, n in looked.counts %}<span class="chip">{{ name }} {{ '{:,}'.format(n) }}번</span>{% endfor %}</div>
+  {% else %}
+  <h1>CSP 위반 신고</h1>
+  <p>브라우저는 정책(CSP)에 어긋난 것을 만나면 서버에 신고할 수 있습니다. 신고는 금세 수천 줄이 되는데 대부분은 확장 프로그램이 만든 잡음입니다. 잡음과 정책이 빠뜨린 우리 것을 덜어 내고, 끼어든 스크립트로 보이는 것을 남깁니다.</p>
+  {% endif %}
+</div>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
+{% if looked %}
+<section>
+  <h2>무엇이 걸렸나</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="걸린 것"><table>
+    <tr><th>지시어</th><th>걸린 것</th><th>신고</th><th>페이지</th><th>판단</th></tr>
+    {% for kind, where, n, pages, sort in looked.groups %}<tr><td><code>{{ kind }}</code></td><td>{{ where }}</td><td>{{ '{:,}'.format(n) }}</td><td>{{ '{:,}'.format(pages) }}</td><td>{{ sort }}</td></tr>
+    {% endfor %}
+  </table></div>
+</section>
+<section>
+  <h2>하나씩 보기</h2>
+  {% for f in looked.findings %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title }}</h3>
+    <p><strong>걸린 것</strong> {{ f.where }}<br><strong>신고의 줄</strong> {{ line_list(f.frames) }}</p>
+    <code class="sqlbox">{{ f.evidence|join('\n') }}</code>
+    <p>{{ f.why|note }}</p>
+    <p><strong>할 일</strong> {{ f.fix|note }}</p>
+  </article>
+  {% endfor %}
+</section>
+<section>
+  <h2>정책을 고친다면</h2>
+  {% if looked.add %}<p>우리 것이 맞는지 확인한 뒤에 더할 수 있는 것입니다.</p>
+  <pre class="source" tabindex="0" role="region" aria-label="정책에 더할 수 있는 것">{% for kind, value in looked.add %}{{ kind }}  {{ value }}
+{% endfor %}</pre>{% else %}<p>바로 더해도 될 만한 우리 주소는 없습니다.</p>{% endif %}
+  {% if looked.never %}<p>무엇인지 알기 전에는 더하지 말 것: {% for h in looked.never %}<code>{{ h }}</code>{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+  <p>신고를 없애려고 <code>'unsafe-inline'</code>, <code>'unsafe-eval'</code>, <code>*</code>, <code>https:</code>를 더하면 신고와 함께 보호도 사라집니다.</p>
+  {% for n in looked.notes %}<p class="card-note">{{ n|note }}</p>{% endfor %}
+</section>
+{% endif %}
+<section>
+  <h2>{{ '다른 신고 보기' if looked else '신고 넣기' }}</h2>
+  <form method="post" enctype="multipart/form-data">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <p class="auto-form"><input type="file" name="file" accept=".log,.txt,.json,.jsonl,.gz" aria-label="CSP 위반 신고 파일"></p>
+    <details><summary>파일 대신 붙여 넣기</summary>
+      <textarea name="text" rows="6" aria-label="CSP 위반 신고" spellcheck="false" placeholder="{&quot;csp-report&quot;: {&quot;document-uri&quot;: &quot;https://shop.example/&quot;, &quot;effective-directive&quot;: &quot;script-src-elem&quot;, &quot;blocked-uri&quot;: &quot;inline&quot;}}"></textarea>
+    </details>
+    <p class="auto-form"><button>분석하기</button> <button class="ghost" name="format" value="txt">결과를 텍스트로 받기</button> <button class="ghost" name="sample" value="1">예제로 보기</button></p>
+  </form>
+  <p class="card-note"><code>report-uri</code>와 <code>report-to</code>의 두 가지 모양을 읽습니다. 줄 앞에 시각이나 주소가 있어도 됩니다. 저장하지 않고, 주소의 비밀 값은 가립니다. 신고의 페이지 주소에는 토큰이 그대로 들어올 수 있으니 보관할 때도 조심하세요.</p>
+  <p class="demo-code-label">신고를 받는 설정</p>
+  <pre class="source" tabindex="0" role="region" aria-label="신고를 받는 설정">{{ setup }}</pre>
+  <p class="card-note">신고의 모양은 진짜 크로미엄으로 확인했습니다. <code>report-to</code>는 브라우저 안에서 본문만 확인했고, 서버로 온 요청 전체는 확인하지 못했습니다. 정책을 새로 만들려면 <a href="{{ url_for('page_analyzer') }}">페이지 분석</a>에 소스를 넣으세요.</p>
+</section>
+</div>
+{% endblock %}

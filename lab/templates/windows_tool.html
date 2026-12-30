@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}윈도우 보안 설정 살펴보기{% endblock %}
+{% block content %}
+<div class="deep">
+<p><a class="back" href="{{ url_for('tools') }}">← 페이로드 도구</a></p>
+<h1>윈도우 보안 설정 살펴보기</h1>
+<p class="lead">백신이 켜져 있어도 예외 폴더 하나, 값 하나로 아무것도 막지 못하게 됩니다. 내 컴퓨터에서 읽기만 하는 명령을 실행해 결과를 붙여 넣으면, 꺼진 보호와 넓은 예외를 찾습니다.</p>
+{% if error %}<div class="callout warn" role="alert"><p>{{ error|note }}</p></div>{% endif %}
+<form method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>PowerShell에서 받은 결과 <textarea name="text" rows="12" spellcheck="false" autocomplete="off" placeholder="RealTimeProtectionEnabled : True&#10;ExclusionPath : {C:\Games}"></textarea></label>
+  <label>또는 파일(8MB까지) <input type="file" name="file"></label>
+  <p class="auto-form"><button>살펴보기</button> <button class="ghost" name="sample" value="1">예제로 보기</button></p>
+</form>
+<p class="demo-code-label">관리자 PowerShell에 붙여 넣는 명령. 결과가 클립보드에 담깁니다</p>
+<pre class="source" tabindex="0" role="region" aria-label="관리자 PowerShell에 붙여 넣는 명령. 결과가 클립보드에 담깁니다">{{ command }}</pre>
+<p class="card-note">읽기만 하는 명령입니다. 아무것도 바꾸지 않습니다. 관리자로 열지 않으면 백신의 예외와 디스크 암호화가 빠집니다. 넣은 것은 저장하지 않고, 비밀번호와 복구 키는 화면에 보이지 않습니다.</p>
+{% if looked %}
+<section>
+  <h2>찾은 것 {{ looked.findings|length }}가지</h2>
+  {% for f in looked.findings %}
+  <article class="finding">
+    <h3><span class="sev sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title }}</h3>
+    <code class="sqlbox">{{ f.proof|join('\n') }}</code>
+    <p>{{ f.why|note }}</p>
+    <p><strong>고치는 법</strong> {{ f.fix|note }}</p>
+    {% if f.good %}<pre class="source" tabindex="0" role="region" aria-label="고친 예 {{ loop.index }}">{{ f.good }}</pre>{% endif %}
+  </article>
+  {% else %}<p>걸리는 것이 없습니다. 안전하다는 보증은 아닙니다.</p>{% endfor %}
+  {% for n in looked.notes %}<p>{{ n|note }}</p>{% endfor %}
+</section>
+{% if looked.rows %}
+<section>
+  <h2>한눈에 보기</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="한눈에 보기"><table>
+    <tr><th>항목</th><th>지금</th><th>판단</th></tr>
+    {% for name, state, verdict in looked.rows %}<tr><td>{{ name }}</td><td>{{ state }}</td><td>{{ verdict }}</td></tr>
+    {% endfor %}
+  </table></div>
+</section>
+{% endif %}
+{% endif %}
+<section>
+  <h2>초록색 아이콘이 말해 주지 않는 것</h2>
+  <div class="pkt-table" tabindex="0" role="region" aria-label="초록색 아이콘이 말해 주지 않는 것"><table>
+    <tr><th>항목</th><th>처음 값</th><th>바뀌면</th></tr>
+    <tr><td><code>ExclusionPath</code></td><td>비어 있음</td><td>그 폴더 아래는 검사하지 않습니다.</td></tr>
+    <tr><td><code>HighThreatDefaultAction</code></td><td>0</td><td>6이나 9면 찾아내고도 그대로 둡니다.</td></tr>
+    <tr><td><code>UseLogonCredential</code></td><td>없음</td><td>1이면 비밀번호가 메모리에 글자 그대로 남습니다.</td></tr>
+    <tr><td><code>LocalAccountTokenFilterPolicy</code></td><td>없음</td><td>1이면 한 대의 관리자 비밀번호로 같은 비밀번호를 쓰는 컴퓨터를 모두 조작합니다.</td></tr>
+  </table></div>
+</section>
+<section>
+  <h2>고치는 명령의 예</h2>
+  <pre class="source" tabindex="0" role="region" aria-label="고치는 명령의 예">{{ good }}</pre>
+  <p class="card-note">보여 주기만 합니다. 저절로 켜지는 프로그램은 '저절로 실행되는 것', 계정은 '계정 목록'에서 봅니다. 항목의 이름과 처음 값은 Microsoft의 문서로 2026년 12월 26일에 확인했습니다.</p>
+</section>
+</div>
+{% endblock %}
